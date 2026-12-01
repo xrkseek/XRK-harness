@@ -344,6 +344,43 @@ describe('child outlets and the renderSlot binding', () => {
     expect(face?.getAttribute('data-slot-entry')).toBe('bad')
     expect(face?.textContent).toContain('entry boom')
   })
+
+  it('prefers owner fallback after a keyed cell abdicates (chat JsonBlock path)', () => {
+    // conversation.chat.node is keyed; a turn-tail crash used to leave the bare
+    // SlotFailureFace even when ChatNodeSeat passed a JsonBlock fallback.
+    const h = makeHost()
+    h.declare('k.keyed', { kind: 'keyed', scope: 'root' })
+    h.add('k.keyed', {
+      component: () => { throw new Error('turn-tail boom') },
+      options: { key: 'turn-tail' },
+    })
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { view } = mountRoot(h, { 'k.keyed': { kind: 'keyed', scope: 'root' } },
+      renderSlot => renderSlot('k.keyed', {}, {
+        entryKey: 'turn-tail',
+        fallback: <i data-testid="keyed-fb">json-fallback</i>,
+      }))
+    spy.mockRestore()
+    expect(view.queryByTestId('keyed-fb')?.textContent).toBe('json-fallback')
+    expect(view.container.querySelector('[data-slot-error]')).toBeNull()
+  })
+
+  it('names the keyed discriminant on the crash face when no fallback is given', () => {
+    const h = makeHost()
+    h.declare('k.keyed', { kind: 'keyed', scope: 'root' })
+    h.add('k.keyed', {
+      component: () => { throw new Error('kind boom') },
+      options: { key: 'turn-tail' },
+    })
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { view } = mountRoot(h, { 'k.keyed': { kind: 'keyed', scope: 'root' } },
+      renderSlot => renderSlot('k.keyed', {}, { entryKey: 'turn-tail' }))
+    spy.mockRestore()
+    const face = view.container.querySelector('[data-slot-error]')
+    expect(face).not.toBeNull()
+    expect(face?.getAttribute('data-slot-entry')).toBe('turn-tail')
+    expect(face?.textContent).toContain('kind boom')
+  })
 })
 
 describe('chain outlets and the renderSlotChain binding', () => {

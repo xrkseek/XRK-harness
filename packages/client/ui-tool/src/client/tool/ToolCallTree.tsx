@@ -118,16 +118,24 @@ const ToolCallBranch = memo(function ToolCallBranch({
 export function ToolCallTree({
   renderSlot, node, selectedCallId, cwd, openFile, loadImage, loadAttachment, inspectCall, useHostDescription, useToolsDefaultExpanded, t,
 }: ToolTreeProps) {
-  const home = useHostDescription(info => info?.home)
+  // Optional: a miswired inject must not black out the whole tool-call seat.
+  const home = useHostDescription?.(info => info?.home)
   const toolsDefaultExpanded = useToolsDefaultExpanded
     ? useToolsDefaultExpanded(value => value)
     : false
-  const block = node.data.root
+  const block = node.data?.root
+  // Projection should always supply a root; a hole here used to throw on
+  // `subCalls.length` and abdicate conversation.chat.node (mobile: bare
+  // 「Slot … failed to render」 between assistant prose and the Todo dock).
+  if (block === undefined || block === null) return null
+  const safeBlock = Array.isArray(block.subCalls)
+    ? block
+    : { ...block, subCalls: [] as typeof block.subCalls }
   return (
     <ToolDefaultExpandedContext.Provider value={toolsDefaultExpanded}>
       <ToolCallBranch
         renderSlot={renderSlot}
-        block={block}
+        block={safeBlock}
         selectedCallId={selectedCallId}
         cwd={cwd}
         home={home}

@@ -689,8 +689,11 @@ function entryDiagAttrs(entry: StoredEntry): {
   entryId?: string | undefined
   registrant?: string | undefined
 } {
+  // Keyed cells (conversation.chat.node) register with `key`, not `id` —
+  // surface that discriminant so SlotFailureFace / __XRK_DIAG__ name the kind.
+  const entryId = entry.options.id ?? entry.options.key
   return {
-    ...(entry.options.id !== undefined ? { entryId: entry.options.id } : {}),
+    ...(entryId !== undefined ? { entryId } : {}),
     ...(entry.registrant !== undefined ? { registrant: entry.registrant } : {}),
   }
 }
@@ -810,6 +813,20 @@ function dryCellSummary(entries: readonly StoredEntry[], id: string | undefined)
   return hit === undefined ? undefined : entryCrashSummary.get(hit)
 }
 
+/** Last crash line for a keyed cell (any abdicated registrant sharing the key). */
+function keyedCrashSummary(
+  entries: readonly StoredEntry[],
+  entryKey: string | undefined,
+): string | undefined {
+  if (entryKey === undefined) return undefined
+  for (const entry of entries) {
+    if (entry.options.key !== entryKey) continue
+    const summary = entryCrashSummary.get(entry)
+    if (summary !== undefined) return summary
+  }
+  return undefined
+}
+
 /** Kind dispatch behind the outlet anchor (single/keyed/list/chain, fallbacks, crash faces). */
 function renderOutletContent(
   host: SlotRendererHost,
@@ -890,21 +907,36 @@ function renderOutletContent(
         </SlotErrorBoundary>
       )
   }
-  // A cell whose every registration abdicated keeps the crash face: the
-  // shadowing collapse ran out of survivors, which is a failure state, not
-  // the owner's natural-empty fallback.
-  const deadCell = () => <SlotFailureFace slotKey={slotKey} />
+  // A cell whose every registration abdicated is a failure state. Prefer the
+  // owner's fallback when provided (chat JsonBlock) so product surfaces do not
+  // strand readers on a __XRK_DIAG__ face; otherwise keep the crash face with
+  // whatever summary the boundary recorded.
+  const deadCell = (entryKey?: string | undefined, summary?: string | undefined) => (
+    <SlotFailureFace
+      slotKey={slotKey}
+      {...(entryKey !== undefined ? { entryId: entryKey } : {})}
+      {...(summary !== undefined ? { summary } : {})}
+    />
+  )
 
   if (spec.kind === 'single') {
     const entry = host.entriesOfSlot(slotKey)[0]
-    if (!entry) return entries.length > 0 ? deadCell() : <>{opts?.fallback ?? null}</>
+    if (!entry) {
+      if (entries.length === 0) return <>{opts?.fallback ?? null}</>
+      if (opts?.fallback != null) return <>{opts.fallback}</>
+      return deadCell()
+    }
     return guarded(entry, entryKeyOf(entry))
   }
   if (spec.kind === 'keyed') {
     const entry = host.entriesOfSlot(slotKey).find(e => e.options.key === opts?.entryKey)
     if (!entry) {
       const occupied = entries.some(e => e.options.key === opts?.entryKey)
-      return occupied ? deadCell() : <>{opts?.fallback ?? null}</>
+      if (!occupied) return <>{opts?.fallback ?? null}</>
+      // Abdicated keyed cell: product owners (conversation.chat.node) pass a
+      // JsonBlock fallback — use it. Crash detail stays in __XRK_DIAG__.recent.
+      if (opts?.fallback != null) return <>{opts.fallback}</>
+      return deadCell(opts?.entryKey, keyedCrashSummary(entries, opts?.entryKey))
     }
     return guarded(entry, entryKeyOf(entry))
   }

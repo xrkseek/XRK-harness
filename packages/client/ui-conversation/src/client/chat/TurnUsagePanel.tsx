@@ -55,12 +55,14 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
   // hide that so the dialog never advertises a fake route.
   const routes = (usage.routes ?? [])
     .filter((route) => {
-      const provider = route.provider.trim()
-      const model = route.model.trim()
+      // Wire/meter drift can leave non-string fields; never throw from the
+      // turn-tail seat (abdicate would replace the footer with Slot failure).
+      const provider = typeof route.provider === 'string' ? route.provider.trim() : ''
+      const model = typeof route.model === 'string' ? route.model.trim() : ''
       if (!provider || !model) return false
       return !(provider === 'xrk' && model === 'unknown')
     })
-    .map((route) => `${route.provider}/${route.model}`)
+    .map((route) => `${String(route.provider).trim()}/${String(route.model).trim()}`)
     .join(', ')
 
   return (

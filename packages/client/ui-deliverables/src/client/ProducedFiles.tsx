@@ -157,7 +157,7 @@ export function ProducedFiles({
   showFolderAction = true,
   showInFolder,
 }: ProducedFilesProps) {
-  const hostCanOpenPath = useHostDescription(description => description?.canOpenPath === true)
+  const hostCanOpenPath = useHostDescription?.(description => description?.canOpenPath === true) === true
   const canOpenPath = allowNativeWorkspaceOpen(isLoopback, hostCanOpenPath)
   const limit = Math.min(paths.length, SHOWN_LIMIT)
   const [shownCount, setShownCount] = useState(limit)

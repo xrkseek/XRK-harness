@@ -29,13 +29,16 @@ export function humanTurnOpenerForRegenerate(
 ): HumanTurnOpener | null {
   for (const candidate of nodes) {
     if (candidate.kind !== 'user') continue
-    if (!isHumanOwnedUserMessage(candidate.data.source)) continue
-    const content = Array.isArray(candidate.data.content)
-      ? candidate.data.content as readonly unknown[]
+    const data = candidate.data
+    if (data === null || typeof data !== 'object') continue
+    if (!isHumanOwnedUserMessage(data.source)) continue
+    const content = Array.isArray(data.content)
+      ? data.content as readonly unknown[]
       : []
     const text = userMessageText(content)
     if (text.trim() === '' && !userMessageHasMedia(content)) continue
-    return { seq: candidate.data.seq, text, content }
+    if (typeof data.seq !== 'number') continue
+    return { seq: data.seq, text, content }
   }
   return null
 }

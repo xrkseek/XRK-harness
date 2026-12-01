@@ -129,4 +129,28 @@ describe('ToolCallTree', () => {
     expect(view.container.querySelector('[data-variant="bash"]')).not.toBeNull()
     expect(view.getByText('自动审查已拒绝')).toBeTruthy()
   })
+
+  it('returns null when projection omits the tool root (no abdicate throw)', () => {
+    const treeProps = props(root('hole', null))
+    treeProps.node = {
+      ...treeProps.node,
+      data: {} as ToolTreeProps['node']['data'],
+    }
+    const view = render(<ToolCallTree {...treeProps} />)
+    expect(view.container.querySelector('[data-chat-call-id]')).toBeNull()
+  })
+
+  it('tolerates a missing subCalls array without throwing', () => {
+    const block = root('nosub', { name: 'bash', argsRaw: '{}' })
+    const broken = { ...block, subCalls: undefined as unknown as [] }
+    const view = render(<ToolCallTree {...props(broken)} />)
+    expect(view.container.querySelector('[data-chat-call-id="nosub"]')).not.toBeNull()
+  })
+
+  it('tolerates a missing useHostDescription inject', () => {
+    const treeProps = props(root('nohost', { name: 'bash', argsRaw: '{}' }))
+    delete (treeProps as { useHostDescription?: unknown }).useHostDescription
+    const view = render(<ToolCallTree {...treeProps} />)
+    expect(view.container.querySelector('[data-chat-call-id="nohost"]')).not.toBeNull()
+  })
 })

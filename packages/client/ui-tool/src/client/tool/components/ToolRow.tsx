@@ -18,9 +18,6 @@ import {
 import type { WebBlockProps } from '@xrkseek/client-ui-primitives'
 import type { TranslateNS, PropsRenderSlots } from '@xrkseek/client-ui-slots'
 import type { ImageAttachmentRef } from '@xrkseek/xrk-attachment'
-
-/** Voice×Lane for every tool call / result row (call + settled share one stamp). */
-const TOOL_TRANSCRIPT_CHROME = projectTranscriptChrome({ surface: 'tool' })
 import { CHAT_DIFF_MAX_LINES, type DiffCardModel } from '../models/diff-card-model.ts'
 import type { FileCardModel } from '../models/file-card-model.ts'
 import type { ImageCardModel } from '../models/image-card-model.ts'
@@ -30,6 +27,9 @@ import { terminalBlockLabels, type TerminalCardModel } from '../models/terminal-
 import type { ToolFileLink, ToolRowState, ToolRowVariant } from '../models/tool-call-model.ts'
 import { useToolExpandState } from '../tool-default-expanded.ts'
 import css from './ToolRow.module.css'
+
+/** Voice×Lane for every tool call / result row (call + settled share one stamp). */
+const TOOL_TRANSCRIPT_CHROME = projectTranscriptChrome({ surface: 'tool' })
 
 type MediaRenderSlot = PropsRenderSlots<'tool.call.images' | 'tool.call.files'>['renderSlot']
 

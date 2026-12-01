@@ -49,8 +49,10 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   node, openFile, forkAt, restoreAt, regenerateAt, renderSlot, renderSlotChain, t, useSession,
 }: TurnTailNodeViewProps) {
   const data = node.data
-  const hasLaterChatNode = useSession(snapshot =>
-    snapshot.chat.locations.getTurn(data.turn).at(-1) !== node.key)
+  const hasLaterChatNode = useSession(snapshot => {
+    const keys = snapshot.chat.locations?.getTurn(data.turn)
+    return keys === undefined ? false : keys.at(-1) !== node.key
+  })
   // Host busy latch is outside the event timeline — only the tip footer waits.
   const tipBusyWhileLatest = useSession(snapshot =>
     snapshot.running && latestTurnNumber(snapshot.chat.timeline) === data.turn)
@@ -59,7 +61,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   // Regenerate re-runs this turn's human-owned opener only — never seat /
   // auto-continue / a walked-back opener from a prior round.
   const regenerateSource = useSession((snapshot) => {
-    const keys = snapshot.chat.locations.getTurn(data.turn)
+    const keys = snapshot.chat.locations?.getTurn(data.turn) ?? []
     const nodes = keys.flatMap((key) => {
       const candidate = snapshot.chat.nodes.get(key)
       return candidate === undefined ? [] : [candidate]
@@ -75,12 +77,17 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const suppressTipWhileRunning = tipBusyWhileLatest && !keepFooter
   if (turn === undefined || turn.status !== 'closed' || suppressTipWhileRunning) return null
   const closing = data.closing
-  const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
+  // Optional-chain through finalNode: a partial closing payload must not
+  // abdicate conversation.chat.node (next-send re-render used to throw on
+  // `closing?.finalNode.seq` when finalNode was missing).
+  const closingSeq = closing?.finalNode?.seq
+  const owner: TurnTailOwnerProps = { turn, seq: closingSeq ?? data.seq, openFile }
   const tail = renderSlotChain('conversation.chat.turnTail', owner)
   const runMs = turnEndRunMs(turn, closing?.time ?? data.time)
   const stopped = turnEndedAsStop(turn.end)
-  const assistantAlreadyStopped = turn.steps.some((step) => {
-    const assistant = step.data.get('assistant-step') as
+  const steps = Array.isArray(turn.steps) ? turn.steps : []
+  const assistantAlreadyStopped = steps.some((step) => {
+    const assistant = step.data?.get('assistant-step') as
       | { readonly status?: string; readonly finalNode?: { readonly interrupted?: boolean } }
       | undefined
     return assistant?.status === 'interrupted' || assistant?.finalNode?.interrupted === true
@@ -111,7 +118,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
       </>
     )
   }
-  if (closing === null) {
+  if (closing === null || closing.finalNode === undefined) {
     // Inject/catalog-only abort (no human speech, no assistant reply): a lone
     // 「已停止」+用时 confuses beginners on Overview seed sessions. Suppress
     // regardless of empty slot shells from renderSlotChain (display:contents).
@@ -146,7 +153,8 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   // still render; feedback (needs a durable id) stays off. Same-turn nodes
   // after this row (steering / trailing tools) keep the footer but drop 赞 —
   // ending rating belongs on the tip of a settled turn.
-  const messageId = closing.finalNode.messageId
+  const finalNode = closing.finalNode
+  const messageId = finalNode.messageId
   const assistantActions = messageId === undefined || hasLaterChatNode
     ? null
     : renderSlot('conversation.chat.assistant-actions', { messageId })
@@ -156,8 +164,9 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   // close — not mid-turn after steering. Branch is a turn-cut fork: Host
   // anchors on the first `turn/end` at/after seq, so any closed turn works
   // even with later turns below. `branchUnavailable` stays off here — reaching
-  // this render already proved `closing !== null`.
+  // this render already proved `closing` carries a finalNode.
   const tipActionsUnavailable = data.branchUnavailable || hasLaterChatNode
+  const closingBlocks = Array.isArray(closing.blocks) ? closing.blocks : []
   return (
     <div
       className={css.root}
@@ -167,11 +176,11 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
       {tail}
       {showStopped ? <span className={css.stopped} role="status">{stoppedText}</span> : null}
       <MessageIconActions
-        text={assistantText(closing.blocks)}
+        text={assistantText(closingBlocks)}
         time={closing.time}
         clock="end"
-        onBranch={() => { forkAt(closing.finalNode.seq) }}
-        onRestore={() => { restoreAt(closing.finalNode.seq) }}
+        onBranch={() => { forkAt(finalNode.seq) }}
+        onRestore={() => { restoreAt(finalNode.seq) }}
         // Only mount regenerate when this turn has a human opener and is tip.
         onRegenerate={regenerateSource === null || tipActionsUnavailable
           ? undefined

@@ -35,7 +35,8 @@ function Deliverables({
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
 } & PropsLocale<typeof NS> & InjectFace<DeliverablesInjected>) {
-  const hostCanOpenPath = useHostDescription(description => description?.canOpenPath === true)
+  // Optional: a miswired hostDescription inject must not take down turn-tail.
+  const hostCanOpenPath = useHostDescription?.(description => description?.canOpenPath === true) === true
   const canOpenPath = allowNativeWorkspaceOpen(isLoopback, hostCanOpenPath)
   const hasLaneFiles = matched.lanes.created.length > 0
     || matched.lanes.modified.length > 0

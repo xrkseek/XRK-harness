@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.19',
+    date: '2026-12-02',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '修好回合尾复制 / 重新生成等操作条发下一条时偶发变成 Slot 失败；刷新才恢复。',
+        en: 'Settled turn footer (copy / regenerate) no longer becomes a Slot failure after the next send.',
+      },
+      {
+        zh: '工具调用空根与缺 subCalls 不再拖垮整条工具座。完整清单见 docs/releases/v0.8.19.md。',
+        en: 'Tool-call holes / missing subCalls no longer black out the tool seat. Full list: docs/releases/v0.8.19.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.18',
     date: '2026-12-01',
     title: {

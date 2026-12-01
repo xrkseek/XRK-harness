@@ -1656,6 +1656,38 @@ describe('ChatView', () => {
     expect(view.getAllByRole('button', { name: '复制' })).toHaveLength(copiesIdle)
   })
 
+  it('keeps turn-1 copy/regenerate footer after the next turn opens', () => {
+    // Product report: first reply OK; sending the next message replaced the
+    // settled footer with 「Slot conversation.chat.node failed to render」
+    // until refresh. Prior turn must keep 复制 / 重新生成 across turn/start.
+    const turn1 = chatSnapshotFixture({
+      nodes: [user(1, '111'), assistant(2, '收到')],
+      turnTimings: new Map([[1, { startTime: 1_000, endTime: 8_000 }]]),
+      turnEnds: new Map([[1, 3]]),
+    })
+    const h = makeHarness({ running: false, chat: turn1 })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.container.querySelectorAll('[data-turn-tail]')).toHaveLength(1)
+    const copiesIdle = view.getAllByRole('button', { name: '复制' }).length
+    expect(copiesIdle).toBeGreaterThan(0)
+    const turn2 = chatSnapshotFixture({
+      nodes: [
+        user(1, '111'),
+        assistant(2, '收到'),
+        user(4, '123'),
+      ],
+      turnTimings: new Map([
+        [1, { startTime: 1_000, endTime: 8_000 }],
+        [2, { startTime: 9_000 }],
+      ]),
+      turnEnds: new Map([[1, 3]]),
+    })
+    act(() => { h.set({ running: true, chat: turn2 }) })
+    expect(view.container.querySelector('[data-slot-error]')).toBeNull()
+    expect(view.container.querySelectorAll('[data-turn-tail]')).toHaveLength(1)
+    expect(view.getAllByRole('button', { name: '复制' }).length).toBeGreaterThanOrEqual(copiesIdle)
+  })
+
   it('turn/end error shows turn-error chrome without 已停止', () => {
     const h = makeHarness({
       chat: chatSnapshotFixture({
