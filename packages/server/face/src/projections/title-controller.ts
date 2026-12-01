@@ -33,6 +33,12 @@ export interface TitleControllerOptions {
   append(sessionId: string, event: SessionEvent): SessionEvent;
   getEvents(sessionId: string): readonly SessionEvent[];
   readonly projections: FaceProjectionRegistry;
+  /**
+   * Soft title writes (fallback / leaked repair) no-op when false.
+   * Explicit rename still appends — callers restore offload first.
+   * Typical: `!store.isOffloaded(id)`.
+   */
+  readonly canSoftMutate?: (sessionId: string) => boolean;
 }
 
 /**
@@ -46,6 +52,7 @@ export class FaceTitleController {
   private readonly append: TitleControllerOptions["append"];
   private readonly getEvents: TitleControllerOptions["getEvents"];
   private readonly projections: FaceProjectionRegistry;
+  private readonly canSoftMutate: (sessionId: string) => boolean;
 
   constructor(options: TitleControllerOptions) {
     this.maxTitleBytes = options.maxTitleBytes ?? DEFAULT_TITLE_MAX_BYTES;
@@ -55,6 +62,7 @@ export class FaceTitleController {
     this.append = (sessionId, event) => options.append(sessionId, event);
     this.getEvents = (sessionId) => options.getEvents(sessionId);
     this.projections = options.projections;
+    this.canSoftMutate = options.canSoftMutate ?? (() => true);
   }
 
   /** Explicit user rename — pins title; returns accepted title + Face seq. */
@@ -83,6 +91,7 @@ export class FaceTitleController {
     messageSeq: number,
     content: string,
   ): void {
+    if (!this.canSoftMutate(sessionId)) return;
     const events = this.getEvents(sessionId);
     if (events.some((e) => e.type === "session/title")) return;
     const snap = this.projections.snapshot(sessionId);
@@ -105,6 +114,7 @@ export class FaceTitleController {
    * Compaction can leave the opener off-transcript while the log still holds it.
    */
   ensureFallbackFromLog(sessionId: string): void {
+    if (!this.canSoftMutate(sessionId)) return;
     const events = this.getEvents(sessionId);
     let lastTitle: Extract<SessionEvent, { type: "session/title" }> | undefined;
     for (let i = events.length - 1; i >= 0; i--) {

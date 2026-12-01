@@ -7,6 +7,7 @@ import {
 } from "@xrkseek/core-session";
 import { createToolRegistry } from "@xrkseek/core-tools";
 import { bindSessionThreadTools } from "../src/session-thread-tools.js";
+import { dispatchFaceMethod } from "../src/dispatch.js";
 import type { HostFrame } from "../src/types.js";
 import {
   admittingAgentResolve,
@@ -80,6 +81,52 @@ describe("thread_* tools", () => {
     const after = await toolsB.get("thread_list")!.execute({});
     const afterBody = JSON.parse(String(after.content)) as { threads: unknown[] };
     expect(afterBody.threads).toEqual([]);
+  });
+
+  it("session.rename revises the bound 主线 so user edit matches sidebar title", async () => {
+    const runtime = createBareFaceRuntime();
+    const host = collectHost(runtime);
+    newSession(runtime.store);
+    const [sessionId] = runtime.store.list();
+    expect(sessionId).toBeDefined();
+    runtime.workspaces.attachSession(sessionId!, runtime.workspaces.defaultId());
+
+    const tools = createToolRegistry();
+    bindSessionThreadTools(tools, { runtime, sessionId: sessionId! });
+    const upsert = await tools.get("thread_upsert")!.execute({
+      title: "AI 主线名",
+    });
+    expect(upsert.isError).toBeFalsy();
+    const upsertBody = JSON.parse(String(upsert.content)) as {
+      thread: { id: string };
+    };
+
+    host.length = 0;
+    const renamed = await dispatchFaceMethod(runtime, "session.rename", "rn-ml", {
+      sessionId,
+      title: "用户改的标题",
+    });
+    expect(renamed.result.ok).toBe(true);
+    expect(host.filter((frame) => frame.type === "host/session-thread").at(-1)).toMatchObject({
+      sessionId,
+      bound: true,
+      mainline: "用户改的标题",
+      mainlineId: upsertBody.thread.id,
+    });
+    expect(runtime.projections.snapshot(sessionId!).values.title).toBe(
+      "用户改的标题",
+    );
+
+    // AI can still override the live title via thread_upsert.
+    host.length = 0;
+    const ai = await tools.get("thread_upsert")!.execute({
+      id: upsertBody.thread.id,
+      title: "AI 再覆盖",
+    });
+    expect(ai.isError).toBeFalsy();
+    expect(host.filter((frame) => frame.type === "host/session-thread").at(-1)).toMatchObject({
+      mainline: "AI 再覆盖",
+    });
   });
 
   it("publishes host/session-thread so the shell can rename the sidebar", async () => {

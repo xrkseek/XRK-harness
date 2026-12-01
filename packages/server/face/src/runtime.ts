@@ -162,7 +162,7 @@ import {
 } from "./xiangyang-workspace.js";
 import { seedXiangyangSkills } from "./xiangyang-skills.js";
 import { bindXiangyangWorkspaceTools } from "./xiangyang-workspace-tools.js";
-import { runXiangyangCodingSessionMigrate } from "./xiangyang-session-migrate.js";
+import { runLegacyPatchesOnBoot } from "./legacy-patches/index.js";
 import { FaceSubagentRegistry, subagentOwnedEvents } from "./subagent-registry.js";
 import { repairSessionStoreOnBoot } from "./session-subtree.js";
 import { FaceForkLineageStore } from "./fork-lineage.js";
@@ -1834,6 +1834,8 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     append: (sessionId, event) => appendPatched(sessionId, event),
     getEvents: readEvents,
     projections,
+    // Soft titles never touch archive offload (read-only). Rename stays hard.
+    canSoftMutate: (sessionId) => store.isOffloaded?.(sessionId) !== true,
   });
   titleBox.controller = titles;
 
@@ -2181,12 +2183,15 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
   runtimeBox.current = runtime;
   goals.bind(runtime);
 
-  // Inbox SoT = session log. Peek candidates without full-log × N; open-turn
-  // repair happens inside ensureLoaded on the read below (no second repair pass).
+  // Inbox SoT = session log. Prefer peek (no full-log hydrate) so offloaded
+  // archive rows stay cold — loading them used to leave residents that later
+  // list/title paths tried to mutate.
   for (const sessionId of listSessionsNeedingInboxRecover(store)) {
     let events;
     try {
-      events = readSessionEvents(store, sessionId);
+      events =
+        store.readInboxRecoverEvents?.(sessionId)
+        ?? readSessionEvents(store, sessionId);
     } catch {
       continue;
     }
@@ -2219,6 +2224,8 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       continue;
     }
     if (pending.length === 0 && dangling.length === 0) continue;
+    // Offloaded archive is read-only until ensureSessionHotWritable — do not wake.
+    if (store.isOffloaded?.(sessionId) === true) continue;
     options.drain.wake(sessionId);
   }
 
@@ -2231,14 +2238,10 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
   if (workspaces.forgetAbsent(new Set(store.list())) > 0) {
     void persistWorkspaceDoc(runtime, workspaces);
   }
-  // Serial boot repair (orphans → blanks → archive offload → one VACUUM).
-  // Opt-in (Host): fire-and-forget — createFaceRuntime is sync. Unit tests
-  // leave this off so prune cannot delete fixtures on the next tick.
-  if (options.bootStoreRepair) {
-    void repairSessionStoreOnBoot(runtime).catch(() => undefined);
-  }
   // Product default: 向阳空间 under ~/.xrk (always present; never folder basename).
   // IM (`ws_im`) is created only when a gateway connects / admits — not here.
+  // Store repair (orphans → blanks → archive offload) + legacy patches chain
+  // below — Host sets `bootStoreRepair`; unit tests leave it off.
   {
     const xyPath = xiangyangWorkspacePath(productHome);
     const ensured = workspaces.ensureReserved(
@@ -2270,10 +2273,17 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     void seedXiangyangSkills(xyPath).catch(() => {
       /* skills seed is best-effort */
     });
-    // Pre-Xiangyang installs pinned coding chats on ws_default — move them off.
-    void runXiangyangCodingSessionMigrate(runtime, launchRoot).catch(() => {
-      /* membership repair is best-effort */
-    });
+    // Legacy on-disk repairs (Xiangyang membership, hot title backfill, …).
+    // After store offload repair when enabled so title patch skips archive rows.
+    const legacy = () =>
+      runLegacyPatchesOnBoot(runtime, { launchRoot }).catch(() => undefined);
+    if (options.bootStoreRepair) {
+      void repairSessionStoreOnBoot(runtime)
+        .then(() => legacy())
+        .catch(() => undefined);
+    } else {
+      void legacy();
+    }
   }
   return runtime;
 }

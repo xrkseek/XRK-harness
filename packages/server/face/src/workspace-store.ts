@@ -143,9 +143,20 @@ async function writeWorkspaceDocNow(
 ): Promise<void> {
   if (!durableWorkspaceHome(runtime)) return;
   const file = workspacesJsonPath(runtime);
-  await mkdir(path.dirname(file), { recursive: true });
-  const doc = registry.exportState();
-  await writeFile(file, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+  try {
+    await mkdir(path.dirname(file), { recursive: true });
+    const doc = registry.exportState();
+    await writeFile(file, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+  } catch (err) {
+    // Temp Host homes vanish under vitest teardown while a debounced boot
+    // persist may still be armed — fail soft instead of unhandled rejection.
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    if (code === "ENOENT" || code === "EPERM") return;
+    throw err;
+  }
 }
 
 function armPersistTimer(): void {

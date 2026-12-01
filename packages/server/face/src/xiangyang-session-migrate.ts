@@ -85,12 +85,18 @@ export function repairOrchestrationSessionPermissions(
   for (const [sessionId, wsId] of runtime.workspaces.listMembership()) {
     if (!isOrchestrationWorkspaceId(wsId)) continue;
     if (!runtime.store.has(sessionId)) continue;
+    // Archive offload is read-only — skip until a write path restores the log.
+    if (runtime.store.isOffloaded?.(sessionId) === true) continue;
     const before = permissionSelectFromEvents(
       readSessionEvents(runtime.store, sessionId),
     ).currentValue;
     if (before === "danger-full-access") continue;
-    ensureOrchestrationFullAccess(runtime.store, sessionId);
-    fixed += 1;
+    try {
+      ensureOrchestrationFullAccess(runtime.store, sessionId);
+      fixed += 1;
+    } catch {
+      /* per-id */
+    }
   }
   return fixed;
 }

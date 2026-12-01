@@ -911,7 +911,24 @@ describe('remaining branches', () => {
     api.onList = () => Promise.reject(new Error('list wire down'))
     const manager = new SessionManager(api, fakeRemote())
     await manager.refreshList()
-    expect(manager.getListSnapshot()).toMatchObject({ state: 'error', error: { code: 'internal', message: 'list wire down' } })
+    expect(manager.getListSnapshot()).toMatchObject({
+      phase: 'ready',
+      state: 'error',
+      error: { code: 'internal', message: 'list wire down' },
+    })
+  })
+
+  it('refreshList marks phase ready on rpc error so boot splash can clear', async () => {
+    const api = new FakeApiClient()
+    api.onList = () => Promise.resolve(err({ code: 'internal', message: 'archived offload', details: {} }))
+    const manager = new SessionManager(api, fakeRemote())
+    expect(manager.getListSnapshot().phase).toBe('pending')
+    await manager.refreshList()
+    expect(manager.getListSnapshot()).toMatchObject({
+      phase: 'ready',
+      state: 'error',
+      error: { message: 'archived offload' },
+    })
   })
 
   it('refreshList pushes running bits down to already-instantiated sessions', async () => {

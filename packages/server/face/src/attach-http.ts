@@ -112,11 +112,13 @@ function writeMuxBaseline(
         lastSeq: runtime.seq.last(sessionId),
       }),
     );
-    // Cold sessions: skip event/projection hydrate (reconnect OOM path).
+    // Cold / offloaded: skip full hydrate (reconnect OOM + archive read-only).
     const loaded = runtime.store.isLoaded?.(sessionId) ?? true;
-    if (loaded) {
+    const offloaded = runtime.store.isOffloaded?.(sessionId) === true;
+    if (loaded && !offloaded) {
       const pendingAdmits = listPendingAdmits(
-        readSessionEvents(runtime.store, sessionId),
+        runtime.store.readInboxRecoverEvents?.(sessionId)
+          ?? readSessionEvents(runtime.store, sessionId),
         sessionId,
       );
       if (pendingAdmits.length > 0) {

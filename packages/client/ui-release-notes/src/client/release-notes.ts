@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.18',
+    date: '2026-12-01',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '修复归档会话导致桌面卡在「排队会话」；列表只读、坏行不拖垮启动。',
+        en: 'Desktop no longer hangs on archived offload during session.list; list is read-only.',
+      },
+      {
+        zh: '已钉主线时侧栏改名同步修订主线；AI 仍可覆盖。完整清单见 docs/releases/v0.8.18.md。',
+        en: 'Rename updates a bound mainline; AI can still override. Full list: docs/releases/v0.8.18.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.17',
     date: '2026-12-01',
     title: {

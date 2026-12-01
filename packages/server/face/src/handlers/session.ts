@@ -34,7 +34,10 @@ import {
 } from "../agent-roster-store.js";
 import { deliverPeerCollabStopHandoffs } from "../peer-collab-handoff.js";
 import { formatPeerCollabStopNotice } from "../session-thread-message.js";
-import { sessionIdsOnThread } from "../session-thread-publish.js";
+import {
+  publishSessionThreads,
+  sessionIdsOnThread,
+} from "../session-thread-publish.js";
 import {
   queueItemNotFoundMessage,
   sessionNotFoundMessage,
@@ -514,88 +517,89 @@ export const sessionList: FaceHandler = async (runtime) => {
   const items: Array<Record<string, unknown>> = [];
   for (const sessionId of sessionIds) {
     throwIfListCancelled(slice.signal);
-    const hints = runtime.store.listHints?.(sessionId);
-    const loaded = runtime.store.isLoaded?.(sessionId) ?? true;
-    let snap =
-      hints !== undefined && !loaded
-        ? (() => {
-            const identity = listProjectionIdentityFromHints(hints);
-            return (
-              runtime.listProjectionCache.cachedSnapshot(
-                sessionId,
-                runtime.projections,
-                identity,
-              )
-              ?? runtime.listProjectionCache.cachedPredecessorTitle(
-                sessionId,
-                runtime.projections,
-                identity,
-              )
-            );
-          })()
-        : runtime.projections.snapshot(sessionId, {
-            keys: [...sessionListProjectionKeys(runtime.projections)],
-          });
-    // Loaded only: backfill / repair titles from the resident log. Do not
-    // force-hydrate every cold untitled row on list (O(N) full reads) — the
-    // client shortens bare sess_ ids, and open/history still runs fallback.
-    if (loaded) {
-      runtime.titles.ensureFallbackFromLog(sessionId);
-      snap = runtime.projections.snapshot(sessionId, {
-        keys: [...sessionListProjectionKeys(runtime.projections)],
-      });
-    }
-    const meta = snap?.values.sessionListMetadata;
-    const blank =
-      meta?.blank ??
-      !(hints?.hasTurnStart === true || hints?.hasCommandRun === true);
-    const lastPromptAt = meta?.lastPromptAt ?? null;
-    const updatedAt = Math.max(hints?.lastEventTs ?? 0, lastPromptAt ?? 0);
-    const cwd = resolveSessionCwd(runtime, sessionId);
-    const wsId = runtime.workspaces.workspaceIdOf(sessionId);
-    const wsRow = wsId ? runtime.workspaces.get(wsId) : undefined;
-    const agentPreset = effectiveSessionAgentPreset(runtime, sessionId);
-    const lineage = runtime.subagents.getByChild(sessionId);
-    const forkParent = runtime.forkLineage.getByChild(sessionId);
-    const workspaceKey = canvasWorkspaceIdForSession(runtime, sessionId);
-    const bind = runtime.sessionThreads.bindOf(workspaceKey, sessionId);
-    const thread = bind
-      ? runtime.sessionThreads.get(workspaceKey, bind.threadId)
-      : undefined;
-    const sideline = bind?.sideline ?? runtime.presence.get(sessionId)?.tips;
-    const parentOrigin =
-      lineage && lineage.mode !== "fork"
-        ? {
-            parentSessionId: lineage.parentSessionId,
-            origin: "subagent" as const,
-          }
-        : forkParent || (lineage && lineage.mode === "fork")
+    try {
+      const hints = runtime.store.listHints?.(sessionId);
+      const loaded = runtime.store.isLoaded?.(sessionId) ?? true;
+      // Pure read: never append here. Title backfill for old hot logs lives in
+      // `legacy-patches/title-backfill-hot` (boot) and prompt/open write paths.
+      const snap =
+        hints !== undefined && !loaded
+          ? (() => {
+              const identity = listProjectionIdentityFromHints(hints);
+              return (
+                runtime.listProjectionCache.cachedSnapshot(
+                  sessionId,
+                  runtime.projections,
+                  identity,
+                )
+                ?? runtime.listProjectionCache.cachedPredecessorTitle(
+                  sessionId,
+                  runtime.projections,
+                  identity,
+                )
+              );
+            })()
+          : runtime.projections.snapshot(sessionId, {
+              keys: [...sessionListProjectionKeys(runtime.projections)],
+            });
+      const meta = snap?.values.sessionListMetadata;
+      const blank =
+        meta?.blank ??
+        !(hints?.hasTurnStart === true || hints?.hasCommandRun === true);
+      const lastPromptAt = meta?.lastPromptAt ?? null;
+      const updatedAt = Math.max(hints?.lastEventTs ?? 0, lastPromptAt ?? 0);
+      const cwd = resolveSessionCwd(runtime, sessionId);
+      const wsId = runtime.workspaces.workspaceIdOf(sessionId);
+      const wsRow = wsId ? runtime.workspaces.get(wsId) : undefined;
+      const agentPreset = effectiveSessionAgentPreset(runtime, sessionId);
+      const lineage = runtime.subagents.getByChild(sessionId);
+      const forkParent = runtime.forkLineage.getByChild(sessionId);
+      const workspaceKey = canvasWorkspaceIdForSession(runtime, sessionId);
+      const bind = runtime.sessionThreads.bindOf(workspaceKey, sessionId);
+      const thread = bind
+        ? runtime.sessionThreads.get(workspaceKey, bind.threadId)
+        : undefined;
+      const sideline = bind?.sideline ?? runtime.presence.get(sessionId)?.tips;
+      const parentOrigin =
+        lineage && lineage.mode !== "fork"
           ? {
-              parentSessionId:
-                forkParent?.parentSessionId ?? lineage!.parentSessionId,
-              origin: "fork" as const,
+              parentSessionId: lineage.parentSessionId,
+              origin: "subagent" as const,
             }
-          : wsId === IM_WORKSPACE_ID
-            ? { origin: "im" as const }
-            : undefined;
-    const identityMemberId = runtime.sessionIdentities.get(sessionId)?.memberId?.trim();
-    items.push({
-      sessionId,
-      updatedAt,
-      running: runtime.drain.isActive(sessionId),
-      blank,
-      cwd,
-      ...(wsId ? { workspaceId: wsId } : {}),
-      ...(wsRow?.title ? { workspaceTitle: wsRow.title } : {}),
-      agentPreset,
-      ...(parentOrigin ?? {}),
-      title: snap?.values.title ?? null,
-      ...(thread ? { mainline: thread.title, mainlineId: thread.id } : {}),
-      ...(sideline ? { sideline } : {}),
-      // Survives agent-home delete so sidebar 未分组 can stay on the 干员 lane.
-      ...(identityMemberId ? { memberId: identityMemberId } : {}),
-      ...(snap ? { projections: snapshotWireBlock(snap) } : {}),
-    });
+          : forkParent || (lineage && lineage.mode === "fork")
+            ? {
+                parentSessionId:
+                  forkParent?.parentSessionId ?? lineage!.parentSessionId,
+                origin: "fork" as const,
+              }
+            : wsId === IM_WORKSPACE_ID
+              ? { origin: "im" as const }
+              : undefined;
+      const identityMemberId = runtime.sessionIdentities.get(sessionId)?.memberId?.trim();
+      items.push({
+        sessionId,
+        updatedAt,
+        running: runtime.drain.isActive(sessionId),
+        blank,
+        cwd,
+        ...(wsId ? { workspaceId: wsId } : {}),
+        ...(wsRow?.title ? { workspaceTitle: wsRow.title } : {}),
+        agentPreset,
+        ...(parentOrigin ?? {}),
+        title: snap?.values.title ?? null,
+        ...(thread ? { mainline: thread.title, mainlineId: thread.id } : {}),
+        ...(sideline ? { sideline } : {}),
+        // Survives agent-home delete so sidebar 未分组 can stay on the 干员 lane.
+        ...(identityMemberId ? { memberId: identityMemberId } : {}),
+        ...(snap ? { projections: snapshotWireBlock(snap) } : {}),
+      });
+    } catch (err) {
+      // One bad row must not block boot (splash waits on list phase ready).
+      console.warn(
+        `[face] session.list: skipped row ${sessionId}:`,
+        err instanceof Error ? err.message : err,
+      );
+    }
     await maybeYieldListWork(slice);
   }
   throwIfListCancelled(slice.signal);
@@ -663,6 +667,14 @@ export const sessionHistory: FaceHandler = async (runtime, _rpcId, payload) => {
     // Resident eviction drops the in-memory allowlist; durable `path/allowlisted`
     // rows live in the log — refill before any tool path gate runs.
     runtime.pathAllowlist.hydrate(runtime.store, sessionId);
+    // First open may plant a fallback title when unbound. Skip when a 主线
+    // already owns the sidebar name (displayTitle prefers mainline).
+    if (beforeSeq === undefined) {
+      const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
+      if (!runtime.sessionThreads.bindOf(workspaceId, sessionId)) {
+        runtime.titles.ensureFallbackFromLog(sessionId);
+      }
+    }
   }
 
   const raw = paginateSessionHistory(
@@ -1863,6 +1875,26 @@ export const sessionRename: FaceHandler = async (runtime, _rpcId, payload) => {
   await ensureSessionHotWritable(runtime, sessionId);
   try {
     const { title, seq } = runtime.titles.rename(sessionId, titleRaw);
+    // Sidebar display prefers 主线 when bound (`displayTitleOf`). User rename
+    // must revise that pin too — otherwise the edit is invisible until unbind.
+    // AI `thread_upsert` still overrides later (mainline is the live title).
+    const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
+    const bind = runtime.sessionThreads.bindOf(workspaceId, sessionId);
+    if (bind) {
+      const prev = runtime.sessionThreads.get(workspaceId, bind.threadId);
+      const thread = runtime.sessionThreads.upsert(workspaceId, {
+        id: bind.threadId,
+        title,
+        ...(prev ? { brief: prev.brief } : {}),
+      });
+      if (thread) {
+        publishSessionThreads(
+          runtime,
+          workspaceId,
+          sessionIdsOnThread(runtime, workspaceId, thread.id),
+        );
+      }
+    }
     return { ok: true, value: { title, seq } };
   } catch (err) {
     if (err instanceof SessionTitleInvalidError) {

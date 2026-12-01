@@ -149,7 +149,11 @@ export class SessionManager {
   private readonly projectionStores = new Map<SessionId, ProjectionValueStore>()
   private summaries: SessionSummary[] = []
   private listState: 'idle' | 'loading' | 'error' = 'idle'
-  /** Arrival phase; the pending → ready edge fires on the first successful pull (see SessionListPhase). */
+  /**
+   * Arrival phase; the pending → ready edge fires on the first completed pull
+   * (ok or error). Boot splash waits on `ready` — a hard list failure must not
+   * leave the shell stuck on sessions-pending forever.
+   */
   private listPhase: SessionListPhase = 'pending'
   private listError: RpcError | null = null
   private listInflight: Promise<void> | null = null
@@ -526,12 +530,14 @@ export class SessionManager {
         } else {
           this.listState = 'error'
           this.listError = result.error
+          this.listPhase = 'ready'
         }
       } catch (error) {
         this.listState = 'error'
         const folded = transportError<never>(error)
         /* v8 ignore next -- the `? null` arm is unreachable: transportError always returns ok:false. */
         this.listError = folded.ok ? null : folded.error
+        this.listPhase = 'ready'
       } finally {
         this.listMutations = null
         this.listInflight = null

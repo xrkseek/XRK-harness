@@ -3,7 +3,11 @@ import type { ProjectionDefinition } from "../registry.js";
 
 export interface TitleProjectionState {
   readonly title: string | null;
-  /** User rename pins — automatic fallback must not overwrite. */
+  /**
+   * User rename pins this log title against automatic `fallback` appends.
+   * Does **not** block AI 主线 (`thread_upsert`): when bound, the sidebar
+   * shows mainline; both user rename and AI revise that pin as the live title.
+   */
   readonly pinned: boolean;
 }
 
@@ -31,6 +35,7 @@ export function createTitleProjectionUnit(): ProjectionDefinition<
     },
     apply(state, event: SessionEvent): TitleProjectionState {
       if (event.type !== "session/title") return state;
+      // user → pin (blocks later fallback only). fallback → soft title.
       if (event.source.kind === "user") {
         return { title: event.title, pinned: true };
       }
