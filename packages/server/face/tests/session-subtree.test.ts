@@ -14,6 +14,12 @@ import {
   wipeDurableSession,
 } from "../src/session-subtree.js";
 import type { FaceDrain } from "../src/context.js";
+import {
+  clearStatusSnapshotCache,
+  readStatusSnapshotCache,
+  writeStatusSnapshotCache,
+} from "../src/status-snapshot-cache.js";
+import type { SessionStatusSnapshot } from "../src/session-status.js";
 
 function drain(): FaceDrain {
   return {
@@ -257,6 +263,29 @@ describe("session subtree lifecycle", () => {
     expect(runtime.workspaces.workspaceIdOf(id)).toBe(workspaceId);
     await wipeDurableSession(runtime, id);
     expect(runtime.workspaces.workspaceIdOf(id)).toBeUndefined();
+  });
+
+  it("wipe drops sticky presence, humanSpoke, and status soft-poll cache", async () => {
+    const { store, runtime } = await freshRuntime();
+    const id = await createSession(runtime);
+    runtime.presence.set(id, { emotionId: "40", tips: "busy" });
+    runtime.sessionHumanSpoke.add(id);
+    runtime.markTurnUiIdle(id);
+    writeStatusSnapshotCache(id, "rev-wipe", {
+      sessionId: id,
+    } as SessionStatusSnapshot);
+    expect(runtime.presence.get(id)?.emotionId).toBe("40");
+    expect(runtime.isTurnUiIdle(id)).toBe(true);
+
+    // Orphan path: log already gone — wipe must still clear process-local rows.
+    store.delete?.(id);
+    await wipeDurableSession(runtime, id);
+
+    expect(runtime.presence.get(id)).toBeUndefined();
+    expect(runtime.sessionHumanSpoke.has(id)).toBe(false);
+    expect(runtime.isTurnUiIdle(id)).toBe(false);
+    expect(readStatusSnapshotCache(id, "rev-wipe")).toBeUndefined();
+    clearStatusSnapshotCache(id);
   });
 
   it("ensureSessionHotWritable restores archived registry before writes", async () => {

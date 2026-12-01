@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
-  IconBranchOutlineRegular, IconCheckOutlineRegular, IconCopyOutlineRegular, IconEditOutlineRegular,
+  IconBranchOutlineRegular, IconCheckOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconEditOutlineRegular,
   IconFolderOpenOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular, Tooltip, writeClipboard,
 } from '@xrkseek/client-ui-primitives'
 import type { ChatViewSlotProps } from '../contract/slots.ts'
@@ -124,14 +124,17 @@ export function MessageIconActions({
       </Tooltip>
       {extraActions}
       {(onEdit !== undefined || reserveEditDelete) && (
-        <Tooltip label={t('message.edit')} side="bottom">
+        <Tooltip
+          label={onEdit === undefined ? t('message.editUnavailable') : t('message.edit')}
+          side="bottom"
+        >
           <button
             type="button"
             className={css.action}
             aria-label={t('message.edit')}
             aria-disabled={onEdit === undefined || undefined}
             data-unavailable={onEdit === undefined || undefined}
-            onClick={onEdit}
+            onClick={onEdit === undefined ? undefined : onEdit}
           >
             <IconEditOutlineRegular />
           </button>
@@ -154,19 +157,23 @@ export function MessageIconActions({
       {onWithdraw !== undefined && (
         <Tooltip label={t('message.withdrawSteer')} side="bottom">
           <button type="button" className={css.action} aria-label={t('message.withdrawSteer')} onClick={onWithdraw}>
-            <IconTrashOutlineRegular />
+            {/* Close — not trash: withdraw ≠ delete-turn; same icon as delete was confusing. */}
+            <IconCloseOutlineRegular />
           </button>
         </Tooltip>
       )}
       {(onDelete !== undefined || reserveEditDelete) && (
-        <Tooltip label={t('message.delete')} side="bottom">
+        <Tooltip
+          label={onDelete === undefined ? t('message.deleteUnavailable') : t('message.delete')}
+          side="bottom"
+        >
           <button
             type="button"
             className={css.action}
             aria-label={t('message.delete')}
             aria-disabled={onDelete === undefined || undefined}
             data-unavailable={onDelete === undefined || undefined}
-            onClick={onDelete}
+            onClick={onDelete === undefined ? undefined : onDelete}
           >
             <IconTrashOutlineRegular />
           </button>

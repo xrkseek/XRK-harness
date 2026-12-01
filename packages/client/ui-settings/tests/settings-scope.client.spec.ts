@@ -232,7 +232,7 @@ describe('SettingsScopeController', () => {
       { namespace: 'ui-test' },
     )
     await scope.load()
-    await scope.set('preference', 'dark')
+    await expect(scope.set('preference', 'dark')).rejects.toThrow('settings write failed')
     expect(mutate).toHaveBeenCalledTimes(2)
     // Intermediate refresh may republish the same section; final Host truth wins.
     expect(scope.getSnapshot()).toMatchObject({ value: { preference: 'light' }, revision: 5 })
@@ -287,7 +287,7 @@ describe('SettingsScopeController', () => {
     })
   })
 
-  it('recovers a thrown write from Host state without retrying mutate', async () => {
+  it('recovers a thrown write from Host state then rejects for the caller', async () => {
     const describeCall = vi.fn()
       .mockResolvedValueOnce(described({ preference: 'system' }, 2))
       .mockResolvedValueOnce(described({ preference: 'light' }, 3))
@@ -298,7 +298,7 @@ describe('SettingsScopeController', () => {
     )
     const published = trackValues(scope)
     await scope.load()
-    await scope.set('preference', 'dark')
+    await expect(scope.set('preference', 'dark')).rejects.toThrow('settings write failed')
     expect(mutate).toHaveBeenCalledOnce()
     // Optimistic dark, then Host recovery read republishes light.
     expect(published.map(section => section?.preference)).toEqual([undefined, 'system', 'dark', 'light'])
@@ -455,7 +455,7 @@ describe('SettingsScopeController', () => {
     )
     await scope.load()
 
-    await scope.unset('preference')
+    await expect(scope.unset('preference')).rejects.toThrow('settings write failed')
 
     expect(mutate).toHaveBeenCalledTimes(2)
     expect(scope.getSnapshot()).toMatchObject({ value: { preference: 'light' }, revision: 5 })

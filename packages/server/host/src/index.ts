@@ -225,7 +225,12 @@ import type { HostLogger, HostSpawnOptions } from "./log.js";
 /** True while an unattended cron agent turn is running — skip cron tools to avoid recursion. */
 const cronAgentDepth = new AsyncLocalStorage<boolean>();
 
-export { createHostAgentCache, deferBusyAgentInvalidate, HOST_PLUGINS_KEY } from "./agent-cache.js";
+export {
+  createHostAgentCache,
+  deferBusyAgentInvalidate,
+  HOST_PLUGINS_KEY,
+  type AgentInvalidateOutcome,
+} from "./agent-cache.js";
 export type { InvalidateAllOpts } from "./agent-cache.js";
 export { createStandingToolRegistry } from "./standing-tools.js";
 export type { AgentResolveOpts, HostAgentCache } from "./agent-cache.js";
@@ -1688,16 +1693,22 @@ export function createHostManager(): HostManager {
           const prevMcpFp = workspaceMcpFpBySession.get(sessionId);
           const fpKey = `${wsId ?? ""}\0${mcpSessionRoot}\0${mcpHomeRoot}\0${workspaceMcpOverlay.fingerprint}`;
           if (prevMcpFp !== undefined && prevMcpFp !== fpKey) {
-            await deferBusyAgentInvalidate({
-              sessionId,
-              drainActive: drainActiveBox.isActive(sessionId),
-              busy: agentCache.isBusy(sessionId),
-              materializing: agentCache.isMaterializing(sessionId),
-              defer: (id) => {
-                pendingAgentInvalidate.add(id);
-              },
-              invalidate: (id) => agentCache.invalidate(id),
-            });
+            // Prefer Face invalidate so process-local Face maps stay in sync
+            // with agentCache (soft-defer still owned by Host invalidateAgent).
+            if (faceBox.runtime?.invalidateAgent) {
+              await faceBox.runtime.invalidateAgent(sessionId);
+            } else {
+              await deferBusyAgentInvalidate({
+                sessionId,
+                drainActive: drainActiveBox.isActive(sessionId),
+                busy: agentCache.isBusy(sessionId),
+                materializing: agentCache.isMaterializing(sessionId),
+                defer: (id) => {
+                  pendingAgentInvalidate.add(id);
+                },
+                invalidate: (id) => agentCache.invalidate(id),
+              });
+            }
           }
           workspaceMcpFpBySession.set(sessionId, fpKey);
         }
@@ -1706,16 +1717,20 @@ export function createHostManager(): HostManager {
           const fp = communityHostToolsFingerprint();
           const prev = communityToolsFpBySession.get(sessionId);
           if (prev !== undefined && prev !== fp) {
-            await deferBusyAgentInvalidate({
-              sessionId,
-              drainActive: drainActiveBox.isActive(sessionId),
-              busy: agentCache.isBusy(sessionId),
-              materializing: agentCache.isMaterializing(sessionId),
-              defer: (id) => {
-                pendingAgentInvalidate.add(id);
-              },
-              invalidate: (id) => agentCache.invalidate(id),
-            });
+            if (faceBox.runtime?.invalidateAgent) {
+              await faceBox.runtime.invalidateAgent(sessionId);
+            } else {
+              await deferBusyAgentInvalidate({
+                sessionId,
+                drainActive: drainActiveBox.isActive(sessionId),
+                busy: agentCache.isBusy(sessionId),
+                materializing: agentCache.isMaterializing(sessionId),
+                defer: (id) => {
+                  pendingAgentInvalidate.add(id);
+                },
+                invalidate: (id) => agentCache.invalidate(id),
+              });
+            }
           }
           communityToolsFpBySession.set(sessionId, fp);
         }
@@ -2400,9 +2415,21 @@ export function createHostManager(): HostManager {
                 // Invalidate this session if it was deferred mid-turn, then flush
                 // other pending ids that are idle (incl. parents held only to
                 // protect a nested busy child — see agent-cache onHold).
+                // Always go through Face `invalidateAgent` when present so
+                // rememberedTools / jobs / bands / queue fp are dropped with
+                // the AgentHandle — bare agentCache.invalidate left Face maps
+                // pointing at a disposed agent after soft-defer flush.
+                const disposePending = async (id: string): Promise<void> => {
+                  const faceRt = faceBox.runtime;
+                  if (faceRt?.invalidateAgent) {
+                    await faceRt.invalidateAgent(id, { force: true });
+                    return;
+                  }
+                  await agentCache.invalidate(id);
+                };
                 if (pendingAgentInvalidate.has(sid)) {
                   pendingAgentInvalidate.delete(sid);
-                  void agentCache.invalidate(sid).then(() => mcpDeferred.flush());
+                  void disposePending(sid).then(() => mcpDeferred.flush());
                 }
                 for (const pending of [...pendingAgentInvalidate]) {
                   if (pending === sid) continue;
@@ -2426,7 +2453,7 @@ export function createHostManager(): HostManager {
                     continue;
                   }
                   pendingAgentInvalidate.delete(pending);
-                  void agentCache.invalidate(pending);
+                  void disposePending(pending);
                 }
                 if (!pendingAgentInvalidate.has(sid)) {
                   void mcpDeferred.flush();
@@ -2931,6 +2958,11 @@ export function createHostManager(): HostManager {
             invalidate: (id) => agentCache.invalidate(id),
           }),
         onSessionFinalize: (sessionId) => {
+          // Wipe/archive ran cancel+finalize — drop soft-defer bookkeeping so a
+          // later drain-idle flush does not re-invalidate a gone session.
+          pendingAgentInvalidate.delete(sessionId);
+          workspaceMcpFpBySession.delete(sessionId);
+          communityToolsFpBySession.delete(sessionId);
           consolidateCuratedMemoryForSession(sessionId);
           sharedBrowser?.drop(sessionId);
         },

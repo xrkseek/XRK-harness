@@ -59,7 +59,8 @@ body {
   --dsw-static-neutral-bluish-400: rgb(173, 178, 184);
   --dsw-static-neutral-bluish-500: rgb(151, 157, 166);
   --dsw-static-neutral-bluish-50: rgb(249, 250, 251);
-  --dsw-static-neutral-bluish-600: rgb(129, 133, 140);
+  /* Light tertiary / caption ink — kept ≤ rgb(105,110,118) for WCAG AA on white. */
+  --dsw-static-neutral-bluish-600: rgb(105, 110, 118);
   --dsw-static-neutral-bluish-60: rgb(245, 246, 247);
   --dsw-static-neutral-bluish-700: rgb(97, 102, 107);
   --dsw-static-neutral-bluish-750: rgb(67, 69, 74);
@@ -155,9 +156,10 @@ body[data-ds-dark-theme] {
 
 body {
   --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
+  /* Real light elevation steps (were all pure white → flat chrome). */
   --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-00);
-  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-00);
+  --dsw-alias-bg-layer-2: var(--dsw-static-neutral-bluish-50);
+  --dsw-alias-bg-layer-3: var(--dsw-static-neutral-bluish-75);
   --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.24);
   --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.12);
   --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.48);
@@ -218,10 +220,10 @@ body {
   --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-00);
   --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-00);
   --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-1000);
-  --dsw-alias-label-quaternary: var(--dsw-static-neutral-bluish-500);
+  --dsw-alias-label-quaternary: var(--dsw-static-neutral-bluish-600);
   --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-700);
   --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-1000) 30%, transparent);
-  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-600);
+  --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-700);
   --dsw-alias-menu-icon: var(--dsw-static-neutral-bluish-800);
   --dsw-alias-line-secondary: var(--dsw-alias-border-l2);
   --dsw-alias-link: var(--dsw-alias-brand-primary);
@@ -229,6 +231,9 @@ body {
   /* Text-primary is the high-contrast foreground: outlines, focus rings and the
      tinted scrims AppFrame mixes from it all read as ink, not as a label. */
   --dsw-alias-text-primary: var(--dsw-alias-label-primary);
+  --dsw-alias-text-secondary: var(--dsw-alias-label-secondary);
+  --dsw-alias-bg-secondary: var(--dsw-alias-bg-overlay);
+  --dsw-alias-state-danger: var(--dsw-alias-state-error-primary);
   --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-50);
   --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-50);
@@ -347,7 +352,7 @@ body[data-ds-dark-theme] {
   --dsw-alias-label-primary-foreground: var(--dsw-static-neutral-bluish-1000);
   --dsw-alias-label-primary-inverted: var(--dsw-static-neutral-bluish-800);
   --dsw-alias-label-primary: var(--dsw-static-neutral-bluish-50);
-  --dsw-alias-label-quaternary: var(--dsw-static-neutral-bluish-500);
+  --dsw-alias-label-quaternary: var(--dsw-static-neutral-bluish-400);
   --dsw-alias-label-secondary: var(--dsw-static-neutral-bluish-300);
   --dsw-alias-label-shimmer: color-mix(in srgb, var(--dsw-static-neutral-00) 45%, transparent);
   --dsw-alias-label-tertiary: var(--dsw-static-neutral-bluish-400);
@@ -358,6 +363,9 @@ body[data-ds-dark-theme] {
   /* Text-primary is the high-contrast foreground: outlines, focus rings and the
      tinted scrims AppFrame mixes from it all read as ink, not as a label. */
   --dsw-alias-text-primary: var(--dsw-alias-label-primary);
+  --dsw-alias-text-secondary: var(--dsw-alias-label-secondary);
+  --dsw-alias-bg-secondary: var(--dsw-alias-bg-overlay);
+  --dsw-alias-state-danger: var(--dsw-alias-state-error-primary);
   --dsw-alias-markdown-citation: var(--dsw-static-neutral-bluish-800);
   --dsw-alias-markdown-code-block-banner: var(--dsw-static-neutral-bluish-850);
   --dsw-alias-markdown-code-block: var(--dsw-static-neutral-bluish-900);

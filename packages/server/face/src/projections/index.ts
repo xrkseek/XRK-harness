@@ -58,6 +58,7 @@ export {
   DEFAULT_TITLE_MAX_BYTES,
   fallbackSessionTitle,
   humanTitleSourceText,
+  looksLikePathTitle,
   softAttachmentTitleSource,
   normalizeSessionTitle,
   truncateTitleUtf8,

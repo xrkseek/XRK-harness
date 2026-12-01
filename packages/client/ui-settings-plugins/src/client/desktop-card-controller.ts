@@ -175,6 +175,7 @@ export class DesktopCardController {
     }).catch(() => {
       if (generation !== this.commitGeneration) return
       this.lastSyncedKey = ''
+      this.form.markFailed()
       this.maybeSyncEffects(this.store.getSnapshot())
     })
   }

@@ -35,6 +35,7 @@ import {
   newUserMessageId,
 } from "@xrkseek/protocol";
 import { createFaceBus, type FaceBus } from "./bus.js";
+import { createChunkMuxBatcher } from "./chunk-mux-batch.js";
 import type { FaceDrain, FaceDirectoryBackend, FacePendingUserEcho, FaceRuntime } from "./context.js";
 import { createFacePermissionAutoGate } from "./permission-auto.js";
 import { createFaceSeqClock, type FaceSeqClock } from "./seq.js";
@@ -69,6 +70,11 @@ import {
   lastAssistantBodyText,
   type SubagentStopReason,
 } from "./adapt/subagent-notice.js";
+import { hasDurableHandoffForCurrentStretch } from "./handoff-idempotent.js";
+import {
+  forgetModelSessionLive,
+  noteModelSessionLive,
+} from "./model-session-cap.js";
 import { resolveSessionModelSelection } from "./model-catalog.js";
 import { boundChildAnswer } from "./adapt/subagent-answer-bound.js";
 import { validateOutputAgainstSchema } from "./agent-team-output.js";
@@ -243,10 +249,14 @@ export interface CreateFaceRuntimeOptions {
   }>;
   /** Product-shell boot entries listed in inventory. */
   readonly webPlugins?: readonly FaceWebPlugin[];
+  /**
+   * Host may return `deferred` when soft-deferring a busy turn — Face keeps
+   * job/band/handoff maps until a later dispose reports `disposed` (or void).
+   */
   readonly invalidateAgent?: (
     sessionId: string,
     opts?: { readonly force?: boolean },
-  ) => void | Promise<void>;
+  ) => void | Promise<void | "deferred" | "disposed">;
   /**
    * Host Phase1 / teardown hook when a session leaves the live set
    * (archive). Optional — Host may also run consolidate on stop.
@@ -386,9 +396,13 @@ function admittedWasSteer(
  */
 export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntime {
   const bus = options.bus ?? createFaceBus();
+  const chunkMux = createChunkMuxBatcher();
   const seq = options.seq ?? createFaceSeqClock();
   const store = options.store;
   const originalAppend = store.append.bind(store);
+  const publishMuxNow = (frame: Parameters<typeof bus.publishMux>[0]): void => {
+    bus.publishMux(frame);
+  };
 
   const readEvents = (sessionId: string): readonly SessionEvent[] =>
     readSessionEvents(store, sessionId);
@@ -444,10 +458,48 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
 
   const rpcAdmitMap = new Map<string, string>();
   const admitRpcMap = new Map<string, string>();
+  /**
+   * admitId → sessionId so orphan wipe (log already gone) can still prune
+   * admit↔rpc pairs without scanning a deleted session log.
+   */
+  const admitSessionByAdmit = new Map<string, string>();
+  /** Handoff / notice steers — never enter pendingUserRpc; prune with admit map. */
+  const noticeAdmitIds = new Set<string>();
+  const forgetAdmitRpcPair = (admitId: string): void => {
+    const rpc = admitRpcMap.get(admitId);
+    admitRpcMap.delete(admitId);
+    admitSessionByAdmit.delete(admitId);
+    if (rpc) rpcAdmitMap.delete(rpc);
+    // Face wire rpcId and client requestId / echoRpc often differ — purge every
+    // reverse key that still points at this admit or the map leaks forever.
+    for (const [key, id] of [...rpcAdmitMap]) {
+      if (id === admitId) rpcAdmitMap.delete(key);
+    }
+    noticeAdmitIds.delete(admitId);
+  };
+  const rememberAdmitRpc = (
+    sessionId: string,
+    admitId: string,
+    echoRpc: string,
+    faceRpcId?: string,
+  ): void => {
+    admitRpcMap.set(admitId, echoRpc);
+    rpcAdmitMap.set(echoRpc, admitId);
+    if (faceRpcId && faceRpcId !== echoRpc) {
+      rpcAdmitMap.set(faceRpcId, admitId);
+    }
+    admitSessionByAdmit.set(admitId, sessionId);
+  };
+  /** Last published `session/queue` fingerprint per session (skip identical mux). */
+  const lastQueuePublishFp = new Map<string, string>();
   /** >0 while queue rewrite batches withdraw+re-admit (see withQueuePublishSuppressed). */
   let queuePublishSuppressDepth = 0;
   const pendingUserRpc = new Map<string, FacePendingUserEcho[]>();
   const sessionModels = new Map<
+    string,
+    { provider: string; model: string; reasoningEffort?: string }
+  >();
+  const sessionRouteFromLog = new Map<
     string,
     { provider: string; model: string; reasoningEffort?: string }
   >();
@@ -590,6 +642,12 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       pathAllowlist.forget(sessionId);
       clearStatusSnapshotCache(sessionId);
       costMeterRoutes.delete(sessionId);
+      lastQueuePublishFp.delete(sessionId);
+      // Cold eviction only — a still-running drain keeps its occupancy slot
+      // until onSessionDrainStatus(false) or wipeDurableSession.
+      if (!options.drain.isActive(sessionId)) {
+        forgetModelSessionLive(sessionId);
+      }
       // Keep sessionAgentPresets — pinned badge is tiny and disk-backed; dropping
       // it here desyncs Overview / header from the tools createAgent binds.
       sessionCwds.delete(sessionId);
@@ -610,7 +668,6 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
   const jobUnsubs = new Map<string, () => void>();
   /** Job ids already notified (or already settled at bind). */
   const reportedJobIds = new Map<string, Set<string>>();
-  const noticeAdmitIds = new Set<string>();
   /** Optimistic Stop: Status turnActive false while drain join still held. */
   const turnUiIdle = new Set<string>();
   /** Claude Code mods AbovePrompt watch aborts, by session. */
@@ -828,6 +885,18 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     if (!link || (link.mode !== "continuable" && link.mode !== "one-shot")) return;
     if (suppressSubagentCompletion.has(childSessionId)) return;
     if (reportedSubagentIdle.has(childSessionId)) return;
+    // Host restart clears memory sets; durable parent log still has the notice.
+    if (
+      hasDurableHandoffForCurrentStretch(
+        readEvents(link.parentSessionId),
+        childSessionId,
+        readEvents(childSessionId),
+      )
+    ) {
+      reportedSubagentIdle.add(childSessionId);
+      stopNoticeSent.add(childSessionId);
+      return;
+    }
     reportedSubagentIdle.add(childSessionId);
     subagents.notifyStop(link);
     const epoch = subagentIdleEpoch.get(childSessionId) ?? 0;
@@ -839,6 +908,16 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
         if (suppressSubagentCompletion.has(childSessionId)) return;
         if (!reportedSubagentIdle.has(childSessionId)) return;
         const events = readEvents(childSessionId);
+        // Re-check after async gap (another deliver may have landed).
+        if (
+          hasDurableHandoffForCurrentStretch(
+            readEvents(parentId),
+            childSessionId,
+            events,
+          )
+        ) {
+          return;
+        }
         // A seeded child's log starts with the parent's transcript: answer
         // extraction must slice at the fork boundary or the parent's own last
         // reply is reported as the child's. Mirrors the foreground path.
@@ -926,12 +1005,32 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       return;
     }
     if (stopNoticeSent.has(childSessionId)) return;
-    stopNoticeSent.add(childSessionId);
     const parentId = link.parentSessionId;
+    if (
+      hasDurableHandoffForCurrentStretch(
+        readEvents(parentId),
+        childSessionId,
+        readEvents(childSessionId),
+      )
+    ) {
+      stopNoticeSent.add(childSessionId);
+      reportedSubagentIdle.add(childSessionId);
+      return;
+    }
+    stopNoticeSent.add(childSessionId);
     void resolveAgent(parentId)
       .then((parent) => {
         if (!suppressSubagentCompletion.has(childSessionId)) return;
         const events = readEvents(childSessionId);
+        if (
+          hasDurableHandoffForCurrentStretch(
+            readEvents(parentId),
+            childSessionId,
+            events,
+          )
+        ) {
+          return;
+        }
         const owned = subagentOwnedEvents(link, events);
         const preview = lastAssistantBodyText(owned);
         const answer = preview
@@ -1389,25 +1488,40 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     return agent;
   };
 
+  const dropAgentFaceMaps = (sessionId: string): void => {
+    // Agent-handle-tied only. Session-log state (pendingUserRpc, meter route)
+    // survives soft remount / model switch / MCP overlay change — clearing
+    // pendingUserRpc here orphaned client echoes until the next Host boot
+    // rebuild (double bubble / stuck「发送中」). Wipe uses forgetSessionLocalState.
+    rememberedTools.delete(sessionId);
+    jobUnsubs.get(sessionId)?.();
+    jobUnsubs.delete(sessionId);
+    rememberedJobs.delete(sessionId);
+    reportedJobIds.delete(sessionId);
+    reportedSubagentIdle.delete(sessionId);
+    stopNoticeSent.delete(sessionId);
+    subagentIdleEpoch.delete(sessionId);
+    subagentIdleFailCount.delete(sessionId);
+    suppressSubagentCompletion.delete(sessionId);
+    lastQueuePublishFp.delete(sessionId);
+    // Do NOT forgetModelSessionLive here: soft remount /model /cwd while
+    // drain-active must keep the occupancy slot until idle or wipe.
+    bandAborts.get(sessionId)?.abort();
+    bandAborts.delete(sessionId);
+    rememberedBands.delete(sessionId);
+    lastBand.delete(sessionId);
+  };
+
   const invalidateAgent = options.invalidateAgent
     ? async (
       sessionId: string,
       opts?: { readonly force?: boolean },
     ) => {
-        rememberedTools.delete(sessionId);
-        jobUnsubs.get(sessionId)?.();
-        jobUnsubs.delete(sessionId);
-        rememberedJobs.delete(sessionId);
-        reportedJobIds.delete(sessionId);
-        reportedSubagentIdle.delete(sessionId);
-        subagentIdleEpoch.delete(sessionId);
-        subagentIdleFailCount.delete(sessionId);
-        suppressSubagentCompletion.delete(sessionId);
-        bandAborts.get(sessionId)?.abort();
-        bandAborts.delete(sessionId);
-        rememberedBands.delete(sessionId);
-        lastBand.delete(sessionId);
-        await options.invalidateAgent!(sessionId, opts);
+        // Soft-defer keeps the AgentHandle alive — drop Face maps only when
+        // Host actually disposed (or when the hook does not report outcome).
+        const outcome = await options.invalidateAgent!(sessionId, opts);
+        if (outcome === "deferred") return;
+        dropAgentFaceMaps(sessionId);
       }
     : undefined;
   if (invalidateAgent) {
@@ -1465,8 +1579,7 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
             ? { rpcId: admitted.rpcId }
             : {}),
         });
-        admitRpcMap.set(promoted.admitId, rpc);
-        rpcAdmitMap.set(rpc, promoted.admitId);
+        rememberAdmitRpc(id, promoted.admitId, rpc);
       }
       // Client submission echoes are human-UI only. Seat / handoff / plugin
       // promotes must not enqueue: the stamp gate below is human-only, so a
@@ -1507,6 +1620,13 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
         if (queue.length === 0) pendingUserRpc.delete(id);
         const primary = batch[0]?.rpc;
         const rest = batch.slice(1).map((item) => item.rpc);
+        // Echo identity is now durable on user/message — drop RAM maps so
+        // long-lived Hosts do not retain every historical admit↔rpc pair.
+        for (const item of batch) {
+          const admitId = rpcAdmitMap.get(item.rpc);
+          if (admitId) forgetAdmitRpcPair(admitId);
+          else rpcAdmitMap.delete(item.rpc);
+        }
         if (primary) {
           next = {
             ...next,
@@ -1600,11 +1720,19 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     // this attempt's request/header (cost-meter samples stay gated below).
     if (frozen.type === "request/header") {
       const route = routeFromRequestHeader(frozen);
-      if (route) costMeterRoutes.set(id, route);
+      if (route) {
+        costMeterRoutes.set(id, route);
+        const effort = frozen.header?.config?.reasoningEffort?.trim();
+        sessionRouteFromLog.set(id, {
+          provider: route.provider,
+          model: route.model,
+          ...(effort ? { reasoningEffort: effort } : {}),
+        });
+      }
     }
     const modelRoute =
       costMeterRoutes.get(id) ?? sessionModels.get(id);
-    bus.publishMux(
+    chunkMux.publish(
       toMuxSessionEvent(id, frozen, eventSeq, {
         sessionId: id,
         ids: wireIds,
@@ -1613,6 +1741,7 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
         getTool: (name) => getTool(id, name),
         ...(modelRoute ? { modelRoute } : {}),
       }),
+      publishMuxNow,
     );
     projections.drive(id, frozen, eventSeq);
     if (!replayingLog) {
@@ -1656,12 +1785,15 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     if (frozen.type === "prompt/promoted") {
       if (noticeAdmitIds.has(frozen.admitId)) {
         noticeAdmitIds.delete(frozen.admitId);
+        // Handoff / notice steers never enter pendingUserRpc — prune here.
+        forgetAdmitRpcPair(frozen.admitId);
       }
       // Human child follow-up → parent mirror only once this admit enters a step.
       flushOwnedSubagentUserPromptMirror(frozen.admitId, id);
     }
     if (frozen.type === "prompt/withdrawn") {
       dropOwnedSubagentUserPromptMirror(frozen.admitId);
+      forgetAdmitRpcPair(frozen.admitId);
     }
     if (
       frozen.type === "prompt/admitted" ||
@@ -1844,6 +1976,8 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     admitRpcMap,
     pendingUserRpc,
     sessionModels,
+    costMeterRoutes,
+    sessionRouteFromLog,
     sessionOpeners,
     sessionHumanSpoke,
     sessionAgentPresets,
@@ -1890,10 +2024,35 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     publishQueue(sessionId) {
       if (queuePublishSuppressDepth > 0) return;
       const pending = listPendingAdmits(readEvents(sessionId), sessionId);
+      const items = toQueueItems(pending, admitRpcMap);
+      // Fingerprint content itself (not just length) so same-length edits still
+      // republish — length-only skipped live queue text updates.
+      const fp = items
+        .map((item) => {
+          const rpc =
+            typeof item.message.source === "object" &&
+            item.message.source &&
+            "rpcId" in item.message.source
+              ? String(
+                  (item.message.source as { rpcId?: string }).rpcId ?? "",
+                )
+              : "";
+          const textBits = item.message.content
+            .map((block) =>
+              block.type === "text"
+                ? `${block.text.length}:${block.text}`
+                : `${block.type}:${block.attachment.attachmentId}`,
+            )
+            .join(",");
+          return `${item.id}:${item.placement}:${rpc}:${textBits}`;
+        })
+        .join("|");
+      if (lastQueuePublishFp.get(sessionId) === fp) return;
+      lastQueuePublishFp.set(sessionId, fp);
       bus.publishMux({
         type: "session/queue",
         sessionId,
-        items: toQueueItems(pending, admitRpcMap),
+        items,
       });
     },
     withQueuePublishSuppressed(fn) {
@@ -1924,6 +2083,46 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       const band = bandSnapshotFor(sessionId);
       if (band !== undefined) publishBand(sessionId, band);
     },
+    dropHeldChunkMux(sessionId) {
+      chunkMux.drop(sessionId);
+    },
+    forgetSessionLocalState(sessionId) {
+      // Wipe path: always drop agent Face maps even when soft-invalidate
+      // deferred the AgentHandle dispose (cancel should have idled first).
+      dropAgentFaceMaps(sessionId);
+      // Session-scoped (not agent-tied) — soft remount must not clear these.
+      pendingUserRpc.delete(sessionId);
+      costMeterRoutes.delete(sessionId);
+      toolArgMaps.clear(sessionId);
+      turnUiIdle.delete(sessionId);
+      clearStatusSnapshotCache(sessionId);
+      presence.forget(sessionId);
+      sessionHumanSpoke.delete(sessionId);
+      // Child wiped before promote — drop armed parent mirrors so a later
+      // promote on a recycled path cannot ghost-notify the boss.
+      for (const [admitId, pending] of pendingParentUserPromptMirrors) {
+        if (pending.childSessionId === sessionId) {
+          pendingParentUserPromptMirrors.delete(admitId);
+        }
+      }
+    },
+    forgetSessionAdmitMaps(sessionId) {
+      if (store.has(sessionId)) {
+        const events = readEvents(sessionId);
+        for (const row of listPendingAdmits(events, sessionId)) {
+          forgetAdmitRpcPair(row.admitId);
+        }
+        for (const row of listDanglingPromotedAdmits(events, sessionId)) {
+          forgetAdmitRpcPair(row.admitId);
+        }
+        return;
+      }
+      // Orphan wipe: log already gone — prune by side index.
+      for (const [admitId, sid] of [...admitSessionByAdmit]) {
+        if (sid === sessionId) forgetAdmitRpcPair(admitId);
+      }
+    },
+    rememberAdmitRpc,
     forkSession(sourceId, boundaryIndex, childId) {
       // Seed via store.seed (or originalAppend fallback): skip per-event mux /
       // title invent while copying a large prefix. Jump the mux watermark once,
@@ -1942,6 +2141,7 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       }
     },
     onSessionDrainStatus(sessionId, running) {
+      noteModelSessionLive(runtime, sessionId, running);
       if (running) {
         turnUiIdle.delete(sessionId);
         subagentIdleEpoch.set(
@@ -1992,8 +2192,18 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     }
     const pending = listPendingAdmits(events, sessionId);
     const dangling = listDanglingPromotedAdmits(events, sessionId);
-    rebuildAdmitRpcMaps(pending, { admitRpcMap, rpcAdmitMap });
-    rebuildAdmitRpcMaps(dangling, { admitRpcMap, rpcAdmitMap });
+    rebuildAdmitRpcMaps(pending, {
+      admitRpcMap,
+      rpcAdmitMap,
+      admitSessionByAdmit,
+      sessionId,
+    });
+    rebuildAdmitRpcMaps(dangling, {
+      admitRpcMap,
+      rpcAdmitMap,
+      admitSessionByAdmit,
+      sessionId,
+    });
     if (dangling.length > 0) {
       const echoes: FacePendingUserEcho[] = dangling
         .filter((row) => isHumanUserMessageSource(row.source))

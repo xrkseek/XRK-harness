@@ -16,8 +16,9 @@ import {
   type SpillStore,
 } from "./types.js";
 
-const DEFAULT_RETRIEVAL =
-  "Retrieve with read_file or grep on that path.";
+import { DEFAULT_SPILL_RETRIEVAL_HINT } from "./policy.js";
+
+const DEFAULT_RETRIEVAL = DEFAULT_SPILL_RETRIEVAL_HINT;
 
 export interface LocalSpillStoreOptions {
   readonly env?: NodeJS.ProcessEnv;

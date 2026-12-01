@@ -971,6 +971,7 @@ describe('coverage tails (branch duals)', () => {
       { id: 'no-base', cwd: '///' },
       { id: 'empty-cwd', cwd: '' },
       { id: 'named-cwd', cwd: '/home/u/function' },
+      { id: 'sess_mwz33enl_oqi9j4' },
     ])
     const { byId } = b.svc.list.getSnapshot()
     expect(byId[sid('no-base')]?.displayTitle).toBe('no-base')
@@ -978,6 +979,8 @@ describe('coverage tails (branch duals)', () => {
     // Untitled under a workspace folder must not mirror the group label.
     expect(byId[sid('named-cwd')]?.displayTitle).toBe('named-cwd')
     expect(byId[sid('no-base')]?.title).toBeUndefined()
+    // Bare product session ids collapse to a short readable tail.
+    expect(byId[sid('sess_mwz33enl_oqi9j4')]?.displayTitle).toBe('会话 · oqi9j4')
   })
 
   it('binding for an unknown session returns undefined and leaves the staged scope intact', async () => {

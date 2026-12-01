@@ -20,10 +20,11 @@ import { boundChildAnswer } from "./adapt/subagent-answer-bound.js";
 import {
   describeChildOutcome,
   formatDescribedChildOutcome,
-  lastAssistantBodyText,
 } from "./adapt/subagent-notice.js";
 import { isChildSessionActive } from "./external-agent-runtime.js";
+import { hasDurableHandoffForCurrentStretch } from "./handoff-idempotent.js";
 import { peerCollabHandoffSource } from "./message-source.js";
+import { peerAssistantReplyAfterAdmit } from "./peer-session-wait.js";
 
 export type PeerCollabWaitMode = "async" | "sync-promoted";
 
@@ -34,6 +35,10 @@ export type PeerCollabWaiter = {
   readonly mode: PeerCollabWaitMode;
   /** Idle epoch of the peer when armed (stale delivers drop). */
   readonly epoch: number;
+  /** Face admit id for the peer prompt this waiter is waiting on. */
+  readonly admitId?: string;
+  /** Echo rpc id stamped on the promoted peer `user/message`. */
+  readonly rpcId?: string;
 };
 
 /** Alias of `peerCollabHandoffSource` (durable handoff tag for peer → waiter). */
@@ -127,15 +132,21 @@ export class FacePeerCollabWaiters {
     readonly waiterSessionId: string;
     readonly seqAtSend: number;
     readonly mode?: PeerCollabWaitMode;
+    readonly admitId?: string;
+    readonly rpcId?: string;
   }): void {
     const peer = input.peerSessionId.trim();
     const waiter = input.waiterSessionId.trim();
     if (!peer || !waiter || peer === waiter) return;
+    const admitId = input.admitId?.trim();
+    const rpcId = input.rpcId?.trim();
     const row: PeerCollabWaiter = {
       waiterSessionId: waiter,
       seqAtSend: Math.max(0, Math.floor(input.seqAtSend)),
       mode: input.mode ?? "async",
       epoch: this.currentEpoch(peer),
+      ...(admitId ? { admitId } : {}),
+      ...(rpcId ? { rpcId } : {}),
     };
     const prev = this.byPeer.get(peer) ?? [];
     const next = prev.filter((w) => w.waiterSessionId !== waiter);
@@ -167,6 +178,21 @@ export class FacePeerCollabWaiters {
       if (next.length === 0) this.byPeer.delete(peer);
       else this.byPeer.set(peer, next);
     }
+  }
+
+  /**
+   * Session wipe / hard delete: drop arms where this id is peer or waiter and
+   * clear epoch / suppress / stop-dedup so a reused id cannot inherit them.
+   * Does not deliver stop/idle handoffs — the session is gone.
+   */
+  forgetSession(sessionId: string): void {
+    const id = sessionId.trim();
+    if (!id) return;
+    this.clearAsWaiter(id);
+    this.byPeer.delete(id);
+    this.epoch.delete(id);
+    this.suppressCompletion.delete(id);
+    this.stopSent.delete(id);
   }
 
   /** Stop path: suppress completion and snapshot waiters once. */
@@ -309,12 +335,16 @@ export function armPeerCollabAfterPrompt(input: {
   readonly waiterSessionId: string;
   readonly seqAtSend: number;
   readonly wait: boolean;
+  readonly admitId?: string;
+  readonly rpcId?: string;
 }): void {
   input.runtime.peerCollabWaiters.arm({
     peerSessionId: input.peerSessionId,
     waiterSessionId: input.waiterSessionId,
     seqAtSend: input.seqAtSend,
     mode: input.wait ? "sync-promoted" : "async",
+    ...(input.admitId ? { admitId: input.admitId } : {}),
+    ...(input.rpcId ? { rpcId: input.rpcId } : {}),
   });
   // Overview mutual 委派方: both sessions paint each other on the left stack.
   // Label `collab` (not auto-mesh `sibling`) so Status can include the edge.
@@ -324,11 +354,17 @@ export function armPeerCollabAfterPrompt(input: {
     "collab",
   );
   if (input.wait) return;
-  const slice = readSessionEvents(
-    input.runtime.store,
-    input.peerSessionId,
-  ).slice(Math.max(0, input.seqAtSend));
-  if (!lastAssistantBodyText(slice).trim()) return;
+  const events = readSessionEvents(input.runtime.store, input.peerSessionId);
+  if (
+    !peerAssistantReplyAfterAdmit(
+      events,
+      input.seqAtSend,
+      input.admitId,
+      input.rpcId,
+    )
+  ) {
+    return;
+  }
   deliverPeerCollabIdleHandoffs(input.runtime, input.peerSessionId);
 }
 
@@ -397,8 +433,29 @@ export function deliverPeerCollabIdleHandoffs(
   if (waiters.length === 0) return;
   const events = readSessionEvents(runtime.store, peerSessionId);
   for (const w of waiters) {
+    // Restart / re-arm can re-queue the same waiter×peer stretch; skip when
+    // the waiter log already carries a handoff for this peer idle stretch.
+    try {
+      const waiterEvents = readSessionEvents(runtime.store, w.waiterSessionId);
+      if (
+        hasDurableHandoffForCurrentStretch(
+          waiterEvents,
+          peerSessionId,
+          events,
+        )
+      ) {
+        continue;
+      }
+    } catch {
+      /* waiter session may be gone — still attempt deliver below */
+    }
     const slice = events.slice(w.seqAtSend);
-    const raw = lastAssistantBodyText(slice).trim();
+    const raw = peerAssistantReplyAfterAdmit(
+      events,
+      w.seqAtSend,
+      w.admitId,
+      w.rpcId,
+    );
     const answer = raw
       ? boundChildAnswer(w.waiterSessionId, peerSessionId, raw)
       : "";
@@ -408,16 +465,13 @@ export function deliverPeerCollabIdleHandoffs(
       answer,
       ...(outcome ? { outcomeLine: outcome } : {}),
     });
-    void runtime
-      .resolveAgent(w.waiterSessionId)
-      .then((agent) => {
-        agent.admit(text, {
-          delivery: "steer",
-          source: peerCollabNoticeSource(runtime, peerSessionId),
-        });
-        runtime.drain.wake(w.waiterSessionId);
-      })
-      .catch(() => undefined);
+    void deliverPeerCollabSteer(
+      runtime,
+      peerSessionId,
+      w.waiterSessionId,
+      text,
+      "idle",
+    );
   }
 }
 
@@ -430,8 +484,26 @@ export function deliverPeerCollabStopHandoffs(
   if (waiters.length === 0) return;
   const events = readSessionEvents(runtime.store, peerSessionId);
   for (const w of waiters) {
-    const slice = events.slice(w.seqAtSend);
-    const raw = lastAssistantBodyText(slice).trim();
+    try {
+      const waiterEvents = readSessionEvents(runtime.store, w.waiterSessionId);
+      if (
+        hasDurableHandoffForCurrentStretch(
+          waiterEvents,
+          peerSessionId,
+          events,
+        )
+      ) {
+        continue;
+      }
+    } catch {
+      /* waiter gone */
+    }
+    const raw = peerAssistantReplyAfterAdmit(
+      events,
+      w.seqAtSend,
+      w.admitId,
+      w.rpcId,
+    );
     const answer = raw
       ? boundChildAnswer(w.waiterSessionId, peerSessionId, raw)
       : "";
@@ -440,15 +512,70 @@ export function deliverPeerCollabStopHandoffs(
       why,
       answer,
     });
-    void runtime
-      .resolveAgent(w.waiterSessionId)
-      .then((agent) => {
-        agent.admit(text, {
-          delivery: "steer",
-          source: peerCollabNoticeSource(runtime, peerSessionId),
-        });
-        runtime.drain.wake(w.waiterSessionId);
-      })
-      .catch(() => undefined);
+    void deliverPeerCollabSteer(
+      runtime,
+      peerSessionId,
+      w.waiterSessionId,
+      text,
+      "stop",
+    );
+  }
+}
+
+/**
+ * Admit a peer handoff steer with one auto-retry (same posture as subagent
+ * completion). Peer is already idle/stopped — re-arm alone would never fire.
+ *
+ * Retry is gated by durable handoff: if the first attempt admitted but then
+ * failed on wake/resolve teardown, a blind retry would double-steer.
+ */
+async function deliverPeerCollabSteer(
+  runtime: FaceRuntime,
+  peerSessionId: string,
+  waiterSessionId: string,
+  text: string,
+  label: "idle" | "stop",
+): Promise<void> {
+  const attempt = async (): Promise<void> => {
+    const agent = await runtime.resolveAgent(waiterSessionId);
+    agent.admit(text, {
+      delivery: "steer",
+      source: peerCollabNoticeSource(runtime, peerSessionId),
+    });
+    runtime.drain.wake(waiterSessionId);
+  };
+  try {
+    await attempt();
+  } catch (err) {
+    console.warn(
+      `[peer-collab] ${label} handoff to ${waiterSessionId} failed:`,
+      err,
+    );
+    if (!runtime.store.has(waiterSessionId) || !runtime.store.has(peerSessionId)) {
+      return;
+    }
+    try {
+      const waiterEvents = readSessionEvents(runtime.store, waiterSessionId);
+      const peerEvents = readSessionEvents(runtime.store, peerSessionId);
+      if (
+        hasDurableHandoffForCurrentStretch(
+          waiterEvents,
+          peerSessionId,
+          peerEvents,
+        )
+      ) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    try {
+      await attempt();
+    } catch (err2) {
+      console.warn(
+        `[peer-collab] ${label} handoff retry to ${waiterSessionId} failed:`,
+        err2,
+      );
+    }
   }
 }

@@ -537,8 +537,9 @@ export async function loadMcpToolPlugins(options: {
       : {}),
   };
 
-  try {
-    for (const spec of options.specs) {
+  // Per-server isolation: one connect failure must not dispose siblings.
+  for (const spec of options.specs) {
+    try {
       plugins.push(
         await connectOneMcpPlugin(
           spec,
@@ -548,16 +549,12 @@ export async function loadMcpToolPlugins(options: {
           options.workspaceRoot,
         ),
       );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[host] MCP ${spec.serverName}: connect failed (${message}); keeping other servers`,
+      );
     }
-  } catch (err) {
-    for (const plugin of plugins) {
-      try {
-        await plugin.dispose?.();
-      } catch {
-        /* continue unwinding */
-      }
-    }
-    throw err;
   }
 
   return plugins;

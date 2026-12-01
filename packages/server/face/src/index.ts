@@ -374,6 +374,7 @@ export {
   type PeerCollabWaitMode,
   type PeerCollabWaiter,
 } from "./peer-collab-handoff.js";
+export { hasDurableHandoffForCurrentStretch } from "./handoff-idempotent.js";
 export {
   adoptLiveMemberIdentityPlaybook,
   normalizeIdentityPlaybook,
@@ -772,6 +773,9 @@ export {
   modelSessionCapProblem,
   reserveModelSessionSlot,
   countSessionsUsingModel,
+  noteModelSessionLive,
+  refreshModelSessionLiveRoute,
+  forgetModelSessionLive,
   resetModelSessionCapPendingForTests,
   type ModelSessionCapDetails,
   type ModelSessionQuota,

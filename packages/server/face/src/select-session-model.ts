@@ -13,7 +13,10 @@ import {
 } from "./session-model-store.js";
 import { resolveXrkHome } from "@xrkseek/server-config";
 import { resolveLlmForSelection } from "./llm-resolve.js";
-import { reserveModelSessionSlot } from "./model-session-cap.js";
+import {
+  refreshModelSessionLiveRoute,
+  reserveModelSessionSlot,
+} from "./model-session-cap.js";
 import {
   lookupCatalogModel,
   lookupModelContextWindow,
@@ -236,6 +239,8 @@ export async function selectSessionModel(
     };
   }
   runtime.sessionModels.set(sessionId, selected);
+  // Live occupancy index follows the pin without waiting for the next drain edge.
+  refreshModelSessionLiveRoute(runtime, sessionId);
   publishSelectedContextWindow(runtime, sessionId, selected);
   try {
     saveSessionModelSelection(

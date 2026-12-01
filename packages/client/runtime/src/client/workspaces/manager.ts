@@ -377,6 +377,22 @@ export class WorkspaceManager {
     })
   }
 
+  /**
+   * Undo {@link noteSessionAttached} when optimistic create fails before Host
+   * membership lands — otherwise the sidebar keeps a ghost id under the
+   * workspace until the next full refresh.
+   */
+  noteSessionDetached(workspaceId: WorkspaceId, sessionId: SessionId): void {
+    const index = this.items.findIndex(item => item.getSnapshot().view?.workspaceId === workspaceId)
+    const view = index === -1 ? undefined : this.items[index]?.getSnapshot().view
+    if (view === undefined || !view.sessionIds.includes(sessionId)) return
+    this.upsert({
+      ...view,
+      sessionIds: view.sessionIds.filter((id) => id !== sessionId),
+      updatedAt: new Date().toISOString(),
+    })
+  }
+
   /** Re-pull the baseline after each connection generation. */
   handleConnected(): void {
     void this.refresh()

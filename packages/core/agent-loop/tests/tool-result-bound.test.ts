@@ -56,7 +56,7 @@ describe("boundToolResultContent", () => {
     );
     expect(text).toMatch(/Full formatted result stored at:/);
     expect(text).toContain("middle omitted");
-    const match = text.match(/stored at: (.+?)\. Retrieve/);
+    const match = text.match(/stored at: (.+?)\. (?:Retrieve|Read)\b/);
     expect(match?.[1]).toBeTruthy();
     const file = match![1]!;
     spillFiles.push(file);
@@ -102,7 +102,7 @@ describe("boundToolResultContent", () => {
     expect(out.spilled).toBe(true);
     const text = out.content as string;
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(1_000);
-    const match = text.match(/stored at: (.+?)\. Retrieve/);
+    const match = text.match(/stored at: (.+?)\. (?:Retrieve|Read)\b/);
     expect(match?.[1]).toBeTruthy();
     spillFiles.push(match![1]!);
   });
@@ -122,7 +122,7 @@ describe("boundToolResultContent", () => {
     expect(out.spilled).toBe(true);
     const text = out.content as string;
     expect(Buffer.byteLength(text, "utf8")).toBeLessThanOrEqual(800);
-    const match = text.match(/stored at: (.+?)\. Retrieve/);
+    const match = text.match(/stored at: (.+?)\. (?:Retrieve|Read)\b/);
     expect(match?.[1]).toBe(saved);
     expect(text.replace(/\\/g, "/")).not.toContain("spill/tool-outputs");
   });

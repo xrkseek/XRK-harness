@@ -3,7 +3,10 @@ import { createMemorySessionStore } from "@xrkseek/core-session";
 import { dispatchFaceMethod } from "../src/dispatch.js";
 import {
   countSessionsUsingModel,
+  forgetModelSessionLive,
   modelSessionCapProblem,
+  noteModelSessionLive,
+  refreshModelSessionLiveRoute,
   reserveModelSessionSlot,
   resetModelSessionCapPendingForTests,
 } from "../src/model-session-cap.js";
@@ -63,6 +66,7 @@ describe("model session cap", () => {
     expect(first.result.ok).toBe(true);
     if (!first.result.ok) return;
     active.add(first.result.value.sessionId);
+    noteModelSessionLive(runtime, first.result.value.sessionId, true);
 
     const second = await dispatchFaceMethod(runtime, "session.create", "c2", {
       workspaceId: coding.workspaceId,
@@ -164,7 +168,10 @@ describe("model session cap", () => {
       model: "deepseek-flash",
     });
     expect(a.result.ok).toBe(true);
-    if (a.result.ok) active.add(a.result.value.sessionId);
+    if (a.result.ok) {
+      active.add(a.result.value.sessionId);
+      noteModelSessionLive(runtime, a.result.value.sessionId, true);
+    }
     const b = await dispatchFaceMethod(runtime, "session.create", "r2", {
       workspaceId: coding.workspaceId,
       agentPreset: "harness",
@@ -194,6 +201,7 @@ describe("model session cap", () => {
         model: "deepseek-flash",
       });
       active.add(id);
+      noteModelSessionLive(runtime, id, true);
       ids.push(id);
     }
     const target = { provider: "deepseek", model: "deepseek-v4-pro" };
@@ -208,6 +216,7 @@ describe("model session cap", () => {
         continue;
       }
       runtime.sessionModels.set(id, target);
+      refreshModelSessionLiveRoute(runtime, id);
       slot.release();
       admitted += 1;
     }
@@ -217,5 +226,65 @@ describe("model session cap", () => {
     expect(
       countSessionsUsingModel(runtime, "deepseek", "deepseek-flash"),
     ).toBe(9);
+  });
+
+  it("soft invalidateAgent while drain-active keeps the occupancy slot", async () => {
+    const store = createMemorySessionStore();
+    const active = new Set<string>();
+    const runtime = createBareFaceRuntime({
+      store,
+      drain: activeDrain(active),
+      invalidateAgent: async () => undefined,
+      resolveAgent: admittingAgentResolve(store),
+    });
+    runtime.settingsNamespaces.ensure("agent-loop").user = {
+      maxConcurrentModelSessions: 1,
+    };
+    const coding = runtime.workspaces.create(
+      `${runtime.workspaceRoot}/cap-inv`,
+    ).workspace;
+    const first = await dispatchFaceMethod(runtime, "session.create", "inv1", {
+      workspaceId: coding.workspaceId,
+      agentPreset: "harness",
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+    expect(first.result.ok).toBe(true);
+    if (!first.result.ok) return;
+    const id = first.result.value.sessionId;
+    active.add(id);
+    noteModelSessionLive(runtime, id, true);
+    expect(countSessionsUsingModel(runtime, "deepseek", "deepseek-flash")).toBe(1);
+
+    await runtime.invalidateAgent?.(id, { force: true });
+    expect(countSessionsUsingModel(runtime, "deepseek", "deepseek-flash")).toBe(1);
+
+    const second = await dispatchFaceMethod(runtime, "session.create", "inv2", {
+      workspaceId: coding.workspaceId,
+      agentPreset: "harness",
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+    expect(second.result.ok).toBe(false);
+  });
+
+  it("refresh re-indexes a drain-active session after the live map was dropped", () => {
+    const store = createMemorySessionStore();
+    const active = new Set<string>();
+    const runtime = createBareFaceRuntime({
+      store,
+      drain: activeDrain(active),
+    });
+    const id = store.create("reindex").id;
+    runtime.sessionModels.set(id, {
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+    active.add(id);
+    noteModelSessionLive(runtime, id, true);
+    forgetModelSessionLive(id);
+    expect(countSessionsUsingModel(runtime, "deepseek", "deepseek-flash")).toBe(0);
+    refreshModelSessionLiveRoute(runtime, id);
+    expect(countSessionsUsingModel(runtime, "deepseek", "deepseek-flash")).toBe(1);
   });
 });

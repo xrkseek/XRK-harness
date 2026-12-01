@@ -21,6 +21,7 @@ import type { FaceDrain } from "../src/context.js";
 import type { AgentHandle } from "@xrkseek/core-agent";
 import { ensureImWorkspace } from "../src/im-workspace-ensure.js";
 import { IM_WORKSPACE_ID } from "../src/im-workspace.js";
+import { noteModelSessionLive } from "../src/model-session-cap.js";
 
 function stubAgent(): AgentHandle {
   return {
@@ -150,12 +151,14 @@ describe("subagent tools", () => {
     });
     expect(waitBad.isError).toBe(true);
 
-    const waitOk = await tools.get("wait_agent")!.execute({
+    // Already-idle child with no completed turn must not look like success
+    // (dispose / never-started used to report "completed" with no isError).
+    const waitIdle = await tools.get("wait_agent")!.execute({
       agent_id: child,
       timeout_ms: 1000,
     });
-    expect(waitOk.isError).not.toBe(true);
-    expect(waitOk.content).toMatch(/wait_agent completed/);
+    expect(waitIdle.isError).toBe(true);
+    expect(waitIdle.content).toMatch(/wait_agent ended without a completed turn/);
 
     // Depth is informational only; spawn still works under the model cap.
     const deeper = createToolRegistry();
@@ -217,6 +220,8 @@ describe("subagent tools", () => {
     });
     active.add(childA);
     active.add(childB);
+    noteModelSessionLive(runtime, childA, true);
+    noteModelSessionLive(runtime, childB, true);
 
     const tools = createToolRegistry();
     bindSubagentTools(tools, {

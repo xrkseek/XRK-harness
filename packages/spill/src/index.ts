@@ -27,6 +27,8 @@ export {
 export {
   NO_SPILL_TOOLS,
   DEFAULT_SPILL_INLINE_BYTES,
+  SPILL_CHAR_THRESHOLD,
+  DEFAULT_SPILL_RETRIEVAL_HINT,
   resolveInlineBudget,
   utf8Bytes,
   utf8Prefix,

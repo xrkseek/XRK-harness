@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@xrkseek/protocol";
+import type { SessionEvent, UserMessageSource } from "@xrkseek/protocol";
 import {
   isHumanUserMessageSource,
   looksLikeAttachmentHandleCaption,
@@ -9,9 +9,18 @@ import {
   DEFAULT_TITLE_MAX_BYTES,
   fallbackSessionTitle,
   humanTitleSourceText,
+  looksLikePathTitle,
   normalizeSessionTitle,
   softAttachmentTitleSource,
 } from "./title-normalize.js";
+
+/** Human opener, or seat speech that can seed a readable sidebar title. */
+function isTitleCandidateSource(
+  source: UserMessageSource | undefined,
+): boolean {
+  if (isHumanUserMessageSource(source)) return true;
+  return source?.kind === "seat" && source.form === "speech";
+}
 
 export class SessionTitleInvalidError extends Error {
   override readonly name = "SessionTitleInvalidError";
@@ -91,8 +100,8 @@ export class FaceTitleController {
 
   /**
    * Repair / hydrate titles from the durable log:
-   * - no title yet → first human prose, else soft attachment filename
-   * - leaked handle-caption fallback → rewrite from prose / filename
+   * - no title yet → first human / seat-speech prose, else soft attachment name
+   * - leaked handle-caption or absolute-path fallback → rewrite from prose / name
    * Compaction can leave the opener off-transcript while the log still holds it.
    */
   ensureFallbackFromLog(sessionId: string): void {
@@ -107,19 +116,26 @@ export class FaceTitleController {
     }
     if (lastTitle !== undefined) {
       if (
-        lastTitle.source.kind === "fallback" &&
-        looksLikeAttachmentHandleCaption(lastTitle.title)
+        lastTitle.source.kind === "fallback"
+        && this.isLeakedFallbackTitle(lastTitle.title)
       ) {
         this.repairLeakedCaptionTitle(sessionId, events);
       }
       return;
     }
     const snap = this.projections.snapshot(sessionId);
-    if (snap.values.title) return;
+    const projected =
+      typeof snap.values.title === "string" ? snap.values.title : "";
+    if (projected) {
+      if (this.isLeakedFallbackTitle(projected)) {
+        this.repairLeakedCaptionTitle(sessionId, events);
+      }
+      return;
+    }
     for (let i = 0; i < events.length; i++) {
       const event = events[i]!;
       if (event.type !== "user/message") continue;
-      if (!isHumanUserMessageSource(event.source)) continue;
+      if (!isTitleCandidateSource(event.source)) continue;
       const prose = humanTitleSourceText(event.content);
       if (prose.trim() !== "") {
         this.maybeFallbackFromUserMessage(sessionId, i + 1, prose);
@@ -133,15 +149,22 @@ export class FaceTitleController {
     }
   }
 
+  private isLeakedFallbackTitle(title: string): boolean {
+    return looksLikeAttachmentHandleCaption(title) || looksLikePathTitle(title);
+  }
+
   /** Normalize + reject handle-caption leftovers after word/byte caps. */
   private deriveFallbackTitle(content: string): string {
     if (looksLikeAttachmentHandleCaption(content)) return "";
+    if (looksLikePathTitle(content)) return "";
     const title = fallbackSessionTitle(
       content,
       this.fallbackMaxWords,
       this.fallbackMaxBytes,
     );
-    if (!title || looksLikeAttachmentHandleCaption(title)) return "";
+    if (!title || looksLikeAttachmentHandleCaption(title) || looksLikePathTitle(title)) {
+      return "";
+    }
     return title;
   }
 
@@ -156,7 +179,7 @@ export class FaceTitleController {
     for (let i = 0; i < events.length; i++) {
       const event = events[i]!;
       if (event.type !== "user/message") continue;
-      if (!isHumanUserMessageSource(event.source)) continue;
+      if (!isTitleCandidateSource(event.source)) continue;
       const prose = humanTitleSourceText(event.content);
       const soft =
         prose.trim() !== "" ? prose : softAttachmentTitleSource(event.content);

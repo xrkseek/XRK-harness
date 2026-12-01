@@ -71,7 +71,10 @@ function wrapScope(scope: SettingsScope<unknown>): ConfigFormHandle {
       try {
         await scope.set(field, value)
         return scope.getSnapshot().writable
-      } catch {
+      } catch (error) {
+        // DSH ConfigForm.set is boolean-only; false means refused / failed.
+        // First-party cards use settingsScope directly and see the rejection.
+        console.warn('[configForms] set failed:', error)
         return false
       }
     },
@@ -79,7 +82,8 @@ function wrapScope(scope: SettingsScope<unknown>): ConfigFormHandle {
       try {
         await scope.unset(field)
         return scope.getSnapshot().writable
-      } catch {
+      } catch (error) {
+        console.warn('[configForms] unset failed:', error)
         return false
       }
     },
@@ -92,7 +96,8 @@ function wrapScope(scope: SettingsScope<unknown>): ConfigFormHandle {
         ))
         await scope.patch(pathOps)
         return scope.getSnapshot().writable
-      } catch {
+      } catch (error) {
+        console.warn('[configForms] mutate failed:', error)
         return false
       }
     },

@@ -64,16 +64,17 @@ export function routeFromRequestHeader(event: {
 export function lastRequestHeaderSelection(
   events: readonly Parameters<typeof routeFromRequestHeader>[0][],
 ): (FaceModelRoute & { reasoningEffort?: string }) | undefined {
-  let last: (FaceModelRoute & { reasoningEffort?: string }) | undefined;
-  for (const event of events) {
+  // Scan from the end — headers are last-wins and long logs are the hot path.
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i]!;
     const route = routeFromRequestHeader(event);
     if (!route) continue;
     const effort = event.header?.config?.reasoningEffort?.trim();
-    last = {
+    return {
       provider: route.provider,
       model: route.model,
       ...(effort ? { reasoningEffort: effort } : {}),
     };
   }
-  return last;
+  return undefined;
 }

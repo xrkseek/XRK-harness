@@ -17,33 +17,44 @@ export interface AgentResolveOpts {
   readonly parentSessionId?: string;
 }
 
+/** Outcome of {@link deferBusyAgentInvalidate} — Face drops maps only on dispose. */
+export type AgentInvalidateOutcome = "deferred" | "disposed";
+
 /**
- * Badge / cwd rebuilds share the settings rule: do not dispose a live turn
- * (or a mid-build materialize — `isBusy` is still false then). The caller
- * invalidates the deferred id once that session's drain goes idle.
+ * Badge / cwd / model rebuilds: never dispose a live turn. Soft-defer until
+ * drain idle (caller flushes `pendingAgentInvalidate`). Mid-build materialize
+ * is also protected unless `force` — worktree cwd bind awaits invalidate then
+ * prompts, so it must win over an in-flight create without cutting a busy turn.
  *
- * `force` is for intentional rebuilds that must win over an in-flight create
- * (isolated worktree cwd bind): those callers await invalidate then prompt.
+ * Returns `deferred` when the AgentHandle stays alive (Face must keep job /
+ * band / handoff maps); `disposed` after `invalidate` ran.
  */
-export function deferBusyAgentInvalidate(input: {
+export async function deferBusyAgentInvalidate(input: {
   readonly sessionId: string;
   readonly drainActive: boolean;
   readonly busy: boolean;
   /** True while {@link HostAgentCache.resolve} is still building this id. */
   readonly materializing?: boolean;
-  /** Tear down even while busy / draining / materializing. */
+  /**
+   * Win over an in-flight materialize only. Busy / draining sessions still
+   * soft-defer (turn/end flush) — never hard-cut mid-turn for route/cwd rebuild.
+   */
   readonly force?: boolean;
   readonly defer: (sessionId: string) => void;
   readonly invalidate: (sessionId: string) => Promise<void> | void;
-}): Promise<void> | void {
-  if (
-    !input.force
-    && (input.drainActive || input.busy || input.materializing === true)
-  ) {
+}): Promise<AgentInvalidateOutcome> {
+  // Live turn / drain always soft-defers — including former force:true callers
+  // (session model switch, cwd bind while a turn is running).
+  if (input.drainActive || input.busy) {
     input.defer(input.sessionId);
-    return;
+    return "deferred";
   }
-  return input.invalidate(input.sessionId);
+  if (!input.force && input.materializing === true) {
+    input.defer(input.sessionId);
+    return "deferred";
+  }
+  await input.invalidate(input.sessionId);
+  return "disposed";
 }
 
 export interface InvalidateAllOpts {

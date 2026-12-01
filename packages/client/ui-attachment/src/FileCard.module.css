@@ -112,7 +112,30 @@
 
 @media (pointer: coarse) {
   .remove {
+    /* Visible + ≥44px optical hit via padding without growing the card chrome. */
     opacity: 1;
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+    background: transparent;
+    color: var(--dsw-alias-button-contrast-fill, rgba(0, 0, 0, 0.72));
+  }
+
+  .remove::before {
+    content: '';
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    corner-shape: round;
+    background: var(--dsw-alias-button-contrast-fill, rgba(0, 0, 0, 0.72));
+  }
+
+  .remove > * {
+    position: relative;
+    z-index: 1;
+    color: var(--dsw-alias-label-primary-inverted, #fff);
   }
 }
 
@@ -160,12 +183,6 @@
 @keyframes file-card-progress {
   from { transform: translateX(-70%); }
   to { transform: translateX(220%); }
-}
-
-@media (pointer: coarse) {
-  .remove {
-    opacity: 1;
-  }
 }
 
 .cardFailed {

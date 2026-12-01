@@ -575,11 +575,19 @@ export function resolveSessionModelSelection(
   const override = runtime.sessionModels.get(sessionId);
   if (override) return override;
 
+  const cached = sessionId
+    ? runtime.sessionRouteFromLog.get(sessionId)
+    : undefined;
+  if (cached) return cached;
+
   if (sessionId && runtime.store.has(sessionId)) {
     const fromLog = lastRequestHeaderSelection(
       readSessionEvents(runtime.store, sessionId),
     );
-    if (fromLog) return fromLog;
+    if (fromLog) {
+      runtime.sessionRouteFromLog.set(sessionId, fromLog);
+      return fromLog;
+    }
   }
 
   const saved = resolveAgentDefaultModel(runtime);

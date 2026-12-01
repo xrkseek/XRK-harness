@@ -472,7 +472,10 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
   if (workspace) {
     publishWorkspaceChanged(runtime, workspace);
   }
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
+  // Debounced — create must not wait on workspaces.json I/O (perf create path).
+  void persistWorkspaceDoc(runtime, runtime.workspaces).catch(() => {
+    /* best-effort durable membership */
+  });
   // Only when New Session skipped blank reuse on a *live* chat (client passes
   // inheritFrom of a non-blank row). Ghost / blank inherit and plain creates
   // must not wipe sibling blanks — tests and multi-blank fixtures rely on that.
@@ -533,10 +536,9 @@ export const sessionList: FaceHandler = async (runtime) => {
         : runtime.projections.snapshot(sessionId, {
             keys: [...sessionListProjectionKeys(runtime.projections)],
           });
-    // Loaded sessions: backfill missing titles, and rewrite leaked handle-
-    // caption fallbacks (older logs / lost modelOnly) when prose or a
-    // filename is available. Hydrate skips live fallback; compacted openers
-    // can still leave reader text in the log.
+    // Loaded only: backfill / repair titles from the resident log. Do not
+    // force-hydrate every cold untitled row on list (O(N) full reads) — the
+    // client shortens bare sess_ ids, and open/history still runs fallback.
     if (loaded) {
       runtime.titles.ensureFallbackFromLog(sessionId);
       snap = runtime.projections.snapshot(sessionId, {
@@ -1104,8 +1106,15 @@ export const sessionPrompt: FaceHandler = async (runtime, rpcId, payload) => {
   const admitId = `admit_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const echoRpc =
     typeof p.requestId === "string" && p.requestId.length > 0 ? p.requestId : rpcId;
-  runtime.rpcAdmitMap.set(rpcId, admitId);
-  runtime.admitRpcMap.set(admitId, echoRpc);
+  // Echo identity (requestId) and Face wire rpcId often differ — remember both
+  // reverse keys so stamp / thread tools / wipe prune stay consistent.
+  if (runtime.rememberAdmitRpc) {
+    runtime.rememberAdmitRpc(sessionId, admitId, echoRpc, rpcId);
+  } else {
+    runtime.rpcAdmitMap.set(rpcId, admitId);
+    runtime.admitRpcMap.set(admitId, echoRpc);
+    if (echoRpc !== rpcId) runtime.rpcAdmitMap.set(echoRpc, admitId);
+  }
 
   /* Human spoke into a continuable child → mirror onto the parent seat.
    *
@@ -1932,7 +1941,13 @@ export const sessionUpdateQueue: FaceHandler = async (runtime, _rpcId, payload) 
   try {
     if (kind === "remove") {
       withdrawAdmit(runtime.store, sessionId, itemId);
+      // Purge echo + Face wire reverse keys (requestId often ≠ Face rpcId).
+      const rpc = runtime.admitRpcMap.get(itemId);
       runtime.admitRpcMap.delete(itemId);
+      if (rpc) runtime.rpcAdmitMap.delete(rpc);
+      for (const [key, id] of [...runtime.rpcAdmitMap]) {
+        if (id === itemId) runtime.rpcAdmitMap.delete(key);
+      }
     } else if (kind === "steer") {
       if (!runtime.drain.isActive(sessionId)) {
         return {

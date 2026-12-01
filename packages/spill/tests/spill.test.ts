@@ -14,6 +14,7 @@ import {
   parseSpillLocator,
   resetDefaultLocalSpillStore,
   SpillLocator,
+  SPILL_CHAR_THRESHOLD,
 } from "../src/index.js";
 
 let home: string | undefined;
@@ -96,7 +97,7 @@ describe("applySpillPolicy", () => {
     expect(out.spilled).toBe(true);
     expect(out.ref).toBeDefined();
     expect(out.content).toContain("Full formatted result stored at:");
-    expect(out.content).toContain("Retrieve with read_file");
+    expect(out.content).toContain("Read the full text with read_file");
     expect(out.content).toContain("[... middle omitted ...]");
     expect(Buffer.byteLength(out.content, "utf8")).toBeLessThanOrEqual(
       DEFAULT_SPILL_INLINE_BYTES,
@@ -140,10 +141,19 @@ describe("parseSpillLocator / formatSpillNotice", () => {
     const ref = {
       locator: SpillLocator("/tmp/spill/tool-outputs/a.txt"),
       bytes: 12,
-      retrievalHint: "Retrieve with read_file or grep on that path.",
+      retrievalHint:
+        "Read the full text with read_file (or grep) on that path before you answer — do not rely on this preview.",
     };
     const notice = formatSpillNotice({ omittedBytes: 100, ref });
     expect(parseSpillLocator(notice)).toBe("/tmp/spill/tool-outputs/a.txt");
+  });
+
+  it("parses legacy Retrieve hint", () => {
+    expect(
+      parseSpillLocator(
+        "Full formatted result stored at: /tmp/old.txt. Retrieve with read_file.\n\n",
+      ),
+    ).toBe("/tmp/old.txt");
   });
 
   it("parses pipeline marker", () => {
@@ -152,5 +162,23 @@ describe("parseSpillLocator / formatSpillNotice", () => {
         "full content saved to /x/spill/tool-outputs/z.txt ...",
       ),
     ).toBe("/x/spill/tool-outputs/z.txt");
+  });
+});
+
+describe("char-threshold spill (prune alignment)", () => {
+  it("spills when code points exceed SPILL_CHAR_THRESHOLD under the byte ceiling", () => {
+    const store = new LocalSpillStore({ env: process.env });
+    // CJK: over the 8192 char prune gate while still under the 64KiB byte ceiling.
+    const body = "中".repeat(SPILL_CHAR_THRESHOLD + 200);
+    expect(Buffer.byteLength(body, "utf8")).toBeLessThan(DEFAULT_SPILL_INLINE_BYTES);
+    const out = applySpillPolicy({
+      sessionId: "s-chars",
+      callId: "call_chars",
+      toolName: "bash",
+      plainText: body,
+      store,
+    });
+    expect(out.spilled).toBe(true);
+    expect(parseSpillLocator(out.content)).toBeTruthy();
   });
 });

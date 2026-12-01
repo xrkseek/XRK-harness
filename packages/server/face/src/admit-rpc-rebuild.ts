@@ -33,11 +33,17 @@ export function rebuildAdmitRpcMaps(
   maps: {
     readonly admitRpcMap: Map<string, string>;
     readonly rpcAdmitMap: Map<string, string>;
+    /** Optional: orphan-wipe index (admitId → sessionId). */
+    readonly admitSessionByAdmit?: Map<string, string>;
+    readonly sessionId?: string;
   },
 ): void {
   for (const row of pending) {
     const rpc = echoRpcForAdmit(row);
     maps.admitRpcMap.set(row.admitId, rpc);
     maps.rpcAdmitMap.set(rpc, row.admitId);
+    if (maps.admitSessionByAdmit && maps.sessionId) {
+      maps.admitSessionByAdmit.set(row.admitId, maps.sessionId);
+    }
   }
 }

@@ -11,8 +11,9 @@ import type { JSX } from 'react'
 import type {
   EditorConfig, LexicalNode, NodeKey, SerializedLexicalNode, Spread,
 } from 'lexical'
-import { DecoratorNode } from 'lexical'
+import { $getEditor, $getNodeByKey, DecoratorNode } from 'lexical'
 import type { ReferenceInsert } from '../../contract/draft-editor.ts'
+import { chipRemoveLabel } from './chip-labels.ts'
 import { ReferenceChip } from './ReferenceChip.tsx'
 
 /** JSON form of one chip (Lexical node serialization contract). */
@@ -185,11 +186,22 @@ export class ReferenceChipNode extends DecoratorNode<JSX.Element> {
 
   /** React face rendered into the host element by the decorator portal. */
   override decorate(): JSX.Element {
+    // Capture the editor while decorate() still runs inside an active update
+    // (same pattern as PastedTextNode — portals have no LexicalComposerContext).
+    const editor = $getEditor()
+    const key = this.getKey()
     return (
       <ReferenceChip
         label={this.__label}
         appearance={this.__appearance}
         invalid={this.__invalid}
+        removeLabel={chipRemoveLabel()}
+        onRemove={() => {
+          editor.update(() => {
+            const node = $getNodeByKey(key)
+            if ($isReferenceChipNode(node)) node.remove()
+          }, { discrete: true })
+        }}
       />
     )
   }

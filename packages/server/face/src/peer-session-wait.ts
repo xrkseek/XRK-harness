@@ -3,6 +3,7 @@
  * Shared by thread_message and workspace_session_prompt.
  */
 
+import type { SessionEvent } from "@xrkseek/protocol";
 import {
   readSessionEvents,
   sessionHasPendingSteer,
@@ -48,6 +49,44 @@ export type PeerWaitResult =
    */
   | { readonly yielded: true };
 
+/**
+ * Assistant text belonging to the admit we just sent — never the previous
+ * turn that settles after `seqAtSend` but before `prompt/promoted`.
+ */
+export function peerAssistantReplyAfterAdmit(
+  events: readonly SessionEvent[],
+  seqAtSend: number,
+  admitId?: string,
+  rpcId?: string,
+): string {
+  const slice = events.slice(Math.max(0, seqAtSend));
+  if (!admitId && !rpcId) return lastAssistantBodyText(slice).trim();
+
+  let floor = -1;
+  for (let i = 0; i < slice.length; i += 1) {
+    const ev = slice[i]!;
+    if (
+      admitId &&
+      ev.type === "prompt/promoted" &&
+      ev.admitId === admitId
+    ) {
+      floor = i + 1;
+      break;
+    }
+    if (
+      rpcId &&
+      ev.type === "user/message" &&
+      (ev.rpcId === rpcId || ev.rpcIds?.includes(rpcId))
+    ) {
+      floor = i + 1;
+      break;
+    }
+  }
+  // Admit not promoted yet — do not treat earlier/later-turn text as ours.
+  if (floor < 0) return "";
+  return lastAssistantBodyText(slice.slice(floor)).trim();
+}
+
 export async function waitForPeerAssistantReply(
   runtime: FaceRuntime,
   targetId: string,
@@ -62,11 +101,17 @@ export async function waitForPeerAssistantReply(
      * UI 「停止等待」 / steer soft-detach this wait.
      */
     readonly yieldSessionId?: string;
+    /** Face admit id from the peer `session.prompt` we are waiting on. */
+    readonly admitId?: string;
+    /** Echo rpc id stamped on the promoted `user/message`. */
+    readonly rpcId?: string;
   },
 ): Promise<PeerWaitResult> {
   const deadline = Date.now() + timeoutMs;
   const stillRunning = () => isChildSessionActive(runtime, targetId);
   const yieldSessionId = opts?.yieldSessionId?.trim() || "";
+  const admitId = opts?.admitId?.trim() || "";
+  const rpcId = opts?.rpcId?.trim() || "";
   const attachment = yieldSessionId
     ? runtime.waitYield.attach(yieldSessionId, {
         kind: "peer_wait",
@@ -75,8 +120,22 @@ export async function waitForPeerAssistantReply(
     : undefined;
   const pendingSteer = () =>
     Boolean(yieldSessionId && sessionHasPendingSteer(runtime.store, yieldSessionId));
+  const readReply = () => {
+    const events = readSessionEvents(runtime.store, targetId);
+    return {
+      events,
+      reply: peerAssistantReplyAfterAdmit(
+        events,
+        seqAtSend,
+        admitId || undefined,
+        rpcId || undefined,
+      ),
+    };
+  };
   try {
-    while (stillRunning() || Date.now() < deadline) {
+    // Deadline-only loop: idle peers with no reply must fail immediately
+    // (the old `stillRunning() ||` kept spinning until PEER_WAIT_DEFAULT_MS).
+    while (Date.now() < deadline) {
       if (signal?.aborted) {
         throw new DOMException("aborted", "AbortError");
       }
@@ -84,19 +143,21 @@ export async function waitForPeerAssistantReply(
         return { yielded: true };
       }
       if (opts?.shouldBreak?.()) return { mutualWait: true };
+
+      const { events, reply } = readReply();
+      if (reply) return { reply };
+
       if (!stillRunning()) {
-        const events = readSessionEvents(runtime.store, targetId);
-        if (events.length > seqAtSend) {
-          const reply = lastAssistantBodyText(events.slice(seqAtSend)).trim();
-          if (reply) return { reply };
-          if (Date.now() > deadline) break;
-        }
+        const slice = events.slice(Math.max(0, seqAtSend));
+        const detail = formatDescribedChildOutcome(describeChildOutcome(slice));
+        return {
+          error: `${targetId} stopped without an assistant reply (${detail})`,
+        };
       }
-      if (Date.now() > deadline) break;
+
       const remaining = Math.max(0, deadline - Date.now());
       const merged = mergeWaitSignals(signal, attachment?.signal);
       if (
-        stillRunning() &&
         runtime.drain.run &&
         !runtime.externalAgents.has(targetId)
       ) {
@@ -142,10 +203,9 @@ export async function waitForPeerAssistantReply(
         }
       }
     }
-    const events = readSessionEvents(runtime.store, targetId);
-    const slice = events.slice(seqAtSend);
-    const reply = lastAssistantBodyText(slice).trim();
+    const { events, reply } = readReply();
     if (reply) return { reply };
+    const slice = events.slice(Math.max(0, seqAtSend));
     const detail = formatDescribedChildOutcome(describeChildOutcome(slice));
     return {
       error: stillRunning()

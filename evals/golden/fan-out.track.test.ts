@@ -9,6 +9,7 @@ import type { AgentHandle } from "@xrkseek/core-agent";
 import {
   bindSubagentTools,
   createFaceRuntime,
+  noteModelSessionLive,
   type FaceDrain,
 } from "@xrkseek/server-face";
 
@@ -92,6 +93,8 @@ describe("golden/fan-out", () => {
     });
     active.add(childA);
     active.add(childB);
+    noteModelSessionLive(runtime, childA, true);
+    noteModelSessionLive(runtime, childB, true);
     expect(runtime.subagents.listDelegated(parent)).toHaveLength(2);
 
     const tools = createToolRegistry();

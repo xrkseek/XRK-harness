@@ -151,6 +151,20 @@ export interface FaceRuntime {
     { provider: string; model: string; reasoningEffort?: string }
   >;
   /**
+   * Last billed usage route for Status / cost meter (per-session). Cleared on
+   * wipe / invalidate so a reused id cannot inherit another session's route.
+   */
+  readonly costMeterRoutes: Map<string, { provider: string; model: string }>;
+  /**
+   * Last `request/header` route folded from the session log (per-session).
+   * Fills on first resolve miss; refreshed when a new header is appended.
+   * Avoids re-scanning long logs on every `session.models` / occupancy call.
+   */
+  readonly sessionRouteFromLog: Map<
+    string,
+    { provider: string; model: string; reasoningEffort?: string }
+  >;
+  /**
    * sessionId → roster member that opened / dispatched the session
    * (Overview 委派方 when not the human 老板 alone).
    */
@@ -379,11 +393,12 @@ export interface FaceRuntime {
   /**
    * Drop cached agent when preset / cwd changes (host wires). May be async
    * (compose dispose). `force` tears down even mid-materialize (worktree bind).
+   * Host soft-defer returns `deferred` so Face keeps maps until dispose.
    */
   invalidateAgent?(
     sessionId: string,
     opts?: { readonly force?: boolean },
-  ): void | Promise<void>;
+  ): void | Promise<void | "deferred" | "disposed">;
   /**
    * Session leaving the live set (archive / Host stop). Host may run curated-memory
    * Phase1 consolidate. Best-effort; failures must not block Face.
@@ -411,6 +426,30 @@ export interface FaceRuntime {
   autoReviewSlashPersist?(args: string): void;
   /** Publish store appends as mux session/event. */
   watchSession(sessionId: string): void;
+  /** Drop coalesced chunk-mux frames for a wiped session (no publish). */
+  dropHeldChunkMux?(sessionId: string): void;
+  /**
+   * Wipe-only: drop process-local accumulators that soft `invalidateAgent`
+   * must keep (tool-arg maps, turnUiIdle, sticky presence, status soft-poll).
+   * Resident eviction clears the same rows; model/cwd remount must not.
+   */
+  forgetSessionLocalState?(sessionId: string): void;
+  /**
+   * Wipe-only, before `store.delete`: drop admit↔rpc pairs (and notice admit
+   * marks) for this session's still-pending / dangling promotes. Also works
+   * after orphan wipe when the log is already gone (side index).
+   */
+  forgetSessionAdmitMaps?(sessionId: string): void;
+  /**
+   * Record admitId ↔ echo rpc (and optional Face wire rpcId when it differs).
+   * Keeps reverse map + session side index in sync for wipe / stamp.
+   */
+  rememberAdmitRpc?(
+    sessionId: string,
+    admitId: string,
+    echoRpc: string,
+    faceRpcId?: string,
+  ): void;
   publishQueue(sessionId: string): void;
   /**
    * Run `fn` without per-admit `session/queue` mux frames. Queue edit/steer

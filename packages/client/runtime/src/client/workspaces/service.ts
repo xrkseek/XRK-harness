@@ -9,6 +9,7 @@ import type { SnapshotStore } from '../contract/store.ts'
 import { createSnapshotStore } from '../contract/store.ts'
 import type { SessionsPort, SessionsPortList } from '../contract/sessions-port.ts'
 import type { IWorkspaces } from '../contract/workspaces.ts'
+import { mintClientSessionId } from '../sessions/service.ts'
 import { WorkspaceManager, type WorkspaceListPhase } from './manager.ts'
 
 /** Workspace list plus the two-baseline readiness and default-target projection. */
@@ -156,20 +157,34 @@ export class WorkspaceRuntime implements IWorkspaces {
       workspace.kind === 'agent-home' && typeof workspace.boundMemberId === 'string'
         ? workspace.boundMemberId.trim()
         : ''
+    // Preallocate paints the blank row before Host returns; await create so
+    // callers (startSession / initial selection) never open a ghost id, and
+    // create failures reject this promise instead of becoming unhandled.
+    const sessionId = mintClientSessionId()
+    this.manager.noteSessionAttached(workspaceId, sessionId)
     const attempt = this.sessions.create({
       workspaceId,
       localCwd: workspace.path,
+      sessionId,
       // A New Session opens from wherever the user was: carry that session's
       // effective model route over instead of making them pick again. Read
       // from the pre-create snapshot, so the new session cannot be its own source.
       ...(sessions.current === undefined ? {} : { inheritFrom: sessions.current }),
       ...(identityMemberId ? { memberId: identityMemberId } : {}),
     })
-      .then((sessionId) => {
-        // Create RPC and host/workspace-changed are unordered: pin membership
-        // locally so the new blank does not land in Ungrouped until the frame.
-        this.manager.noteSessionAttached(workspaceId, sessionId)
-        return sessionId
+      .then((id) => {
+        // Face usually echoes the preallocated id; if Host minted another,
+        // swap optimistic membership so the sidebar never keeps a ghost.
+        if (id !== sessionId) {
+          this.manager.noteSessionDetached(workspaceId, sessionId)
+          this.manager.noteSessionAttached(workspaceId, id)
+        }
+        return id
+      })
+      .catch((err) => {
+        // Create painted membership before Host ack; roll it back with the row.
+        this.manager.noteSessionDetached(workspaceId, sessionId)
+        throw err
       })
       .finally(() => { this.connecting.delete(workspaceId) })
     this.connecting.set(workspaceId, attempt)

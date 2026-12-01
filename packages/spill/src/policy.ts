@@ -12,6 +12,17 @@ export const NO_SPILL_TOOLS = new Set(["read_file", "read", "read_image"]);
 /** Default inline ceiling (UTF-8 bytes); Face may override. */
 export const DEFAULT_SPILL_INLINE_BYTES = 64_000;
 
+/**
+ * Spill when plain text exceeds this many Unicode code points even under the
+ * byte ceiling — aligned with `TOOL_RESULT_PRUNE_THRESHOLD_CHARS` so prune
+ * never strips the middle without a recoverable spill path.
+ */
+export const SPILL_CHAR_THRESHOLD = 8192;
+
+/** Imperative model-facing retrieval guidance (must stay parseable). */
+export const DEFAULT_SPILL_RETRIEVAL_HINT =
+  "Read the full text with read_file (or grep) on that path before you answer — do not rely on this preview.";
+
 export function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
 }
@@ -67,7 +78,7 @@ export function formatSpillNotice(args: {
   readonly alreadyPersisted?: boolean;
 }): string {
   const loc = String(args.ref.locator);
-  const hint = args.ref.retrievalHint.trim() || "Retrieve with read_file or grep on that path.";
+  const hint = args.ref.retrievalHint.trim() || DEFAULT_SPILL_RETRIEVAL_HINT;
   if (args.alreadyPersisted) {
     return `Full formatted result stored at: ${loc}. ${hint}\n\n`;
   }
@@ -85,7 +96,10 @@ export function parseSpillLocator(text: string): SpillLocator | undefined {
   const pipeline = text.match(
     /full content saved to (.+?)(?: \.\.\.| \.\.\.$|$)/m,
   );
-  const loop = text.match(/Full formatted result stored at: (.+?)\. Retrieve/);
+  // Hint may start with "Retrieve" (legacy) or "Read" (imperative).
+  const loop = text.match(
+    /Full formatted result stored at: (.+?)\. (?:Retrieve|Read)\b/,
+  );
   const loc = (pipeline?.[1] ?? loop?.[1])?.trim();
   return loc ? asSpillLocator(loc) : undefined;
 }
@@ -151,7 +165,8 @@ export function applySpillPolicy(
     return { content: input.plainText, spilled: false };
   }
   const total = utf8Bytes(input.plainText);
-  if (total <= maxInline) {
+  const charCount = Array.from(input.plainText).length;
+  if (total <= maxInline && charCount <= SPILL_CHAR_THRESHOLD) {
     return { content: input.plainText, spilled: false };
   }
 
@@ -165,7 +180,7 @@ export function applySpillPolicy(
     ref = {
       locator: asSpillLocator(saved),
       bytes: total,
-      retrievalHint: "Retrieve with read_file or grep on that path.",
+      retrievalHint: DEFAULT_SPILL_RETRIEVAL_HINT,
     };
   } else {
     if (typeof input.store.saveTextSync !== "function") {
@@ -186,13 +201,16 @@ export function applySpillPolicy(
     });
   }
 
+  // Char-threshold spills may still be under the byte ceiling; budget the
+  // inline notice+preview to the same maxInline (or total when smaller).
+  const fitBudget = Math.min(maxInline, Math.max(total, 1));
   const notice = formatSpillNotice({
-    omittedBytes: total - maxInline,
+    omittedBytes: Math.max(0, total - fitBudget),
     ref,
     alreadyPersisted,
   });
   return {
-    content: fitInlineNotice(notice, input.plainText, maxInline),
+    content: fitInlineNotice(notice, input.plainText, fitBudget),
     spilled: true,
     ref,
   };

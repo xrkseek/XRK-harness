@@ -268,12 +268,12 @@ export function ModelSelect(
   useEffect(() => {
     if (!open) return
     const closeOutside = (event: MouseEvent): void => {
-      if (directory.getSnapshot().status === 'selecting') return
+      // Selecting must not lock the menu — close cancels UI only; RPC keeps going.
       if (!containsSeat(event.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', closeOutside)
     return () => { document.removeEventListener('mousedown', closeOutside) }
-  }, [open, directory])
+  }, [open])
 
   useEffect(() => {
     const intent = paneFocus.current
@@ -366,11 +366,8 @@ export function ModelSelect(
   }
 
   const close = (restoreFocus = false): void => {
-    // Keep the menu open while selectModel is in flight so the waiting strip
-    // stays visible (DSH rc.2 "preparing · reduced wait"). Read the store
-    // (not the render-time `busy` flag) so settleSelection can close after
-    // the Host accepts — the promise resolves before React re-renders.
-    if (directory.getSnapshot().status === 'selecting') return
+    // Closing while selectModel is in flight only dismisses UI — the optimistic
+    // seat already shows the target model; RPC failure rolls back via directory.
     setOpen(false)
     setPane('root')
     setSearch('')

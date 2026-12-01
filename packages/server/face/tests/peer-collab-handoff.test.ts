@@ -70,6 +70,34 @@ describe("FacePeerCollabWaiters", () => {
     expect(w.listForPeer("peer-b")).toHaveLength(0);
   });
 
+  it("forgetSession drops peer arms, waiter arms, and stop-dedup state", () => {
+    const w = new FacePeerCollabWaiters();
+    w.arm({
+      peerSessionId: "gone",
+      waiterSessionId: "a",
+      seqAtSend: 1,
+    });
+    w.arm({
+      peerSessionId: "peer-b",
+      waiterSessionId: "gone",
+      seqAtSend: 2,
+    });
+    w.takeStopWaiters("gone");
+    expect(w.takeStopWaiters("gone")).toHaveLength(0);
+    w.forgetSession("gone");
+    expect(w.listForPeer("gone")).toHaveLength(0);
+    expect(w.listForPeer("peer-b")).toHaveLength(0);
+    // Stop-dedup cleared — a reused id can notify again.
+    w.arm({
+      peerSessionId: "gone",
+      waiterSessionId: "fresh",
+      seqAtSend: 0,
+    });
+    expect(w.takeStopWaiters("gone").map((x) => x.waiterSessionId)).toEqual([
+      "fresh",
+    ]);
+  });
+
   it("idle take clears waiters once; stop suppresses later idle", () => {
     const w = new FacePeerCollabWaiters();
     w.arm({

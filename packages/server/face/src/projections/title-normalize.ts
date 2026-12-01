@@ -109,3 +109,19 @@ export function softAttachmentTitleSource(content: MessageContent): string {
 
 export const DEFAULT_TITLE_MAX_BYTES = 120;
 export const DEFAULT_FALLBACK_MAX_WORDS = 8;
+
+/**
+ * Absolute paths (and WeChat/file dumps) must not become sidebar titles —
+ * they look like crashed ids and leak machine layout.
+ */
+export function looksLikePathTitle(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  if (/^[A-Za-z]:[\\/]/.test(t)) return true;
+  if (t.startsWith("\\\\")) return true;
+  if (t.startsWith("/Users/") || t.startsWith("/home/") || t.startsWith("/var/")) {
+    return true;
+  }
+  if (/\\Users\\|\/Users\//i.test(t) && /[\\/]/.test(t)) return true;
+  return false;
+}

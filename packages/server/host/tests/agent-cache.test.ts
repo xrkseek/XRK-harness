@@ -206,38 +206,68 @@ describe("deferBusyAgentInvalidate", () => {
       { id: "idle", drainActive: false, busy: false, materializing: false },
       { id: "both", drainActive: true, busy: true, materializing: false },
     ];
+    const outcomes: string[] = [];
     for (const row of sessions) {
+      outcomes.push(
+        await deferBusyAgentInvalidate({
+          sessionId: row.id,
+          drainActive: row.drainActive,
+          busy: row.busy,
+          materializing: row.materializing,
+          defer: (id) => deferred.push(id),
+          invalidate: async (id) => {
+            invalidated.push(id);
+          },
+        }),
+      );
+    }
+    expect(deferred).toEqual(["busy-turn", "draining", "building", "both"]);
+    expect(invalidated).toEqual(["idle"]);
+    expect(outcomes).toEqual([
+      "deferred",
+      "deferred",
+      "deferred",
+      "disposed",
+      "deferred",
+    ]);
+  });
+
+  it("force wins over materialize but still soft-defers a busy turn", async () => {
+    const deferred: string[] = [];
+    const invalidated: string[] = [];
+    expect(
       await deferBusyAgentInvalidate({
-        sessionId: row.id,
-        drainActive: row.drainActive,
-        busy: row.busy,
-        materializing: row.materializing,
+        sessionId: "building",
+        drainActive: false,
+        busy: false,
+        materializing: true,
+        force: true,
         defer: (id) => deferred.push(id),
         invalidate: async (id) => {
           invalidated.push(id);
         },
-      });
-    }
-    expect(deferred).toEqual(["busy-turn", "draining", "building", "both"]);
-    expect(invalidated).toEqual(["idle"]);
-  });
-
-  it("force tears down even while materializing", async () => {
-    const deferred: string[] = [];
-    const invalidated: string[] = [];
-    await deferBusyAgentInvalidate({
-      sessionId: "building",
-      drainActive: false,
-      busy: false,
-      materializing: true,
-      force: true,
-      defer: (id) => deferred.push(id),
-      invalidate: async (id) => {
-        invalidated.push(id);
-      },
-    });
+      }),
+    ).toBe("disposed");
     expect(deferred).toEqual([]);
     expect(invalidated).toEqual(["building"]);
+
+    deferred.length = 0;
+    invalidated.length = 0;
+    expect(
+      await deferBusyAgentInvalidate({
+        sessionId: "busy-turn",
+        drainActive: false,
+        busy: true,
+        materializing: false,
+        force: true,
+        defer: (id) => deferred.push(id),
+        invalidate: async (id) => {
+          invalidated.push(id);
+        },
+      }),
+    ).toBe("deferred");
+    expect(deferred).toEqual(["busy-turn"]);
+    expect(invalidated).toEqual([]);
   });
 });
 

@@ -18,7 +18,9 @@ import { dispatchFaceMethod } from "./dispatch.js";
 import { wipeDurableSession } from "./session-subtree.js";
 import { formatToolError } from "./face-error-text.js";
 import {
+  describeChildOutcome,
   formatChildOutcome,
+  formatDescribedChildOutcome,
   lastAssistantBodyText,
   lastModelRetryNotice,
 } from "./adapt/subagent-notice.js";
@@ -2583,14 +2585,45 @@ function createWaitAgentTool(
           }
         }
         const timedOut = stillRunning();
-        if (timedOut) promoteLiveTargets();
+        if (timedOut) {
+          promoteLiveTargets();
+          return {
+            content: statusLines(
+              `wait_agent timed out after ${timeoutMs}ms`,
+            ).join("\n"),
+            isError: true,
+          };
+        }
+        // Idle ≠ completed: dispose / abort / error / never-started must not
+        // report success (models otherwise treat a dead child as done).
+        let failed = false;
+        const outcomeBits: string[] = [];
+        for (const childId of targets) {
+          const childEvents = readSessionEvents(options.runtime.store, childId);
+          const outcome = describeChildOutcome(childEvents);
+          outcomeBits.push(
+            `${childId}: ${formatDescribedChildOutcome(outcome)}`,
+          );
+          if (
+            outcome.kind === "aborted" ||
+            outcome.kind === "error" ||
+            outcome.kind === "interrupted" ||
+            outcome.kind === "none" ||
+            outcome.kind === "blocked"
+          ) {
+            failed = true;
+          }
+        }
         return {
-          content: statusLines(
-            timedOut
-              ? `wait_agent timed out after ${timeoutMs}ms`
-              : `wait_agent completed (${timeoutMs}ms budget)`,
-          ).join("\n"),
-          ...(timedOut ? { isError: true } : {}),
+          content: [
+            ...statusLines(
+              failed
+                ? `wait_agent ended without a completed turn`
+                : `wait_agent completed (${timeoutMs}ms budget)`,
+            ),
+            ...outcomeBits,
+          ].join("\n"),
+          ...(failed ? { isError: true } : {}),
         };
       } finally {
         attachment.dispose();

@@ -682,10 +682,13 @@
   overflow-y: auto;
 }
 
-/* Settling (session replaying history): keep the composer seat visible so the
-   docked input does not flash away while the transcript catches up. Hero vs
-   docked layout still follows `heroChrome` above. */
+/* Settling (session replaying history): sticky bottom like active so the
+   seat does not jump to the column top once provenBlank no longer collapses
+   settling into hero. Hero chrome can still paint above. */
 .root[data-phase='settling'] .composerSeat {
+  position: sticky;
+  bottom: var(--xrk-keyboard-inset, 0px);
+  z-index: var(--ds-z-column-composer);
   visibility: visible;
 }
 

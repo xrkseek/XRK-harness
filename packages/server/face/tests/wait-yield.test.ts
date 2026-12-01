@@ -96,5 +96,16 @@ describe("WaitYieldHub", () => {
     expect(hub.isAttached("parent")).toBe(false);
     off();
   });
+
+  it("forgetSession aborts and drops the session row (wipe path)", () => {
+    const hub = createWaitYieldHub();
+    const a = hub.attach("gone", { kind: "peer_wait", label: "peer" });
+    expect(hub.isAttached("gone")).toBe(true);
+    hub.forgetSession("gone");
+    expect(a.signal.aborted).toBe(true);
+    expect(hub.isAttached("gone")).toBe(false);
+    expect(hub.snapshotLive()).toEqual([]);
+    expect(hub.yield("gone")).toBe(false);
+  });
 });
 

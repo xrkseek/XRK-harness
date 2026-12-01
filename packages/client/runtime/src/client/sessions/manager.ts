@@ -571,9 +571,39 @@ export class SessionManager {
   }
 
   /**
+   * Paint a blank list row before `session.create` returns so New Session is
+   * visible while the Host round-trip runs. Caller must pass the same id into
+   * {@link create}; failure paths call {@link dropOptimisticCreate}.
+   */
+  noteOptimisticCreate(summary: {
+    sessionId: SessionId
+    cwd?: string
+    agentPreset?: string
+  }): void {
+    this.recordMutation({
+      kind: 'upsert',
+      summary: {
+        sessionId: summary.sessionId,
+        updatedAt: Date.now(),
+        running: false,
+        blank: true,
+        ...(summary.cwd !== undefined ? { cwd: summary.cwd } : {}),
+        ...(summary.agentPreset !== undefined ? { agentPreset: summary.agentPreset } : {}),
+      },
+    })
+  }
+
+  /** Drop a provisional create row when Host rejected or transport failed. */
+  dropOptimisticCreate(sessionId: SessionId): void {
+    this.recordMutation({ kind: 'remove', sessionId })
+  }
+
+  /**
    * Contract session.create; on success merge into summaries immediately (no
    * wait for the next refresh). A created session is blank by definition
-   * (entity birth precedes the first message).
+   * (entity birth precedes the first message). Prefer
+   * {@link noteOptimisticCreate} with a preallocated id so the sidebar paints
+   * before this await returns.
    * @param opts - target workspace or working directory, plus an optional caller-owned id.
    * @returns the create result.
    */
@@ -621,10 +651,13 @@ export class SessionManager {
             running: false,
             blank: true,
           } })
+        } else if (opts.sessionId !== undefined) {
+          this.dropOptimisticCreate(opts.sessionId)
         }
       }
       return result
     } catch (error) {
+      if (opts.sessionId !== undefined) this.dropOptimisticCreate(opts.sessionId)
       return transportError(error)
     }
   }

@@ -267,7 +267,9 @@ describe('WorkspaceRuntime', () => {
     // Miss: beta has only a non-blank session → host create with workspaceId.
     api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh') }))
     await expect(workspaces.connectWorkspace(wid('beta'))).resolves.toBe('s-fresh')
-    expect(api.callsOf('session.create')).toEqual([{ workspaceId: 'beta' }])
+    expect(api.callsOf('session.create')).toEqual([
+      expect.objectContaining({ workspaceId: 'beta', sessionId: expect.any(String) }),
+    ])
     // Same guarantee on the create arm (draft hand-off writes the machine pre-open).
     expect(sessions.binding(sid('s-fresh'))).toBeDefined()
     // Optimistic membership: blank is under beta before host/workspace-changed.
@@ -281,7 +283,10 @@ describe('WorkspaceRuntime', () => {
     // never reused, a fresh accounted session is created instead.
     api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh-3') }))
     await expect(workspaces.connectWorkspace(wid('gamma'))).resolves.toBe('s-fresh-3')
-    expect(api.callsOf('session.create')).toEqual([{ workspaceId: 'beta' }, { workspaceId: 'gamma' }])
+    expect(api.callsOf('session.create')).toEqual([
+      expect.objectContaining({ workspaceId: 'beta', sessionId: expect.any(String) }),
+      expect.objectContaining({ workspaceId: 'gamma', sessionId: expect.any(String) }),
+    ])
 
     // Unknown workspace fails loud instead of silently creating in nowhere.
     await expect(workspaces.connectWorkspace(wid('ghost'))).rejects.toThrow(/unknown workspace ghost/)
@@ -315,7 +320,11 @@ describe('WorkspaceRuntime', () => {
     api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh') }))
     await expect(workspaces.connectWorkspace(wid('target'))).resolves.toBe('s-fresh')
     expect(api.callsOf('session.create')).toEqual([
-      { workspaceId: 'target', inheritFrom: sid('s-live') },
+      expect.objectContaining({
+        workspaceId: 'target',
+        inheritFrom: sid('s-live'),
+        sessionId: expect.any(String),
+      }),
     ])
   })
 
@@ -339,8 +348,42 @@ describe('WorkspaceRuntime', () => {
     api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh') }))
     await expect(workspaces.connectWorkspace(wid('alpha'))).resolves.toBe('s-fresh')
     expect(api.callsOf('session.create')).toEqual([
-      { workspaceId: 'alpha', inheritFrom: sid('s-live') },
+      expect.objectContaining({
+        workspaceId: 'alpha',
+        inheritFrom: sid('s-live'),
+        sessionId: expect.any(String),
+      }),
     ])
+  })
+
+  it('connectWorkspace rolls back optimistic membership when create fails', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [workspace('beta')] as never[],
+    }))
+    api.onList = () => Promise.resolve(ok({ items: [] as never[] }))
+    await Promise.all([workspaces.refresh(), sessions.refresh()])
+    await Promise.resolve()
+    const gate = deferred<Awaited<ReturnType<FakeApiClient['onCreate']>>>()
+    api.onCreate = () => gate.promise
+    const pending = workspaces.connectWorkspace(wid('beta'))
+    await Promise.resolve()
+    const optimisticIds = workspaces.list.getSnapshot().items
+      .find(item => item.workspaceId === wid('beta'))
+      ?.sessionIds ?? []
+    expect(optimisticIds.length).toBeGreaterThan(0)
+    const optimisticId = optimisticIds[0]!
+    gate.resolve(err({ code: 'internal', message: 'create failed', details: {} }))
+    await expect(pending).rejects.toThrow(/create failed|session create failed/)
+    expect(
+      workspaces.list.getSnapshot().items
+        .find(item => item.workspaceId === wid('beta'))
+        ?.sessionIds,
+    ).not.toContain(optimisticId)
+    expect(sessions.list.getSnapshot().byId[optimisticId]).toBeUndefined()
   })
 
   it('connectWorkspace does not reuse a blank subagent child', async () => {
@@ -364,7 +407,9 @@ describe('WorkspaceRuntime', () => {
     await Promise.resolve()
     api.onCreate = () => Promise.resolve(ok({ sessionId: sid('s-fresh') }))
     await expect(workspaces.connectWorkspace(wid('alpha'))).resolves.toBe('s-fresh')
-    expect(api.callsOf('session.create')).toEqual([{ workspaceId: 'alpha' }])
+    expect(api.callsOf('session.create')).toEqual([
+      expect.objectContaining({ workspaceId: 'alpha', sessionId: expect.any(String) }),
+    ])
   })
 
   it('a rejected first prompt keeps the blank session eligible for connectWorkspace reuse', async () => {
@@ -767,7 +812,9 @@ describe('startInitialSelection', () => {
     await b.sessions.refresh()
     // Store notifications and the connect round trip are microtask-batched.
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(b.api.callsOf('session.create')).toEqual([{ workspaceId: 'recent' }])
+    expect(b.api.callsOf('session.create')).toEqual([
+      expect.objectContaining({ workspaceId: 'recent', sessionId: expect.any(String) }),
+    ])
     expect(b.sessions.list.getSnapshot().current).toBe('s-new')
     stop()
   })

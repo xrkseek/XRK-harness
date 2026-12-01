@@ -12,6 +12,7 @@ import {
   createBareFaceRuntime,
   idleFaceDrain,
 } from "./helpers/bare-runtime.js";
+import { noteModelSessionLive } from "../src/model-session-cap.js";
 
 function bareRuntime(store = createMemorySessionStore()) {
   return createBareFaceRuntime({
@@ -166,6 +167,7 @@ describe("session status snapshot", () => {
       model: "deepseek-flash",
     });
     active.add(sessionId);
+    noteModelSessionLive(runtime, sessionId, true);
 
     const snap = buildSessionStatusSnapshot(runtime, sessionId);
     expect(snap.subagents.quota.maxDepth).toBe(0);

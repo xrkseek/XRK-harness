@@ -1329,6 +1329,17 @@ export function WorkspaceBrowser({
   } | null>(null)
   const [archiving, setArchiving] = useState(false)
   const [archiveError, setArchiveError] = useState<string | null>(null)
+  /** Toast for archive/pin failures outside the force-archive modal. */
+  const [actionToast, setActionToast] = useState<{ seq: number; text: string } | null>(null)
+  const actionToastSeq = useRef(0)
+  const showActionToast = useCallback((reason: unknown) => {
+    const detail = reason instanceof Error ? reason.message : String(reason)
+    actionToastSeq.current += 1
+    setActionToast({
+      seq: actionToastSeq.current,
+      text: t('actions.failed', { reason: detail || t('actions.failed.fallback') }),
+    })
+  }, [t])
   const closeArchive = () => {
     if (archiving) return
     setArchiveTarget(null)
@@ -1356,24 +1367,18 @@ export function WorkspaceBrowser({
         setArchiveError(null)
         return
       }
-      console.warn('session archive rejected:', reason)
+      showActionToast(reason)
     })
-  }, [archiveSession])
+  }, [archiveSession, showActionToast])
   const onSessionUnarchive = useCallback((sessionId: SessionNode['id']): void => {
-    unarchiveSession(sessionId).catch((reason: unknown) => {
-      console.warn('session unarchive rejected:', reason)
-    })
-  }, [unarchiveSession])
+    unarchiveSession(sessionId).catch(showActionToast)
+  }, [unarchiveSession, showActionToast])
   const onSessionPinToggle = useCallback((sessionId: SessionNode['id'], pinned: boolean): void => {
-    ;(pinned ? unpinSession : pinSession)(sessionId).catch((reason: unknown) => {
-      console.warn('session pin rejected:', reason)
-    })
-  }, [pinSession, unpinSession])
+    ;(pinned ? unpinSession : pinSession)(sessionId).catch(showActionToast)
+  }, [pinSession, unpinSession, showActionToast])
   const onWorkspacePinToggle = useCallback((workspaceId: WorkspaceId, pinned: boolean): void => {
-    ;(pinned ? unpinWorkspace : pinWorkspace)(workspaceId).catch((reason: unknown) => {
-      console.warn('workspace pin rejected:', reason)
-    })
-  }, [pinWorkspace, unpinWorkspace])
+    ;(pinned ? unpinWorkspace : pinWorkspace)(workspaceId).catch(showActionToast)
+  }, [pinWorkspace, unpinWorkspace, showActionToast])
 
   // Fork can take a while on large logs (Host seed + open). Keep a simple
   // blocking chrome so the sidebar stays responsive to the eye.
@@ -2156,6 +2161,14 @@ export function WorkspaceBrowser({
           text={notReadyToast.text}
           icon={<IconWarningOutlineRegular size={16} />}
           onDone={() => { setNotReadyToast(null) }}
+        />
+      ) : null}
+      {actionToast !== null ? (
+        <Toast
+          key={`action-${actionToast.seq}`}
+          text={actionToast.text}
+          icon={<IconWarningOutlineRegular size={16} />}
+          onDone={() => { setActionToast(null) }}
         />
       ) : null}
     </div>

@@ -17,6 +17,7 @@ import { dispatchFaceMethod } from "./dispatch.js";
 import { clearSessionModelSelection, sessionModelsPath } from "./session-model-store.js";
 import { forgetSessionOpenerState } from "./session-opener.js";
 import { unpinSessionAgentPreset } from "./session-agent-preset.js";
+import { forgetModelSessionLive } from "./model-session-cap.js";
 import { persistWorkspaceDoc } from "./workspace-store.js";
 
 async function cancelSession(runtime: FaceRuntime, sessionId: string, tag: string): Promise<void> {
@@ -76,21 +77,30 @@ export async function wipeDurableSession(
   const reclaim = options.reclaim !== false;
   const publishSets = options.publishSets !== false;
 
-  if (runtime.store.has(sessionId) && typeof runtime.store.delete === "function") {
+  const deleteSession = runtime.store.delete?.bind(runtime.store);
+  const hadStore = runtime.store.has(sessionId) && deleteSession !== undefined;
+  if (hadStore) {
     await cancelSession(runtime, sessionId, "wipe");
     try {
       await runtime.onSessionFinalize?.(sessionId);
     } catch {
       /* Host Phase1 */
     }
-    runtime.externalAgents.detach(sessionId);
-    runtime.forkLineage.detach(sessionId);
-    try {
-      await runtime.invalidateAgent?.(sessionId);
-    } catch {
-      /* ignore */
-    }
-    runtime.store.delete(sessionId);
+  }
+  // Detach + invalidate even when the log row is already gone (orphan wipe
+  // after a partial store.delete) so agent/job/band maps cannot stick.
+  runtime.externalAgents.detach(sessionId);
+  runtime.forkLineage.detach(sessionId);
+  try {
+    await runtime.invalidateAgent?.(sessionId);
+  } catch {
+    /* ignore */
+  }
+  // Always prune admit↔rpc (log path or orphan side index) before/without
+  // delete — orphan wipe after a partial store.delete must not leave pairs.
+  runtime.forgetSessionAdmitMaps?.(sessionId);
+  if (hadStore && deleteSession) {
+    deleteSession(sessionId);
     if (reclaim) {
       try {
         runtime.store.reclaimStorage?.();
@@ -103,12 +113,15 @@ export async function wipeDurableSession(
   runtime.subagents.detach(sessionId);
   runtime.agentTeams.removeNode(sessionId);
   runtime.agentTeamTasks.forgetByChild(sessionId);
+  runtime.peerCollabWaiters.forgetSession(sessionId);
+  runtime.waitYield.forgetSession(sessionId);
+  runtime.pendingUserRpc.delete(sessionId);
   forgetSessionProcessCaches(sessionId);
   const sets = runtime.workspaces.forgetSession(sessionId);
   runtime.sessionIdentities.forget(sessionId);
 
   if (persistWorkspace) {
-    await persistWorkspaceDoc(runtime, runtime.workspaces);
+    await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   }
 
   runtime.listProjectionCache.forget(sessionId);
@@ -118,6 +131,11 @@ export async function wipeDurableSession(
   runtime.toolDisclosure.forget(sessionId);
   runtime.pathAllowlist.forget(sessionId);
   runtime.sessionModels.delete(sessionId);
+  runtime.sessionRouteFromLog.delete(sessionId);
+  runtime.costMeterRoutes.delete(sessionId);
+  forgetModelSessionLive(sessionId);
+  runtime.dropHeldChunkMux?.(sessionId);
+  runtime.forgetSessionLocalState?.(sessionId);
   forgetSessionOpenerState(runtime, sessionId);
   try {
     clearSessionModelSelection(
@@ -313,7 +331,7 @@ export async function pruneOrphanDelegatedSessions(
         /* reclaim optional */
       }
     }
-    await persistWorkspaceDoc(runtime, runtime.workspaces);
+    await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
     publishListedWorkspaceSets(runtime);
   }
   // Drop stale links whose child is fully gone (parent may still be live).
@@ -348,7 +366,7 @@ export async function ensureSessionHotWritable(
   if (archived) {
     runtime.workspaces.unarchiveSession(sessionId);
     unarchiveDelegatedDescendants(runtime, sessionId);
-    await persistWorkspaceDoc(runtime, runtime.workspaces);
+    await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
     publishListedWorkspaceSets(runtime);
   }
   return true;
@@ -440,7 +458,7 @@ export async function pruneExcessBlankSessions(
         /* reclaim optional */
       }
     }
-    await persistWorkspaceDoc(runtime, runtime.workspaces);
+    await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
     publishListedWorkspaceSets(runtime);
   }
   return wiped;

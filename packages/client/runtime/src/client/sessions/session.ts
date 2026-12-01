@@ -45,6 +45,15 @@ export const PAGE_MESSAGES = 50
 /** Larger page size while jumping the rail through unloaded history. */
 export const JUMP_PAGE_MESSAGES = 200
 
+/**
+ * After Host drops a previously-listed rpcId, wait this long for durable
+ * `user/message` before treating the echo as orphaned (Host restart / missed stamp).
+ */
+export const HOST_QUEUE_GRACE_MS = 1_500
+
+/** Absolute ceiling for any pending submission echo — last-resort ghost kill. */
+export const SUBMISSION_TTL_MS = 30_000
+
 /** Manager-owned observers of a Session object's local state edges. */
 export interface SessionOptions {
   /** Catalog-discovered address selecting non-activating subagent transport. */
@@ -126,14 +135,18 @@ export class Session implements SessionFace {
     awaitingHost: boolean
     /** True after Host accepted the prompt RPC (queue/durable should follow). */
     accepted: boolean
+    /** Wall-clock mint time — global TTL retires echoes Host never stamped. */
+    readonly mintedAt: number
   }>()
   /**
    * RpcIds once observed in a Host `session/queue` snapshot for this mux
-   * generation. Used to hand off local queued echoes when Host drops the row
-   * (FIFO claim) without retiring them. Cleared on `session/subscribed` so a
-   * post-restart baseline can orphan echoes Host will never claim again.
+   * generation (value = first-seen wall clock). Used to hand off local queued
+   * / steering echoes when Host drops the row without retiring them. Cleared
+   * on `session/subscribed` so a post-restart baseline can orphan echoes Host
+   * will never claim again. Stale entries past {@link HOST_QUEUE_GRACE_MS}
+   * no longer block orphan retirement.
    */
-  private readonly hostQueuedRpcIds = new Set<string>()
+  private readonly hostQueuedRpcIds = new Map<string, number>()
   /** Session-owned business Context engine over the contiguous raw window. */
   private readonly conversation: ConversationNodeAssembler
   private running = false
@@ -230,6 +243,8 @@ export class Session implements SessionFace {
       )
       : new ConversationNodeAssembler(options.conversation.events, options.conversation.views)
     this.notifier = new Notifier(() => {
+      // Sweep TTL ghosts before publishing — frame dirties keep the timer armed.
+      this.expireStaleSubmissions()
       if (!this.skipConversationFlush) {
         this.drainDeferredStreamAppends()
         this.conversation.flush()
@@ -300,6 +315,7 @@ export class Session implements SessionFace {
       retiring: false,
       awaitingHost: true,
       accepted: false,
+      mintedAt: Date.now(),
     })
     this.promptAttempted = true
     // Soft sync notify: paint the pending echo on this keydown without forcing
@@ -315,6 +331,8 @@ export class Session implements SessionFace {
       this.skipConversationFlush = true
       this.notifier.markFrameDirty()
     }
+    // Arm a frame so the global submission TTL can fire without waiting on mux.
+    this.notifier.markFrameDirty()
     return { requestId, abandon: () => { this.retireFailedSubmission(requestId) } }
   }
 
@@ -547,8 +565,9 @@ export class Session implements SessionFace {
   async yieldWait(): Promise<RpcResult<{ accepted: true; detached: boolean }>> {
     try {
       const result = (await this.api.sessions.yieldWait({ sessionId: this.sessionId })).result
-      // Optimistic dock clear — host also publishes active:null after yield.
-      if (result.ok && result.value.detached) this.handleWaitYield(null)
+      // Clear dock on any accepted RPC — detached:false means hub was already
+      // empty (stale UI); leaving the button lit made 「停止等待」 look broken.
+      if (result.ok) this.handleWaitYield(null)
       return result
     } catch (error) {
       return transportError(error)
@@ -1395,10 +1414,11 @@ export class Session implements SessionFace {
    */
   private observeSubmissionQueue(): void {
     const byRpc = new Map<string, QueuedMessage>()
+    const now = Date.now()
     for (const row of this.queueMirror.snapshot()) {
       if (row.rpcId === undefined) continue
       byRpc.set(row.rpcId, row)
-      this.hostQueuedRpcIds.add(row.rpcId)
+      if (!this.hostQueuedRpcIds.has(row.rpcId)) this.hostQueuedRpcIds.set(row.rpcId, now)
     }
     if (this.pendingSubmissions.length === 0 || byRpc.size === 0) return
     let changed = false
@@ -1444,12 +1464,13 @@ export class Session implements SessionFace {
   }
 
   /**
-   * When Host drops a previously-seen queued row (FIFO claim), promote the
-   * local echo to `transcript` so ChatView keeps painting until durable
-   * `user/message` retires it. Do **not** retire here: that left a claim→
-   * durable hole (dock empty + ChatView ignores queued). Explicit user
-   * delete retires via {@link updateQueue}. Pre-admit echoes (never seen
-   * on Host this mux generation) are untouched; `session/subscribed` clears
+   * When Host drops a previously-seen queued / steering row (FIFO claim or
+   * promote into the running step), promote the local echo to `transcript`
+   * so ChatView keeps painting until durable `user/message` retires it —
+   * and so the「插队中」chrome does not outlive admission. Do **not** retire
+   * here: that left a claim→durable hole. Explicit user delete retires via
+   * {@link updateQueue}. Pre-admit echoes (never seen on Host this mux
+   * generation) are untouched; `session/subscribed` clears
    * {@link hostQueuedRpcIds} so a later empty baseline can orphan them.
    */
   private handoffDroppedQueueSubmissions(): void {
@@ -1460,7 +1481,7 @@ export class Session implements SessionFace {
     }
     let changed = false
     const next = this.pendingSubmissions.map((echo) => {
-      if (echo.placement !== 'queued') return echo
+      if (echo.placement !== 'queued' && echo.placement !== 'steering') return echo
       if (!this.hostQueuedRpcIds.has(echo.requestId) || present.has(echo.requestId)) {
         return echo
       }
@@ -1490,6 +1511,7 @@ export class Session implements SessionFace {
    */
   private retireOrphanSubmissions(): void {
     if (this.pendingSubmissions.length === 0) return
+    const now = Date.now()
     const hostRpcs = new Set<string>()
     for (const row of this.queueMirror.snapshot()) {
       if (row.rpcId !== undefined) hostRpcs.add(row.rpcId)
@@ -1513,11 +1535,38 @@ export class Session implements SessionFace {
       if (settlement === undefined || settlement.retiring) continue
       if (settlement.awaitingHost || !settlement.accepted) continue
       if (hostRpcs.has(echo.requestId) || durableRpcs.has(echo.requestId)) continue
-      // Still in this mux generation's Host-queue memory: FIFO claim handed
-      // the echo to transcript; wait for durable `user/message` retirement.
-      if (this.hostQueuedRpcIds.has(echo.requestId)) continue
+      // Still in this mux generation's Host-queue memory within the grace
+      // window: FIFO claim handed the echo to transcript; wait for durable
+      // `user/message`. Past grace, Host never stamped this echo — retire.
+      const queuedAt = this.hostQueuedRpcIds.get(echo.requestId)
+      if (queuedAt !== undefined && now - queuedAt < HOST_QUEUE_GRACE_MS) continue
       this.retireFailedSubmission(echo.requestId)
     }
+  }
+
+  /**
+   * Last-resort TTL: drop accepted echoes that never received a durable stamp
+   * (Host restart mid-handoff, coalesced rpcIds, missed rewrite). Called from
+   * the frame notifier so ghosts cannot survive without mux traffic.
+   */
+  private expireStaleSubmissions(): void {
+    if (this.submissionSettlements.size === 0) return
+    const now = Date.now()
+    let armed = false
+    for (const [requestId, settlement] of this.submissionSettlements) {
+      if (settlement.retiring) continue
+      if (now - settlement.mintedAt < SUBMISSION_TTL_MS) {
+        armed = true
+        continue
+      }
+      // Still awaiting Host admit — leave it; transport abort paths retire it.
+      if (settlement.awaitingHost && !settlement.accepted) {
+        armed = true
+        continue
+      }
+      this.retireFailedSubmission(requestId)
+    }
+    if (armed) this.notifier.markFrameDirty()
   }
 
   /**

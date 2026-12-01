@@ -255,7 +255,8 @@ export function bindSessionThreadTools(
       const fromTitle = selfThread
         ? runtime.sessionThreads.get(selfWs, selfThread.threadId)?.title
         : undefined;
-      const rpcId = `tool-th-msg-${sessionId}-${targetId}`;
+      // Monotonic suffix so repeated A→B steers do not collide in rpcAdmitMap.
+      const rpcId = `tool-th-msg-${sessionId}-${targetId}-${Date.now().toString(36)}`;
       const seqAtSend = readSessionEvents(runtime.store, targetId).length;
       const wait = a.wait !== false;
       const prompted = await dispatchFaceMethod(
@@ -284,6 +285,7 @@ export function bindSessionThreadTools(
       if (!prompted.result.ok) {
         return { content: formatToolError(prompted.result.error), isError: true };
       }
+      const admitId = runtime.rpcAdmitMap.get(rpcId);
       // One channel with subagent courier×handoff: arm always; sync success clears.
       armPeerCollabAfterPrompt({
         runtime,
@@ -291,6 +293,8 @@ export function bindSessionThreadTools(
         waiterSessionId: sessionId,
         seqAtSend,
         wait,
+        ...(admitId ? { admitId } : {}),
+        rpcId,
       });
       if (!wait) {
         return { content: `delivered to ${targetId} (steer)` };
@@ -316,6 +320,8 @@ export function bindSessionThreadTools(
           signal,
           {
             yieldSessionId: sessionId,
+            ...(admitId ? { admitId } : {}),
+            rpcId,
             shouldBreak: () =>
               breakMutualPeerSyncWait({
                 runtime,

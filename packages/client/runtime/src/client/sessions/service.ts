@@ -27,7 +27,7 @@ import type {
 } from '@xrkseek/xrk-api-remotes/client'
 // Value import from the inline-safe wire layer (not the connection plugin):
 // plugin-to-plugin value imports are a bundle purity error.
-import { SESSION_SEARCH_RESULT_LIMIT } from '@xrkseek/xrk-host-apiproxy/api'
+import { randomUuid, SESSION_SEARCH_RESULT_LIMIT } from '@xrkseek/xrk-host-apiproxy/api'
 import type {
   HostObservable, SessionMaybeProvideInfo, SessionProvideInfo,
 } from '@xrkseek/client-ui-slots'
@@ -193,9 +193,10 @@ export function workspaceTitleOf(cwd: string): string {
 
 /**
  * Display title: when a 主线 is bound, prefer `seat · 主线` (干员名 · 主线);
- * else durable title (first user message), then the raw id. Do **not** fall
- * back to the cwd basename — that duplicates the workspace group label when
- * the opener was compacted away before a title event landed.
+ * else durable title (first user message). Do **not** fall back to the cwd
+ * basename — that duplicates the workspace group label when the opener was
+ * compacted away before a title event landed. Bare `sess_*` ids collapse to a
+ * short tail so the sidebar does not look like a crash dump.
  */
 function displayTitleOf(
   title: string | undefined,
@@ -213,6 +214,8 @@ function displayTitleOf(
     return main
   }
   if (title !== undefined && title !== '') return title
+  const bare = /^sess_[a-z0-9]+_([a-z0-9]+)$/i.exec(id)
+  if (bare?.[1] && bare[1].length >= 4) return `会话 · ${bare[1]}`
   return id
 }
 
@@ -616,11 +619,26 @@ export class SessionRuntime implements ISessions {
     memberId?: string
   } = {}): Promise<SessionId> {
     const staged = opts.agentPreset ?? this.createAgentPresetProvider?.()
+    const agentPreset = staged !== undefined && staged.trim() !== '' ? staged.trim() : undefined
+    // Preallocate so the sidebar paints a blank row before Host returns.
+    const sessionId = (opts.sessionId ?? mintClientSessionId()) as SessionId
+    const cwd = opts.cwd ?? opts.localCwd
+    this.manager.noteOptimisticCreate({
+      sessionId,
+      ...(cwd !== undefined ? { cwd } : {}),
+      ...(agentPreset !== undefined ? { agentPreset } : {}),
+    })
+    this.projectList()
     const result = await this.manager.create({
       ...opts,
-      ...(staged !== undefined && staged.trim() !== '' ? { agentPreset: staged.trim() } : {}),
+      sessionId,
+      ...(agentPreset !== undefined ? { agentPreset } : {}),
     })
-    if (!result.ok) throw new SessionCreateError(result.error, opts.sessionId)
+    if (!result.ok) {
+      this.manager.dropOptimisticCreate(sessionId)
+      this.projectList()
+      throw new SessionCreateError(result.error, sessionId)
+    }
     this.projectList()
     return result.value.sessionId
   }
@@ -1088,4 +1106,9 @@ export class SessionRuntime implements ISessions {
       }
     }
   }
+}
+
+/** Client-minted session id Host `session.create` accepts as `sessionId`. */
+export function mintClientSessionId(): SessionId {
+  return `sess_${Date.now().toString(36)}_${randomUuid().replace(/-/g, '').slice(0, 6)}` as SessionId
 }

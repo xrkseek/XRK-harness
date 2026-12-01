@@ -8,6 +8,9 @@
  * `max` past chats (or accumulated empty tabs) on the default free model.
  * Parallel admits still cannot overshoot via `reserveModelSessionSlot`
  * pending credits across `await` gaps.
+ *
+ * Live occupancy is an in-memory index updated from drain status / route
+ * pin / wipe — not a full `store.list()` scan on every create.
  */
 
 import type { FaceRuntime } from "./context.js";
@@ -26,6 +29,11 @@ export const DEFAULT_MAX_CONCURRENT_MODEL_SESSIONS = 5;
 
 /** In-flight admits that have not yet appeared on `store.list()`. */
 const pendingByRoute = new Map<string, number>();
+
+/** sessionId → routeKey while drain-active (and not archived). */
+const liveSessionRoute = new Map<string, string>();
+/** routeKey → live session count. */
+const liveByRoute = new Map<string, number>();
 
 export function routeKey(provider: string, model: string): string {
   return `${provider.trim()}\0${model.trim()}`;
@@ -83,10 +91,74 @@ export function resolveModelSessionCap(
   return base;
 }
 
-function isLiveSession(runtime: FaceRuntime, sessionId: string): boolean {
-  if (!runtime.store.has(sessionId)) return false;
-  if (runtime.workspaces.isArchived(sessionId)) return false;
-  return runtime.drain.isActive(sessionId);
+function incLiveRoute(key: string): void {
+  liveByRoute.set(key, (liveByRoute.get(key) ?? 0) + 1);
+}
+
+function decLiveRoute(key: string): void {
+  const n = liveByRoute.get(key) ?? 0;
+  if (n <= 1) liveByRoute.delete(key);
+  else liveByRoute.set(key, n - 1);
+}
+
+function clearLiveSession(sessionId: string): void {
+  const prev = liveSessionRoute.get(sessionId);
+  if (prev === undefined) return;
+  liveSessionRoute.delete(sessionId);
+  decLiveRoute(prev);
+}
+
+/**
+ * Drain went running / idle — keep the O(1) occupancy index in sync.
+ * Call from {@link FaceRuntime.onSessionDrainStatus}.
+ */
+export function noteModelSessionLive(
+  runtime: FaceRuntime,
+  sessionId: string,
+  running: boolean,
+): void {
+  const id = sessionId.trim();
+  if (!id) return;
+  if (!running) {
+    clearLiveSession(id);
+    return;
+  }
+  if (!runtime.store.has(id) || runtime.workspaces.isArchived(id)) {
+    clearLiveSession(id);
+    return;
+  }
+  const sel = resolveSessionModelSelection(runtime, id);
+  const key = routeKey(sel.provider, sel.model);
+  if (!key.trim() || key === "\0") {
+    clearLiveSession(id);
+    return;
+  }
+  const prev = liveSessionRoute.get(id);
+  if (prev === key) return;
+  if (prev !== undefined) decLiveRoute(prev);
+  liveSessionRoute.set(id, key);
+  incLiveRoute(key);
+}
+
+/**
+ * Session model pin changed while (possibly) live — re-bucket under the new
+ * route without waiting for the next drain edge.
+ */
+export function refreshModelSessionLiveRoute(
+  runtime: FaceRuntime,
+  sessionId: string,
+): void {
+  const id = sessionId.trim();
+  if (!id) return;
+  // Re-bucket when already indexed, or when drain is active but the index
+  // was dropped (e.g. race) — do not no-op a live switch onto a new route.
+  if (!liveSessionRoute.has(id) && !runtime.drain.isActive(id)) return;
+  noteModelSessionLive(runtime, id, true);
+}
+
+/** Wipe / invalidate — drop the session from the live index. */
+export function forgetModelSessionLive(sessionId: string): void {
+  clearLiveSession(sessionId.trim());
 }
 
 function pendingOnRoute(provider: string, model: string): number {
@@ -102,13 +174,8 @@ export function countSessionsUsingModel(
   const p = provider.trim();
   const m = model.trim();
   if (!p || !m) return 0;
-  let n = 0;
-  for (const id of runtime.store.list()) {
-    if (!isLiveSession(runtime, id)) continue;
-    const sel = resolveSessionModelSelection(runtime, id);
-    if (sel.provider === p && sel.model === m) n += 1;
-  }
-  return n;
+  void runtime; // index is process-local; runtime kept for call-site uniformity
+  return liveByRoute.get(routeKey(p, m)) ?? 0;
 }
 
 export interface ModelSessionQuota {
@@ -145,12 +212,11 @@ function occupancy(
   model: string,
   excludeSessionId?: string,
 ): number {
-  let using = 0;
-  for (const id of runtime.store.list()) {
-    if (excludeSessionId && id === excludeSessionId) continue;
-    if (!isLiveSession(runtime, id)) continue;
-    const sel = resolveSessionModelSelection(runtime, id);
-    if (sel.provider === provider && sel.model === model) using += 1;
+  const key = routeKey(provider, model);
+  let using = liveByRoute.get(key) ?? 0;
+  if (excludeSessionId) {
+    const held = liveSessionRoute.get(excludeSessionId.trim());
+    if (held === key) using = Math.max(0, using - 1);
   }
   return using + pendingOnRoute(provider, model);
 }
@@ -254,7 +320,9 @@ export function reserveModelSessionSlot(
   };
 }
 
-/** Test helper — drop in-flight credits between cases. */
+/** Test helper — drop in-flight credits and live index between cases. */
 export function resetModelSessionCapPendingForTests(): void {
   pendingByRoute.clear();
+  liveSessionRoute.clear();
+  liveByRoute.clear();
 }

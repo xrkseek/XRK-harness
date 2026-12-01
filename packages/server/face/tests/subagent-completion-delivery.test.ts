@@ -583,7 +583,7 @@ describe("subagent completion delivery", () => {
 
     store.append(childId, {
       type: "assistant/message",
-      ts: 1,
+      ts: Date.now() - 5_000,
       turnId: "t1",
       stepId: "s1",
       content: "turn-a",
@@ -597,7 +597,7 @@ describe("subagent completion delivery", () => {
     runtime.onSessionDrainStatus(childId, true);
     store.append(childId, {
       type: "assistant/message",
-      ts: 2,
+      ts: Date.now() + 1,
       turnId: "t2",
       stepId: "s2",
       content: "turn-b",
@@ -666,8 +666,16 @@ describe("subagent completion delivery", () => {
     expect(admits[0]!.content).toContain("stopped by the user");
     expect(admits[0]!.content).not.toContain("finished a turn");
 
-    // Resume clears suppress; a later natural idle may notify again.
+    // Resume clears suppress; a later natural idle may notify again once the
+    // child produces new stretch activity (durable handoff otherwise blocks).
     runtime.onSessionDrainStatus(childId, true);
+    store.append(childId, {
+      type: "assistant/message",
+      ts: Date.now() + 1,
+      turnId: "t2",
+      stepId: "s2",
+      content: "should not steer after interrupt",
+    });
     runtime.onSessionDrainStatus(childId, false);
     await new Promise<void>((resolve) => {
       queueMicrotask(() => queueMicrotask(resolve));
@@ -866,5 +874,151 @@ describe("subagent completion delivery", () => {
     expect(admits[0]).toContain("ended with error (QUOTA)");
     expect(admits[0]).toContain("Route: demo-provider/demo-model · effort max");
     expect(admits[0]).toContain("Quota exhausted — do not resend on this route");
+  });
+
+  it("does not re-steer completion after Host restart when parent log already has handoff", async () => {
+    const store = createMemorySessionStore();
+    const admits: string[] = [];
+    const makeRuntime = () =>
+      createFaceRuntime({
+        store,
+        workspaceRoot: process.cwd(),
+        drain: idleFaceDrain,
+        resolveAgent: async (sessionId) =>
+          ({
+            admit: (content, opts) => {
+              admits.push(String(content));
+              return admitPrompt(store, sessionId, content, opts);
+            },
+            pendingAdmits: () => [],
+            continueTurn: async () => ({}) as never,
+            run: async () => ({}) as never,
+            isBusy: () => true,
+            abort() {},
+            setApprovalHandler() {},
+          }) as never,
+      });
+
+    const runtime1 = makeRuntime();
+    const parent = await dispatchFaceMethod(runtime1, "session.create", "p", {});
+    if (!parent.result.ok) throw new Error("parent create failed");
+    const parentId = (parent.result.value as { sessionId: string }).sessionId;
+    const child = await dispatchFaceMethod(runtime1, "session.create", "c", {
+      parentSessionId: parentId,
+      label: "research",
+    });
+    if (!child.result.ok) throw new Error("child create failed");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+
+    const t0 = Date.now() - 30_000;
+    store.append(childId, {
+      type: "turn/start",
+      ts: t0,
+      turnId: "t1",
+    });
+    store.append(childId, {
+      type: "assistant/message",
+      ts: t0 + 1,
+      turnId: "t1",
+      stepId: "s1",
+      content: "first stretch",
+    });
+    store.append(childId, {
+      type: "turn/end",
+      ts: t0 + 2,
+      turnId: "t1",
+      reason: { kind: "completed" },
+    });
+
+    runtime1.onSessionDrainStatus(childId, false);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => queueMicrotask(resolve));
+    });
+    expect(admits).toHaveLength(1);
+
+    // Simulate Host restart: new runtime, same durable store (memory sets empty).
+    const runtime2 = makeRuntime();
+    const prior = runtime1.subagents.getByChild(childId);
+    if (!prior) throw new Error("missing child link");
+    runtime2.subagents.attach({ ...prior });
+    runtime2.onSessionDrainStatus(childId, false);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => queueMicrotask(resolve));
+    });
+    expect(admits).toHaveLength(1);
+  });
+
+  it("allows a second completion after a new child turn/start", async () => {
+    const store = createMemorySessionStore();
+    const admits: string[] = [];
+    const runtime = createFaceRuntime({
+      store,
+      workspaceRoot: process.cwd(),
+      drain: idleFaceDrain,
+      resolveAgent: async (sessionId) =>
+        ({
+          admit: (content, opts) => {
+            admits.push(String(content));
+            return admitPrompt(store, sessionId, content, opts);
+          },
+          pendingAdmits: () => [],
+          continueTurn: async () => ({}) as never,
+          run: async () => ({}) as never,
+          isBusy: () => true,
+          abort() {},
+          setApprovalHandler() {},
+        }) as never,
+    });
+
+    const parent = await dispatchFaceMethod(runtime, "session.create", "p", {});
+    if (!parent.result.ok) throw new Error("parent create failed");
+    const parentId = (parent.result.value as { sessionId: string }).sessionId;
+    const child = await dispatchFaceMethod(runtime, "session.create", "c", {
+      parentSessionId: parentId,
+      label: "research",
+    });
+    if (!child.result.ok) throw new Error("child create failed");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+
+    const t1 = Date.now() - 60_000;
+    store.append(childId, {
+      type: "turn/start",
+      ts: t1,
+      turnId: "t1",
+    });
+    store.append(childId, {
+      type: "assistant/message",
+      ts: t1 + 1,
+      turnId: "t1",
+      stepId: "s1",
+      content: "stretch one",
+    });
+    runtime.onSessionDrainStatus(childId, false);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => queueMicrotask(resolve));
+    });
+    expect(admits).toHaveLength(1);
+
+    // New stretch: running clears memory; newer child activity opens a window.
+    runtime.onSessionDrainStatus(childId, true);
+    const t2 = Date.now() + 5;
+    store.append(childId, {
+      type: "turn/start",
+      ts: t2,
+      turnId: "t2",
+    });
+    store.append(childId, {
+      type: "assistant/message",
+      ts: t2 + 1,
+      turnId: "t2",
+      stepId: "s2",
+      content: "stretch two",
+    });
+    runtime.onSessionDrainStatus(childId, false);
+    await new Promise<void>((resolve) => {
+      queueMicrotask(() => queueMicrotask(resolve));
+    });
+    expect(admits).toHaveLength(2);
+    expect(admits[1]).toContain("stretch two");
   });
 });

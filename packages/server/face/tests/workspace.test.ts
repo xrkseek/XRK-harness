@@ -8,6 +8,7 @@ import { createMinimalComposition } from "@xrkseek/preset-minimal";
 import { createFaceRuntime } from "../src/runtime.js";
 import { dispatchFaceMethod } from "../src/dispatch.js";
 import type { FaceDrain } from "../src/context.js";
+import { flushPersistWorkspaceDoc } from "../src/workspace-store.js";
 
 function drain(): FaceDrain {
   return {
@@ -499,6 +500,8 @@ describe("Face workspace U2", () => {
     expect(sess.result.ok).toBe(true);
     if (!sess.result.ok) return;
     const sessionId = (sess.result.value as { sessionId: string }).sessionId;
+    // session.create fire-and-forgets a debounced persist — flush before rebuild.
+    await flushPersistWorkspaceDoc();
 
     // Simulate Host restart: new FaceRuntime, same store + productDir.
     first.sessionCwds.clear();

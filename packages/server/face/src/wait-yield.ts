@@ -48,6 +48,11 @@ export type WaitYieldHub = {
   /** Subscribe to attach/dispose/yield transitions; returns unsubscribe. */
   subscribe(listener: WaitYieldListener): () => void;
   /**
+   * Wipe / archive: abort every attachment and drop the session row so the
+   * dock and Hub maps cannot outlive the session.
+   */
+  forgetSession(sessionId: string): void;
+  /**
    * Non-aborted wait dock rows for host-stream baseline (reconnect).
    * Post-yield aborted attachments are omitted so the dock stays clear.
    */
@@ -154,6 +159,22 @@ export function createWaitYieldHub(): WaitYieldHub {
       return () => {
         listeners.delete(listener);
       };
+    },
+
+    forgetSession(sessionId) {
+      const id = sessionId.trim();
+      if (!id) return;
+      const live = bySession.get(id);
+      if (!live) return;
+      for (const entry of live) {
+        if (!entry.controller.signal.aborted) {
+          entry.controller.abort(
+            Object.freeze({ kind: WAIT_YIELD_ABORT_KIND }),
+          );
+        }
+      }
+      bySession.delete(id);
+      notify(id);
     },
 
     snapshotLive() {

@@ -374,6 +374,10 @@ interface PendingEvent {
  * the same turn without waiting on sqlite COMMIT (idle/close still `flush()`).
  */
 const MICRO_BATCH_MAX_PENDING = 64;
+/** Soft byte ceiling for one session's pending micro-batch (with the count). */
+const MICRO_BATCH_MAX_PENDING_BYTES = 32 * 1024;
+/** Max wall time for one microtask flush slice across sessions (ms). */
+const FLUSH_SLICE_BUDGET_MS = 4;
 
 function assertSafeId(id: string): string {
   if (!ID_RE.test(id)) {
@@ -1361,9 +1365,8 @@ export function createPersistentSessionStore(
 
   const flushPending = (onlySessionId?: string): void => {
     if (shared || pending.length === 0) {
-      // Nothing to write, but the WAL may still hold a peak from earlier
-      // flushes — this is the cheapest place to notice and reclaim it.
-      shrinkWal();
+      // Empty path stays cheap — WAL reclaim is scheduled after real writes
+      // (and on close), not on every no-op flush.
       return;
     }
     const batch: PendingEvent[] = [];
@@ -1433,6 +1436,11 @@ export function createPersistentSessionStore(
         }
       }
     }
+    for (const sessionId of order) {
+      if ((pendingCount.get(sessionId) ?? 0) === 0) {
+        pendingBytesBySession.delete(sessionId);
+      }
+    }
     shrinkWal();
   };
 
@@ -1466,47 +1474,77 @@ export function createPersistentSessionStore(
   let backgroundFlushFailures = 0;
   let backgroundFlushPaused = false;
   let lastBackgroundFlushError: string | undefined;
+  const pendingBytesBySession = new Map<string, number>();
+
+  const estimateEventBytes = (frozen: SessionEvent): number => {
+    try {
+      return Buffer.byteLength(JSON.stringify(frozen), "utf8");
+    } catch {
+      return 256;
+    }
+  };
+
+  const drainFlushSlice = (): void => {
+    flushMicrotaskQueued = false;
+    if (storeClosed || backgroundFlushPaused) {
+      flushMicrotaskIds.clear();
+      return;
+    }
+    const ids = [...flushMicrotaskIds];
+    flushMicrotaskIds.clear();
+    const started = performance.now();
+    for (let i = 0; i < ids.length; i += 1) {
+      if (i > 0 && performance.now() - started >= FLUSH_SLICE_BUDGET_MS) {
+        for (let j = i; j < ids.length; j += 1) {
+          flushMicrotaskIds.add(ids[j]!);
+        }
+        if (!flushMicrotaskQueued && flushMicrotaskIds.size > 0) {
+          flushMicrotaskQueued = true;
+          setImmediate(drainFlushSlice);
+        }
+        return;
+      }
+      const id = ids[i]!;
+      try {
+        flushPending(id);
+      } catch (error) {
+        /* pending restored inside flushPending; close()/flush() retries */
+        backgroundFlushFailures += 1;
+        backgroundFlushPaused = true;
+        lastBackgroundFlushError =
+          error instanceof Error ? error.message : String(error);
+        if (backgroundFlushFailures <= 3 || backgroundFlushFailures % 100 === 0) {
+          console.error(
+            `[session-store] background flush failed #${backgroundFlushFailures}`
+            + ` for ${id}; auto-drain paused, events stay queued: `
+            + lastBackgroundFlushError,
+          );
+        }
+        return;
+      }
+    }
+  };
+
   const scheduleFlushPending = (sessionId: string): void => {
     if (shared || storeClosed || backgroundFlushPaused) return;
     flushMicrotaskIds.add(sessionId);
     if (flushMicrotaskQueued) return;
     flushMicrotaskQueued = true;
-    queueMicrotask(() => {
-      flushMicrotaskQueued = false;
-      if (storeClosed || backgroundFlushPaused) {
-        flushMicrotaskIds.clear();
-        return;
-      }
-      const ids = [...flushMicrotaskIds];
-      flushMicrotaskIds.clear();
-      for (const id of ids) {
-        try {
-          flushPending(id);
-        } catch (error) {
-          /* pending restored inside flushPending; close()/flush() retries */
-          // A retry that never succeeds is data loss with no trail: the events
-          // look saved in memory and vanish on exit. Pause auto-drain (DSH) so
-          // the next explicit flush()/close() is the only path forward.
-          backgroundFlushFailures += 1;
-          backgroundFlushPaused = true;
-          lastBackgroundFlushError =
-            error instanceof Error ? error.message : String(error);
-          if (backgroundFlushFailures <= 3 || backgroundFlushFailures % 100 === 0) {
-            console.error(
-              `[session-store] background flush failed #${backgroundFlushFailures}`
-              + ` for ${id}; auto-drain paused, events stay queued: `
-              + lastBackgroundFlushError,
-            );
-          }
-        }
-      }
-    });
+    queueMicrotask(drainFlushSlice);
   };
 
   const persistEvent = (id: string, frozen: SessionEvent): void => {
     pending.push({ sessionId: id, event: frozen });
     notePending(id, 1);
-    if ((pendingCount.get(id) ?? 0) >= MICRO_BATCH_MAX_PENDING) {
+    const bytes =
+      (pendingBytesBySession.get(id) ?? 0) + estimateEventBytes(frozen);
+    pendingBytesBySession.set(id, bytes);
+    if (
+      (pendingCount.get(id) ?? 0) >= MICRO_BATCH_MAX_PENDING ||
+      bytes >= MICRO_BATCH_MAX_PENDING_BYTES
+    ) {
+      // flushPending deletes pendingBytes when count hits 0; on throw it
+      // restores pending and we must keep the byte tally for the next flush.
       flushPending(id);
       return;
     }
@@ -1725,6 +1763,10 @@ export function createPersistentSessionStore(
           if (pending[i]!.event === frozen) {
             pending.splice(i, 1);
             notePending(id, -1);
+            const left = (pendingBytesBySession.get(id) ?? 0)
+              - estimateEventBytes(frozen);
+            if (left <= 0) pendingBytesBySession.delete(id);
+            else pendingBytesBySession.set(id, left);
             break;
           }
         }

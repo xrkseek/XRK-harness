@@ -215,8 +215,10 @@ export function ConversationRoot({
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const summaryBlank = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.blank)
-  const liveBlank = session?.blank
-  const provenBlank = summaryBlank === true || liveBlank === true
+  // Only the list summary proves blank. Live `blankBit` starts conservatively
+  // true for unknown sessions — treating it as proven made `settling` unreachable
+  // and flashed the centered hero during history replay.
+  const provenBlank = summaryBlank === true
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot
   // send; its reason is already localized by whoever raised it.

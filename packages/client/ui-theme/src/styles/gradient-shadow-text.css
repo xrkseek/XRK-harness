@@ -21,15 +21,20 @@ body[data-ds-dark-theme] [data-menu-material] {
 }
 
 /* Per-element elevation so rebinding --dsw-elevation-stroke-color takes effect. */
+body {
+  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
+}
 body,
 body * {
-  --dsw-elevation-stroke: 0 0 0 0.5px var(--dsw-elevation-stroke-color);
   --dsw-elevation-panel:
-    var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.03), 0 0 16px 0 rgba(0, 0, 0, 0.02);
+    var(--dsw-elevation-stroke, 0 0 0 0.5px var(--dsw-elevation-stroke-color)),
+    0 3px 8px 0 rgba(0, 0, 0, 0.03), 0 0 16px 0 rgba(0, 0, 0, 0.02);
   --dsw-elevation-prominent:
-    var(--dsw-elevation-stroke), 0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
+    var(--dsw-elevation-stroke, 0 0 0 0.5px var(--dsw-elevation-stroke-color)),
+    0 3px 8px 0 rgba(0, 0, 0, 0.04), 0 0 20px 0 rgba(0, 0, 0, 0.05);
   --dsw-elevation-soft:
-    var(--dsw-elevation-stroke), 0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
+    var(--dsw-elevation-stroke, 0 0 0 0.5px var(--dsw-elevation-stroke-color)),
+    0 4px 16px 0 rgba(0, 0, 0, 0.03), 0 0 24px 0 rgba(0, 0, 0, 0.03);
 }
 
 body[data-ds-dark-theme] {
@@ -187,6 +192,12 @@ body {
   --dsw-font-l-20-line-height: 28px;
   --dsw-font-l-20-font-size: 20px;
   --dsw-font-l-20-font-style: normal;
+  --dsw-font-l-strong-18: 600 18px/26px var(--dsw-font-family);
+  --dsw-font-l-strong-18-font-family: var(--dsw-font-family);
+  --dsw-font-l-strong-18-font-weight: 600;
+  --dsw-font-l-strong-18-line-height: 26px;
+  --dsw-font-l-strong-18-font-size: 18px;
+  --dsw-font-l-strong-18-font-style: normal;
 
   --dsw-font-m-18: 500 16px/28px var(--dsw-font-family);
   --dsw-font-m-18-font-family: var(--dsw-font-family);

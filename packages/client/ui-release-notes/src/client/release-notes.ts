@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.17',
+    date: '2026-12-01',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '换模等软 remount 不再丢发送回声；停止等待对端文案与撤回图标区分删除。',
+        en: 'Soft remount keeps send echoes; stop-waiting peer copy and withdraw icon distinct from delete.',
+      },
+      {
+        zh: '子代理 / 对端回传幂等与失败重试；会话占用与 SQLite 微批更稳。',
+        en: 'Durable subagent/peer handoffs with safe retry; stabler occupancy and SQLite micro-batch flush.',
+      },
+    ],
+  },
+  {
     version: '0.8.16',
     date: '2026-11-25',
     title: {

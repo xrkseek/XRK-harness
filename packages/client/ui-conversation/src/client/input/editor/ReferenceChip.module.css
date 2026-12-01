@@ -1,12 +1,17 @@
 /* Atomic reference metrics stay inside the composer line. */
 
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: baseline;
   gap: 3px;
   max-width: 240px;
   color: var(--dsw-alias-state-business-primary);
   user-select: none;
+}
+
+.dismissible {
+  padding-right: 2px;
 }
 
 .marker {
@@ -23,6 +28,48 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.remove {
+  flex: none;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--dsw-alias-button-contrast-fill, rgba(0, 0, 0, 0.72));
+  color: var(--dsw-alias-label-primary-inverted, #fff);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s ease-in-out;
+}
+
+.chip:hover .remove,
+.chip:focus-within .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .remove {
+    /* Always visible + larger hit target on touch. */
+    opacity: 1;
+    width: 22px;
+    height: 22px;
+    margin-left: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .remove {
+    transition: none;
+  }
 }
 
 .invalid {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createMemorySessionStore } from "@xrkseek/core-session";
 import { createBareFaceRuntime, idleFaceDrain } from "./helpers/bare-runtime.js";
-import { countSessionsUsingModel } from "../src/model-session-cap.js";
+import {
+  countSessionsUsingModel,
+  noteModelSessionLive,
+} from "../src/model-session-cap.js";
 import { dispatchFaceMethod } from "../src/dispatch.js";
 import { buildSessionStatusSnapshot } from "../src/session-status.js";
 import { bindSubagentTools } from "../src/subagent-tools.js";
@@ -100,11 +103,14 @@ describe("subagent model route", () => {
     });
     active.add(parent);
     active.add(child);
+    noteModelSessionLive(runtime, parent, true);
+    noteModelSessionLive(runtime, child, true);
 
     runtime.sessionModels.set(parent, {
       provider: "openai",
       model: "gpt-4o",
     });
+    noteModelSessionLive(runtime, parent, true);
 
     expect(runtime.sessionModels.get(child)).toEqual({
       provider: "deepseek",

@@ -122,7 +122,22 @@ export function loadWorkspaceDoc(runtime: FaceRuntime): WorkspacePersistDoc | nu
   }
 }
 
-export async function persistWorkspaceDoc(
+const PERSIST_DEBOUNCE_MS = 120;
+
+type PersistTarget = {
+  readonly runtime: FaceRuntime;
+  readonly registry: FaceWorkspaceRegistry;
+};
+
+let persistTimer: ReturnType<typeof setTimeout> | undefined;
+let persistTarget: PersistTarget | undefined;
+let persistWaiters: Array<{
+  resolve: () => void;
+  reject: (err: unknown) => void;
+}> = [];
+let persistChain: Promise<void> = Promise.resolve();
+
+async function writeWorkspaceDocNow(
   runtime: FaceRuntime,
   registry: FaceWorkspaceRegistry,
 ): Promise<void> {
@@ -131,6 +146,71 @@ export async function persistWorkspaceDoc(
   await mkdir(path.dirname(file), { recursive: true });
   const doc = registry.exportState();
   await writeFile(file, `${JSON.stringify(doc, null, 2)}\n`, "utf8");
+}
+
+function armPersistTimer(): void {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = undefined;
+    void flushPersistWorkspaceDoc();
+  }, PERSIST_DEBOUNCE_MS);
+  persistTimer.unref?.();
+}
+
+/**
+ * Flush any pending debounced workspaces.json write immediately.
+ * Wipe / archive / rename paths await this so durability lands before return.
+ */
+export async function flushPersistWorkspaceDoc(): Promise<void> {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = undefined;
+  }
+  const target = persistTarget;
+  const waiters = persistWaiters;
+  persistTarget = undefined;
+  persistWaiters = [];
+  if (!target) {
+    for (const w of waiters) w.resolve();
+    return;
+  }
+  const run = persistChain.then(() =>
+    writeWorkspaceDocNow(target.runtime, target.registry),
+  );
+  persistChain = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  try {
+    await run;
+    for (const w of waiters) w.resolve();
+  } catch (err) {
+    for (const w of waiters) w.reject(err);
+    throw err;
+  }
+}
+
+/**
+ * Persist workspace registry to disk (debounced). Callers that need the write
+ * before returning should `await flushPersistWorkspaceDoc()` afterward, or
+ * pass `{ flush: true }`. Hot create paths should fire-and-forget without await.
+ */
+export async function persistWorkspaceDoc(
+  runtime: FaceRuntime,
+  registry: FaceWorkspaceRegistry,
+  options?: { readonly flush?: boolean },
+): Promise<void> {
+  if (!durableWorkspaceHome(runtime)) return;
+  if (options?.flush) {
+    persistTarget = { runtime, registry };
+    return flushPersistWorkspaceDoc();
+  }
+  persistTarget = { runtime, registry };
+  const wait = new Promise<void>((resolve, reject) => {
+    persistWaiters.push({ resolve, reject });
+  });
+  armPersistTimer();
+  return wait;
 }
 
 export function hydrateWorkspaceRegistry(

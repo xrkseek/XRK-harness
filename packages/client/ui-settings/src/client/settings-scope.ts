@@ -160,11 +160,21 @@ export class SettingsScopeController<T> implements SettingsScope<T> {
       // writer (or our single retry) fences on Host truth — dual plugin binds
       // used to race expectedRevision and drop nick/status writes silently.
       await this.read(++this.readGeneration)
-      if (first === 'fail' || this.disposed || generation !== this.writeGeneration) return
+      // Transport/empty failures do not retry mutate — Host state is recovered
+      // above, then reject so CardForm / live commits can toast instead of
+      // treating the settled promise as a silent success.
+      if (first === 'fail') {
+        if (!this.disposed && generation === this.writeGeneration) {
+          throw new Error('settings write failed')
+        }
+        return
+      }
+      if (this.disposed || generation !== this.writeGeneration) return
       const second = await mutateOnce()
       if (second === 'ok') return
       if (!this.disposed && generation === this.writeGeneration) {
         await this.read(++this.readGeneration)
+        throw new Error('settings write failed')
       }
     })
   }

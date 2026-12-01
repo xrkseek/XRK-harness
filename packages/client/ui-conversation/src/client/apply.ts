@@ -33,6 +33,7 @@ import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './input/blocks.ts'
 import { InputHub } from './input/hub.ts'
+import { bindChipLabels } from './input/editor/chip-labels.ts'
 import { ComposerSubmissionPolicy } from './input/submission-policy.ts'
 import { InputBar } from './skeleton/InputBar.tsx'
 import { EnterBehaviorRow } from './settings/EnterBehaviorRow.tsx'
@@ -240,6 +241,8 @@ export function apply(ctx: Context): void {
   // translate as a thunk, so it follows the active locale without
   // re-registration; components read the standard `t` seat instead.
   const t = ctx.locale.bind(NS)
+  // Lexical chip portals sit outside InputBar's translate closure — bind once.
+  bindChipLabels(t)
 
   // Apply-time construction keeps store identity bound to this fiber.
   const chatStore = createChatStore()

@@ -148,6 +148,8 @@ runNode(path.join(ROOT, "node_modules/typescript/bin/tsc"), [
   "--pretty",
   "false",
 ]);
+// Design-token contract (undefined vars · WCAG AA · focus-ring · container names).
+runNode(path.join(ROOT, "scripts/check-design-tokens.mjs"), []);
 runNode(path.join(ROOT, "node_modules/eslint/bin/eslint.js"), [
   ...LINT_PATHS,
   "--cache",

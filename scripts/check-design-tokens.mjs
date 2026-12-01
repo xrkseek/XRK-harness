@@ -123,6 +123,7 @@ const TEXT_TOKENS = [
   '--dsw-alias-label-secondary',
   '--dsw-alias-label-tertiary',
   '--dsw-alias-label-caption',
+  '--dsw-alias-label-quaternary',
 ]
 const lowContrast = []
 for (const [mode, surface] of CONTRAST_CASES) {

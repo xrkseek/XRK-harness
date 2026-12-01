@@ -223,8 +223,14 @@ export class CardForm<T> {
     this.failed = false
     this.publish()
     let landed = true
-    for (const write of writes) {
-      landed = await write() && landed
+    try {
+      for (const write of writes) {
+        landed = await write() && landed
+      }
+    } catch {
+      // settings-scope rejects after a recovered Host failure — keep drafts
+      // and surface PluginCard's saveFailed line (never a silent settle).
+      landed = false
     }
     if (landed) this.staged.clear()
     this.saving = false
@@ -262,13 +268,21 @@ export class CardForm<T> {
   }
 
   private async clear(field: string): Promise<boolean> {
-    await this.scope.unset(field)
-    return !this.stored(field)
+    try {
+      await this.scope.unset(field)
+      return !this.stored(field)
+    } catch {
+      return false
+    }
   }
 
   private async store(field: string, value: unknown): Promise<boolean> {
-    await this.scope.set(field, value)
-    return this.userLayer()?.[field] === value
+    try {
+      await this.scope.set(field, value)
+      return this.userLayer()?.[field] === value
+    } catch {
+      return false
+    }
   }
 
   private stage(field: string, edit: StagedEdit): void {

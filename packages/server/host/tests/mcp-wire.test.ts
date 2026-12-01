@@ -70,13 +70,14 @@ describe("host mcp-wire", () => {
     ]);
   });
 
-  it("denies load without allow when default policy denies", async () => {
-    await expect(
-      loadMcpToolPlugins({
-        specs: [{ serverName: "demo", command: "false" }],
-        policy: createPolicyEngine(),
-      }),
-    ).rejects.toThrow(/policy deny/);
+  it("skips denied servers without unwinding siblings", async () => {
+    // Per-server isolation: policy deny / connect failure returns survivors
+    // (here: none) instead of disposing the whole batch.
+    const plugins = await loadMcpToolPlugins({
+      specs: [{ serverName: "demo", command: "false" }],
+      policy: createPolicyEngine(),
+    });
+    expect(plugins).toEqual([]);
   });
 
   it("reads Face host-settings.json mcp.servers and ignores env maps", async () => {

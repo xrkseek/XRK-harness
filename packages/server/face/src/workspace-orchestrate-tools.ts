@@ -406,10 +406,11 @@ export function bindWorkspaceOrchestrateTools(
       }
 
       const seqAtSend = readSessionEvents(runtime.store, targetId).length;
+      const rpcId = `orch-sp-${Date.now().toString(36)}`;
       const prompted = await dispatchFaceMethod(
         runtime,
         "session.prompt",
-        `orch-sp-${Date.now().toString(36)}`,
+        rpcId,
         {
           sessionId: targetId,
           mode: wait ? "steer" : "queue",
@@ -430,12 +431,15 @@ export function bindWorkspaceOrchestrateTools(
           isError: true,
         };
       }
+      const admitId = runtime.rpcAdmitMap.get(rpcId);
       armPeerCollabAfterPrompt({
         runtime,
         peerSessionId: targetId,
         waiterSessionId: sessionId,
         seqAtSend,
         wait,
+        ...(admitId ? { admitId } : {}),
+        rpcId,
       });
       if (!wait) {
         return {
@@ -476,6 +480,8 @@ export function bindWorkspaceOrchestrateTools(
           signal,
           {
             yieldSessionId: sessionId,
+            ...(admitId ? { admitId } : {}),
+            rpcId,
             shouldBreak: () =>
               breakMutualPeerSyncWait({
                 runtime,

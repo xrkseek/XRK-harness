@@ -46,7 +46,7 @@ describe("golden/spill", () => {
       TOOL_RESULT_MAX_INLINE_BYTES,
     );
     expect(text).toMatch(/Full formatted result stored at:/);
-    const match = text.match(/stored at: (.+?)\. Retrieve/);
+    const match = text.match(/stored at: (.+?)\. (?:Retrieve|Read)\b/);
     expect(match?.[1]).toBeTruthy();
     const file = match![1]!;
     spillFiles.push(file);
