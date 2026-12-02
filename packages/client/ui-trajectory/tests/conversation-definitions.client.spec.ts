@@ -285,4 +285,48 @@ describe('Trajectory conversation Definitions', () => {
       ? request.promptChange?.kind
       : undefined)).toEqual(['initial', undefined])
   })
+
+  it('live flush with incomplete assistant message.source does not throw', () => {
+    // Shared assembler rebuilds Chat + Trajectory together. Hard `.provider` on a
+    // partial source used to abort the whole flush → sticky conversation until refresh.
+    const value = new ConversationNodeAssembler(
+      new TestEventDefinitions(),
+      new TestViewDefinitions(),
+    )
+    const rows = [
+      at(1, 'user/message', {
+        id: 'umsg_1',
+        role: 'user',
+        content: [{ type: 'text', text: '你好' }],
+        source: { kind: 'user' },
+      }, { surfaceOp: 'append' }),
+      at(2, 'turn/start', { turn: 1 }),
+      at(3, 'step/start', { turn: 1, step: 1 }),
+      at(4, 'assistant/chunk', {
+        turn: 1,
+        step: 1,
+        chunk: { type: 'text-delta', index: 0, text: '好的' },
+      }),
+      at(5, 'assistant/message', {
+        turn: 1,
+        step: 1,
+        message: {
+          id: 'amsg_1',
+          role: 'assistant',
+          content: [{ type: 'text', text: '好的' }],
+          source: { kind: 'model' },
+        },
+      }, { surfaceOp: 'append' }),
+      at(6, 'step/end', { turn: 1, step: 1 }),
+      at(7, 'turn/end', { turn: 1, reason: { kind: 'completed' } }),
+    ]
+    expect(() => {
+      for (const row of rows) {
+        value.append(row)
+        value.flush()
+      }
+    }).not.toThrow()
+    const settled = snapshot(value)
+    expect(settled.eventNodes.some(node => node.kind === 'assistant')).toBe(true)
+  })
 })

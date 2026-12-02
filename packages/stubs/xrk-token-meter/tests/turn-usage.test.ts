@@ -394,4 +394,29 @@ describe('deriveTurnTokenUsage', () => {
     expect(deriveTurnTokenUsage(completeAttempt(message(3, usage())).slice(1))).toBeUndefined()
     expect(deriveTurnTokenUsage(completeAttempt(message(3, usage())).slice(0, -1))).toBeUndefined()
   })
+
+  it('soft-misses routes when assistant message.source is incomplete (no throw)', () => {
+    // Live flush used to TypeError on provider.length inside messageRoute and
+    // abort turn-tail buildLocationData — Chat stayed abdicated until refresh.
+    const incomplete = event(3, 'assistant/message', {
+      turn: 1,
+      step: 1,
+      message: {
+        id: 'message-3',
+        role: 'assistant',
+        content: [{ type: 'text', text: '好的' }],
+        source: { kind: 'model' },
+      },
+      usage: usage({ cacheWriteTokens: 0 }),
+    })
+    expect(() => deriveTurnTokenUsage(completeAttempt(incomplete))).not.toThrow()
+    // Route omitted; usage still folds when the attempt sample is complete.
+    expect(deriveTurnTokenUsage(completeAttempt(incomplete))).toEqual({
+      uncachedInputTokens: 100,
+      outputTokens: 20,
+      totalTokens: 170,
+      cacheReadTokens: 50,
+      cacheWriteTokens: 0,
+    })
+  })
 })

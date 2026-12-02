@@ -4,11 +4,12 @@
 
 版本约定：`MAJOR.MINOR.PATCH` 里 **MINOR（第二位）奇偶**——**奇数正式**（如 `0.3.x` · `0.5.x`）、**偶数预览**（如 `0.2.x` · `0.4.x`）。**不是** PATCH（第三位）。
 
-**本版**：[v0.8.20](./v0.8.20.md)（Desktop 先行；手机 / npm 可稍后）。上一补丁 [v0.8.19](./v0.8.19.md)；[v0.8.18](./v0.8.18.md)；[v0.8.17](./v0.8.17.md)；[v0.8.16](./v0.8.16.md)；[v0.8.15](./v0.8.15.md)；[v0.8.14](./v0.8.14.md)；[v0.8.13](./v0.8.13.md)；[v0.8.12](./v0.8.12.md)；[v0.8.11](./v0.8.11.md)；[v0.8.10](./v0.8.10.md)；[v0.8.9](./v0.8.9.md)；[v0.8.8](./v0.8.8.md)；[v0.8.7](./v0.8.7.md)；[v0.8.6](./v0.8.6.md)；[v0.8.5](./v0.8.5.md)；[v0.8.4](./v0.8.4.md)；[v0.8.3](./v0.8.3.md)（仅 Desktop / 手机未发 npm）；[v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md)；过程号留档 [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md)；上一正式线收官 [v0.7.22](./v0.7.22.md)；首发 [v0.7.0](./v0.7.0.md)。上一预览线收官 [v0.6.23](./v0.6.23.md)；收口号 [v0.6.0](./v0.6.0.md) 与过程号留档。上一正式线 **v0.5.31** 退为更早档。`0.4.x` 预览线已于 **v0.4.12** 收口。
+**本版**：[v0.8.21](./v0.8.21.md)（Desktop 先行；手机 / npm 可稍后）。上一补丁 [v0.8.20](./v0.8.20.md)；[v0.8.19](./v0.8.19.md)；[v0.8.18](./v0.8.18.md)；[v0.8.17](./v0.8.17.md)；[v0.8.16](./v0.8.16.md)；[v0.8.15](./v0.8.15.md)；[v0.8.14](./v0.8.14.md)；[v0.8.13](./v0.8.13.md)；[v0.8.12](./v0.8.12.md)；[v0.8.11](./v0.8.11.md)；[v0.8.10](./v0.8.10.md)；[v0.8.9](./v0.8.9.md)；[v0.8.8](./v0.8.8.md)；[v0.8.7](./v0.8.7.md)；[v0.8.6](./v0.8.6.md)；[v0.8.5](./v0.8.5.md)；[v0.8.4](./v0.8.4.md)；[v0.8.3](./v0.8.3.md)（仅 Desktop / 手机未发 npm）；[v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md)；过程号留档 [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md)；上一正式线收官 [v0.7.22](./v0.7.22.md)；首发 [v0.7.0](./v0.7.0.md)。上一预览线收官 [v0.6.23](./v0.6.23.md)；收口号 [v0.6.0](./v0.6.0.md) 与过程号留档。上一正式线 **v0.5.31** 退为更早档。`0.4.x` 预览线已于 **v0.4.12** 收口。
 
 | 档                  | 版本                                    | 说明                                                                 |
 | ------------------- | --------------------------------------- | -------------------------------------------------------------------- |
-| **当前（Desktop）** | [v0.8.20](./v0.8.20.md)            | `0.8.x` 热修：**归档归属丢失 · 热库幽灵 · turn-tail 未知 surface** |
+| **当前（Desktop）** | [v0.8.21](./v0.8.21.md)            | `0.8.x` 热修：**短回复会话粘死 · Notifier dirty · 不完整 source** |
+| **上一补丁**        | [v0.8.20](./v0.8.20.md)            | `0.8.x` 热修：**归档归属丢失 · 热库幽灵 · turn-tail 未知 surface** |
 | **上一补丁**        | [v0.8.19](./v0.8.19.md)                 | `0.8.x` 热修：**回合尾操作条 Slot 失败 · 工具座空根** |
 | **上一补丁**        | [v0.8.18](./v0.8.18.md)                 | `0.8.x` 热修：**归档 list 卡启动 · 主线改名 · list 只读** |
 | **上一补丁**        | [v0.8.17](./v0.8.17.md)                 | `0.8.x` 补丁：**软 remount 保回声 · 停止等待/撤回 · handoff 幂等 · SQLite 微批** |
@@ -89,11 +90,14 @@
 
 Version rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **odd = formal** (e.g. `0.3.x` · `0.5.x`), **even = preview** (e.g. `0.2.x` · `0.4.x`). **Not** the PATCH digit.
 
-**Current**: [v0.8.16](./v0.8.16.md) owns npm **`@latest`**. Previous patch [v0.8.15](./v0.8.15.md); [v0.8.14](./v0.8.14.md); [v0.8.13](./v0.8.13.md); [v0.8.12](./v0.8.12.md); [v0.8.11](./v0.8.11.md); [v0.8.10](./v0.8.10.md); [v0.8.9](./v0.8.9.md); [v0.8.8](./v0.8.8.md); [v0.8.7](./v0.8.7.md); [v0.8.6](./v0.8.6.md); [v0.8.5](./v0.8.5.md); [v0.8.4](./v0.8.4.md); [v0.8.3](./v0.8.3.md) (Desktop / phone only, no npm); [v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md). Process numbers archived: [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md). Prior formal line closed at [v0.7.22](./v0.7.22.md); line open [v0.7.0](./v0.7.0.md). Prior preview closed at [v0.6.23](./v0.6.23.md); closing number [v0.6.0](./v0.6.0.md). Prior formal **v0.5.31** is older. The `0.4.x` preview closed at **v0.4.12**.
+**Current**: [v0.8.21](./v0.8.21.md) (Desktop first; phone / npm may follow). Previous patch [v0.8.20](./v0.8.20.md); [v0.8.19](./v0.8.19.md); [v0.8.18](./v0.8.18.md); [v0.8.17](./v0.8.17.md); [v0.8.16](./v0.8.16.md); [v0.8.15](./v0.8.15.md); [v0.8.14](./v0.8.14.md); [v0.8.13](./v0.8.13.md); [v0.8.12](./v0.8.12.md); [v0.8.11](./v0.8.11.md); [v0.8.10](./v0.8.10.md); [v0.8.9](./v0.8.9.md); [v0.8.8](./v0.8.8.md); [v0.8.7](./v0.8.7.md); [v0.8.6](./v0.8.6.md); [v0.8.5](./v0.8.5.md); [v0.8.4](./v0.8.4.md); [v0.8.3](./v0.8.3.md) (Desktop / phone only, no npm); [v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md). Process numbers archived: [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md). Prior formal line closed at [v0.7.22](./v0.7.22.md); line open [v0.7.0](./v0.7.0.md). Prior preview closed at [v0.6.23](./v0.6.23.md); closing number [v0.6.0](./v0.6.0.md). Prior formal **v0.5.31** is older. The `0.4.x` preview closed at **v0.4.12**.
 
 | Slot | Version | Notes |
 | ---- | ------- | ----- |
-| **Current (@latest)** | [v0.8.16](./v0.8.16.md) | `0.8.x` patch: **per-job completion chips · deflate import · not-ready gates · job sheet height** |
+| **Current (Desktop)** | [v0.8.21](./v0.8.21.md) | `0.8.x` hotfix: **short-reply Chat freeze · Notifier dirty · incomplete source** |
+| **Previous patch** | [v0.8.20](./v0.8.20.md) | `0.8.x` hotfix: **archive membership · hot-store ghosts · turn-tail unknown surface** |
+| **Previous patch** | [v0.8.19](./v0.8.19.md) | `0.8.x` hotfix: **turn-tail Slot failure · tool seat empty root** |
+| **Previous patch** | [v0.8.16](./v0.8.16.md) | `0.8.x` patch: **per-job completion chips · deflate import · not-ready gates · job sheet height** |
 | **Previous patch** | [v0.8.15](./v0.8.15.md) | `0.8.x` patch: **speech-family steers · multimedia order · ghost/dangling fixes** |
 | **Previous patch** | [v0.8.14](./v0.8.14.md) | `0.8.x` patch: **workspace SVG · lightbox · dress clear leftovers · multi-end update check** |
 | **Previous patch** | [v0.8.13](./v0.8.13.md) | `0.8.x` patch: **Stop waiting (detach wait only) · skill_search / deferred tools · shell overlays** |

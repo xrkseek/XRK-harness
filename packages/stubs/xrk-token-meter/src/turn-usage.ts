@@ -74,7 +74,14 @@ function safeSum(values: readonly number[]): number | undefined {
 }
 
 function messageRoute(message: AssistantMessage): TurnTokenUsageRoute | undefined {
-  const { provider, model } = message.source
+  // Face stamps a placeholder when the live route is unknown; history / fixture
+  // / partial provenance can still omit source or leave blank provider/model.
+  // Throwing here aborts turn-tail buildLocationData mid-flush → Notifier clears
+  // dirty then leaves Chat stuck until remount (refresh). Soft-miss the route.
+  const source = message.source as { readonly provider?: unknown; readonly model?: unknown } | undefined
+  if (source === null || typeof source !== 'object') return undefined
+  const provider = typeof source.provider === 'string' ? source.provider.trim() : ''
+  const model = typeof source.model === 'string' ? source.model.trim() : ''
   return provider.length > 0 && model.length > 0 ? { provider, model } : undefined
 }
 

@@ -34,6 +34,9 @@ declare module '@xrkseek/client-ui-conversation/client' {
 function isCompactionCheckpoint(event: Parameters<ConversationNodeDefinition['match']>[0]): boolean {
   if (event.type !== 'user/message' || !isReplacementSurfaceEvent(event)) return false
   const source = event.data.source
+  // Match runs on every user/message — a missing/opaque source must not throw
+  // out of matchInput and abort the shared assembler flush (Chat freeze).
+  if (source === null || typeof source !== 'object') return false
   return source.kind === 'plugin' && source.plugin === 'compact'
 }
 
@@ -66,20 +69,30 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
   start: (_context, match, reader) => {
     if (match.event.type !== 'user/message') throw new Error('input-message start requires user/message')
     const event = match.event
-    if (!isTranscriptSpeechSource(event.data.source)) {
+    const source = event.data.source
+    // Opaque / missing source → context inject (contextProvenance already soft-misses).
+    // Hard `source.kind` here aborted live flush the same way incomplete assistant
+    // provenance did for turn-tail (refresh = replaceWindow recovered).
+    if (
+      source === null
+      || typeof source !== 'object'
+      || !('kind' in source)
+      || typeof (source as { readonly kind?: unknown }).kind !== 'string'
+      || !isTranscriptSpeechSource(source as { readonly kind: string })
+    ) {
       return {
         kind: 'context',
         seq: event.seq,
         time: event.time,
         content: event.data.content,
-        source: event.data.source,
-        provenance: contextProvenance(event.data.source),
-        form: contextForm(event.data.source),
+        source,
+        provenance: contextProvenance(source),
+        form: contextForm(source),
       }
     }
     // Seat / handoff / auto-continue skip the human inbox claim path below —
     // they are still speech bubbles (Voice×Lane from projectTranscriptChrome).
-    const speechKind = event.data.source.kind
+    const speechKind = (source as { readonly kind: string }).kind
     if (speechKind === 'auto-continue' || speechKind === 'seat' || speechKind === 'handoff') {
       return {
         kind: 'user',

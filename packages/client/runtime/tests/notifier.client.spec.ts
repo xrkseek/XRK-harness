@@ -201,6 +201,38 @@ describe('Notifier', () => {
     spy.mockRestore()
   })
 
+  it('ensureFresh restores dirty when rebuild throws so the next pull retries', () => {
+    let attempts = 0
+    const notifier = new Notifier(() => {
+      attempts += 1
+      if (attempts === 1) throw new Error('projection hole')
+    })
+    notifier.markDirty()
+    expect(() => notifier.ensureFresh()).toThrow('projection hole')
+    expect(attempts).toBe(1)
+    // Without dirty restore this second pull would no-op and leave Chat stuck
+    // on the pre-throw snapshot until remount (refresh).
+    expect(() => notifier.ensureFresh()).not.toThrow()
+    expect(attempts).toBe(2)
+  })
+
+  it('flush restores dirty after rebuild throw so the next markDirty recovers', async () => {
+    let attempts = 0
+    const notifier = new Notifier(() => {
+      attempts += 1
+      if (attempts === 1) throw new Error('turn-tail location data')
+    })
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    notifier.subscribe(() => undefined)
+    notifier.markDirty()
+    await microtask()
+    expect(attempts).toBe(1)
+    notifier.markDirty()
+    await microtask()
+    expect(attempts).toBe(2)
+    spy.mockRestore()
+  })
+
   it('re-arms a frame publication the suspended animation clock never delivered', () => {
     const frames: FrameRequestCallback[] = []
     vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {

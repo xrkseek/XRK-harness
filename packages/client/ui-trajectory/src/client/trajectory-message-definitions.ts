@@ -76,15 +76,23 @@ const trajectoryMessageDefinition: ConversationNodeDefinition<MessageNode> = {
       throw new Error('trajectory-input-message start requires user/message')
     }
     const event = match.event
-    if (event.data.source.kind !== 'user') {
+    const source = event.data.source
+    // Same soft-miss as chat input-message: missing source must not throw out of
+    // the shared assembler flush (Chat + Trajectory rebuild together).
+    if (
+      source === null
+      || typeof source !== 'object'
+      || !('kind' in source)
+      || (source as { readonly kind?: unknown }).kind !== 'user'
+    ) {
       return {
         kind: 'context',
         seq: event.seq,
         time: event.time,
         content: event.data.content,
-        source: event.data.source,
-        provenance: contextProvenance(event.data.source),
-        form: contextForm(event.data.source),
+        source,
+        provenance: contextProvenance(source),
+        form: contextForm(source),
       }
     }
     const claimed = reader.previous<InboxState>('trajectory-inbox-next-step')

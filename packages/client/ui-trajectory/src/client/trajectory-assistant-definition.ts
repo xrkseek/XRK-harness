@@ -214,10 +214,22 @@ function finalNode(
       step: state.step,
       blocks: toAssistantBlocks(event.data.message.content),
       usage: event.data.usage,
-      provenance: {
-        provider: event.data.message.source.provider,
-        model: event.data.message.source.model,
-      },
+      // Soft-miss incomplete wire provenance — hard `.provider` / `.model` on a
+      // partial `message.source` (or a missing source) threw during the shared
+      // assembler flush and froze Chat until refresh (same class as token-meter
+      // messageRoute). Face stamps a placeholder; history / fixtures may not.
+      ...(() => {
+        const source = event.data.message.source as
+          | { readonly provider?: unknown; readonly model?: unknown }
+          | null
+          | undefined
+        if (source === null || typeof source !== 'object') return {}
+        const provider = typeof source.provider === 'string' ? source.provider.trim() : ''
+        const model = typeof source.model === 'string' ? source.model.trim() : ''
+        return provider.length > 0 && model.length > 0
+          ? { provenance: { provider, model } }
+          : {}
+      })(),
       timing: {
         stepStartTime: state.started ? state.startTime : null,
         firstTokenTime: state.firstTokenTime ?? null,

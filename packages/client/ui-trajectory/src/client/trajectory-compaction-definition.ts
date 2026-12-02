@@ -16,7 +16,9 @@ function checkpointId(
   event: Parameters<ConversationNodeDefinition['match']>[0],
 ): string | undefined {
   if (event.type !== 'user/message') return undefined
-  const source = event.data.source as unknown as {
+  const raw = event.data.source
+  if (raw === null || typeof raw !== 'object') return undefined
+  const source = raw as {
     readonly kind?: unknown
     readonly plugin?: unknown
     readonly compactionId?: unknown

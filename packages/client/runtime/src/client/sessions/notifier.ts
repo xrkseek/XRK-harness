@@ -146,7 +146,16 @@ export class Notifier {
   ensureFresh(): void {
     if (!this.dirty) return
     this.dirty = false
-    this.rebuild()
+    try {
+      this.rebuild()
+    } catch (error) {
+      // Clearing dirty before rebuild made every assembler/projection throw
+      // sticky until remount (refresh): ensureFresh saw a clean bit and never
+      // retried, while Chat stayed on the pre-throw snapshotCache. Restore so
+      // the next pull / markDirty can rebuild once the hole is fixed.
+      this.dirty = true
+      throw error
+    }
   }
 
   private schedule(kind: 'microtask' | 'frame'): void {
@@ -197,7 +206,17 @@ export class Notifier {
     // notifyPending for a coalesced stream frame (soft submission echo); a
     // dirty-gated rebuild would then notify-only and never drain deferred chunks.
     this.dirty = false
-    this.rebuild()
+    try {
+      this.rebuild()
+    } catch (error) {
+      // Same sticky class as ensureFresh: turn-tail buildLocationData /
+      // withdrew-materialized / incomplete message.source used to throw here
+      // after dirty was already cleared, so Chat never recovered without refresh.
+      this.dirty = true
+      this.notifyPending = true
+      console.error('[client-runtime] session snapshot rebuild threw:', error)
+      return
+    }
     // Listener isolation: a subscriber throwing must not rob the rest of the
     // round. Unisolated, one bad listener truncated the iteration and left
     // every later view stale for that flush — which the next markDirty would

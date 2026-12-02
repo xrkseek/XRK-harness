@@ -69,6 +69,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.21',
+    date: '2026-12-02',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '修好短回复 / 子代理一句话后会话卡死到刷新：不完整消息归属不再中断对话装配。',
+        en: 'Short reply / subagent one-liner no longer freezes Chat until refresh (incomplete message provenance soft-missed).',
+      },
+      {
+        zh: '会话快照重建抛错后可重试，不再永久粘死到整页刷新。',
+        en: 'Snapshot rebuild failures restore dirty and can retry — no longer stuck until a full remount.',
+      },
+      {
+        zh: '缺 user/message.source 的历史不再炸匹配路径。完整清单见 docs/releases/v0.8.21.md。',
+        en: 'History without user/message.source no longer aborts match. Full list: docs/releases/v0.8.21.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.20',
     date: '2026-12-02',
     title: {
