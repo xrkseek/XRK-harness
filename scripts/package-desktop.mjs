@@ -354,21 +354,34 @@ function ensureProduceArtifacts() {
 
 ensureProduceArtifacts();
 
-process.stdout.write(
-  `package-desktop: running pnpm ${builderArgs.join(" ")} (cwd=apps/desktop)\n`,
-);
+// Invoke electron-builder via its CLI entry — not `pnpm exec`. With
+ // HTTPS_PROXY / some Node envs, `pnpm exec` reinstalls apps/desktop as
+ // production-only and deletes the electron-builder bin mid-pack.
 const unsigned = packageEnvironment.XRK_DESKTOP_UNSIGNED === "1";
-const result = spawnSync("pnpm", builderArgs, {
+const electronBuilderCli = requireFromDesktop.resolve("electron-builder/cli.js");
+const electronBuilderArgs =
+  builderArgs[0] === "exec" && builderArgs[1] === "electron-builder"
+    ? builderArgs.slice(2)
+    : [...builderArgs];
+process.stdout.write(
+  `package-desktop: running electron-builder ${electronBuilderArgs.join(" ")} (cwd=apps/desktop)\n`,
+);
+const result = spawnSync(process.execPath, [electronBuilderCli, ...electronBuilderArgs], {
   cwd: APP_ROOT,
   stdio: "inherit",
-  shell: true,
-  env: desktopElectronBuilderEnvironment(
-    {
-      ...packageEnvironment,
-      XRK_DESKTOP_TARGET: target.name,
-    },
-    unsigned,
-  ),
+  shell: false,
+  env: {
+    ...desktopElectronBuilderEnvironment(
+      {
+        ...packageEnvironment,
+        XRK_DESKTOP_TARGET: target.name,
+      },
+      unsigned,
+    ),
+    // Keep nested tool installs from pruning desktop devDependencies.
+    CI: "true",
+    NODE_ENV: "development",
+  },
 });
 if ((result.status ?? 1) !== 0) {
   process.exit(result.status ?? 1);
