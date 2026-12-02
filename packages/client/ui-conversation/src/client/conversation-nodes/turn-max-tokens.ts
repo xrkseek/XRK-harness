@@ -33,9 +33,10 @@ function noticeAnchor(context: ConversationNodeContext<TurnMaxTokensState>, seq:
   const location = context.start?.location ?? context.matches[0]?.location
   if (location?.kind !== 'turn' && location?.kind !== 'step') return seq
   const closing = location.turn.data.get('turn-tail')?.closing
-  return closing === null || closing === undefined
+  const closingSeq = closing?.finalNode?.seq
+  return typeof closingSeq !== 'number'
     ? seq
-    : closing.finalNode.seq + CHAT_SYNTHETIC_SEQ_OFFSETS.maxTokensNotice
+    : closingSeq + CHAT_SYNTHETIC_SEQ_OFFSETS.maxTokensNotice
 }
 
 function stateFrom(match: ConversationMatch): TurnMaxTokensState | undefined {

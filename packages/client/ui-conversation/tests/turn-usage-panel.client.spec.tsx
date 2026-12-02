@@ -89,6 +89,18 @@ describe('TurnUsagePanel', () => {
     expect(screen.queryByText('xrk/unknown')).toBeNull()
   })
 
+  it('tolerates null / non-array routes without throwing (turn-tail seat)', () => {
+    const usage = {
+      uncachedInputTokens: 10,
+      outputTokens: 2,
+      totalTokens: 12,
+      routes: [null, { provider: 1, model: 'x' }, { provider: 'ok', model: 'm' }],
+    } as unknown as TurnTokenUsage
+    expect(() => render(<TurnUsagePanel usage={usage} t={tEn} />)).not.toThrow()
+    fireEvent.click(screen.getByRole('button'))
+    expect(screen.getByRole('dialog').textContent).toContain('ok/m')
+  })
+
   it('keeps a partial cache hit below 100 and closes on Escape or outside pointerdown', () => {
     const usage: TurnTokenUsage = {
       uncachedInputTokens: 1,

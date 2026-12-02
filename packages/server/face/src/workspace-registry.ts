@@ -777,13 +777,14 @@ export class FaceWorkspaceRegistry {
       }
     }
     if (doc.archivedSessionIds) {
+      // Match archiveSession(): flag only. Membership + sessionOrder stay so
+      // unarchive restores the same workspace slot (dsh parity). Older builds
+      // wiped both here → restart + unarchive left hot store ghosts with no
+      // membership (sidebar 未分组 / invisible inflate of sessions.db).
+      // Pin exclusion is applied when pinnedSessionIds loads (skips archived).
       for (const sid of doc.archivedSessionIds) {
         if (typeof sid !== "string" || sid.length === 0) continue;
         this.archived.add(sid);
-        this.membership.delete(sid);
-        for (const wsId of this.order) {
-          this.removeFromOrder(wsId, sid);
-        }
       }
     }
     if (doc.pinnedSessionIds) {

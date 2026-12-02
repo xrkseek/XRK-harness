@@ -69,6 +69,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.20',
+    date: '2026-12-02',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '修好归档会话重启后丢掉工作区归属、热库堆幽灵会话拖慢冷启动。',
+        en: 'Archived sessions no longer lose workspace membership after restart (hot-store ghosts).',
+      },
+      {
+        zh: '修好回合尾无限重渲染误报「未知 surface 事件: turn-tail」；侧栏标题不再被 null 钉成 id 尾巴。',
+        en: 'Turn-tail infinite re-render no longer paints as “unknown surface: turn-tail”; sidebar titles no longer stick on id tails.',
+      },
+      {
+        zh: '启动时清无归属热行。完整清单见 docs/releases/v0.8.20.md。',
+        en: 'Boot repair wipes unbound hot rows. Full list: docs/releases/v0.8.20.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.19',
     date: '2026-12-02',
     title: {

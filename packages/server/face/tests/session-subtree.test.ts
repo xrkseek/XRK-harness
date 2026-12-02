@@ -10,6 +10,7 @@ import {
   ensureSessionHotWritable,
   pruneExcessBlankSessions,
   pruneOrphanDelegatedSessions,
+  pruneUnboundHotSessions,
   repairSessionStoreOnBoot,
   wipeDurableSession,
 } from "../src/session-subtree.js";
@@ -184,6 +185,48 @@ describe("session subtree lifecycle", () => {
     // Excess blanks capped to one keeper.
     const blanksLeft = [a, b].filter((id) => store.has(id)).length;
     expect(blanksLeft).toBeLessThanOrEqual(1);
+    expect(stats.unboundWiped).toBeGreaterThanOrEqual(0);
+  });
+
+  it("pruneUnboundHotSessions wipes membership-less non-identity rows", async () => {
+    const { store, runtime } = await freshRuntime();
+    const workspaceId = runtime.workspaces.list(store.list()).items[0]
+      ?.workspaceId!;
+    const kept = await createSession(runtime, { workspaceId });
+    const ghost = store.create().id;
+    store.append(ghost, {
+      type: "turn/start",
+      ts: Date.now(),
+      turnId: "t-ghost",
+    } as never);
+    expect(runtime.workspaces.workspaceIdOf(ghost)).toBeUndefined();
+
+    const wiped = await pruneUnboundHotSessions(runtime, { reclaim: false });
+    expect(wiped).toBeGreaterThanOrEqual(1);
+    expect(store.has(ghost)).toBe(false);
+    expect(store.has(kept)).toBe(true);
+  });
+
+  it("pruneUnboundHotSessions reattaches live delegated children", async () => {
+    const { store, runtime } = await freshRuntime();
+    const workspaceId = runtime.workspaces.list(store.list()).items[0]
+      ?.workspaceId!;
+    const parentId = await createSession(runtime, { workspaceId });
+    const childId = await createSession(runtime, {
+      parentSessionId: parentId,
+      mode: "continuable",
+      label: "handoff",
+    });
+    runtime.workspaces.forgetSession(childId);
+    expect(runtime.workspaces.workspaceIdOf(childId)).toBeUndefined();
+    expect(runtime.subagents.getByChild(childId)?.parentSessionId).toBe(
+      parentId,
+    );
+
+    const wiped = await pruneUnboundHotSessions(runtime, { reclaim: false });
+    expect(wiped).toBe(0);
+    expect(store.has(childId)).toBe(true);
+    expect(runtime.workspaces.workspaceIdOf(childId)).toBe(workspaceId);
   });
 
   it("pruneExcessBlankSessions keeps one blank per workspace and drops orphans", async () => {

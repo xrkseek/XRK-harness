@@ -15,7 +15,9 @@ export const AssistantNodeView = memo(function AssistantNodeView({
   const tail = useTurnData('turn-tail')
   const owner = useMemo<TurnTailOwnerProps | undefined>(() => {
     if (turn?.status !== 'closed' || data.finalNode === undefined) return undefined
-    if (tail?.closing?.finalNode.seq !== data.finalNode.seq) return undefined
+    // closing may be a partial wire object without finalNode — do not throw
+    // on `.seq` (that abdicated assistant-step / poisoned mentions).
+    if (tail?.closing?.finalNode?.seq !== data.finalNode.seq) return undefined
     return { turn, seq: data.finalNode.seq, openFile }
   }, [data.finalNode, openFile, tail, turn])
   const mentions = useMemo(

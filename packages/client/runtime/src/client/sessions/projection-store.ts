@@ -134,6 +134,18 @@ export class ProjectionValueStore {
   apply(key: string, value: unknown, seq: number): void {
     const row = this.rows.get(key)
     if (row !== undefined && seq <= row.seq) return // higher seq wins; replays and stale frames drop
+    // Wire `null` (e.g. title while untitled) means capability absent — never
+    // pin a null row at this seq. History/list baselines share one asOfSeq =
+    // min(unit watermarks); a pinned null at a high list cut would permanently
+    // beat a later string seed stamped with that lower watermark, and the
+    // sidebar falls back to `会话 · <idTail>` forever until a subscribe
+    // truncate drops the tombstone.
+    if (value === null) {
+      if (row === undefined) return
+      this.rows.delete(key)
+      this.changed(key)
+      return
+    }
     this.rows.set(key, { value, seq })
     this.changed(key)
   }

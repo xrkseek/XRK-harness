@@ -54,9 +54,11 @@ function owningTurnClosed(location: ConversationLocation): boolean {
 }
 
 /** Highest Turn number in the timeline, open or closed. */
-export function latestTurnNumber(timeline: ConversationTimelineSnapshot): number | null {
+export function latestTurnNumber(timeline: ConversationTimelineSnapshot | null | undefined): number | null {
+  const turns = timeline?.turns
+  if (turns === undefined || typeof turns.values !== 'function') return null
   let latest: number | null = null
-  for (const turn of timeline.turns.values()) {
+  for (const turn of turns.values()) {
     if (latest === null || turn.turn > latest) latest = turn.turn
   }
   return latest

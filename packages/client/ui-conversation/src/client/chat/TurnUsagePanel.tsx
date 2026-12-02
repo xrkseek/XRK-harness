@@ -53,10 +53,11 @@ export function TurnUsagePanel({ usage, t }: TurnUsagePanelProps) {
   const total = formatCompactCount(usage.totalTokens, t)
   // Face used to stamp placeholder `xrk/unknown` before request/header wiring;
   // hide that so the dialog never advertises a fake route.
-  const routes = (usage.routes ?? [])
+  const routes = (Array.isArray(usage.routes) ? usage.routes : [])
     .filter((route) => {
-      // Wire/meter drift can leave non-string fields; never throw from the
-      // turn-tail seat (abdicate would replace the footer with Slot failure).
+      // Wire/meter drift can leave null entries or non-string fields; never
+      // throw from the turn-tail seat (abdicate replaces the whole footer).
+      if (route === null || typeof route !== 'object') return false
       const provider = typeof route.provider === 'string' ? route.provider.trim() : ''
       const model = typeof route.model === 'string' ? route.model.trim() : ''
       if (!provider || !model) return false

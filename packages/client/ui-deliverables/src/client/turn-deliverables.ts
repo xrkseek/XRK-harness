@@ -174,7 +174,13 @@ function settlementSeq(owner: TurnTailOwnerProps): number {
  */
 export function selectDeliverables(owner: TurnTailOwnerProps): DeliverablesMatch | null {
   if (owner.turn.status !== 'closed') return null
-  const data = owner.turn.data.get('deliverables')
+  // Projection holes / plain-object turns must decline, not throw into the
+  // assistant mentions path or the turnTail chain selector.
+  const store = owner.turn.data
+  if (store === null || typeof store !== 'object' || typeof store.get !== 'function') {
+    return null
+  }
+  const data = store.get('deliverables')
   const boundary = settlementSeq(owner)
   const changes = changesForClosing(data, boundary)
   const lanes = fileLanesForClosing(data, boundary)

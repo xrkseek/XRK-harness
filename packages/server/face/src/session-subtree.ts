@@ -467,8 +467,89 @@ export async function pruneExcessBlankSessions(
 export type BootStoreRepairStats = {
   readonly orphansWiped: number;
   readonly blanksWiped: number;
+  readonly unboundWiped: number;
   readonly archivedOffloaded: number;
 };
+
+/**
+ * Hot-store rows with no workspace membership and no 干员 identity.
+ *
+ * `forgetAbsent` only scrubs registry → missing store. The reverse hole —
+ * store row still hot after membership was dropped (archive hydrate wipe,
+ * agent-home release of non-identity chats, half-finished forget) — left
+ * invisible inflate of sessions.db. Identity bindings stay (sidebar 未分组).
+ *
+ * @returns how many sessions were wiped.
+ */
+export async function pruneUnboundHotSessions(
+  runtime: FaceRuntime,
+  options: PruneStoreOptions = {},
+): Promise<number> {
+  const reclaim = options.reclaim !== false;
+  const victims: string[] = [];
+  let reseated = 0;
+  for (const sessionId of runtime.store.list()) {
+    if (runtime.workspaces.isArchived(sessionId)) continue;
+    if (runtime.workspaces.workspaceIdOf(sessionId)) continue;
+    // 干员「未分组」after agent-home delete — keep.
+    if (runtime.sessionIdentities.get(sessionId)?.memberId?.trim()) continue;
+    // Live delegated child of a live parent: re-seat under the parent's room
+    // instead of wiping (spawn handoff that lost membership).
+    const link = runtime.subagents.getByChild(sessionId);
+    if (link && link.mode !== "fork" && runtime.store.has(link.parentSessionId)) {
+      const parentWs = runtime.workspaces.workspaceIdOf(link.parentSessionId);
+      if (parentWs) {
+        runtime.workspaces.attachSession(sessionId, parentWs);
+        reseated += 1;
+        continue;
+      }
+    }
+    victims.push(sessionId);
+  }
+  if (victims.length === 0) {
+    if (reseated > 0) {
+      await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
+      publishListedWorkspaceSets(runtime);
+    }
+    return 0;
+  }
+
+  // Wipe roots only — subtree pass clears nested victims in the same batch.
+  const victimSet = new Set(victims);
+  const roots = victims.filter((id) => {
+    const link = runtime.subagents.getByChild(id);
+    if (!link || link.mode === "fork") return true;
+    return !victimSet.has(link.parentSessionId);
+  });
+  roots.sort((a, b) => {
+    const da = collectDelegatedDescendants(runtime, a).length;
+    const db = collectDelegatedDescendants(runtime, b).length;
+    return db - da;
+  });
+
+  let wiped = 0;
+  for (const sessionId of roots) {
+    const before = collectDelegatedDescendants(runtime, sessionId).length;
+    await wipeDurableSubtree(runtime, sessionId, {
+      persistWorkspace: false,
+      reclaim: false,
+      publishSets: false,
+    });
+    wiped += 1 + before;
+  }
+  if (wiped > 0) {
+    if (reclaim) {
+      try {
+        runtime.store.reclaimStorage?.();
+      } catch {
+        /* reclaim optional */
+      }
+    }
+    await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
+    publishListedWorkspaceSets(runtime);
+  }
+  return wiped;
+}
 
 /**
  * One ordered boot repair for the durable session store.
@@ -476,16 +557,20 @@ export type BootStoreRepairStats = {
  * Previously orphan wipe (async) raced archived offload + VACUUM on the same
  * SQLite handle — reclaim could no-op under lock, and a mid-wipe throw aborted
  * blank prune via a single swallowed `.catch`. Run serially: orphans → blanks
- * → offload registry-archived rows still hot → reclaim.
+ * → unbound non-identity hot rows → offload registry-archived rows still hot
+ * → reclaim.
  */
 export async function repairSessionStoreOnBoot(
   runtime: FaceRuntime,
 ): Promise<BootStoreRepairStats> {
-  // One VACUUM at the end — orphan/blank wipes defer reclaim.
+  // One VACUUM at the end — orphan/blank/unbound wipes defer reclaim.
   const orphansWiped = await pruneOrphanDelegatedSessions(runtime, {
     reclaim: false,
   });
   const blanksWiped = await pruneExcessBlankSessions(runtime, {
+    reclaim: false,
+  });
+  const unboundWiped = await pruneUnboundHotSessions(runtime, {
     reclaim: false,
   });
 
@@ -509,7 +594,12 @@ export async function repairSessionStoreOnBoot(
     }
   }
 
-  if (orphansWiped > 0 || blanksWiped > 0 || archivedOffloaded > 0) {
+  if (
+    orphansWiped > 0 ||
+    blanksWiped > 0 ||
+    unboundWiped > 0 ||
+    archivedOffloaded > 0
+  ) {
     // VACUUM can take seconds on a fat sessions.db — do not block the first
     // paint / "queuing sessions" window. Idle flush also reclaims freelist.
     setTimeout(() => {
@@ -521,5 +611,5 @@ export async function repairSessionStoreOnBoot(
     }, 1500);
   }
 
-  return { orphansWiped, blanksWiped, archivedOffloaded };
+  return { orphansWiped, blanksWiped, unboundWiped, archivedOffloaded };
 }

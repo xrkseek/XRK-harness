@@ -6,5 +6,10 @@ import type { AssistantBlock } from '@xrkseek/client-runtime/client'
  * @returns concatenated text blocks.
  */
 export function assistantText(blocks: readonly AssistantBlock[]): string {
-  return blocks.flatMap(block => block.kind === 'text' ? [block.text] : []).join('')
+  // Wire/projection holes must not throw inside turn-tail (abdicate → unknown surface).
+  if (!Array.isArray(blocks)) return ''
+  return blocks.flatMap((block) => {
+    if (block === null || typeof block !== 'object') return []
+    return block.kind === 'text' && typeof block.text === 'string' ? [block.text] : []
+  }).join('')
 }

@@ -60,6 +60,10 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const [keepFooter, setKeepFooter] = useState(false)
   // Regenerate re-runs this turn's human-owned opener only — never seat /
   // auto-continue / a walked-back opener from a prior round.
+  // Equality is required: the selector allocates a new `{ seq, text, content }`
+  // each call; Object.is would see a "change" every render and React uSES
+  // would loop until "Maximum update depth exceeded" → slot abdicate →
+  // 「未知 surface 事件：turn-tail」.
   const regenerateSource = useSession((snapshot) => {
     const keys = snapshot.chat.locations?.getTurn(data.turn) ?? []
     const nodes = keys.flatMap((key) => {
@@ -67,9 +71,16 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
       return candidate === undefined ? [] : [candidate]
     })
     return humanTurnOpenerForRegenerate(nodes)
+  }, (left, right) => {
+    if (left === right) return true
+    if (left === null || right === null) return false
+    return left.seq === right.seq
+      && left.text === right.text
+      && left.content === right.content
   })
-  const turn = node.location.kind === 'turn' || node.location.kind === 'step'
-    ? node.location.turn
+  const location = node.location
+  const turn = location?.kind === 'turn' || location?.kind === 'step'
+    ? location.turn
     : undefined
   useLayoutEffect(() => {
     if (turn?.status === 'closed' && !tipBusyWhileLatest) setKeepFooter(true)

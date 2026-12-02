@@ -33,4 +33,27 @@ describe("FaceWorkspaceRegistry forgetAbsent", () => {
     expect(reg.exportState().sessionOrder[wsId]).toEqual(["sess_live"]);
     expect(reg.isArchived("sess_ghost")).toBe(false);
   });
+
+  it("importState keeps membership+order for archived ids (unarchive slot)", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-ws-archive-hydrate-"));
+    const reg = new FaceWorkspaceRegistry(root);
+    const { workspace } = reg.create(path.join(root, "proj"));
+    const wsId = workspace.workspaceId;
+    reg.attachSession("sess_parked", wsId);
+    reg.archiveSession("sess_parked");
+
+    const doc = reg.exportState();
+    expect(doc.membership.sess_parked).toBe(wsId);
+    expect(doc.archivedSessionIds).toContain("sess_parked");
+
+    const next = new FaceWorkspaceRegistry(root);
+    next.importState(doc, root);
+    expect(next.isArchived("sess_parked")).toBe(true);
+    expect(next.workspaceIdOf("sess_parked")).toBe(wsId);
+    expect(next.exportState().sessionOrder[wsId]).toContain("sess_parked");
+
+    next.unarchiveSession("sess_parked");
+    expect(next.isArchived("sess_parked")).toBe(false);
+    expect(next.workspaceIdOf("sess_parked")).toBe(wsId);
+  });
 });

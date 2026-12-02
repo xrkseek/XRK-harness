@@ -62,7 +62,9 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
     return null
   }
   const location = routedNode.location
-  const hostTurn = location.kind === 'turn' || location.kind === 'step'
+  // Projection holes must not throw before the keyed slot boundary — a missing
+  // location used to crash the whole seat (no JsonBlock fallback).
+  const hostTurn = location?.kind === 'turn' || location?.kind === 'step'
     ? location.turn.turn
     : undefined
   // Round label may cite the Host turn for 插话, but rail jump anchors stay on

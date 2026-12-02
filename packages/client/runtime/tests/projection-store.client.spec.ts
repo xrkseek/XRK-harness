@@ -42,6 +42,22 @@ describe('ProjectionValueStore semantics', () => {
     expect(store.get('test/marks')).toEqual({ marks: ['a', 'b'] })
   })
 
+  it('does not pin wire null as a high-seq tombstone over a later string seed', () => {
+    const store = new ProjectionValueStore()
+    // List/subscribe often stamps every key with min(unit) asOfSeq; a null
+    // title at that cut used to block history's string at the same-or-lower cut.
+    store.apply('title', null, 45)
+    expect(store.get('title')).toBeUndefined()
+    store.seed({ asOfSeq: 26, values: { title: '只回一个字：好' } })
+    expect(store.get('title')).toBe('只回一个字：好')
+    // A later null clears (capability absent) without leaving a pin that
+    // outranks a subsequent equal-cut string seed.
+    store.apply('title', null, 50)
+    expect(store.get('title')).toBeUndefined()
+    store.seed({ asOfSeq: 50, values: { title: '只回一个字：好' } })
+    expect(store.get('title')).toBe('只回一个字：好')
+  })
+
   it('a stale baseline can neither overwrite nor clear a newer frame; a fresh one reseeds and clears', () => {
     const store = new ProjectionValueStore()
     store.apply('test/marks', { marks: ['frame-20'] }, 20)
