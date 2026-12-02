@@ -501,15 +501,24 @@ export async function repairSessionStoreOnBoot(
       } catch {
         /* per-id */
       }
+      // Yield so cold-start RPCs (session.list / mux) are not starved by a
+      // long sync copySessionRows loop on large archive catch-up.
+      await new Promise<void>((resolve) => {
+        setImmediate(resolve);
+      });
     }
   }
 
   if (orphansWiped > 0 || blanksWiped > 0 || archivedOffloaded > 0) {
-    try {
-      runtime.store.reclaimStorage?.();
-    } catch {
-      /* reclaim optional */
-    }
+    // VACUUM can take seconds on a fat sessions.db — do not block the first
+    // paint / "queuing sessions" window. Idle flush also reclaims freelist.
+    setTimeout(() => {
+      try {
+        runtime.store.reclaimStorage?.();
+      } catch {
+        /* reclaim optional */
+      }
+    }, 1500);
   }
 
   return { orphansWiped, blanksWiped, archivedOffloaded };

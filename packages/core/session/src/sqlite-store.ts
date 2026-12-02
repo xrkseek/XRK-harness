@@ -1708,17 +1708,16 @@ export function createPersistentSessionStore(
       if (!sessionIds.has(sid)) {
         throw new Error(`session not found: ${sid}`);
       }
-        if (coldIds.has(sid)) return;
-        flushPending(sid);
-        copySessionRows(db, archiveDb, sid);
-        withImmediate(db, () => deleteSessionRows(db, sid));
-        hotIds.delete(sid);
-        coldIds.add(sid);
-        dropResident(sid);
-        maybeVacuum(db, {
-        minFreeBytes: VACUUM_EXPLICIT_MIN_FREE_BYTES,
-        minFreeRatio: VACUUM_EXPLICIT_MIN_FREE_RATIO,
-      });
+      if (coldIds.has(sid)) return;
+      flushPending(sid);
+      copySessionRows(db, archiveDb, sid);
+      withImmediate(db, () => deleteSessionRows(db, sid));
+      hotIds.delete(sid);
+      coldIds.add(sid);
+      dropResident(sid);
+      // Do not VACUUM here. Boot / archive cascades call this in a loop; a
+      // per-id vacuum freezes the Host on "queuing sessions". Callers reclaim
+      // once via {@link reclaimStorage} after the batch (or single) move.
     },
 
     restoreFromArchive(id: string): void {
@@ -1727,17 +1726,14 @@ export function createPersistentSessionStore(
       if (!sessionIds.has(sid)) {
         throw new Error(`session not found: ${sid}`);
       }
-        if (!coldIds.has(sid)) return;
-        flushPending(sid);
-        copySessionRows(archiveDb, db, sid);
-        withImmediate(archiveDb, () => deleteSessionRows(archiveDb, sid));
-        coldIds.delete(sid);
-        hotIds.add(sid);
-        dropResident(sid);
-      maybeVacuum(archiveDb, {
-        minFreeBytes: VACUUM_EXPLICIT_MIN_FREE_BYTES,
-        minFreeRatio: VACUUM_EXPLICIT_MIN_FREE_RATIO,
-      });
+      if (!coldIds.has(sid)) return;
+      flushPending(sid);
+      copySessionRows(archiveDb, db, sid);
+      withImmediate(archiveDb, () => deleteSessionRows(archiveDb, sid));
+      coldIds.delete(sid);
+      hotIds.add(sid);
+      dropResident(sid);
+      // Same as offload: leave reclaim to the Face batch / idle path.
     },
 
     isOffloaded(id: string): boolean {

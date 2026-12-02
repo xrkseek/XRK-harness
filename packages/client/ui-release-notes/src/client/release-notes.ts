@@ -81,6 +81,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         en: 'Settled turn footer (copy / regenerate) no longer becomes a Slot failure after the next send.',
       },
       {
+        zh: 'Desktop Host 冷启动：归档搬库不再每条会话同步 VACUUM，启动排队不再被拖死。',
+        en: 'Desktop Host cold start: archive offload no longer VACUUMs per session; boot no longer stalls on queuing.',
+      },
+      {
         zh: '工具调用空根与缺 subCalls 不再拖垮整条工具座。完整清单见 docs/releases/v0.8.19.md。',
         en: 'Tool-call holes / missing subCalls no longer black out the tool seat. Full list: docs/releases/v0.8.19.md.',
       },
