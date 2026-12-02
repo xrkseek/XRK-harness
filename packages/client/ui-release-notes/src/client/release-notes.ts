@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.23',
+    date: '2026-12-02',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '模型列表重连/超时不再卡在「正在刷新」；空闲归档与置顶更跟手。',
+        en: 'Model list no longer sticks on “Refreshing…” after reconnect or timeout; idle archive and pins feel snappier.',
+      },
+      {
+        zh: '侧栏标题与冷 list 更稳；老板→子代理镜像标明「转发」。完整清单见 docs/releases/v0.8.23.md。',
+        en: 'Sidebar titles and cold list stay stable; boss→child mirrors show as Forward. Full list: docs/releases/v0.8.23.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.22',
     date: '2026-12-02',
     title: {

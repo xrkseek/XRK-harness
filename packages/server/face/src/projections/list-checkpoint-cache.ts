@@ -1,8 +1,11 @@
 /**
  * Codex-style cold list column: persist list-tier projection checkpoints so
  * `session.list` never folds a cold session log. Wired list keys
- * (`title` · `sessionListMetadata`) stay in {@link FaceListProjectionCache.cachedSnapshot};
- * optional history-tier rows (R9) ride the same file for cold `session.history`.
+ * (`title` · `sessionListMetadata`) stay in {@link FaceListProjectionCache.cachedSnapshot}.
+ *
+ * History-tier rows (R9) stay **in-memory only** for the process lifetime.
+ * Persisting them in this file ballooned day-use homes to tens of MB (parse +
+ * stringify on the Host loop); cold `session.history` falls back to a fold.
  *
  * Rows carry a lifecycle identity so a deleted/recreated/truncated session
  * never reuses another life’s title after restart (DSH projection-cache
@@ -11,8 +14,15 @@
  * `cachedPredecessorTitle`); hydration / {@link peekCheckpoint} keep requiring
  * an exact identity match so predecessor folds never seed live cells.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { SessionListHints } from "@xrkseek/core-session";
 import type {
@@ -84,7 +94,18 @@ export interface FaceListProjectionCache {
   forget(sessionId: string): void;
   /** Persist to disk when a path is configured. */
   flush(): void;
+  /**
+   * Resolves when the on-disk cold column (if any) has been merged into memory.
+   * Create never awaits this — Host listen / IPC ready must not wait on a
+   * multi‑MB `JSON.parse` of `projection-list-cache.json`.
+   */
+  whenHydrated(): Promise<void>;
+  /** True after hydrate finished (or when no disk path was configured). */
+  isHydrated(): boolean;
 }
+
+/** Cap on-disk list rows (newest `lastEventTs` wins). Prevents unbounded growth. */
+export const LIST_CACHE_MAX_DISK_SESSIONS = 400;
 
 interface CacheFileV2 {
   readonly version: 2;
@@ -94,7 +115,10 @@ interface CacheFileV2 {
       readonly asOfSeq: number;
       readonly identity: ListProjectionIdentity;
       readonly checkpoint: ProjectionCheckpoint;
-      /** Optional R9 history-tier rows; older files omit this. */
+      /**
+       * Legacy on-disk field — read is ignored; new flushes never write it.
+       * Kept optional so old fat files still parse.
+       */
       readonly historyCheckpoint?: ProjectionCheckpoint;
     }
   >;
@@ -176,67 +200,178 @@ export function listProjectionIdentityFromHints(
   };
 }
 
+function parseCacheFileSessions(
+  raw: unknown,
+): CacheFileV2["sessions"] | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const file = raw as { version?: number; sessions?: CacheFileV2["sessions"] };
+  // v1 rows had no identity — drop them rather than risk a wrong title.
+  if (file.version !== 2 || !file.sessions || typeof file.sessions !== "object") {
+    return undefined;
+  }
+  return file.sessions;
+}
+
+function rowFromDisk(
+  row: CacheFileV2["sessions"][string],
+): CacheRow | undefined {
+  if (!row?.checkpoint || typeof row.asOfSeq !== "number") return undefined;
+  if (!row.identity || typeof row.identity.eventCount !== "number") {
+    return undefined;
+  }
+  // Drop legacy on-disk historyCheckpoint — list file must stay list-tier only.
+  return {
+    asOfSeq: row.asOfSeq,
+    identity: {
+      formatVersion: row.identity.formatVersion,
+      eventCount: row.identity.eventCount,
+      lastEventTs: row.identity.lastEventTs,
+    },
+    checkpoint: row.checkpoint,
+  };
+}
+
+function diskRowHadHistory(
+  row: CacheFileV2["sessions"][string] | undefined,
+): boolean {
+  return Boolean(row?.historyCheckpoint && typeof row.historyCheckpoint === "object");
+}
+
+/** Drop crashed `projection-list-cache.json.<pid>.tmp` leftovers next to the cache. */
+function scrubStaleCacheTemps(filePath: string): void {
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(`${base}.`) || !name.endsWith(".tmp")) continue;
+      try {
+        unlinkSync(path.join(dir, name));
+      } catch {
+        /* locked / already gone */
+      }
+    }
+  } catch {
+    /* missing dir */
+  }
+}
+
+async function scrubStaleCacheTempsAsync(filePath: string): Promise<void> {
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  try {
+    for (const name of await readdir(dir)) {
+      if (!name.startsWith(`${base}.`) || !name.endsWith(".tmp")) continue;
+      try {
+        await unlink(path.join(dir, name));
+      } catch {
+        /* locked / already gone */
+      }
+    }
+  } catch {
+    /* missing dir */
+  }
+}
+
 /**
  * @param filePath - optional JSON path (`{sessionsDir}/projection-list-cache.json`).
+ *
+ * Disk hydrate is **deferred** (setImmediate + async read). A day-use home can
+ * hold a multi‑tens‑of‑MB cache; sync `readFileSync`+`JSON.parse` previously
+ * blocked Desktop Host IPC `ready` / loopback listen on the critical path.
  */
 export function createFaceListProjectionCache(
   filePath?: string,
 ): FaceListProjectionCache {
   const sessions = new Map<string, CacheRow>();
   let dirty = false;
+  let hydrated = filePath === undefined;
+  /**
+   * Disk gate: a failed parse of an existing multi-MB cache must **not** flush
+   * an empty/partial in-memory map back over the file (day-use wipe).
+   * - pending: hydrate not finished
+   * - absent: no file / empty file → safe to write
+   * - loaded: disk rows merged (or intentionally empty after clean miss)
+   * - corrupt: existing bytes failed parse → refuse overwrite
+   */
+  type DiskGate = "pending" | "absent" | "loaded" | "corrupt";
+  let diskGate: DiskGate = filePath ? "pending" : "absent";
 
-  if (filePath) {
-    try {
-      const raw = JSON.parse(readFileSync(filePath, "utf8")) as {
-        version?: number;
-        sessions?: CacheFileV2["sessions"];
-      };
-      // v1 rows had no identity — drop them rather than risk a wrong title.
-      if (raw?.version === 2 && raw.sessions && typeof raw.sessions === "object") {
-        for (const [id, row] of Object.entries(raw.sessions)) {
-          if (!row?.checkpoint || typeof row.asOfSeq !== "number") continue;
-          if (!row.identity || typeof row.identity.eventCount !== "number") {
-            continue;
-          }
-          const entry: CacheRow = {
-            asOfSeq: row.asOfSeq,
-            identity: {
-              formatVersion: row.identity.formatVersion,
-              eventCount: row.identity.eventCount,
-              lastEventTs: row.identity.lastEventTs,
-            },
-            checkpoint: row.checkpoint,
-          };
-          if (
-            row.historyCheckpoint
-            && typeof row.historyCheckpoint === "object"
-          ) {
-            entry.historyCheckpoint = row.historyCheckpoint;
-          }
-          sessions.set(id, entry);
-        }
-      }
-    } catch {
-      /* missing / corrupt → empty cold column */
+  /**
+   * Merge disk rows; in-memory `remember` during hydrate always wins.
+   * @returns true when the on-disk file should be rewritten slim (legacy
+   * historyCheckpoint present, or over the disk session cap).
+   */
+  const mergeDiskSessions = (disk: CacheFileV2["sessions"]): boolean => {
+    let needsRewrite = Object.keys(disk).length > LIST_CACHE_MAX_DISK_SESSIONS;
+    for (const [id, row] of Object.entries(disk)) {
+      if (diskRowHadHistory(row)) needsRewrite = true;
+      if (sessions.has(id)) continue;
+      const entry = rowFromDisk(row);
+      if (entry) sessions.set(id, entry);
     }
-  }
+    return needsRewrite;
+  };
 
-  const buildPayload = (): CacheFileV2 => ({
-    version: 2,
-    sessions: Object.fromEntries(
-      [...sessions.entries()].map(([id, row]) => [
-        id,
-        {
-          asOfSeq: row.asOfSeq,
-          identity: row.identity,
-          checkpoint: row.checkpoint,
-          ...(row.historyCheckpoint !== undefined
-            ? { historyCheckpoint: row.historyCheckpoint }
-            : {}),
-        },
-      ]),
-    ),
-  });
+  const applyDiskText = (text: string): DiskGate => {
+    const trimmed = text.trim();
+    if (trimmed === "") return "absent";
+    try {
+      const disk = parseCacheFileSessions(JSON.parse(trimmed) as unknown);
+      if (disk) {
+        const needsRewrite = mergeDiskSessions(disk);
+        if (needsRewrite) dirty = true;
+      }
+      return "loaded";
+    } catch {
+      return "corrupt";
+    }
+  };
+
+  /** Sync path for rare flush-before-hydrate (shutdown / tests). */
+  const hydrateFromDiskSync = (): void => {
+    if (!filePath || hydrated) return;
+    scrubStaleCacheTemps(filePath);
+    try {
+      diskGate = applyDiskText(readFileSync(filePath, "utf8"));
+    } catch {
+      diskGate = "absent";
+    }
+    hydrated = true;
+  };
+
+  let resolveHydrate!: () => void;
+  const hydratePromise: Promise<void> = filePath
+    ? new Promise<void>((resolve) => {
+        resolveHydrate = resolve;
+      })
+    : Promise.resolve();
+
+  const buildPayload = (): CacheFileV2 => {
+    // Newest activity first; drop oldest beyond the disk cap. History-tier is
+    // never written (in-memory only) so day-use files stay tens of KB, not MB.
+    const ranked = [...sessions.entries()].sort((a, b) => {
+      const ta = a[1].identity.lastEventTs ?? 0;
+      const tb = b[1].identity.lastEventTs ?? 0;
+      return tb - ta;
+    });
+    const kept = ranked.slice(0, LIST_CACHE_MAX_DISK_SESSIONS);
+    return {
+      version: 2,
+      sessions: Object.fromEntries(
+        kept.map(([id, row]) => [
+          id,
+          {
+            asOfSeq: row.asOfSeq,
+            identity: row.identity,
+            checkpoint: row.checkpoint,
+          },
+        ]),
+      ),
+    };
+  };
+
+  const mayFlushToDisk = (): boolean =>
+    diskGate === "absent" || diskGate === "loaded";
 
   /**
    * Persist dirty rows. I/O failures keep the in-memory column + dirty flag
@@ -246,9 +381,14 @@ export function createFaceListProjectionCache(
    * Debounced path uses async writeFile + rename so a multi-MB cache does not
    * block the event loop; explicit {@link FaceListProjectionCache.flush} stays
    * sync for close / tests that need a deterministic on-disk snapshot.
+   *
+   * Never flush before hydrate finishes — and never overwrite a corrupt
+   * existing file with a sparse in-memory map (day-use wipe class).
    */
   const flushAsync = async (): Promise<void> => {
     if (!filePath || !dirty) return;
+    if (!hydrated) await hydratePromise;
+    if (!dirty || !mayFlushToDisk()) return;
     const payload = buildPayload();
     try {
       await mkdir(path.dirname(filePath), { recursive: true });
@@ -263,6 +403,8 @@ export function createFaceListProjectionCache(
 
   const flushSync = (): void => {
     if (!filePath || !dirty) return;
+    if (!hydrated) hydrateFromDiskSync();
+    if (!mayFlushToDisk()) return;
     const payload = buildPayload();
     try {
       mkdirSync(path.dirname(filePath), { recursive: true });
@@ -274,6 +416,31 @@ export function createFaceListProjectionCache(
       /* cold column stays in memory until a later successful flush */
     }
   };
+
+  if (filePath) {
+    // Yield so createFaceRuntime / listen can finish before JSON.parse.
+    setImmediate(() => {
+      void (async () => {
+        try {
+          await scrubStaleCacheTempsAsync(filePath);
+          const text = await readFile(filePath, "utf8");
+          diskGate = applyDiskText(text);
+        } catch (err: unknown) {
+          // ENOENT → absent (safe first write). Other I/O → refuse overwrite.
+          const code =
+            err && typeof err === "object" && "code" in err
+              ? String((err as { code?: unknown }).code)
+              : "";
+          diskGate = code === "ENOENT" ? "absent" : "corrupt";
+        } finally {
+          hydrated = true;
+          resolveHydrate();
+          // Migrate fat legacy files (historyCheckpoint / over-cap) on first boot.
+          if (dirty) void flushAsync();
+        }
+      })();
+    });
+  }
 
   // Cache writes used to run synchronously inside `remember`, i.e. on the open
   // RPC's tail — one full JSON rewrite of every session per open. Debounce 5s;
@@ -418,6 +585,14 @@ export function createFaceListProjectionCache(
     },
 
     flush: flushNow,
+
+    whenHydrated() {
+      return hydratePromise;
+    },
+
+    isHydrated() {
+      return hydrated;
+    },
   };
 }
 /**

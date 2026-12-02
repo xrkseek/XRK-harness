@@ -140,11 +140,12 @@ function parseUserMessageSource(
     const via = raw.via;
     if (
       via !== "subagent"
+      && via !== "parent-inbox"
       && via !== "peer-collab"
       && via !== "thread-stop"
     ) {
       throw new SessionEventParseError(
-        'handoff.via must be "subagent" | "peer-collab" | "thread-stop"',
+        'handoff.via must be "subagent" | "parent-inbox" | "peer-collab" | "thread-stop"',
         path,
       );
     }

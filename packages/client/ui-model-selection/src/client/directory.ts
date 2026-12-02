@@ -18,8 +18,19 @@ import { createSnapshotStore } from '@xrkseek/client-runtime/client'
  */
 export const NO_MODEL_CONFIGURED_MARKER = 'no-model-configured' as const
 
+/**
+ * Client-side deadline for `session.models`. A hung wire (or a coalesce onto
+ * a hung prior load after `connection/reset`) must not leave the menu on
+ *「正在刷新模型列表…」forever — surface error + Retry instead.
+ */
+export const MODELS_LOAD_TIMEOUT_MS = 12_000
+
+/** Stable marker localized by ModelSelect / /model popup. */
+export const MODELS_LOAD_TIMEOUT_MARKER = 'models-load-timeout' as const
+
 function humanizeModelsError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
+  if (message === MODELS_LOAD_TIMEOUT_MARKER) return MODELS_LOAD_TIMEOUT_MARKER
   if (
     /\[\s*"current"\s*,\s*"(provider|model)"\s*\]/.test(message)
     || (message.includes('too_small') && message.includes('current'))
@@ -28,6 +39,25 @@ function humanizeModelsError(error: unknown): string {
     return NO_MODEL_CONFIGURED_MARKER
   }
   return message
+}
+
+async function awaitModelsWithTimeout<T>(
+  work: Promise<T>,
+  timeoutMs: number,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      work,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(MODELS_LOAD_TIMEOUT_MARKER))
+        }, timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
 }
 
 /** Directory snapshot both entries render from. */
@@ -96,11 +126,13 @@ export class ModelDirectory {
    * @param sessions - the session wire face (captured from the plugin's root connection).
    * @param sessionId - the owning session.
    * @param available - whether this session may use Agent-bound model RPCs.
+   * @param loadTimeoutMs - optional override for tests (default {@link MODELS_LOAD_TIMEOUT_MS}).
    */
   constructor(
     private readonly sessions: Pick<IApiClient['sessions'], 'models' | 'selectModel'>,
     private readonly sessionId: SessionId,
     private readonly available: () => boolean,
+    private readonly loadTimeoutMs: number = MODELS_LOAD_TIMEOUT_MS,
   ) {
     const directory = this
     this.actions = {
@@ -133,7 +165,9 @@ export class ModelDirectory {
     try {
       return await run
     } finally {
-      this.inflight = undefined
+      // Only clear when we still own the slot — resetConnected may have
+      // abandoned this run and started a fresher load already.
+      if (this.inflight === run) this.inflight = undefined
       if (this.trailing && !this.disposed) {
         this.trailing = false
         void this.load().catch(() => undefined)
@@ -152,12 +186,15 @@ export class ModelDirectory {
     })
     let result: { ok: true; value: SessionModels } | { ok: false; error: { code: string; message: string } }
     try {
-      ;({ result } = await this.sessions.models({ sessionId: this.sessionId }))
+      ;({ result } = await awaitModelsWithTimeout(
+        this.sessions.models({ sessionId: this.sessionId }),
+        this.loadTimeoutMs,
+      ))
     } catch (error) {
       if (this.disposed || generation !== this.generation) throw error
       const message = humanizeModelsError(error)
       this.store.update((s) => { s.status = 'error'; s.error = message })
-      throw error
+      throw error instanceof Error ? error : new Error(message)
     }
     if (this.disposed || generation !== this.generation) {
       if (!result.ok) throw new Error(`${result.error.code}: ${result.error.message}`)
@@ -241,10 +278,14 @@ export class ModelDirectory {
    * Drop the previous Host generation's projection and repull it. Clearing
    * first prevents an unconsumed process-local selection from being displayed
    * while the restarted Host has restored the last logged model selection.
+   * Also drops any hung `inflight` coalesce so a dead prior `session.models`
+   * cannot pin the menu on loading after reconnect.
    */
   resetConnected(): void {
     if (this.disposed) return
     ++this.generation
+    this.inflight = undefined
+    this.trailing = false
     this.store.update((s) => {
       s.current = null
       s.routable = null

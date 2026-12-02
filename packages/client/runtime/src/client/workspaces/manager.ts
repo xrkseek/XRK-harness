@@ -71,6 +71,18 @@ export class WorkspaceManager {
   private orderRequestGeneration = 0
   /** Increments on order frames so a later remote commit outranks an older unary echo. */
   private orderFrameGeneration = 0
+  /** Latest local archive/unarchive mutation; only its echo may install after optimism. */
+  private archiveRequestGeneration = 0
+  /** Increments on archived-sessions-changed frames (outranks older unary echoes). */
+  private archiveFrameGeneration = 0
+  /** Latest local pin/unpin mutation; only its echo may install after optimism. */
+  private pinRequestGeneration = 0
+  /** Increments on pinned-sessions-changed frames (outranks older unary echoes). */
+  private pinFrameGeneration = 0
+  /** Latest local workspace pin/unpin; only its echo may install after optimism. */
+  private workspacePinRequestGeneration = 0
+  /** Increments on pinned-workspaces-changed frames. */
+  private workspacePinFrameGeneration = 0
   /** Last complete order accepted from a Host baseline, frame, or current unary echo. */
   private committedOrder: WorkspaceId[] = []
   /**
@@ -243,8 +255,9 @@ export class WorkspaceManager {
   }
 
   /**
-   * Archive one session in the registry-global set, then install the
-   * returned full set without waiting for the changed frame.
+   * Archive one session optimistically (sidebar moves now), then reconcile
+   * from the unary echo / Host frame. Failures roll back when this request
+   * still owns the generation.
    * @param sessionId - session to archive.
    * @returns the wire result.
    */
@@ -256,81 +269,264 @@ export class WorkspaceManager {
     pinnedSessionIds: SessionId[]
     stoppedActivity?: readonly { kind: string; id: string; title: string }[]
   }>> {
-    const { result } = await this.api.workspace.archiveSession({
-      sessionId,
-      ...(options?.force === true ? { force: true } : {}),
-    })
+    const requestGeneration = ++this.archiveRequestGeneration
+    const frameGeneration = this.archiveFrameGeneration
+    const prevArchived = this.archivedSessionIds
+    const prevPinned = this.pinnedSessionIds
+    if (!prevArchived.includes(sessionId)) {
+      this.installArchived([...prevArchived, sessionId])
+    }
+    if (prevPinned.includes(sessionId)) {
+      this.installPinned(prevPinned.filter((id) => id !== sessionId))
+    }
+    let result: RpcResult<{
+      archivedSessionIds: SessionId[]
+      pinnedSessionIds: SessionId[]
+      stoppedActivity?: readonly { kind: string; id: string; title: string }[]
+    }>
+    try {
+      ;({ result } = await this.api.workspace.archiveSession({
+        sessionId,
+        ...(options?.force === true ? { force: true } : {}),
+      }))
+    } catch (error) {
+      if (requestGeneration === this.archiveRequestGeneration
+        && frameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(prevArchived)
+        this.installPinned(prevPinned)
+      }
+      throw error
+    }
     if (result.ok) {
-      this.installArchived(result.value.archivedSessionIds)
-      this.installPinned(result.value.pinnedSessionIds)
+      if (requestGeneration === this.archiveRequestGeneration
+        && frameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(result.value.archivedSessionIds)
+        this.installPinned(result.value.pinnedSessionIds)
+      }
+    } else if (requestGeneration === this.archiveRequestGeneration
+      && frameGeneration === this.archiveFrameGeneration) {
+      this.installArchived(prevArchived)
+      this.installPinned(prevPinned)
     }
     return result
   }
 
   /**
-   * Restore one session from the registry-global archive set.
+   * Restore one session from archive (optimistic), then reconcile from Host.
    * @param sessionId - session to unarchive.
    */
   async unarchiveSession(sessionId: SessionId): Promise<RpcResult<{ archivedSessionIds: SessionId[] }>> {
-    const { result } = await this.api.workspace.unarchiveSession({ sessionId })
-    if (result.ok) this.installArchived(result.value.archivedSessionIds)
+    const requestGeneration = ++this.archiveRequestGeneration
+    const frameGeneration = this.archiveFrameGeneration
+    const prevArchived = this.archivedSessionIds
+    if (prevArchived.includes(sessionId)) {
+      this.installArchived(prevArchived.filter((id) => id !== sessionId))
+    }
+    let result: RpcResult<{ archivedSessionIds: SessionId[] }>
+    try {
+      ;({ result } = await this.api.workspace.unarchiveSession({ sessionId }))
+    } catch (error) {
+      if (requestGeneration === this.archiveRequestGeneration
+        && frameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(prevArchived)
+      }
+      throw error
+    }
+    if (result.ok) {
+      if (requestGeneration === this.archiveRequestGeneration
+        && frameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(result.value.archivedSessionIds)
+      }
+    } else if (requestGeneration === this.archiveRequestGeneration
+      && frameGeneration === this.archiveFrameGeneration) {
+      this.installArchived(prevArchived)
+    }
     return result
   }
 
   /**
-   * Pin one session (newest-first); may clear archive.
+   * Pin one session optimistically (newest-first; clears archive membership),
+   * then reconcile from the unary echo / Host frame.
    * @param sessionId - session to pin.
    */
   async pinSession(sessionId: SessionId): Promise<RpcResult<{
     archivedSessionIds: SessionId[]
     pinnedSessionIds: SessionId[]
   }>> {
-    const { result } = await this.api.workspace.pinSession({ sessionId })
+    const requestGeneration = ++this.pinRequestGeneration
+    const frameGeneration = this.pinFrameGeneration
+    const archiveRequestGeneration = this.archiveRequestGeneration
+    const archiveFrameGeneration = this.archiveFrameGeneration
+    const prevPinned = this.pinnedSessionIds
+    const prevArchived = this.archivedSessionIds
+    this.installPinned([sessionId, ...prevPinned.filter((id) => id !== sessionId)])
+    if (prevArchived.includes(sessionId)) {
+      this.installArchived(prevArchived.filter((id) => id !== sessionId))
+    }
+    let result: RpcResult<{
+      archivedSessionIds: SessionId[]
+      pinnedSessionIds: SessionId[]
+    }>
+    try {
+      ;({ result } = await this.api.workspace.pinSession({ sessionId }))
+    } catch (error) {
+      if (requestGeneration === this.pinRequestGeneration
+        && frameGeneration === this.pinFrameGeneration) {
+        this.installPinned(prevPinned)
+      }
+      if (archiveRequestGeneration === this.archiveRequestGeneration
+        && archiveFrameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(prevArchived)
+      }
+      throw error
+    }
     if (result.ok) {
-      this.installArchived(result.value.archivedSessionIds)
-      this.installPinned(result.value.pinnedSessionIds)
+      if (requestGeneration === this.pinRequestGeneration
+        && frameGeneration === this.pinFrameGeneration) {
+        this.installPinned(result.value.pinnedSessionIds)
+      }
+      if (archiveRequestGeneration === this.archiveRequestGeneration
+        && archiveFrameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(result.value.archivedSessionIds)
+      }
+    } else if (requestGeneration === this.pinRequestGeneration
+      && frameGeneration === this.pinFrameGeneration) {
+      this.installPinned(prevPinned)
+      if (archiveRequestGeneration === this.archiveRequestGeneration
+        && archiveFrameGeneration === this.archiveFrameGeneration) {
+        this.installArchived(prevArchived)
+      }
     }
     return result
   }
 
   /**
-   * Unpin one session.
+   * Unpin one session optimistically, then reconcile from Host.
    * @param sessionId - session to unpin.
    */
   async unpinSession(sessionId: SessionId): Promise<RpcResult<{ pinnedSessionIds: SessionId[] }>> {
-    const { result } = await this.api.workspace.unpinSession({ sessionId })
-    if (result.ok) this.installPinned(result.value.pinnedSessionIds)
+    const requestGeneration = ++this.pinRequestGeneration
+    const frameGeneration = this.pinFrameGeneration
+    const prevPinned = this.pinnedSessionIds
+    if (prevPinned.includes(sessionId)) {
+      this.installPinned(prevPinned.filter((id) => id !== sessionId))
+    }
+    let result: RpcResult<{ pinnedSessionIds: SessionId[] }>
+    try {
+      ;({ result } = await this.api.workspace.unpinSession({ sessionId }))
+    } catch (error) {
+      if (requestGeneration === this.pinRequestGeneration
+        && frameGeneration === this.pinFrameGeneration) {
+        this.installPinned(prevPinned)
+      }
+      throw error
+    }
+    if (result.ok) {
+      if (requestGeneration === this.pinRequestGeneration
+        && frameGeneration === this.pinFrameGeneration) {
+        this.installPinned(result.value.pinnedSessionIds)
+      }
+    } else if (requestGeneration === this.pinRequestGeneration
+      && frameGeneration === this.pinFrameGeneration) {
+      this.installPinned(prevPinned)
+    }
     return result
   }
 
   /**
-   * Pin one workspace (newest-first); leads the sidebar group list.
+   * Pin one workspace optimistically (newest-first pin set); order settles
+   * from the unary / host frames so we do not invent displayOrder client-side.
    * @param workspaceId - workspace to pin.
    */
   async pinWorkspace(workspaceId: WorkspaceId): Promise<RpcResult<{
     pinnedWorkspaceIds: WorkspaceId[]
     workspaceIds: WorkspaceId[]
   }>> {
-    const { result } = await this.api.workspace.pinWorkspace({ workspaceId })
+    const requestGeneration = ++this.workspacePinRequestGeneration
+    const frameGeneration = this.workspacePinFrameGeneration
+    const orderRequestGeneration = this.orderRequestGeneration
+    const orderFrameGeneration = this.orderFrameGeneration
+    const prevPinned = this.pinnedWorkspaceIds
+    const prevOrder = this.committedOrder
+    this.installPinnedWorkspaces([
+      workspaceId,
+      ...prevPinned.filter((id) => id !== workspaceId),
+    ])
+    let result: RpcResult<{
+      pinnedWorkspaceIds: WorkspaceId[]
+      workspaceIds: WorkspaceId[]
+    }>
+    try {
+      ;({ result } = await this.api.workspace.pinWorkspace({ workspaceId }))
+    } catch (error) {
+      if (requestGeneration === this.workspacePinRequestGeneration
+        && frameGeneration === this.workspacePinFrameGeneration) {
+        this.installPinnedWorkspaces(prevPinned)
+      }
+      throw error
+    }
     if (result.ok) {
-      this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
-      this.installOrder(result.value.workspaceIds, true)
+      if (requestGeneration === this.workspacePinRequestGeneration
+        && frameGeneration === this.workspacePinFrameGeneration) {
+        this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
+      }
+      if (orderRequestGeneration === this.orderRequestGeneration
+        && orderFrameGeneration === this.orderFrameGeneration) {
+        this.installOrder(result.value.workspaceIds, true)
+      }
+    } else if (requestGeneration === this.workspacePinRequestGeneration
+      && frameGeneration === this.workspacePinFrameGeneration) {
+      this.installPinnedWorkspaces(prevPinned)
+      if (orderRequestGeneration === this.orderRequestGeneration
+        && orderFrameGeneration === this.orderFrameGeneration
+        && prevOrder.length > 0) {
+        this.installOrder(prevOrder, true)
+      }
     }
     return result
   }
 
   /**
-   * Unpin one workspace.
+   * Unpin one workspace optimistically; order settles from Host echo.
    * @param workspaceId - workspace to unpin.
    */
   async unpinWorkspace(workspaceId: WorkspaceId): Promise<RpcResult<{
     pinnedWorkspaceIds: WorkspaceId[]
     workspaceIds: WorkspaceId[]
   }>> {
-    const { result } = await this.api.workspace.unpinWorkspace({ workspaceId })
+    const requestGeneration = ++this.workspacePinRequestGeneration
+    const frameGeneration = this.workspacePinFrameGeneration
+    const orderRequestGeneration = this.orderRequestGeneration
+    const orderFrameGeneration = this.orderFrameGeneration
+    const prevPinned = this.pinnedWorkspaceIds
+    if (prevPinned.includes(workspaceId)) {
+      this.installPinnedWorkspaces(prevPinned.filter((id) => id !== workspaceId))
+    }
+    let result: RpcResult<{
+      pinnedWorkspaceIds: WorkspaceId[]
+      workspaceIds: WorkspaceId[]
+    }>
+    try {
+      ;({ result } = await this.api.workspace.unpinWorkspace({ workspaceId }))
+    } catch (error) {
+      if (requestGeneration === this.workspacePinRequestGeneration
+        && frameGeneration === this.workspacePinFrameGeneration) {
+        this.installPinnedWorkspaces(prevPinned)
+      }
+      throw error
+    }
     if (result.ok) {
-      this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
-      this.installOrder(result.value.workspaceIds, true)
+      if (requestGeneration === this.workspacePinRequestGeneration
+        && frameGeneration === this.workspacePinFrameGeneration) {
+        this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
+      }
+      if (orderRequestGeneration === this.orderRequestGeneration
+        && orderFrameGeneration === this.orderFrameGeneration) {
+        this.installOrder(result.value.workspaceIds, true)
+      }
+    } else if (requestGeneration === this.workspacePinRequestGeneration
+      && frameGeneration === this.workspacePinFrameGeneration) {
+      this.installPinnedWorkspaces(prevPinned)
     }
     return result
   }
@@ -348,12 +544,15 @@ export class WorkspaceManager {
       this.installOrder(envelope.payload.workspaceIds, true)
     }
     else if (envelope.payload.type === 'host/archived-sessions-changed') {
+      this.archiveFrameGeneration++
       this.installArchived(envelope.payload.archivedSessionIds)
     }
     else if (envelope.payload.type === 'host/pinned-sessions-changed') {
+      this.pinFrameGeneration++
       this.installPinned(envelope.payload.pinnedSessionIds)
     }
     else if (envelope.payload.type === 'host/pinned-workspaces-changed') {
+      this.workspacePinFrameGeneration++
       this.installPinnedWorkspaces(envelope.payload.pinnedWorkspaceIds)
     }
   }

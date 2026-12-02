@@ -459,32 +459,29 @@ export async function workspaceArchiveSessionFace(
   // original turn so a leftover drain does not keep writing behind the child.
   // Stop does not abort workers — but archive *is* lifecycle: delegated
   // descendants follow the parent off the hot store (forks stay independent).
-  await sessionCancel(runtime, `archive-${sessionId}`, {
-    sessionId,
-  });
-  // sessionCancel already kills jobs; call again for force paths that race a
-  // late register (idempotent best-effort).
+  // Idle: answer after registry + flush; parent/child cancel + offload share
+  // one setImmediate batch so sidebar archive is not gated on drain join.
+  // Force+activity: await cancel/finalize (and child cancel) so stoppedActivity
+  // stays honest before the RPC returns.
+  const idle = activity.length === 0;
+  // Kill jobs on the hot path for both branches (idempotent with sessionCancel).
   killLiveSessionJobs(runtime.shell, sessionId);
-  try {
-    await runtime.onSessionFinalize?.(sessionId);
-  } catch {
-    /* Host Phase1 is best-effort */
+  if (!idle) {
+    await sessionCancel(runtime, `archive-${sessionId}`, {
+      sessionId,
+    });
+    killLiveSessionJobs(runtime.shell, sessionId);
+    try {
+      await runtime.onSessionFinalize?.(sessionId);
+    } catch {
+      /* Host Phase1 is best-effort */
+    }
   }
-  await archiveDelegatedDescendants(runtime, sessionId);
-  // Move the durable log into sessions-archive.db so hot sessions.db can shrink.
-  // Registry membership stays; unarchive restores the same slot + hot rows.
-  try {
-    runtime.store.offloadToArchive?.(sessionId);
-  } catch {
-    /* memory stores / missing id — registry archive still proceeds */
-  }
-  try {
-    runtime.store.reclaimStorage?.();
-  } catch {
-    /* best-effort */
-  }
+  const descendantIds = await archiveDelegatedDescendants(runtime, sessionId, {
+    offload: false,
+    cancel: !idle,
+  });
   const result = runtime.workspaces.archiveSession(sessionId);
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   runtime.bus.publishHost({
     type: "host/archived-sessions-changed",
     archivedSessionIds: result.archivedSessionIds,
@@ -492,6 +489,48 @@ export async function workspaceArchiveSessionFace(
   runtime.bus.publishHost({
     type: "host/pinned-sessions-changed",
     pinnedSessionIds: result.pinnedSessionIds,
+  });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
+  const offloadIds = [sessionId, ...descendantIds];
+  setImmediate(() => {
+    void (async () => {
+      if (idle) {
+        try {
+          await sessionCancel(runtime, `archive-${sessionId}`, { sessionId });
+        } catch {
+          /* best-effort */
+        }
+        try {
+          await runtime.onSessionFinalize?.(sessionId);
+        } catch {
+          /* Host Phase1 */
+        }
+        for (const id of descendantIds) {
+          try {
+            await sessionCancel(runtime, `archive-child-${id}`, { sessionId: id });
+          } catch {
+            /* best-effort */
+          }
+          try {
+            await runtime.onSessionFinalize?.(id);
+          } catch {
+            /* Host Phase1 */
+          }
+        }
+      }
+      for (const id of offloadIds) {
+        try {
+          runtime.store.offloadToArchive?.(id);
+        } catch {
+          /* memory stores / missing id */
+        }
+      }
+      try {
+        runtime.store.reclaimStorage?.();
+      } catch {
+        /* best-effort */
+      }
+    })();
   });
   return {
     ok: true,
@@ -526,12 +565,12 @@ export async function workspaceUnarchiveSessionFace(
   }
   runtime.workspaces.unarchiveSession(sessionId);
   unarchiveDelegatedDescendants(runtime, sessionId);
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   const archivedSessionIds = [...runtime.workspaces.list(runtime.store.list()).archivedSessionIds];
   runtime.bus.publishHost({
     type: "host/archived-sessions-changed",
     archivedSessionIds,
   });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   return { ok: true, value: { archivedSessionIds } };
 }
 
@@ -561,7 +600,6 @@ export async function workspacePinSessionFace(
   }
   const result = runtime.workspaces.pinSession(sessionId);
   unarchiveDelegatedDescendants(runtime, sessionId);
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   runtime.bus.publishHost({
     type: "host/archived-sessions-changed",
     archivedSessionIds: result.archivedSessionIds,
@@ -570,6 +608,7 @@ export async function workspacePinSessionFace(
     type: "host/pinned-sessions-changed",
     pinnedSessionIds: result.pinnedSessionIds,
   });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   return {
     ok: true,
     value: {
@@ -596,11 +635,11 @@ export async function workspaceUnpinSessionFace(
     };
   }
   const pinnedSessionIds = runtime.workspaces.unpinSession(sessionId);
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   runtime.bus.publishHost({
     type: "host/pinned-sessions-changed",
     pinnedSessionIds,
   });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   return { ok: true, value: { pinnedSessionIds } };
 }
 
@@ -630,7 +669,6 @@ export async function workspacePinWorkspaceFace(
       },
     };
   }
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   const workspaceIds = runtime.workspaces.displayOrder();
   runtime.bus.publishHost({
     type: "host/pinned-workspaces-changed",
@@ -640,6 +678,7 @@ export async function workspacePinWorkspaceFace(
     type: "host/workspace-order-changed",
     workspaceIds,
   });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   return { ok: true, value: { pinnedWorkspaceIds, workspaceIds } };
 }
 
@@ -669,7 +708,6 @@ export async function workspaceUnpinWorkspaceFace(
     };
   }
   const pinnedWorkspaceIds = runtime.workspaces.unpinWorkspace(workspaceId);
-  await persistWorkspaceDoc(runtime, runtime.workspaces);
   const workspaceIds = runtime.workspaces.displayOrder();
   runtime.bus.publishHost({
     type: "host/pinned-workspaces-changed",
@@ -679,6 +717,7 @@ export async function workspaceUnpinWorkspaceFace(
     type: "host/workspace-order-changed",
     workspaceIds,
   });
+  await persistWorkspaceDoc(runtime, runtime.workspaces, { flush: true });
   return { ok: true, value: { pinnedWorkspaceIds, workspaceIds } };
 }
 

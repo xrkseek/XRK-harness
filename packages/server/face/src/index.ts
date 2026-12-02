@@ -308,6 +308,7 @@ export {
 export {
   bossStatusBroadcastSource,
   buildAdmitSpeechSource,
+  parentInboxHandoffSource,
   peerCollabHandoffSource,
   subagentHandoffSource,
   threadStopHandoffSource,

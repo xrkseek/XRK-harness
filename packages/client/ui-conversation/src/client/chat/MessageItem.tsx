@@ -472,8 +472,13 @@ function speechIdentityLabel(
       : (titles?.manager || t('message.speech.delegator'))
   }
   if (kind === 'handoff') {
-    if (stamped !== null) return stamped
     const via = typeof record.via === 'string' ? record.via : null
+    // Boss → child forward onto parent: chip is 「转发」, optionally with child label.
+    if (via === 'parent-inbox') {
+      if (stamped !== null) return t('message.context.handoff.parentInbox.to', { name: stamped })
+      return t('message.context.handoff.parentInbox')
+    }
+    if (stamped !== null) return stamped
     if (via === 'subagent') return titles?.agent || t('message.contextHandoff')
     if (via === 'peer-collab') return t('message.context.handoff.peerCollab')
     if (via === 'thread-stop') return t('message.context.handoff.threadStop')

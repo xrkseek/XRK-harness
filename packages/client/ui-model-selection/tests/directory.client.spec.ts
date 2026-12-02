@@ -3,9 +3,12 @@
  * over a paintable catalog, and select must echo the pending route so the
  * composer seat checkmark moves on the click.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ModelSelection, SessionId, SessionModels } from '@xrkseek/xrk-api-remotes/client'
-import { ModelDirectory } from '../src/client/directory.ts'
+import {
+  MODELS_LOAD_TIMEOUT_MARKER,
+  ModelDirectory,
+} from '../src/client/directory.ts'
 
 const sid = 's1' as SessionId
 
@@ -84,6 +87,61 @@ describe('ModelDirectory soft-refresh + optimistic select', () => {
     release(await okModels())
     await pending
     expect(directory.store.getSnapshot().status).toBe('ready')
+  })
+
+  it('abandons a hung inflight load on resetConnected so the next load can settle', async () => {
+    let calls = 0
+    let releaseSecond!: (value: Awaited<ReturnType<typeof okModels>>) => void
+    const sessions = {
+      models: () => {
+        calls += 1
+        if (calls === 1) return new Promise(() => { /* never settles */ })
+        return new Promise<Awaited<ReturnType<typeof okModels>>>((resolve) => {
+          releaseSecond = resolve
+        })
+      },
+      selectModel: () => okSelect(catalog.current),
+    }
+    const directory = new ModelDirectory(sessions, sid, () => true, 60_000)
+    const hung = directory.load()
+    expect(directory.store.getSnapshot().status).toBe('loading')
+    directory.resetConnected()
+    // Coalesce must not stick on the hung first promise.
+    await Promise.resolve()
+    expect(calls).toBe(2)
+    expect(directory.store.getSnapshot().status).toBe('loading')
+    releaseSecond(await okModels())
+    await vi.waitFor(() => {
+      expect(directory.store.getSnapshot().status).toBe('ready')
+    })
+    // Hung first load must not flip ready → error when/if it is abandoned.
+    await expect(Promise.race([
+      hung.then(() => 'settled'),
+      new Promise((resolve) => setTimeout(() => resolve('still-hung'), 20)),
+    ])).resolves.toBe('still-hung')
+    expect(directory.store.getSnapshot().status).toBe('ready')
+  })
+
+  it('times out a hung session.models into error so Retry can recover', async () => {
+    let calls = 0
+    const sessions = {
+      models: () => {
+        calls += 1
+        if (calls === 1) return new Promise(() => { /* hang */ })
+        return okModels()
+      },
+      selectModel: () => okSelect(catalog.current),
+    }
+    const directory = new ModelDirectory(sessions, sid, () => true, 30)
+    await expect(directory.load()).rejects.toThrow(MODELS_LOAD_TIMEOUT_MARKER)
+    expect(directory.store.getSnapshot()).toMatchObject({
+      status: 'error',
+      error: MODELS_LOAD_TIMEOUT_MARKER,
+      groups: [],
+    })
+    await directory.load()
+    expect(directory.store.getSnapshot().status).toBe('ready')
+    expect(calls).toBe(2)
   })
 
   it('echoes the pending selection while selectModel is in flight and rolls back on reject', async () => {

@@ -172,13 +172,14 @@ describe("Face subagent", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(parentAdmits.map((a) => a.delivery)).toEqual(["steer", "steer"]);
-    // Mirror is body-only Boss speech (no English "User message to background…" shell).
-    expect(String(parentAdmits[0]?.content)).toBe("go");
-    expect(String(parentAdmits[0]?.content)).not.toContain(
-      "User message to background",
-    );
-    expect(String(parentAdmits[1]?.content)).toBe("插话");
-    expect(parentAdmits[0]?.source).toMatchObject({ kind: "user" });
+    // Mirror names the child + parent-inbox forward source (not completion handoff).
+    expect(String(parentAdmits[0]?.content)).toContain("go");
+    expect(String(parentAdmits[0]?.content)).toMatch(/Forwarded to subagent `/);
+    expect(String(parentAdmits[1]?.content)).toContain("插话");
+    expect(parentAdmits[0]?.source).toMatchObject({
+      kind: "handoff",
+      via: "parent-inbox",
+    });
     // Client beginSubmission id must land in admitRpcMap (not Face unary rpcId),
     // or local steer echoes stay unmatched ("发送中" + copy-only).
     expect([...runtime.admitRpcMap.values()]).toContain("client-echo-steer");

@@ -487,7 +487,10 @@ export class SessionManager {
             : mergeOrderedBaseline(established, result.value.items, summary => summary.sessionId)
           // Blank only lowers across list pulls (G25): a local engage /
           // running edge must survive host list lag that still reports blank.
-          const baseline = reconcileBlankMonotonic(established, pulled)
+          const baseline = reconcileTitleSticky(
+            established,
+            reconcileBlankMonotonic(established, pulled),
+          )
           // Seed first observations from the pull-time baseline BEFORE replaying
           // in-flight mutations, then reconcile the reminders after EVERY
           // replayed mutation: an edge that happens entirely between mutations
@@ -520,12 +523,23 @@ export class SessionManager {
           // cold cache serves only version-matching keys — so an absent key
           // must not clear; higher-seq-wins still keeps a stale list block
           // from overwriting a newer push frame or tail baseline.
+          // Explicit title:null from a cold-miss list must not wipe a known
+          // good string (same sticky class as ProjectionValueStore.seed).
           for (const s of result.value.items) {
             const block = s.projections
             if (block === undefined) continue
             const store = this.projectionStore(s.sessionId)
             const values = block.values as Record<string, unknown>
-            for (const key of Object.keys(values)) store.apply(key, values[key], block.asOfSeq)
+            for (const key of Object.keys(values)) {
+              if (key === 'title') {
+                const next = values[key]
+                if (next === null || next === undefined) {
+                  const prev = store.get('title')
+                  if (typeof prev === 'string' && prev.trim() !== '') continue
+                }
+              }
+              store.apply(key, values[key], block.asOfSeq)
+            }
           }
         } else {
           this.listState = 'error'
@@ -1334,13 +1348,22 @@ export class SessionManager {
   private buildListSnapshot(): SessionListSnapshot {
     const merged: TitledSessionSummary[] = this.summaries.map((summary) => {
       // List rows read the generic 'title' projection key (host-computed unit
-      // value; there is no dedicated title frame).
+      // value; there is no dedicated title frame). Prefer a non-empty projection
+      // or summary string — never let a cold-miss `title: null` from the wire
+      // erase a sticky last-good into「会话 · tail」.
       const projectionStore = this.projectionStores.get(summary.sessionId)
-      const title = projectionStore?.get('title')
+      const projected = projectionStore?.get('title')
+      const fromProjection = typeof projected === 'string' && projected.trim() !== ''
+        ? projected
+        : undefined
+      const fromSummary = typeof summary.title === 'string' && summary.title.trim() !== ''
+        ? summary.title
+        : undefined
+      const title = fromProjection ?? fromSummary
       const projectionValues = projectionStore?.values()
       return {
         ...summary,
-        ...(typeof title === 'string' && title !== '' ? { title } : {}),
+        ...(title !== undefined ? { title } : { title: undefined }),
         ...(projectionValues === undefined ? {} : { projectionValues }),
       }
     })
@@ -1407,6 +1430,30 @@ function reconcileBlankMonotonic(
     if (!s.blank) return s
     if (prevBlank.get(s.sessionId) === false) return { ...s, blank: false }
     return s
+  })
+}
+
+/**
+ * Keep a known-good list title across a cold-miss pull (`title` omitted/null).
+ * A non-empty wire title always wins (rename / Host recompute).
+ */
+function reconcileTitleSticky(
+  previous: readonly SessionSummary[],
+  next: readonly SessionSummary[],
+): SessionSummary[] {
+  if (previous.length === 0) return [...next]
+  const prevTitle = new Map(
+    previous.flatMap((s) => {
+      const t = s.title?.trim()
+      return t ? [[s.sessionId, s.title!] as const] : []
+    }),
+  )
+  return next.map((s) => {
+    const incoming = s.title?.trim()
+    if (incoming) return s
+    const kept = prevTitle.get(s.sessionId)
+    if (kept === undefined) return s
+    return { ...s, title: kept }
   })
 }
 

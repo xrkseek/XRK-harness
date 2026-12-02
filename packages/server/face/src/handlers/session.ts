@@ -508,6 +508,18 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
 };
 
 export const sessionList: FaceHandler = async (runtime) => {
+  // Prefer hydrated cold titles when the slim cache lands within a short
+  // budget; never block splash for multi-MB legacy parse (migrate on flush).
+  // Warm lists skip the timer entirely once hydrate has finished.
+  if (!runtime.listProjectionCache.isHydrated()) {
+    await Promise.race([
+      runtime.listProjectionCache.whenHydrated(),
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 75);
+        (timer as { unref?: () => void }).unref?.();
+      }),
+    ]);
+  }
   const slice = createListWorkSlice(
     runtime.listWorkSliceMs === undefined
       ? undefined

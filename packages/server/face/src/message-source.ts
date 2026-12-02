@@ -97,6 +97,23 @@ export function subagentHandoffSource(
   };
 }
 
+/**
+ * Boss spoke into a continuable child — mirror onto the parent as a forward
+ * notice (`parent-inbox`), never as bare `kind:"user"` or completion handoff.
+ */
+export function parentInboxHandoffSource(
+  link: FaceSubagentLink,
+): UserMessageSource {
+  return {
+    kind: "handoff",
+    form: "notice",
+    via: "parent-inbox",
+    fromSessionId: link.childSessionId,
+    ...(link.label ? { label: link.label } : {}),
+    ...(link.memberId ? { memberId: link.memberId } : {}),
+  };
+}
+
 /** Resolve seat label / memberId for a peer / thread session (durable handoff chrome). */
 function peerSeatMeta(
   runtime: FaceRuntime,

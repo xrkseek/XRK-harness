@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -285,6 +291,97 @@ describe("session.list cold projection cache", () => {
     expect(cache.peekCheckpoint("s1", idA)?.title).toBeDefined();
   });
 
+  it("refuses to flush over a corrupt on-disk cache (no day-use wipe)", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-face-list-cache-corrupt-"));
+    const cachePath = path.join(dir, "projection-list-cache.json");
+    try {
+      // Non-empty garbage — parse must fail and leave the bytes untouched.
+      writeFileSync(cachePath, "{not-json-but-precious}\n", "utf8");
+      const cache = createFaceListProjectionCache(cachePath);
+      cache.remember(
+        "s-new",
+        { title: { ver: 1, seq: 1, val: { title: "live", pinned: false } } },
+        idA,
+      );
+      await cache.whenHydrated();
+      cache.flush();
+      expect(readFileSync(cachePath, "utf8")).toContain("not-json-but-precious");
+    } finally {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* Windows */
+      }
+    }
+  });
+
+  it("defers multi-MB disk hydrate so create returns before JSON.parse", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-face-list-cache-defer-"));
+    const cachePath = path.join(dir, "projection-list-cache.json");
+    try {
+      // ~2MB payload: large enough that sync parse is measurable, small for CI.
+      const fatTitle = "x".repeat(64_000);
+      const sessions: Record<string, unknown> = {};
+      for (let i = 0; i < 40; i++) {
+        const id = `sess_fat_${String(i)}`;
+        sessions[id] = {
+          asOfSeq: 1,
+          identity: { ...idA },
+          checkpoint: {
+            title: {
+              ver: 1,
+              seq: 1,
+              val: { title: `${fatTitle}-${String(i)}`, pinned: false },
+            },
+          },
+        };
+      }
+      writeFileSync(
+        cachePath,
+        `${JSON.stringify({ version: 2, sessions })}\n`,
+        "utf8",
+      );
+      // Stale tmp from a crashed flush must not block hydrate.
+      writeFileSync(`${cachePath}.99999.tmp`, "stale", "utf8");
+
+      const t0 = Date.now();
+      const cache = createFaceListProjectionCache(cachePath);
+      const createMs = Date.now() - t0;
+      // Create must not pay for JSON.parse of the cold column.
+      expect(createMs).toBeLessThan(50);
+
+      const registry = {
+        viewCheckpoint(cp: ProjectionCheckpoint) {
+          const out: Record<string, unknown> = {};
+          if (cp.title !== undefined) {
+            out.title = (cp.title.val as { title: string }).title;
+          }
+          return out;
+        },
+      } as unknown as FaceProjectionRegistry;
+
+      // Before hydrate finishes the cold column is empty.
+      expect(
+        cache.cachedSnapshot("sess_fat_0", registry, idA),
+      ).toBeUndefined();
+
+      await cache.whenHydrated();
+      expect(cache.cachedSnapshot("sess_fat_0", registry, idA)?.values.title).toBe(
+        `${fatTitle}-0`,
+      );
+      // Crash leftovers cleaned.
+      expect(
+        readdirSync(dir).some((n) => n.endsWith(".tmp")),
+      ).toBe(false);
+    } finally {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* Windows */
+      }
+    }
+  });
+
   it("keeps in-memory cold column when flush I/O fails", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "xrk-face-list-cache-io-"));
     try {
@@ -310,6 +407,74 @@ describe("session.list cold projection cache", () => {
         asOfSeq: 1,
         values: { title: "live" },
       });
+    } finally {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        /* Windows */
+      }
+    }
+  });
+
+  it("persists list-tier only (strips historyCheckpoint) and migrates fat files", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-face-list-cache-slim-"));
+    const cachePath = path.join(dir, "projection-list-cache.json");
+    try {
+      const fatHistory = {
+        turnOutline: {
+          ver: 1,
+          seq: 9,
+          val: { items: [{ id: "x".repeat(8_000) }] },
+        },
+      };
+      writeFileSync(
+        cachePath,
+        `${JSON.stringify({
+          version: 2,
+          sessions: {
+            s1: {
+              asOfSeq: 1,
+              identity: { ...idA },
+              checkpoint: {
+                title: { ver: 1, seq: 1, val: { title: "kept", pinned: false } },
+              },
+              historyCheckpoint: fatHistory,
+            },
+          },
+        })}\n`,
+        "utf8",
+      );
+      const before = readFileSync(cachePath, "utf8").length;
+      expect(before).toBeGreaterThan(8_000);
+
+      const cache = createFaceListProjectionCache(cachePath);
+      await cache.whenHydrated();
+      // Allow migrate flush (scheduled from hydrate dirty bit).
+      await new Promise((r) => setTimeout(r, 20));
+      cache.flush();
+
+      const disk = JSON.parse(readFileSync(cachePath, "utf8")) as {
+        sessions: Record<string, { historyCheckpoint?: unknown; checkpoint: unknown }>;
+      };
+      expect(disk.sessions.s1?.historyCheckpoint).toBeUndefined();
+      expect(disk.sessions.s1?.checkpoint).toBeDefined();
+      expect(readFileSync(cachePath, "utf8").length).toBeLessThan(before / 2);
+
+      // In-process remember still keeps history for cold history within the process.
+      cache.remember(
+        "s1",
+        {
+          title: { ver: 1, seq: 2, val: { title: "kept", pinned: false } },
+          turnOutline: fatHistory.turnOutline,
+        },
+        idA,
+      );
+      expect(cache.peekHistoryCheckpoint("s1", idA)?.turnOutline).toBeDefined();
+      cache.flush();
+      const afterRemember = JSON.parse(readFileSync(cachePath, "utf8")) as {
+        sessions: Record<string, { historyCheckpoint?: unknown }>;
+      };
+      expect(afterRemember.sessions.s1?.historyCheckpoint).toBeUndefined();
     } finally {
       try {
         rmSync(dir, { recursive: true, force: true });

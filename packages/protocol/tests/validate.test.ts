@@ -556,6 +556,28 @@ describe("parseSessionEvent", () => {
         fromSessionId: "sess_child",
       },
     });
+    const parentInbox = parseSessionEvent({
+      type: "user/message",
+      ts: 3,
+      turnId: "t3",
+      content: "Forwarded to subagent `c` (worker):\n你好",
+      source: {
+        kind: "handoff",
+        form: "notice",
+        via: "parent-inbox",
+        fromSessionId: "sess_child",
+        label: "worker",
+      },
+    });
+    expect(parentInbox).toMatchObject({
+      type: "user/message",
+      source: {
+        kind: "handoff",
+        via: "parent-inbox",
+        fromSessionId: "sess_child",
+        label: "worker",
+      },
+    });
   });
 
   it("parses approval/asked and approval/decided", () => {

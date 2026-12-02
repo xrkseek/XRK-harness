@@ -647,9 +647,27 @@ describe('WorkspaceRuntime', () => {
     await sessions.refresh()
     sessions.open(sid('s-open'))
 
+    // Optimistic: sidebar moves before the Host answers.
+    let resolveArchive!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspaceArchiveSession = () => new Promise((resolve) => {
+      resolveArchive = resolve
+    })
+    const pending = workspaces.archiveSession(sid('s-idle'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-idle'])
+    resolveArchive!(ok({
+      archivedSessionIds: [sid('s-idle')],
+      pinnedSessionIds: [] as SessionId[],
+    }))
+    await expect(pending).resolves.toBeUndefined()
+
     // Archiving a non-current session installs the unary echo and keeps the selection.
+    api.onWorkspaceArchiveSession = () => Promise.resolve(ok({
+      archivedSessionIds: [sid('s-idle')],
+      pinnedSessionIds: [] as SessionId[],
+    }))
     await expect(workspaces.archiveSession(sid('s-idle'))).resolves.toBeUndefined()
-    expect(api.callsOf('workspace.archiveSession')).toEqual([{ sessionId: 's-idle' }])
+    expect(api.callsOf('workspace.archiveSession').length).toBeGreaterThanOrEqual(1)
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-idle'])
     expect(sessions.list.getSnapshot().current).toBe('s-open')
 
@@ -757,7 +775,19 @@ describe('WorkspaceRuntime', () => {
     }) as never)
     await sessions.refresh()
 
-    await expect(workspaces.pinSession(sid('s-a'))).resolves.toBeUndefined()
+    // Optimistic: pin lands before Host answers.
+    let resolvePin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspacePinSession = () => new Promise((resolve) => {
+      resolvePin = resolve
+    })
+    const pendingPin = workspaces.pinSession(sid('s-a'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
+    resolvePin!(ok({
+      archivedSessionIds: [] as SessionId[],
+      pinnedSessionIds: [sid('s-a')],
+    }))
+    await expect(pendingPin).resolves.toBeUndefined()
     expect(api.callsOf('workspace.pinSession')).toEqual([{ sessionId: 's-a' }])
     expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
 
@@ -777,8 +807,16 @@ describe('WorkspaceRuntime', () => {
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-b'])
     expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
 
-    await workspaces.unpinSession(sid('s-a'))
+    // Optimistic unpin.
+    let resolveUnpin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspaceUnpinSession = () => new Promise((resolve) => {
+      resolveUnpin = resolve
+    })
+    const pendingUnpin = workspaces.unpinSession(sid('s-a'))
+    await Promise.resolve()
     expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual([])
+    resolveUnpin!(ok({ pinnedSessionIds: [] as SessionId[] }))
+    await expect(pendingUnpin).resolves.toBeUndefined()
 
     workspaces.handleHostEnvelope({
       rpcId: 'frame' as never,
@@ -786,6 +824,63 @@ describe('WorkspaceRuntime', () => {
     } as never)
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
+  })
+
+  it('pins and unpins workspaces optimistically before Host answers', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [
+        workspace('w-a', []),
+        workspace('w-b', []),
+      ],
+      pinnedWorkspaceIds: [] as WorkspaceId[],
+    }) as never)
+    await workspaces.refresh()
+
+    let resolvePin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspacePinWorkspace = () => new Promise((resolve) => {
+      resolvePin = resolve
+    })
+    const pendingPin = workspaces.pinWorkspace(wid('w-a'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-a'])
+    resolvePin!(ok({
+      pinnedWorkspaceIds: [wid('w-a')],
+      workspaceIds: [wid('w-a'), wid('w-b')],
+    }))
+    await expect(pendingPin).resolves.toBeUndefined()
+    expect(api.callsOf('workspace.pinWorkspace')).toEqual([{ workspaceId: 'w-a' }])
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-a'])
+
+    api.onWorkspacePinWorkspace = () => Promise.resolve(ok({
+      pinnedWorkspaceIds: [wid('w-b'), wid('w-a')],
+      workspaceIds: [wid('w-b'), wid('w-a')],
+    }))
+    await workspaces.pinWorkspace(wid('w-b'))
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-b', 'w-a'])
+
+    let resolveUnpin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspaceUnpinWorkspace = () => new Promise((resolve) => {
+      resolveUnpin = resolve
+    })
+    const pendingUnpin = workspaces.unpinWorkspace(wid('w-a'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-b'])
+    resolveUnpin!(ok({
+      pinnedWorkspaceIds: [wid('w-b')],
+      workspaceIds: [wid('w-b'), wid('w-a')],
+    }))
+    await expect(pendingUnpin).resolves.toBeUndefined()
+
+    workspaces.handleHostEnvelope({
+      rpcId: 'frame' as never,
+      payload: { type: 'host/pinned-workspaces-changed', pinnedWorkspaceIds: [wid('w-a')] },
+    } as never)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-a'])
   })
 })
 

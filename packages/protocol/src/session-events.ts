@@ -130,7 +130,13 @@ export type UserMessageSource =
        */
       readonly kind: "handoff";
       readonly form: "notice";
-      readonly via: "subagent" | "peer-collab" | "thread-stop";
+      /**
+       * - subagent: child → parent completion / stop report-back
+       * - parent-inbox: boss spoke into a child; mirrored onto the parent
+       *   (forward attribution — not the same as subagent handoff)
+       * - peer-collab / thread-stop: other waiters
+       */
+      readonly via: "subagent" | "parent-inbox" | "peer-collab" | "thread-stop";
       readonly fromSessionId: string;
       readonly label?: string;
       readonly memberId?: string;

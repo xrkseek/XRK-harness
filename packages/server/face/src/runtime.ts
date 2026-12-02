@@ -70,6 +70,7 @@ import {
   lastAssistantBodyText,
   type SubagentStopReason,
 } from "./adapt/subagent-notice.js";
+import { parentInboxHandoffSource } from "./message-source.js";
 import { hasDurableHandoffForCurrentStretch } from "./handoff-idempotent.js";
 import {
   forgetModelSessionLive,
@@ -1089,20 +1090,18 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     }
     void resolveAgent(parentId)
       .then((parent) => {
-        // Boss speech into the child, mirrored on the parent transcript.
-        // `kind:"user"` → speech bubble + 第 N 轮 (not a context chip /
-        // English "User message to background…" shell).
+        // Boss spoke to the child — mirror as parent-inbox forward (not bare
+        // kind:user, not via:subagent completion handoff). Never wake an idle
+        // parent here: that was the 「经理也回你好」 bug. Completion / stop
+        // still wake. Active parents consume the steer in-turn.
         const receipt = parent.admit(
           formatSubagentUserPromptNotice(noticeLink, preview),
           {
             delivery: "steer",
-            source: { kind: "user" },
+            source: parentInboxHandoffSource(noticeLink),
           },
         );
         noticeAdmitIds.add(receipt.admitId);
-        // Land the mirror in the parent transcript even when the parent is
-        // idle (same wake posture as stop notices).
-        options.drain.wake(parentId);
       })
       .catch(() => undefined);
   };

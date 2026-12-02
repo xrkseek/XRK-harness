@@ -29,7 +29,7 @@ import {
 } from '@xrkseek/client-ui-primitives'
 import type { PropsLocale } from '@xrkseek/client-ui-slots'
 import type { ModelSelectInjected } from './slots.ts'
-import { NO_MODEL_CONFIGURED_MARKER } from './directory.ts'
+import { MODELS_LOAD_TIMEOUT_MARKER, NO_MODEL_CONFIGURED_MARKER } from './directory.ts'
 import css from './ModelSelect.module.css'
 
 /** Which pane the dropdown shows: the two-row root or one drilled-in list. */
@@ -42,6 +42,7 @@ function formatModelsError(
 ): string | null {
   if (message === null) return null
   if (message === NO_MODEL_CONFIGURED_MARKER) return t('error.noModelConfigured')
+  if (message === MODELS_LOAD_TIMEOUT_MARKER) return t('error.loadTimeout')
   if (
     /\[\s*"current"\s*,\s*"(provider|model)"\s*\]/.test(message)
     || (message.includes('too_small') && message.includes('current'))

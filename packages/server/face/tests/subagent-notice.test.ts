@@ -197,7 +197,7 @@ describe("formatSubagentCompletionNotice", () => {
 });
 
 describe("formatSubagentUserPromptNotice", () => {
-  it("mirrors only the human follow-up body (no English shell)", () => {
+  it("names the child so the manager does not read the body as addressed to itself", () => {
     const text = formatSubagentUserPromptNotice(
       {
         parentSessionId: "parent",
@@ -207,8 +207,10 @@ describe("formatSubagentUserPromptNotice", () => {
       },
       "  Please refine the outline.  ",
     );
-    expect(text).toBe("Please refine the outline.");
-    expect(text).not.toContain("User message to background");
+    expect(text).toBe(
+      "Forwarded to subagent `child-u` (researcher):\nPlease refine the outline.",
+    );
+    expect(text).toContain("Please refine the outline.");
   });
 
   it("clips very long follow-ups", () => {
@@ -222,7 +224,8 @@ describe("formatSubagentUserPromptNotice", () => {
       },
       long,
     );
-    expect(text.length).toBeLessThan(long.length);
+    expect(text.startsWith("Forwarded to subagent `child-u` (worker):\n")).toBe(true);
+    expect(text.length).toBeLessThan(long.length + 80);
     expect(text.endsWith("…")).toBe(true);
   });
 });

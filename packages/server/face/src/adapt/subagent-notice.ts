@@ -353,17 +353,21 @@ function assembleParentNotice(
 
 /**
  * Parent-inbox body when a human steers / queues into a continuable child.
- * Identity lives on `user/message.source` (老板) — no English shell / seat
- * prefix; the transcript paints a normal speech bubble + 第 N 轮.
- * Tool-originated follow-ups skip this — the parent already owns that text.
+ * Names the child so the manager seat never reads the text as addressed to
+ * itself. Wire source is `via: "parent-inbox"` (forward), not completion
+ * handoff. Tool-originated follow-ups skip this — the parent already owns
+ * that text.
  */
 export function formatSubagentUserPromptNotice(
-  _link: FaceSubagentLink,
+  link: FaceSubagentLink,
   preview: string,
 ): string {
   const body = preview.trim();
   if (!body) return "";
-  return body.length > 800 ? `${body.slice(0, 800).trimEnd()}…` : body;
+  const clipped = body.length > 800 ? `${body.slice(0, 800).trimEnd()}…` : body;
+  const label = link.label.trim() || link.childSessionId;
+  // Model-visible English head + original body. UI paints 「转发」 via source.
+  return `Forwarded to subagent \`${link.childSessionId}\` (${label}):\n${clipped}`;
 }
 
 /**

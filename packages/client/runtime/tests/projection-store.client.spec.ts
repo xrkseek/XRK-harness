@@ -58,6 +58,18 @@ describe('ProjectionValueStore semantics', () => {
     expect(store.get('title')).toBe('只回一个字：好')
   })
 
+  it('keeps a known title when a later open baseline omits the key', () => {
+    const store = new ProjectionValueStore()
+    store.apply('title', '侧栏好标题', 10)
+    // Open/history cut often omits title while other units are present —
+    // sticky last-good prevents sess_* flicker until an explicit null/clear.
+    store.seed({ asOfSeq: 20, values: { 'test/marks': { marks: ['x'] } } })
+    expect(store.get('title')).toBe('侧栏好标题')
+    expect(store.get('test/marks')).toEqual({ marks: ['x'] })
+    store.apply('title', null, 21)
+    expect(store.get('title')).toBeUndefined()
+  })
+
   it('a stale baseline can neither overwrite nor clear a newer frame; a fresh one reseeds and clears', () => {
     const store = new ProjectionValueStore()
     store.apply('test/marks', { marks: ['frame-20'] }, 20)
@@ -230,6 +242,52 @@ describe('manager frame routing', () => {
     })
     await Promise.resolve()
     expect(manager.getListSnapshot().items[0]?.title).toBeUndefined()
+  })
+
+  it('keeps a known list title across a cold-miss pull (null / omitted)', async () => {
+    const api = new FakeApiClient()
+    const manager = new SessionManager(api, fakeRemote())
+    api.onList = () => Promise.resolve(ok({
+      items: [{
+        sessionId: sid('s1'), updatedAt: 1, running: false, blank: false,
+        title: '侧栏好标题',
+        projections: {
+          asOfSeq: 2,
+          values: { title: '侧栏好标题' },
+        },
+      }],
+    }) as never)
+    await manager.refreshList()
+    expect(manager.getListSnapshot().items[0]?.title).toBe('侧栏好标题')
+
+    // Cache race / hydrate miss: Host returns null title + explicit null in
+    // the projections block — must not flash「会话 ·」/ wipe sticky.
+    api.onList = () => Promise.resolve(ok({
+      items: [{
+        sessionId: sid('s1'), updatedAt: 2, running: false, blank: false,
+        title: null,
+        projections: {
+          asOfSeq: 3,
+          values: { title: null },
+        },
+      }],
+    }) as never)
+    await manager.refreshList()
+    expect(manager.getListSnapshot().items[0]?.title).toBe('侧栏好标题')
+
+    // A real non-empty title from Host still wins.
+    api.onList = () => Promise.resolve(ok({
+      items: [{
+        sessionId: sid('s1'), updatedAt: 3, running: false, blank: false,
+        title: '改名后',
+        projections: {
+          asOfSeq: 4,
+          values: { title: '改名后' },
+        },
+      }],
+    }) as never)
+    await manager.refreshList()
+    expect(manager.getListSnapshot().items[0]?.title).toBe('改名后')
   })
 
   it('projects every retained value into list rows with stable snapshot identity', async () => {

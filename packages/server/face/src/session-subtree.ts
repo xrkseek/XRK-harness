@@ -207,6 +207,21 @@ export async function wipeDurableSubtree(
   });
 }
 
+export type ArchiveDescendantsOptions = {
+  /**
+   * When false, skip `offloadToArchive` so the caller can answer the RPC
+   * first and move durable rows in the background (sidebar archive path).
+   * Default true — workspace-delete and other callers keep sync offload.
+   */
+  readonly offload?: boolean;
+  /**
+   * When false, skip per-child cancel/finalize so idle sidebar archive can
+   * answer after registry mutate; caller backgrounds stop+offload.
+   * Default true.
+   */
+  readonly cancel?: boolean;
+};
+
 /**
  * Archive+offload every delegated descendant of `rootId` (BFS order).
  * Parent archive itself stays at the call site.
@@ -214,7 +229,10 @@ export async function wipeDurableSubtree(
 export async function archiveDelegatedDescendants(
   runtime: FaceRuntime,
   rootId: string,
+  options?: ArchiveDescendantsOptions,
 ): Promise<string[]> {
+  const offload = options?.offload !== false;
+  const cancel = options?.cancel !== false;
   const descendants = collectDelegatedDescendants(runtime, rootId);
   const archived: string[] = [];
   for (const sessionId of descendants) {
@@ -223,16 +241,20 @@ export async function archiveDelegatedDescendants(
       continue;
     }
     if (runtime.store.has(sessionId)) {
-      await cancelSession(runtime, sessionId, "archive-child");
-      try {
-        await runtime.onSessionFinalize?.(sessionId);
-      } catch {
-        /* Host Phase1 */
+      if (cancel) {
+        await cancelSession(runtime, sessionId, "archive-child");
+        try {
+          await runtime.onSessionFinalize?.(sessionId);
+        } catch {
+          /* Host Phase1 */
+        }
       }
-      try {
-        runtime.store.offloadToArchive?.(sessionId);
-      } catch {
-        /* memory / missing */
+      if (offload) {
+        try {
+          runtime.store.offloadToArchive?.(sessionId);
+        } catch {
+          /* memory / missing */
+        }
       }
     }
     runtime.workspaces.archiveSession(sessionId);

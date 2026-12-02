@@ -870,9 +870,14 @@ describe("Face workspace U2", () => {
       { sessionId },
     );
     expect(archived.result.ok).toBe(true);
-    expect(aborted).toBeGreaterThan(0);
     expect(runtime.workspaces.isArchived(sessionId)).toBe(true);
     expect(store.has(sessionId)).toBe(true);
+    // Idle archive defers sessionCancel onto setImmediate — wait for abort.
+    const deadline = Date.now() + 2000;
+    while (aborted === 0 && Date.now() < deadline) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+    expect(aborted).toBeGreaterThan(0);
   });
 
   it("workspace.archiveSession refuses while a turn is active without force", async () => {

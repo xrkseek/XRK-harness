@@ -166,6 +166,13 @@ export class ProjectionValueStore {
     for (const [key, row] of this.rows) {
       if (Object.hasOwn(values, key)) continue
       if (row.seq > baseline.asOfSeq) continue
+      // Sticky title: a history/open baseline that omits `title` must not wipe
+      // a known good string — that flicker made sidebar rows fall back to
+      // sess_* /「会话 · tail」until a later push re-seeded. Explicit
+      // apply(null) / clear() / truncate still drop the row.
+      if (key === 'title' && typeof row.value === 'string' && row.value.trim() !== '') {
+        continue
+      }
       this.rows.delete(key)
       this.changed(key)
     }
