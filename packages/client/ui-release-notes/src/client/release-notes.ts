@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.22',
+    date: '2026-12-02',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '修好子代理会话里点发送后对话整页空白：本地提交回声不再把快照弄失稳到无限更新。',
+        en: 'Sending in a subagent no longer blanks Chat — submission echo no longer destabilizes snapshot getSnapshot.',
+      },
+      {
+        zh: '快照 rebuild 期间的重入 dirty 延后应用，连续 getSnapshot 引用保持稳定。完整清单见 docs/releases/v0.8.22.md。',
+        en: 'Nested dirties during snapshot rebuild are deferred so consecutive getSnapshot stay stable. Full list: docs/releases/v0.8.22.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.21',
     date: '2026-12-02',
     title: {

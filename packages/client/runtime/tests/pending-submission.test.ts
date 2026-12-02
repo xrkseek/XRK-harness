@@ -80,6 +80,19 @@ describe('beginSubmission', () => {
     }])
   })
 
+  it('keeps getSnapshot referentially stable while a settlement is pending', () => {
+    // Regression: expireStaleSubmissions used to markFrameDirty from inside
+    // Notifier rebuild, so every getSnapshot rebuilt a new cache and React
+    // uSES hit "Maximum update depth" → Chat abdicate after Send.
+    const { api } = bareApi()
+    const session = new Session(SID, api, remotes())
+    session.beginSubmission({ mode: 'queue', text: '稳定快照', attachments: [] })
+    const first = session.getSnapshot()
+    const second = session.getSnapshot()
+    expect(second).toBe(first)
+    expect(second.pendingSubmissions).toHaveLength(1)
+  })
+
   it('starts as queued while a local turn is running (no transcript→dock flash)', () => {
     const { api } = bareApi()
     const session = new Session(SID, api, remotes())

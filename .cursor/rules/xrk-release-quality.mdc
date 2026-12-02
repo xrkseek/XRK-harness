@@ -1,0 +1,32 @@
+---
+description: 发版/修壳质量门禁——示例 Host 真机复现+验收；单测绿≠可发；禁止纸面宣称修好。
+alwaysApply: true
+xrk-inject: false
+---
+
+# 发版与修壳质量（示例 Host 必验）
+
+面向**本仓 Coding Agent**。主人已反复强调：**高质量更新**；再靠纸面推断、跳过示例 Host，就是坑用户。
+
+## 硬门禁（不得跳过）
+
+1. **涉及 Chat / 壳 / client-runtime / 会话快照 / 发送路径**的修复或发版切片：  
+   **必须**用示例 Host 真机验收——`XRK_HOME` 隔离（`~/.xrk-smoke` 等）+ `node apps/cli/dist/bin.js web`（或现网同等 URL）+ **浏览器里走坏掉的那条路径**。  
+   只跑 vitest / 只读栈 / 只改 `?.` **不算完成**。
+2. **宣称修好 / 写发行说明 / bump / `pnpm release` / 打 Desktop·APK 之前**：Host 上已复现过原洞，且修复后**同路径不再** blank / slot abdicate / 卡死到刷新。
+3. 改了 `packages/client/**`：须 `pnpm client:bundle`（相关包）+ `pnpm web:assemble`，**硬刷新** Host 页后再测；旧 `dist/plugins` 上「验过」无效。
+4. 验收时装 `window` error / `console.error` 捕获（或 `?xrkLog=debug`），确认无 `Maximum update depth`、无 `slot … entry crashed`、无 `conversation failed to render`。
+5. **子代理 / 短回复 / Send / 续写**是高发面：凡动 assembler、Notifier、`beginSubmission`、turn-tail、InputBar——Host 上至少 **打开子代理会话点一次发送**。
+
+## 禁止
+
+- 「测绿了应该没问题」就进发版链  
+- 用 Face RPC 代替 UI 发送当唯一验收（RPC 不走 composer / 本地 echo）  
+- 修 A 洞引入 B 洞仍当高质量发版（0.8.x 短回复/子代理连炸的教训）  
+- 主人说「开示例 Host」却继续只改代码不打开浏览器
+
+## 与其它笔记
+
+- 手感：`xrk-best-product`  
+- 发版顺序：`xrk-release-flow`  
+- Host 起法：skill `xrk-dev-surfaces` 面 A · `xrk-local-artifacts`

@@ -14,6 +14,7 @@ GitHub / npm 选路：`.agents/skills/xrk-github-npm-net`（**打包只用官方
 
 ## 顺序（不得颠倒 · 不得并行打包）
 
+0. **质量（先于 bump）**：Chat / 壳 / client-runtime / 发送路径有改动 → 示例 Host 真机复现+验收通过（rule **`xrk-release-quality`**）。未过 Host **禁止**写发行说明宣称已修、禁止进入下面 bump。
 1. **预备**：bump（cli / desktop / sdk）· `docs/releases/vN.md` · 侧栏 `RELEASE_NOTES` · 必要时 status/README · `pnpm check` 绿 · **commit + `git push origin main`**
 2. **打 tgz**：`pnpm release:stage` + `pnpm release:stage:sdk` → 立刻 `CI=true pnpm install --frozen-lockfile`
 3. **`pnpm release`**（GitHub Release + npmjs；用步骤 2 的 tgz）→ 再 `CI=true pnpm install --frozen-lockfile`

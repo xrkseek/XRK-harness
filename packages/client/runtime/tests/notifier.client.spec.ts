@@ -37,6 +37,35 @@ describe('Notifier', () => {
     expect(rebuilds).toBe(1) // clean: no second rebuild
   })
 
+  it('defers markDirty during rebuild so consecutive ensureFresh stay stable', async () => {
+    // Regression (Chat abdicate): rebuild → markFrameDirty flipped dirty mid-pass,
+    // so React uSES saw a new snapshot identity on every getSnapshot.
+    const frames: FrameRequestCallback[] = []
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frames.push(callback)
+      return frames.length
+    })
+    let rebuilds = 0
+    let cache = { n: 0 }
+    const notifier = new Notifier(() => {
+      rebuilds++
+      notifier.markFrameDirty()
+      cache = { n: rebuilds }
+    })
+    notifier.subscribe(() => undefined)
+    notifier.notifyNow()
+    expect(rebuilds).toBe(1)
+    const first = cache
+    notifier.ensureFresh()
+    notifier.ensureFresh()
+    expect(cache).toBe(first)
+    expect(rebuilds).toBe(1)
+    await microtask()
+    expect(frames).toHaveLength(1)
+    frames.shift()!(0)
+    expect(rebuilds).toBe(2)
+  })
+
   it('notifyNow runs listeners synchronously (controlled-input contract)', () => {
     const order: string[] = []
     const notifier = new Notifier(() => order.push('rebuild'))

@@ -73,10 +73,16 @@ node apps/cli/dist/bin.js web
 pnpm check   # 改契约后必跑；前台
 ```
 
+### 质量（Chat / 壳修复 · 发版前）
+
+- **必须**在本面浏览器走坏路径（含子代理 Send）；rule **`xrk-release-quality`**
+- 改 client 后：`client:bundle` + `web:assemble` → **硬刷新**再测；Face RPC 代替不了 UI 发送
+
 ### 不要做
 
 - 不要用日用 `~/.xrk` 跑 smoke
 - 不要把手机 Flutter 构建混进本仓 Desktop `subst X:` / `C:\xrk-h`
+- 不要单测绿就宣称壳修好 / 进 bump
 
 ---
 

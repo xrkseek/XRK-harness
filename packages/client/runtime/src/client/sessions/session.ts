@@ -139,6 +139,14 @@ export class Session implements SessionFace {
     readonly mintedAt: number
   }>()
   /**
+   * Outstanding TTL sweep timer. Must not ride {@link Notifier.markFrameDirty}
+   * from inside rebuild: that re-dirties the snapshot mid-flush and makes
+   * consecutive `getSnapshot()` return new identities → React uSES infinite
+   * update depth (Chat abdicate after Send). One timeout per soonest expiry —
+   * not per animation frame — so pending settlements cannot spin the clock.
+   */
+  private submissionTtlTimer: ReturnType<typeof setTimeout> | null = null
+  /**
    * RpcIds once observed in a Host `session/queue` snapshot for this mux
    * generation (value = first-seen wall clock). Used to hand off local queued
    * / steering echoes when Host drops the row without retiring them. Cleared
@@ -243,8 +251,9 @@ export class Session implements SessionFace {
       )
       : new ConversationNodeAssembler(options.conversation.events, options.conversation.views)
     this.notifier = new Notifier(() => {
-      // Sweep TTL ghosts before publishing — frame dirties keep the timer armed.
-      this.expireStaleSubmissions()
+      // TTL ghost sweep is NOT here — see armSubmissionTtlCheck. Calling it
+      // (and markFrameDirty) from rebuild re-dirtied every getSnapshot while a
+      // settlement was pending and blanked Chat after Send.
       if (!this.skipConversationFlush) {
         this.drainDeferredStreamAppends()
         this.conversation.flush()
@@ -331,8 +340,8 @@ export class Session implements SessionFace {
       this.skipConversationFlush = true
       this.notifier.markFrameDirty()
     }
-    // Arm a frame so the global submission TTL can fire without waiting on mux.
-    this.notifier.markFrameDirty()
+    // Arm TTL outside Notifier rebuild so getSnapshot stays referentially stable.
+    this.armSubmissionTtlCheck()
     return { requestId, abandon: () => { this.retireFailedSubmission(requestId) } }
   }
 
@@ -1125,6 +1134,10 @@ export class Session implements SessionFace {
 
   /** Retire unsettled echoes so owners can restore or release browser resources. */
   dispose(): void {
+    if (this.submissionTtlTimer !== null) {
+      clearTimeout(this.submissionTtlTimer)
+      this.submissionTtlTimer = null
+    }
     for (const requestId of [...this.submissionSettlements.keys()]) {
       this.retireFailedSubmission(requestId)
     }
@@ -1545,28 +1558,44 @@ export class Session implements SessionFace {
   }
 
   /**
+   * Schedule one out-of-band TTL sweep at the soonest settlement expiry.
+   * Safe from beginSubmission / the sweep itself; never from Notifier rebuild.
+   */
+  private armSubmissionTtlCheck(delayMs?: number): void {
+    if (this.submissionSettlements.size === 0) return
+    const wait = Math.max(1, delayMs ?? SUBMISSION_TTL_MS)
+    if (this.submissionTtlTimer !== null) return
+    this.submissionTtlTimer = setTimeout(() => {
+      this.submissionTtlTimer = null
+      this.expireStaleSubmissions()
+    }, wait)
+  }
+
+  /**
    * Last-resort TTL: drop accepted echoes that never received a durable stamp
-   * (Host restart mid-handoff, coalesced rpcIds, missed rewrite). Called from
-   * the frame notifier so ghosts cannot survive without mux traffic.
+   * (Host restart mid-handoff, coalesced rpcIds, missed rewrite). Runs on a
+   * dedicated timeout — not inside snapshot rebuild — so pending settlements
+   * cannot destabilize getSnapshot for React uSES.
    */
   private expireStaleSubmissions(): void {
     if (this.submissionSettlements.size === 0) return
     const now = Date.now()
-    let armed = false
+    let soonestRemaining: number | null = null
     for (const [requestId, settlement] of this.submissionSettlements) {
       if (settlement.retiring) continue
-      if (now - settlement.mintedAt < SUBMISSION_TTL_MS) {
-        armed = true
+      const age = now - settlement.mintedAt
+      if (age < SUBMISSION_TTL_MS) {
+        const remaining = SUBMISSION_TTL_MS - age
+        soonestRemaining = soonestRemaining === null
+          ? remaining
+          : Math.min(soonestRemaining, remaining)
         continue
       }
       // Still awaiting Host admit — leave it; transport abort paths retire it.
-      if (settlement.awaitingHost && !settlement.accepted) {
-        armed = true
-        continue
-      }
+      if (settlement.awaitingHost && !settlement.accepted) continue
       this.retireFailedSubmission(requestId)
     }
-    if (armed) this.notifier.markFrameDirty()
+    if (soonestRemaining !== null) this.armSubmissionTtlCheck(soonestRemaining)
   }
 
   /**

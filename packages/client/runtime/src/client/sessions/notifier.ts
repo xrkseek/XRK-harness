@@ -88,6 +88,14 @@ export class Notifier {
   private strandedFrame: (() => void) | null = null
   /** When the outstanding frame publication was armed (stall detection). */
   private frameArmedAt = 0
+  /**
+   * True while {@link rebuild} runs. Nested markDirty/markFrameDirty must not
+   * flip `dirty` mid-rebuild — React uSES calls getSnapshot twice and a new
+   * identity each call → Maximum update depth / Chat abdicate (0.8.22).
+   */
+  private rebuilding = false
+  /** Coalesced dirties observed during rebuild; applied after the stack unwinds. */
+  private deferredDuringRebuild: 'none' | 'microtask' | 'frame' = 'none'
 
   /** @param rebuild - snapshot rebuild function injected by the owner (writes the owner's snapshotCache). */
   constructor(private readonly rebuild: () => void) {}
@@ -106,6 +114,10 @@ export class Notifier {
 
   /** State-change entry: mark dirty and schedule the batched flush. */
   markDirty(): void {
+    if (this.rebuilding) {
+      this.deferredDuringRebuild = 'microtask'
+      return
+    }
     this.dirty = true
     this.notifyPending = true
     if (this.scheduled === 'microtask') return
@@ -118,6 +130,10 @@ export class Notifier {
    * is the whole throttle — there is no artificial gap on top of it.
    */
   markFrameDirty(): void {
+    if (this.rebuilding) {
+      if (this.deferredDuringRebuild === 'none') this.deferredDuringRebuild = 'frame'
+      return
+    }
     this.dirty = true
     this.notifyPending = true
     if (this.scheduled === 'microtask') return
@@ -146,6 +162,15 @@ export class Notifier {
   ensureFresh(): void {
     if (!this.dirty) return
     this.dirty = false
+    this.runRebuild()
+  }
+
+  /**
+   * Run owner rebuild under the re-entrancy gate. Nested dirties are deferred
+   * onto a microtask so consecutive getSnapshot() calls stay referentially stable.
+   */
+  private runRebuild(): void {
+    this.rebuilding = true
     try {
       this.rebuild()
     } catch (error) {
@@ -155,7 +180,21 @@ export class Notifier {
       // the next pull / markDirty can rebuild once the hole is fixed.
       this.dirty = true
       throw error
+    } finally {
+      this.rebuilding = false
+      this.scheduleDeferredDuringRebuild()
     }
+  }
+
+  /** Apply dirties that landed inside rebuild after the current call stack. */
+  private scheduleDeferredDuringRebuild(): void {
+    const deferred = this.deferredDuringRebuild
+    this.deferredDuringRebuild = 'none'
+    if (deferred === 'none') return
+    queueMicrotask(() => {
+      if (deferred === 'microtask') this.markDirty()
+      else this.markFrameDirty()
+    })
   }
 
   private schedule(kind: 'microtask' | 'frame'): void {
@@ -207,7 +246,7 @@ export class Notifier {
     // dirty-gated rebuild would then notify-only and never drain deferred chunks.
     this.dirty = false
     try {
-      this.rebuild()
+      this.runRebuild()
     } catch (error) {
       // Same sticky class as ensureFresh: turn-tail buildLocationData /
       // withdrew-materialized / incomplete message.source used to throw here
