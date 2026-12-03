@@ -368,7 +368,7 @@ describe("host/remote-event", () => {
     expect(host.at(-1)).toEqual({
       type: "host/session-wait-yield",
       sessionId: "sess-a",
-      active: { kind: "wait_agent", label: "child" },
+      active: { kind: "wait_agent", label: "child", count: 1 },
     });
     expect(runtime.waitYield.yield("sess-a")).toBe(true);
     expect(host.at(-1)).toEqual({

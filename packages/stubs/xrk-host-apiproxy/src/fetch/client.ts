@@ -38,6 +38,7 @@ import {
   sessionEventWindowValueSchema,
   sessionSelectModelValueSchema,
   sessionUpdateQueueValueSchema,
+  bandSnapshotSchema,
 } from '../api/sessions.schema.ts'
 import {
   workspaceArchiveSessionValueSchema,
@@ -118,12 +119,15 @@ export interface IApiClient {
     selectModel(payload: RequestPayload<'session.selectModel'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.selectModel'>>>
     rename(payload: RequestPayload<'session.rename'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.rename'>>>
     fork(payload: RequestPayload<'session.fork'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.fork'>>>
+    truncate(payload: RequestPayload<'session.truncate'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.truncate'>>>
     prompt(payload: RequestPayload<'session.prompt'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.prompt'>>>
     attachment(payload: RequestPayload<'session.attachment'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.attachment'>>>
     updateQueue(payload: RequestPayload<'session.updateQueue'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.updateQueue'>>>
     cancel(payload: RequestPayload<'session.cancel'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.cancel'>>>
+    yieldWait(payload: RequestPayload<'session.yieldWait'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.yieldWait'>>>
     delete(payload: RequestPayload<'session.delete'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.delete'>>>
     tools(payload: RequestPayload<'session.tools'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.tools'>>>
+    pressBand(payload: RequestPayload<'session.pressBand'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'session.pressBand'>>>
   }
   subagents: {
     list(payload: RequestPayload<'subagent.list'>, signal?: AbortSignal): Promise<RpcResponse<ResponseValue<'subagent.list'>>>
@@ -235,6 +239,7 @@ const UNARY_VALUE_SCHEMAS: { [K in keyof RpcMethodMap]: z.ZodType<Wire<ResponseV
   'session.yieldWait': sessionYieldWaitValueSchema,
   'session.delete': sessionDeleteValueSchema,
   'session.tools': sessionToolsValueSchema,
+  'session.pressBand': bandSnapshotSchema,
   'subagent.list': subagentListValueSchema,
   'subagent.history': subagentHistoryValueSchema,
   'subagent.prompt': subagentPromptValueSchema,
@@ -567,8 +572,10 @@ export abstract class AbstractApiClient implements IApiClient {
     attachment: (payload, signal) => this.callUnary('session.attachment', payload, signal),
     updateQueue: (payload, signal) => this.callUnary('session.updateQueue', payload, signal),
     cancel: (payload, signal) => this.callUnary('session.cancel', payload, signal),
+    yieldWait: (payload, signal) => this.callUnary('session.yieldWait', payload, signal),
     delete: (payload, signal) => this.callUnary('session.delete', payload, signal),
     tools: (payload, signal) => this.callUnary('session.tools', payload, signal),
+    pressBand: (payload, signal) => this.callUnary('session.pressBand', payload, signal),
   }
 
   readonly subagents: IApiClient['subagents'] = {

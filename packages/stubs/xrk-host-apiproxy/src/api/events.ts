@@ -180,6 +180,8 @@ export type HostFrame =
     active: {
       kind: 'wait_agent' | 'peer_wait' | 'subagent_foreground'
       label?: string
+      /** Stacked non-aborted waits (≥1). Omitted only by pre-count Hosts. */
+      count?: number
     } | null
   }
   | {

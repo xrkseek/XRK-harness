@@ -15,6 +15,12 @@ export interface SessionsPortSummary {
   id: SessionId
   /** Empty-log bit (blank sessions are reused by New Session instead of minting another). */
   blank: boolean
+  /**
+   * Local turn-running mirror (list / host status / optimistic Stop·Send).
+   * Workspace archive uses this to skip optimistic sidebar paint when a
+   * non-force archive would almost certainly return `session-active`.
+   */
+  running: boolean
   cwd?: string
   updatedAt: number
   /** Catalog children are never New Session reuse targets. */

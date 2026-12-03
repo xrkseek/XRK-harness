@@ -54,6 +54,7 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
   }
 
   const peer = wait.kind === 'peer_wait'
+  const stacked = wait.count > 1
   const kindLabel = wait.kind === 'wait_agent'
     ? t('wait.dock.kind.wait_agent')
     : peer
@@ -62,11 +63,18 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
   const subject = wait.label?.trim() || ''
   const title = subject || kindLabel
   // Peer waits are not "children" — caption/hint must not say 子任务 / children.
-  const hint = subject
-    ? t(peer ? 'wait.dock.hintLabeled.peer' : 'wait.dock.hintLabeled', { label: subject })
-    : t(peer ? 'wait.dock.hint.peer' : 'wait.dock.hint')
-  const caption = t(peer ? 'wait.dock.caption.peer' : 'wait.dock.caption')
-  const aria = `${t('wait.dock.detach')} · ${kindLabel}`
+  // Stacked waits: one dock, one button — yield aborts every live attachment.
+  const hint = stacked
+    ? t(peer ? 'wait.dock.hintMulti.peer' : 'wait.dock.hintMulti', { count: wait.count })
+    : subject
+      ? t(peer ? 'wait.dock.hintLabeled.peer' : 'wait.dock.hintLabeled', { label: subject })
+      : t(peer ? 'wait.dock.hint.peer' : 'wait.dock.hint')
+  const caption = stacked
+    ? t(peer ? 'wait.dock.captionMulti.peer' : 'wait.dock.captionMulti', { count: wait.count })
+    : t(peer ? 'wait.dock.caption.peer' : 'wait.dock.caption')
+  const aria = stacked
+    ? `${t('wait.dock.detach')} · ${kindLabel} · ${wait.count}`
+    : `${t('wait.dock.detach')} · ${kindLabel}`
 
   return (
     <>
@@ -74,6 +82,7 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
         className={css.root}
         data-testid="wait-yield-dock"
         data-kind={wait.kind}
+        data-count={wait.count}
         data-busy={busy || undefined}
         aria-label={aria}
       >
@@ -85,8 +94,10 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
               </span>
             </span>
             <div className={css.copy}>
-              {subject ? (
-                <span className={css.eyebrow}>{kindLabel}</span>
+              {subject || stacked ? (
+                <span className={css.eyebrow}>
+                  {stacked ? t('wait.dock.multiEyebrow', { kind: kindLabel, count: wait.count }) : kindLabel}
+                </span>
               ) : null}
               <span className={css.title} title={title}>{title}</span>
               <span className={css.hint}>{caption}</span>
@@ -147,7 +158,9 @@ export const waitYieldDockEntry = {
         {
           name: 'conversation.input.dock',
           id: 'wait-yield',
-          order: 4,
+          // After Todo (0) and Job dock (5): soft-detach sits nearer the
+          // composer than plan chrome, beside live jobs (kill ≠ 停止等待).
+          order: 6,
           locale: NS,
           inject: (sessionId: SessionId): WaitYieldDockInjected => ({
             async yieldWait() {

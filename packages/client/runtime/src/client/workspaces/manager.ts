@@ -255,15 +255,25 @@ export class WorkspaceManager {
   }
 
   /**
-   * Archive one session optimistically (sidebar moves now), then reconcile
-   * from the unary echo / Host frame. Failures roll back when this request
-   * still owns the generation.
+   * Archive one session (sidebar usually moves now), then reconcile from the
+   * unary echo / Host frame.
+   *
+   * Concurrent archive of A then B must not share a whole-set rollback: a
+   * failed B used to restore `prev=[A]` and leave a ghost when A never
+   * committed, and a stale A failure left B's optimism stranded. Failures
+   * drop **only** this id; successes install the Host set when this request
+   * still owns the fence, otherwise union this id so a peer's paint is not
+   * erased.
+   *
+   * Pass `optimistic: false` when a non-force archive is likely to hit
+   * `session-active` (local running) — otherwise the row flashes into the
+   * archive set, rolls back, then the force modal opens.
    * @param sessionId - session to archive.
    * @returns the wire result.
    */
   async archiveSession(
     sessionId: SessionId,
-    options?: { force?: boolean },
+    options?: { force?: boolean; optimistic?: boolean },
   ): Promise<RpcResult<{
     archivedSessionIds: SessionId[]
     pinnedSessionIds: SessionId[]
@@ -271,13 +281,13 @@ export class WorkspaceManager {
   }>> {
     const requestGeneration = ++this.archiveRequestGeneration
     const frameGeneration = this.archiveFrameGeneration
-    const prevArchived = this.archivedSessionIds
-    const prevPinned = this.pinnedSessionIds
-    if (!prevArchived.includes(sessionId)) {
-      this.installArchived([...prevArchived, sessionId])
+    const wasPinned = this.pinnedSessionIds.includes(sessionId)
+    const paintEarly = options?.optimistic !== false
+    if (paintEarly && !this.archivedSessionIds.includes(sessionId)) {
+      this.installArchived([...this.archivedSessionIds, sessionId])
     }
-    if (prevPinned.includes(sessionId)) {
-      this.installPinned(prevPinned.filter((id) => id !== sessionId))
+    if (paintEarly && wasPinned) {
+      this.installPinned(this.pinnedSessionIds.filter((id) => id !== sessionId))
     }
     let result: RpcResult<{
       archivedSessionIds: SessionId[]
@@ -290,11 +300,7 @@ export class WorkspaceManager {
         ...(options?.force === true ? { force: true } : {}),
       }))
     } catch (error) {
-      if (requestGeneration === this.archiveRequestGeneration
-        && frameGeneration === this.archiveFrameGeneration) {
-        this.installArchived(prevArchived)
-        this.installPinned(prevPinned)
-      }
+      this.rollbackArchiveId(sessionId, wasPinned)
       throw error
     }
     if (result.ok) {
@@ -302,33 +308,34 @@ export class WorkspaceManager {
         && frameGeneration === this.archiveFrameGeneration) {
         this.installArchived(result.value.archivedSessionIds)
         this.installPinned(result.value.pinnedSessionIds)
+      } else if (!this.archivedSessionIds.includes(sessionId)) {
+        // Newer peer mutation owns the fence — keep Host-accepted id visible.
+        this.installArchived([...this.archivedSessionIds, sessionId])
       }
-    } else if (requestGeneration === this.archiveRequestGeneration
-      && frameGeneration === this.archiveFrameGeneration) {
-      this.installArchived(prevArchived)
-      this.installPinned(prevPinned)
+    } else {
+      this.rollbackArchiveId(sessionId, wasPinned)
     }
     return result
   }
 
   /**
    * Restore one session from archive (optimistic), then reconcile from Host.
+   * Concurrent unarchive rolls back **only** this id on failure.
    * @param sessionId - session to unarchive.
    */
   async unarchiveSession(sessionId: SessionId): Promise<RpcResult<{ archivedSessionIds: SessionId[] }>> {
     const requestGeneration = ++this.archiveRequestGeneration
     const frameGeneration = this.archiveFrameGeneration
-    const prevArchived = this.archivedSessionIds
-    if (prevArchived.includes(sessionId)) {
-      this.installArchived(prevArchived.filter((id) => id !== sessionId))
+    const wasArchived = this.archivedSessionIds.includes(sessionId)
+    if (wasArchived) {
+      this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
     }
     let result: RpcResult<{ archivedSessionIds: SessionId[] }>
     try {
       ;({ result } = await this.api.workspace.unarchiveSession({ sessionId }))
     } catch (error) {
-      if (requestGeneration === this.archiveRequestGeneration
-        && frameGeneration === this.archiveFrameGeneration) {
-        this.installArchived(prevArchived)
+      if (wasArchived && !this.archivedSessionIds.includes(sessionId)) {
+        this.installArchived([...this.archivedSessionIds, sessionId])
       }
       throw error
     }
@@ -336,10 +343,11 @@ export class WorkspaceManager {
       if (requestGeneration === this.archiveRequestGeneration
         && frameGeneration === this.archiveFrameGeneration) {
         this.installArchived(result.value.archivedSessionIds)
+      } else if (this.archivedSessionIds.includes(sessionId)) {
+        this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
       }
-    } else if (requestGeneration === this.archiveRequestGeneration
-      && frameGeneration === this.archiveFrameGeneration) {
-      this.installArchived(prevArchived)
+    } else if (wasArchived && !this.archivedSessionIds.includes(sessionId)) {
+      this.installArchived([...this.archivedSessionIds, sessionId])
     }
     return result
   }
@@ -624,6 +632,19 @@ export class WorkspaceManager {
       state: this.state,
       phase: this.phase,
       error: this.error,
+    }
+  }
+
+  /**
+   * Drop one optimistic archive id (and restore its pin) without wiping peers
+   * that painted while this RPC was in flight.
+   */
+  private rollbackArchiveId(sessionId: SessionId, wasPinned: boolean): void {
+    if (this.archivedSessionIds.includes(sessionId)) {
+      this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
+    }
+    if (wasPinned && !this.pinnedSessionIds.includes(sessionId)) {
+      this.installPinned([sessionId, ...this.pinnedSessionIds])
     }
   }
 

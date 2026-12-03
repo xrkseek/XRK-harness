@@ -21,6 +21,15 @@ export type WaitYieldActive = {
   readonly label?: string | undefined;
 };
 
+/**
+ * Dock mirror: first live wait + how many non-aborted attaches stack.
+ * `yield` still aborts **every** live attachment for the session — count > 1
+ * must surface that in the shell so 「停止等待」 is not mistaken for one row.
+ */
+export type WaitYieldDockState = WaitYieldActive & {
+  readonly count: number;
+};
+
 export type WaitYieldAttachment = {
   readonly signal: AbortSignal;
   readonly meta: WaitYieldActive;
@@ -30,7 +39,7 @@ export type WaitYieldAttachment = {
 /** Fires after attach / dispose / yield so Host can mirror UI dock state. */
 export type WaitYieldListener = (
   sessionId: string,
-  active: WaitYieldActive | undefined,
+  active: WaitYieldDockState | undefined,
 ) => void;
 
 export type WaitYieldHub = {
@@ -41,7 +50,7 @@ export type WaitYieldHub = {
   attach(sessionId: string, meta: WaitYieldActive): WaitYieldAttachment;
   /** Soft-detach; true when at least one wait was attached. */
   yield(sessionId: string): boolean;
-  /** First non-aborted attachment meta (UI / status), if any. */
+  /** First non-aborted attachment meta (tool bodies), if any. */
   active(sessionId: string): WaitYieldActive | undefined;
   /** True while any wait body is attached for this session (incl. post-yield). */
   isAttached(sessionId: string): boolean;
@@ -58,7 +67,7 @@ export type WaitYieldHub = {
    */
   snapshotLive(): readonly {
     readonly sessionId: string;
-    readonly active: WaitYieldActive;
+    readonly active: WaitYieldDockState;
   }[];
 };
 
@@ -76,13 +85,28 @@ function firstLiveMeta(live: Set<Entry> | undefined): WaitYieldActive | undefine
   return undefined;
 }
 
+function liveCount(live: Set<Entry> | undefined): number {
+  if (!live || live.size === 0) return 0;
+  let n = 0;
+  for (const entry of live) {
+    if (!entry.controller.signal.aborted) n += 1;
+  }
+  return n;
+}
+
+function dockState(live: Set<Entry> | undefined): WaitYieldDockState | undefined {
+  const meta = firstLiveMeta(live);
+  if (!meta) return undefined;
+  return { ...meta, count: liveCount(live) };
+}
+
 export function createWaitYieldHub(): WaitYieldHub {
   const bySession = new Map<string, Set<Entry>>();
   const listeners = new Set<WaitYieldListener>();
 
   const notify = (sessionId: string): void => {
     if (listeners.size === 0) return;
-    const active = firstLiveMeta(bySession.get(sessionId));
+    const active = dockState(bySession.get(sessionId));
     for (const listener of listeners) {
       try {
         listener(sessionId, active);
@@ -178,9 +202,9 @@ export function createWaitYieldHub(): WaitYieldHub {
     },
 
     snapshotLive() {
-      const out: { sessionId: string; active: WaitYieldActive }[] = [];
+      const out: { sessionId: string; active: WaitYieldDockState }[] = [];
       for (const [sessionId, live] of bySession) {
-        const active = firstLiveMeta(live);
+        const active = dockState(live);
         if (active) out.push({ sessionId, active });
       }
       return out;

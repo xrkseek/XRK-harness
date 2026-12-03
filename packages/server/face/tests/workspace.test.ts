@@ -833,6 +833,50 @@ describe("Face workspace U2", () => {
     expect(runtime.workspaces.isArchived(ghostId)).toBe(false);
   });
 
+  it("workspace.archiveSession forgets wait-yield docks before deferred cancel", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-face-arch-wait-"));
+    const store = createMemorySessionStore();
+    const runtime = createFaceRuntime({
+      store,
+      workspaceRoot: root,
+      productDir: path.join(root, ".xrk"),
+      drain: drain(),
+      resolveAgent: async () =>
+        ({
+          admit: () => {
+            throw new Error("unused");
+          },
+          pendingAdmits: () => [],
+          continueTurn: async () => ({}) as never,
+          run: async () => ({}) as never,
+          isBusy: () => false,
+          abort() {},
+          setApprovalHandler() {},
+        }) as never,
+    });
+
+    const sess = await dispatchFaceMethod(runtime, "session.create", "aw1", {});
+    expect(sess.result.ok).toBe(true);
+    if (!sess.result.ok) return;
+    const sessionId = (sess.result.value as { sessionId: string }).sessionId;
+    const att = runtime.waitYield.attach(sessionId, {
+      kind: "wait_agent",
+      label: "child",
+    });
+    expect(runtime.waitYield.snapshotLive()).toHaveLength(1);
+
+    const archived = await dispatchFaceMethod(
+      runtime,
+      "workspace.archiveSession",
+      "aw2",
+      { sessionId },
+    );
+    expect(archived.result.ok).toBe(true);
+    expect(att.signal.aborted).toBe(true);
+    expect(runtime.waitYield.snapshotLive()).toEqual([]);
+    expect(runtime.waitYield.isAttached(sessionId)).toBe(false);
+  });
+
   it("workspace.archiveSession cancels the session turn", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xrk-face-arch-stop-"));
     const store = createMemorySessionStore();

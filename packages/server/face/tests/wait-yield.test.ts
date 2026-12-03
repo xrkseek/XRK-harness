@@ -40,6 +40,33 @@ describe("WaitYieldHub", () => {
     expect(hub.isAttached("s")).toBe(false);
   });
 
+  it("dock state keeps first live meta and stacked count", () => {
+    const hub = createWaitYieldHub();
+    const seen: Array<{ kind?: string; count?: number }> = [];
+    const off = hub.subscribe((_id, active) => {
+      seen.push(active ? { kind: active.kind, count: active.count } : {});
+    });
+    const a = hub.attach("s", { kind: "wait_agent", label: "a" });
+    expect(seen.at(-1)).toEqual({ kind: "wait_agent", count: 1 });
+    expect(hub.snapshotLive()).toEqual([
+      { sessionId: "s", active: { kind: "wait_agent", label: "a", count: 1 } },
+    ]);
+    const b = hub.attach("s", { kind: "peer_wait", label: "peer" });
+    // First live attach still owns the dock row; count surfaces the stack.
+    expect(seen.at(-1)).toEqual({ kind: "wait_agent", count: 2 });
+    expect(hub.snapshotLive()[0]?.active.count).toBe(2);
+    a.dispose();
+    expect(seen.at(-1)).toEqual({ kind: "peer_wait", count: 1 });
+    expect(hub.snapshotLive()[0]?.active).toEqual({
+      kind: "peer_wait",
+      label: "peer",
+      count: 1,
+    });
+    b.dispose();
+    expect(seen.at(-1)).toEqual({});
+    off();
+  });
+
   it("shouldSoftYieldWait: hard Stop wins over yield when both race", () => {
     const hub = createWaitYieldHub();
     const att = hub.attach("s", { kind: "subagent_foreground" });
@@ -83,7 +110,7 @@ describe("WaitYieldHub", () => {
     const att = hub.attach("parent", { kind: "wait_agent", label: "c" });
     expect(seen.at(-1)).toEqual({ sessionId: "parent", kind: "wait_agent" });
     expect(hub.snapshotLive()).toEqual([
-      { sessionId: "parent", active: { kind: "wait_agent", label: "c" } },
+      { sessionId: "parent", active: { kind: "wait_agent", label: "c", count: 1 } },
     ]);
 
     expect(hub.yield("parent")).toBe(true);

@@ -582,5 +582,7 @@ export interface ConversationSnapshot {
   waitYield: {
     readonly kind: 'wait_agent' | 'peer_wait' | 'subagent_foreground'
     readonly label?: string
+    /** Stacked non-aborted waits (≥1). 「停止等待」 aborts all of them. */
+    readonly count: number
   } | null
 }

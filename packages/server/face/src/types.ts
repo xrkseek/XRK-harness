@@ -196,6 +196,8 @@ export type HostFrame =
         | {
             readonly kind: "wait_agent" | "peer_wait" | "subagent_foreground";
             readonly label?: string;
+            /** Non-aborted attaches stacked for this session (≥1). */
+            readonly count: number;
           }
         | null;
     }

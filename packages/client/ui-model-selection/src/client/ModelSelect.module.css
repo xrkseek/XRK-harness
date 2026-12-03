@@ -1,6 +1,10 @@
 .root {
   position: relative;
+  /* Flex child in the composer trailing row: shrink with the row, never let
+     the chip paint past the box onto the context meter / send cluster. */
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 /* Subagent (and any non-selectable seat): static chip — same metrics as
@@ -32,6 +36,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   max-width: 220px;
   height: 28px;
@@ -46,6 +52,8 @@
   line-height: 20px;
   font-weight: 500;
   cursor: pointer;
+  /* Clip label when the flex root is squeezed narrower than max-width. */
+  overflow: hidden;
 }
 
 .trigger:hover:not(:disabled) {
@@ -123,10 +131,22 @@
 }
 
 @media (max-width: 767px) {
+  .root {
+    /* Prefer a readable chip; shrink after tools (flex: none) have taken
+       their hug width. Cap so overflow:hidden on the trigger can ellipsize.
+       No 72px floor — at 390 with access + meter/voice/send, a hard min made
+       the chip overflow left under justify-content:flex-end onto the mode. */
+    flex: 0 1 auto;
+    max-width: min(148px, 38vw);
+    min-width: 0;
+  }
+
   .trigger {
     height: 40px;
-    /* Share the ~360 toolbar with attach + access + send — don't shove wrap. */
-    max-width: min(148px, 38vw);
+    /* Share the ~360 toolbar with attach + access + send — don't shove wrap.
+       100% of .root (capped above), not a second absolute max that can paint
+       past a flex-shrunk parent onto the meter. */
+    max-width: 100%;
     touch-action: manipulation;
   }
 
@@ -134,6 +154,7 @@
      360px phone the 220px desktop cap left no room for the Access chip. */
   .lockedChip {
     max-width: min(148px, 38vw);
+    min-width: 0;
     height: 40px;
   }
 

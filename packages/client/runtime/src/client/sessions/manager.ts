@@ -1074,7 +1074,14 @@ export class SessionManager {
         return
       }
       case 'host/session-wait-yield': {
-        this.sessions.get(frame.sessionId)?.handleWaitYield(frame.active)
+        const active = frame.active === null
+          ? null
+          : {
+              kind: frame.active.kind,
+              count: frame.active.count ?? 1,
+              ...(frame.active.label !== undefined ? { label: frame.active.label } : {}),
+            }
+        this.sessions.get(frame.sessionId)?.handleWaitYield(active)
         return
       }
       case 'host/session-status': {

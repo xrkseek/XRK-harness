@@ -105,6 +105,8 @@ export const hostFrameSchema = z.discriminatedUnion('type', [
       z.object({
         kind: z.enum(['wait_agent', 'peer_wait', 'subagent_foreground']),
         label: z.string().optional(),
+        // Optional for one Host reboot window; Face always emits ≥1 after restart.
+        count: z.number().int().positive().optional(),
       }),
       z.null(),
     ]),

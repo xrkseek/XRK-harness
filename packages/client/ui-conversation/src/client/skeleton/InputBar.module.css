@@ -340,6 +340,15 @@
   gap: 12px;
 }
 
+/* Context meter · voice · send: one optical unit so the ring hugs the primary
+   disc instead of the model chevron. */
+.primaryCluster {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+}
+
 /* Squeezed composer card (Overview / workbench eating the center): commit to
    a deliberate two-row chrome instead of an accidental half-wrap where model
    + send sit on a short trailing strip under the attach chips.
@@ -365,7 +374,13 @@
     flex: 1 1 100%;
     justify-content: flex-end;
     margin-left: 0;
-    gap: 8px;
+    /* Extra air between the ellipsized model chip and the meter/send cluster. */
+    gap: 12px;
+  }
+
+  .primaryCluster {
+    gap: 4px;
+    margin-left: auto;
   }
 }
 
@@ -545,23 +560,43 @@
   }
 
   .tools {
-    flex: 1 1 auto;
-    min-width: 0;
+    /* Hug content — never shrink under attach/access. At 390, flex-shrink +
+       min-width:0 let the tools box collapse while chips painted over the
+       model seat (mode.right > model.left). Leftover width stays on
+       .trailing for model ellipsis + primaryCluster margin-left: auto. */
+    flex: 0 0 auto;
+    min-width: auto;
     gap: 8px;
   }
 
   .modes {
-    flex: 1 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: auto;
     gap: 6px;
   }
 
   .trailing {
-    /* Let the model chip give up width first (it ellipsizes); the send circle
-       is `flex: none`, so only the label shrinks. */
-    flex: 0 1 auto;
+    /* Claim leftover row width so the meter/send cluster can sit on the send
+       side (margin-left: auto) instead of packing against the model chevron. */
+    flex: 1 1 auto;
+    min-width: 0;
     margin-left: 0;
-    gap: 6px;
+    justify-content: flex-end;
+    /* 8px (not 12): leaves a few px for margin-left:auto after model shrinks. */
+    gap: 8px;
+  }
+
+  /* Slot wrappers use display:contents; the model seat root must still be a
+     shrinkable flex item so it cannot overflow onto primaryCluster. */
+  .trailing > :not(.primaryCluster) {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .primaryCluster {
+    gap: 2px;
+    margin-left: auto;
+    flex: none;
   }
 }
 

@@ -713,6 +713,30 @@ describe('prompt and cancel errors', () => {
     expect(session.getSnapshot().promptError).toMatchObject({ op: 'stop', error: { code: 'internal' } })
   })
 
+  it('clears waitYield dock optimistically before yieldWait RPC; restores on failure', async () => {
+    const { api, session } = makeSession()
+    session.handleWaitYield({ kind: 'wait_agent', label: 'child', count: 1 })
+    expect(session.getSnapshot().waitYield).toMatchObject({ kind: 'wait_agent', count: 1 })
+
+    let resolveYield!: (value: ReturnType<typeof ok>) => void
+    api.onYieldWait = () => new Promise((resolve) => {
+      resolveYield = resolve
+    })
+    const pending = session.yieldWait()
+    expect(session.getSnapshot().waitYield).toBeNull()
+    resolveYield!(ok({ accepted: true as const, detached: true }))
+    await expect(pending).resolves.toMatchObject({ ok: true, value: { detached: true } })
+    expect(session.getSnapshot().waitYield).toBeNull()
+
+    session.handleWaitYield({ kind: 'peer_wait', count: 2 })
+    api.onYieldWait = () => Promise.resolve(err({
+      code: 'internal', message: 'yield down', details: {},
+    }))
+    const failed = await session.yieldWait()
+    expect(failed.ok).toBe(false)
+    expect(session.getSnapshot().waitYield).toMatchObject({ kind: 'peer_wait', count: 2 })
+  })
+
   it('reads session-authorized attachment bytes and keeps the opaque id on the wire', async () => {
     const { api, session } = makeSession()
     const result = await session.readAttachment('attachment-1' as never)

@@ -45,16 +45,23 @@ describe('WaitYieldDock', () => {
   })
 
   it('shows kind and label from waitYield', () => {
-    render(<WaitYieldDock {...props({ kind: 'wait_agent', label: 'researcher' })} />)
+    render(<WaitYieldDock {...props({ kind: 'wait_agent', label: 'researcher', count: 1 })} />)
     expect(screen.getByTestId('wait-yield-dock')).toBeTruthy()
     expect(screen.getByText(zh['wait.dock.kind.wait_agent'])).toBeTruthy()
     expect(screen.getByText('researcher')).toBeTruthy()
   })
 
   it('uses peer caption (not 子任务) for peer_wait', () => {
-    render(<WaitYieldDock {...props({ kind: 'peer_wait', label: 'peer-a' })} />)
+    render(<WaitYieldDock {...props({ kind: 'peer_wait', label: 'peer-a', count: 1 })} />)
     expect(screen.getByText(zh['wait.dock.caption.peer'])).toBeTruthy()
     expect(screen.queryByText(zh['wait.dock.caption'])).toBeNull()
+  })
+
+  it('surfaces stacked count — stop ends every live wait', () => {
+    render(<WaitYieldDock {...props({ kind: 'wait_agent', label: 'a', count: 2 })} />)
+    const dock = screen.getByTestId('wait-yield-dock')
+    expect(dock.getAttribute('data-count')).toBe('2')
+    expect(screen.getByText(zh['wait.dock.captionMulti'].replace('{count}', '2'))).toBeTruthy()
   })
 
   it('calls yieldWait and shows error on failure', async () => {
@@ -62,7 +69,7 @@ describe('WaitYieldDock', () => {
       ok: false as const,
       message: 'wait.dock.unavailable',
     })
-    render(<WaitYieldDock {...props({ kind: 'peer_wait' }, yieldWait)} />)
+    render(<WaitYieldDock {...props({ kind: 'peer_wait', count: 1 }, yieldWait)} />)
     clickDetach()
     expect(yieldWait).toHaveBeenCalledTimes(1)
     await waitFor(() => {
@@ -72,7 +79,7 @@ describe('WaitYieldDock', () => {
 
   it('announces already-idle with a toast', async () => {
     const yieldWait = vi.fn().mockResolvedValue({ ok: true as const, detached: false })
-    render(<WaitYieldDock {...props({ kind: 'subagent_foreground', label: 'child' }, yieldWait)} />)
+    render(<WaitYieldDock {...props({ kind: 'subagent_foreground', label: 'child', count: 1 }, yieldWait)} />)
     clickDetach()
     await waitFor(() => {
       expect(screen.getByText(zh['wait.dock.none'])).toBeTruthy()

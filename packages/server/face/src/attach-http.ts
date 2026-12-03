@@ -92,6 +92,7 @@ function writeHostWaitYieldBaseline(
         sessionId: row.sessionId,
         active: {
           kind: row.active.kind,
+          count: row.active.count,
           ...(row.active.label !== undefined ? { label: row.active.label } : {}),
         },
       }),

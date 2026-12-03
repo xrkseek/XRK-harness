@@ -681,25 +681,43 @@ describe('WorkspaceRuntime', () => {
     expect(sessions.list.getSnapshot().current).toBeUndefined()
 
     // Live work refuses with session-active; force retries and archives.
+    // Seed a running row so non-force skips optimistic paint (no archive flash).
+    api.onList = () => Promise.resolve(ok({
+      items: [
+        { sessionId: sid('s-open'), updatedAt: 2, running: false, blank: false },
+        { sessionId: sid('s-idle'), updatedAt: 1, running: false, blank: false },
+        { sessionId: sid('s-busy'), updatedAt: 3, running: true, blank: false },
+      ],
+    }) as never)
+    await sessions.refresh()
+    let resolveBusy!: (value: ReturnType<typeof err>) => void
     api.onWorkspaceArchiveSession = (payload) => {
       const body = payload as { sessionId: string; force?: boolean }
-      if (body.force !== true) {
-        return Promise.resolve(err({
-          code: 'session-active',
-          message: 'session still has running work',
-          details: {
-            sessionId: sid('s-busy'),
-            activity: [{ kind: 'turn', id: 's-busy', title: 'session turn running' }],
-          },
+      if (body.force === true) {
+        return Promise.resolve(ok({
+          archivedSessionIds: [sid('s-idle'), sid('s-open'), sid('s-busy')],
+          pinnedSessionIds: [] as SessionId[],
+          stoppedActivity: [{ kind: 'turn', id: 's-busy', title: 'session turn running' }],
         }))
       }
-      return Promise.resolve(ok({
-        archivedSessionIds: [sid('s-idle'), sid('s-open'), sid('s-busy')],
-        pinnedSessionIds: [] as SessionId[],
-        stoppedActivity: [{ kind: 'turn', id: 's-busy', title: 'session turn running' }],
-      }))
+      return new Promise((resolve) => {
+        resolveBusy = resolve as typeof resolveBusy
+      })
     }
-    await expect(workspaces.archiveSession(sid('s-busy'))).rejects.toBeInstanceOf(WorkspaceArchiveActiveError)
+    const busyPending = workspaces.archiveSession(sid('s-busy'))
+    await Promise.resolve()
+    // Must not flash into archive while Host is about to refuse.
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-idle', 's-open'])
+    resolveBusy!(err({
+      code: 'session-active',
+      message: 'session still has running work',
+      details: {
+        sessionId: sid('s-busy'),
+        activity: [{ kind: 'turn', id: 's-busy', title: 'session turn running' }],
+      },
+    }))
+    await expect(busyPending).rejects.toBeInstanceOf(WorkspaceArchiveActiveError)
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-idle', 's-open'])
     await expect(workspaces.archiveSession(sid('s-busy'), { force: true })).resolves.toBeUndefined()
     expect(api.callsOf('workspace.archiveSession').at(-1)).toEqual({
       sessionId: 's-busy', force: true,
@@ -726,6 +744,63 @@ describe('WorkspaceRuntime', () => {
     }) as never)
     await workspaces.refresh()
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-open'])
+  })
+
+  it('archives A then B concurrently without ghost rollback or stuck peers', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onList = () => Promise.resolve(ok({
+      items: [
+        { sessionId: sid('a'), updatedAt: 3, running: false, blank: false },
+        { sessionId: sid('b'), updatedAt: 2, running: false, blank: false },
+        { sessionId: sid('c'), updatedAt: 1, running: false, blank: false },
+      ],
+    }) as never)
+    await sessions.refresh()
+
+    const gates = new Map<string, (value: ReturnType<typeof ok> | ReturnType<typeof err>) => void>()
+    api.onWorkspaceArchiveSession = (payload) => {
+      const id = (payload as { sessionId: string }).sessionId
+      return new Promise((resolve) => {
+        gates.set(id, resolve as (value: ReturnType<typeof ok> | ReturnType<typeof err>) => void)
+      })
+    }
+
+    const pendingA = workspaces.archiveSession(sid('a'))
+    const pendingB = workspaces.archiveSession(sid('b'))
+    const pendingC = workspaces.archiveSession(sid('c'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['a', 'b', 'c'])
+
+    // B fails while A/C still in flight — must drop only B, keep A+C optimism.
+    gates.get('b')!(err({
+      code: 'session-active',
+      message: 'busy',
+      details: {
+        sessionId: sid('b'),
+        activity: [{ kind: 'turn', id: 'b', title: 'turn' }],
+      },
+    }))
+    await expect(pendingB).rejects.toBeInstanceOf(WorkspaceArchiveActiveError)
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['a', 'c'])
+
+    // A succeeds with a partial Host set; C still pending — fence is C's, so
+    // union keeps c rather than shrinking to [a].
+    gates.get('a')!(ok({
+      archivedSessionIds: [sid('a')],
+      pinnedSessionIds: [] as SessionId[],
+    }))
+    await expect(pendingA).resolves.toBeUndefined()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['a', 'c'])
+
+    gates.get('c')!(ok({
+      archivedSessionIds: [sid('a'), sid('c')],
+      pinnedSessionIds: [] as SessionId[],
+    }))
+    await expect(pendingC).resolves.toBeUndefined()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['a', 'c'])
   })
 
   it('clears a current archived by a remote frame and shields the set from a stale in-flight baseline', async () => {

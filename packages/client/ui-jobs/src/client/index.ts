@@ -59,7 +59,8 @@ export function apply(ctx: ClientContext): void {
     () => ctx.slots.register({
       name: 'conversation.input.dock',
       id: 'job-dock',
-      // After Todo (0) and before Goal (10): live jobs near the composer.
+      // After Todo (0), before wait-yield (6) / Goal (10): live jobs next to
+      // soft-detach — kill/background ≠ 「停止等待」.
       order: 5,
       locale: NS,
       inject: jobActions,

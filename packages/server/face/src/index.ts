@@ -552,6 +552,7 @@ export {
   mergeWaitSignals,
   shouldSoftYieldWait,
   type WaitYieldActive,
+  type WaitYieldDockState,
   type WaitYieldAttachment,
   type WaitYieldHub,
   type WaitYieldKind,

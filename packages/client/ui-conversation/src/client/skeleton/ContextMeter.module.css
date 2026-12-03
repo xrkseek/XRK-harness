@@ -25,10 +25,12 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Phone: match attach / send hit targets (40px) without growing the ring. */
+/* Phone: keep a 40px tap floor, but trim horizontal chrome so the 14px ring
+   does not sit in a wide empty disc that reads as glued to the model chip
+   and distant from send. */
 @media (max-width: 767px) {
   .trigger {
-    width: 40px;
+    width: 36px;
     height: 40px;
     touch-action: manipulation;
   }

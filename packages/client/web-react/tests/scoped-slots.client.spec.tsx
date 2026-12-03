@@ -1070,3 +1070,45 @@ describe('session-maybe adoption identity', () => {
     expect(view.container.textContent).toBe('s1#1')
   })
 })
+
+describe('composer input.left / input.right row anchors', () => {
+  const RIGHT: DeclaredSpec = { kind: 'list', scope: 'root' }
+  const LEFT: DeclaredSpec = { kind: 'list', scope: 'root' }
+
+  it('hides an empty input.right row box so it cannot flex-grow a trailing gap', () => {
+    const h = makeHost()
+    h.declare('conversation.input.right', RIGHT)
+    const { view } = mountRoot(h, { 'conversation.input.right': RIGHT },
+      renderSlot => (
+        <div data-testid="trail">
+          {renderSlot('conversation.input.right', {})}
+          <span data-testid="send">send</span>
+        </div>
+      ))
+    const box = view.container.querySelector<HTMLElement>('[data-slot="conversation.input.right"]')!
+    expect(box).toBeTruthy()
+    expect(box.style.display).toBe('none')
+    expect(box.getAttribute('data-slot-layout')).toBe('row')
+  })
+
+  it('hugs a populated input.right row (flex 0 1 auto) instead of flex-grow', () => {
+    const h = makeHost()
+    h.declare('conversation.input.right', RIGHT)
+    h.add('conversation.input.right', { component: () => <b>plugin</b>, options: { id: 'p1' } })
+    const { view } = mountRoot(h, { 'conversation.input.right': RIGHT },
+      renderSlot => <>{renderSlot('conversation.input.right', {})}</>)
+    const box = view.container.querySelector<HTMLElement>('[data-slot="conversation.input.right"]')!
+    expect(view.container.textContent).toContain('plugin')
+    expect(box.style.display).toBe('flex')
+    expect(box.style.flex).toBe('0 1 auto')
+  })
+
+  it('treats a Fragment-null list empty as blank for input.left too', () => {
+    const h = makeHost()
+    h.declare('conversation.input.left', LEFT)
+    const { view } = mountRoot(h, { 'conversation.input.left': LEFT },
+      renderSlot => <>{renderSlot('conversation.input.left', {})}</>)
+    const box = view.container.querySelector<HTMLElement>('[data-slot="conversation.input.left"]')!
+    expect(box.style.display).toBe('none')
+  })
+})

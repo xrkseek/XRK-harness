@@ -482,6 +482,12 @@ export async function workspaceArchiveSessionFace(
     cancel: !idle,
   });
   const result = runtime.workspaces.archiveSession(sessionId);
+  // Drop wait-yield docks now — idle cancel/offload is deferred, and a
+  // reconnect baseline must not resurrect 「停止等待」 for an archived row.
+  runtime.waitYield.forgetSession(sessionId);
+  for (const id of descendantIds) {
+    runtime.waitYield.forgetSession(id);
+  }
   runtime.bus.publishHost({
     type: "host/archived-sessions-changed",
     archivedSessionIds: result.archivedSessionIds,

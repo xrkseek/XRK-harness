@@ -378,7 +378,16 @@ export class WorkspaceRuntime implements IWorkspaces {
    * @param sessionId - session to archive.
    */
   async archiveSession(sessionId: SessionId, options?: { force?: boolean }): Promise<void> {
-    const result = await this.manager.archiveSession(sessionId, options)
+    // Non-force + local running → Host will refuse with session-active. Skip
+    // optimistic paint so the sidebar does not flash into archive then roll
+    // back before the force modal. Force (user already confirmed) and idle
+    // stay optimistic so empty archives still feel instant.
+    const force = options?.force === true
+    const locallyRunning = this.sessions.list.getSnapshot().byId[sessionId]?.running === true
+    const result = await this.manager.archiveSession(sessionId, {
+      ...(force ? { force: true } : {}),
+      ...(force || !locallyRunning ? {} : { optimistic: false }),
+    })
     if (!result.ok) {
       if (result.error.code === 'session-active') {
         throw new WorkspaceArchiveActiveError(result.error)

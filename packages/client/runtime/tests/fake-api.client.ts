@@ -107,6 +107,8 @@ export class FakeApiClient implements IApiClient {
     () => Promise.resolve(ok({ attachment: { attachmentId: 'a' as never, mediaType: 'image/png', bytes: 1, width: 1, height: 1 }, data: 'AA==' }))
   onUpdateQueue: (payload: unknown) => Promise<RpcResponse<{ accepted: true }>> = () => Promise.resolve(ok({ accepted: true as const }))
   onCancel: (payload: unknown) => Promise<RpcResponse<{ accepted: true }>> = () => Promise.resolve(ok({ accepted: true as const }))
+  onYieldWait: (payload: unknown) => Promise<RpcResponse<{ accepted: true; detached: boolean }>> =
+    () => Promise.resolve(ok({ accepted: true as const, detached: true }))
   onDelete: (payload: unknown) => Promise<RpcResponse<{ deleted: true }>> = () => Promise.resolve(ok({ deleted: true as const }))
 
   onDescribe: (payload: unknown) => Promise<RpcResponse<{
@@ -171,9 +173,20 @@ export class FakeApiClient implements IApiClient {
     yieldWait: (payload: unknown) => this.record(
       'session.yieldWait',
       payload,
-      Promise.resolve(ok({ accepted: true as const, detached: false })),
+      this.onYieldWait(payload),
     ),
     delete: (payload: unknown) => this.record('session.delete', payload, this.onDelete(payload)),
+    tools: (payload: unknown) => this.record('session.tools', payload, Promise.resolve(ok({
+      agentPreset: 'harness',
+      cwd: '/',
+      workspaceLabel: 'workspace',
+      disclosure: { direct: 0, deferred: 0, expanded: 0 },
+      tools: [],
+    }))),
+    pressBand: (payload: unknown) => this.record('session.pressBand', payload, Promise.resolve(ok({
+      generation: 0,
+      tree: null,
+    }))),
   }
 
   onSubagentList: (payload: unknown) => Promise<RpcResponse<{ entries: never[]; parentAvailable: boolean }>>

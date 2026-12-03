@@ -572,15 +572,27 @@ export class Session implements SessionFace {
    * settles.
    */
   async yieldWait(): Promise<RpcResult<{ accepted: true; detached: boolean }>> {
+    // Optimistic clear BEFORE the RPC — same posture as cancel's optimistic
+    // idle. Host publishes host/session-wait-yield null as soon as the hub
+    // yields; waiting for the unary left the dock lit on slow links.
+    const previous = this.waitYieldActive
+    if (previous !== null) this.handleWaitYield(null)
+    let result: RpcResult<{ accepted: true; detached: boolean }>
     try {
-      const result = (await this.api.sessions.yieldWait({ sessionId: this.sessionId })).result
-      // Clear dock on any accepted RPC — detached:false means hub was already
-      // empty (stale UI); leaving the button lit made 「停止等待」 look broken.
-      if (result.ok) this.handleWaitYield(null)
-      return result
+      result = (await this.api.sessions.yieldWait({ sessionId: this.sessionId })).result
     } catch (error) {
-      return transportError(error)
+      result = transportError(error)
     }
+    if (!result.ok) {
+      // Restore only when Host did not clear — a late null frame still wins
+      // via handleWaitYield. Stale previous after a true detach is rare and
+      // corrected by the next host/session-wait-yield baseline. Dock UI owns
+      // the failure chrome (no promptError strip).
+      if (this.waitYieldActive === null && previous !== null) {
+        this.handleWaitYield(previous)
+      }
+    }
+    return result
   }
 
   /**
@@ -1037,7 +1049,8 @@ export class Session implements SessionFace {
     const same = this.waitYieldActive === null && active === null
       || (this.waitYieldActive !== null && active !== null
         && this.waitYieldActive.kind === active.kind
-        && this.waitYieldActive.label === active.label)
+        && this.waitYieldActive.label === active.label
+        && this.waitYieldActive.count === active.count)
     if (same) return
     this.waitYieldActive = active
     this.notifier.markDirty()

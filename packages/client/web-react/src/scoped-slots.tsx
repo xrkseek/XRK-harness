@@ -2,7 +2,10 @@
  * React renderer for declarative slots. Per-entry bindings enforce child
  * authorization, and entry boundaries contain registrant failures.
  */
-import { Component, useMemo, useState, useSyncExternalStore, type FC, type ReactNode } from 'react'
+import {
+  Component, Fragment, isValidElement, useMemo, useState, useSyncExternalStore,
+  type FC, type ReactNode,
+} from 'react'
 import {
   SlotOwnershipError, StaleAuthorizationError,
   type ChainRenderOpts, type HostObservable, type LocaleFace, type RenderOpts,
@@ -28,6 +31,19 @@ interface BoundSlotInject {
 type RenderSlotBinding = (key: string, owner: object, opts?: RenderOpts) => ReactNode
 
 type RenderSlotChainBinding = (key: string, owner: object, opts?: ChainRenderOpts) => ReactNode
+
+/** True when a slot body paints nothing (null / empty Fragment / empty array). */
+function isBlankReactNode(node: ReactNode): boolean {
+  if (node === null || node === false || node === undefined || node === true) return true
+  if (typeof node === 'string' || typeof node === 'number' || typeof node === 'bigint') {
+    return typeof node === 'string' && node.trim() === ''
+  }
+  if (Array.isArray(node)) return node.every(isBlankReactNode)
+  if (isValidElement(node) && node.type === Fragment) {
+    return isBlankReactNode((node.props as { children?: ReactNode }).children)
+  }
+  return false
+}
 
 /**
  * Per-entry renderSlot bindings. The binding is identity-stable per entry
@@ -794,6 +810,20 @@ function SlotOutlet({ slotKey, ownerProps, opts }: {
   useLocaleRevision(host.locale)
   const sessionInfo = useSessionMaybeProvideInfo()
   const layout = slotAnchorLayout(slotKey)
+  const content = renderOutletContent(host, slotKey, ownerProps, opts, sessionInfo)
+  // Composer input.left/right ride a real row box so plugins can share a flex
+  // line — but an empty box with `flex: 1 1 auto` still ate free space and
+  // invents a gap in the trailing tool row (meter glued to model, send
+  // stranded). List empties return `<>{null}</>` (Fragment), not bare null —
+  // blank detection must unwrap. Hug content; hide when nothing to show.
+  const composerSide =
+    slotKey === 'conversation.input.left' || slotKey === 'conversation.input.right'
+  const empty = isBlankReactNode(content)
+  const style = layout === 'row' && composerSide
+    ? (empty
+      ? { display: 'none' as const }
+      : { ...ANCHOR_STYLE.row, flex: '0 1 auto' })
+    : ANCHOR_STYLE[layout]
   // Anchor contract: every slot render site exposes a stable
   // `[data-slot="<key>"]` wrapper (+ `data-slot-layout`). Fallback / crash-face
   // / empty still ride inside so the anchor never flickers with registration.
@@ -801,9 +831,9 @@ function SlotOutlet({ slotKey, ownerProps, opts }: {
     <div
       data-slot={slotKey}
       data-slot-layout={layout}
-      style={ANCHOR_STYLE[layout]}
+      style={style}
     >
-      {renderOutletContent(host, slotKey, ownerProps, opts, sessionInfo)}
+      {content}
     </div>
   )
 }

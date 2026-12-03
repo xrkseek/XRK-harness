@@ -1885,6 +1885,7 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       active: active
         ? {
             kind: active.kind,
+            count: active.count,
             ...(active.label !== undefined ? { label: active.label } : {}),
           }
         : null,
