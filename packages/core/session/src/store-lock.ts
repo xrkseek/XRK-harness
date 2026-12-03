@@ -49,6 +49,19 @@ export const SESSIONS_LOCK_RECLAIM_ENV = "XRK_SESSIONS_LOCK_RECLAIM";
 const RECLAIM_WAIT_MS = 200;
 
 /**
+ * Desktop relaunch after window close: previous Host may still be releasing
+ * the lock for a short window. Wait/poll instead of failing immediately so
+ * Electron does not burn 5 full Host respawns (same end state, much faster).
+ */
+/** Cap wait so a healthy second Host still fails fast (~same as quit budget). */
+const DESKTOP_LOCK_WAIT_MS = 2_500;
+const DESKTOP_LOCK_POLL_MS = 50;
+
+function desktopLockWaitEnabled(env: NodeJS.ProcessEnv): boolean {
+  return String(env.XRK_SURFACE ?? "").trim() === "desktop";
+}
+
+/**
  * Another Host (or process) already holds the exclusive write lease.
  * Message names the lock file so zero-experience users know what blocked boot.
  */
@@ -290,6 +303,28 @@ function createExclusiveLock(root: string, lockPath: string): SessionsDirLock {
   return lock;
 }
 
+/**
+ * Cache cmdline / image lookups for one acquire attempt.
+ * Desktop wait polls every 50ms; without a cache Windows would spawn
+ * `tasklist` dozens of times for the same live holder PID.
+ */
+function withCmdlineCache(
+  probes: SessionsDirLockProbes | undefined,
+): SessionsDirLockProbes {
+  const cache = new Map<number, string | undefined>();
+  const readCmd = probes?.readCmdline ?? readSessionsLockHolderCmdline;
+  return {
+    ...probes,
+    isAlive: probes?.isAlive ?? isSessionsLockHolderAlive,
+    readCmdline: (pid) => {
+      if (cache.has(pid)) return cache.get(pid);
+      const value = readCmd(pid);
+      cache.set(pid, value);
+      return value;
+    },
+  };
+}
+
 function refuse(
   root: string,
   lockPath: string,
@@ -366,6 +401,8 @@ export function acquireSessionsDirLock(
   const env = probes?.env ?? process.env;
   const phone = phoneReclaimEnabled(env);
   const sleep = probes?.sleepMs ?? sleepSync;
+  // Contention paths (reclaim / desktop wait) share one cmdline cache.
+  const cached = withCmdlineCache(probes);
 
   try {
     return createExclusiveLock(root, lockPath);
@@ -374,15 +411,39 @@ export function acquireSessionsDirLock(
     if (code !== "EEXIST") throw err;
   }
 
-  if (tryReclaimStaleHolder(lockPath, probes)) {
-    return tryCreateOrRefuse(root, lockPath, probes, phone);
+  if (tryReclaimStaleHolder(lockPath, cached)) {
+    return tryCreateOrRefuse(root, lockPath, cached, phone);
   }
 
-  if (phone && tryPhoneForceReclaim(lockPath, probes, sleep)) {
-    return tryCreateOrRefuse(root, lockPath, probes, phone);
+  if (phone && tryPhoneForceReclaim(lockPath, cached, sleep)) {
+    return tryCreateOrRefuse(root, lockPath, cached, phone);
   }
 
-  refuse(root, lockPath, probes, phone);
+  // Desktop only: poll while a live previous Host finishes quit (X → relaunch).
+  // Does not steal a healthy live lock — only retries create after holder exits.
+  if (desktopLockWaitEnabled(env)) {
+    const deadline = Date.now() + DESKTOP_LOCK_WAIT_MS;
+    while (Date.now() < deadline) {
+      sleep(DESKTOP_LOCK_POLL_MS);
+      if (tryReclaimStaleHolder(lockPath, cached)) {
+        return tryCreateOrRefuse(root, lockPath, cached, phone);
+      }
+      const holder = readHolderPid(lockPath);
+      if (
+        holder === undefined ||
+        !isSessionsLockHolderLiveHost(holder, cached)
+      ) {
+        try {
+          return createExclusiveLock(root, lockPath);
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code !== "EEXIST") throw err;
+        }
+      }
+    }
+  }
+
+  refuse(root, lockPath, cached, phone);
 }
 
 /** @internal test helper — exported kind reader for assertions. */

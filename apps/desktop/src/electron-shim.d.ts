@@ -89,6 +89,10 @@ declare module "electron" {
     on(event: "activate", listener: () => void): this;
     on(event: "window-all-closed", listener: () => void): this;
     on(event: "will-quit", listener: () => void): this;
+    on(
+      event: "before-quit",
+      listener: (event: { preventDefault(): void }) => void,
+    ): this;
   }
 
   export interface ProtocolPrivileges {

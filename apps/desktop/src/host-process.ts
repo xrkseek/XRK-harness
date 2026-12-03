@@ -229,6 +229,8 @@ export class DesktopHostProcess {
   private readyTimer: ReturnType<typeof setTimeout> | undefined;
   /** Set by {@link stop} so attach logic can skip auto-restart on quit. */
   private stopRequested = false;
+  /** Single-flight stop so quit + rebring + attach detach share one teardown. */
+  private stopPromise: Promise<void> | undefined;
 
   constructor(
     private readonly node: string,
@@ -386,9 +388,28 @@ export class DesktopHostProcess {
     return globalThis.fetch(new Request(target, init));
   }
 
-  /** Request graceful teardown, then wait for child exit. */
-  async stop(): Promise<void> {
+  /**
+   * Request graceful teardown, then wait for child exit.
+   * Quit path passes tighter budgets so `sessions.write.lock` frees before a
+   * fast relaunch (default stays generous for update-restart / tests).
+   * Concurrent callers share one in-flight stop (first options win).
+   */
+  async stop(options?: {
+    readonly gracefulMs?: number;
+    readonly termMs?: number;
+    readonly killMs?: number;
+  }): Promise<void> {
     this.stopRequested = true;
+    if (this.stopPromise !== undefined) return this.stopPromise;
+    this.stopPromise = this.runStop(options);
+    return this.stopPromise;
+  }
+
+  private async runStop(options?: {
+    readonly gracefulMs?: number;
+    readonly termMs?: number;
+    readonly killMs?: number;
+  }): Promise<void> {
     const child = this.child;
     if (child === undefined) return;
     try {
@@ -397,10 +418,13 @@ export class DesktopHostProcess {
       // already gone
     }
     const exited = this.exitPromise ?? Promise.resolve();
-    if (!(await exitsWithin(exited, 10_000))) child.kill("SIGTERM");
-    if (!(await exitsWithin(exited, 5_000))) {
+    const gracefulMs = options?.gracefulMs ?? 10_000;
+    const termMs = options?.termMs ?? 5_000;
+    const killMs = options?.killMs ?? 5_000;
+    if (!(await exitsWithin(exited, gracefulMs))) child.kill("SIGTERM");
+    if (!(await exitsWithin(exited, termMs))) {
       child.kill("SIGKILL");
-      if (!(await exitsWithin(exited, 5_000))) {
+      if (!(await exitsWithin(exited, killMs))) {
         throw new Error("xrk desktop host did not exit after SIGKILL");
       }
     }

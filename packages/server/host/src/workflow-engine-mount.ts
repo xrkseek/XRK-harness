@@ -9,6 +9,7 @@
  * Types are structural (not imported from the stub): stub `lib/` is gitignored
  * and CI `tsc` must not depend on a pre-emitted `lib/types`.
  */
+import { createRequire } from "node:module";
 import { createRegistryCodeToolBridge } from "@xrkseek/code-runtime";
 import { Context } from "@xrkseek/cordis";
 import { readSessionEvents } from "@xrkseek/core-session";
@@ -182,6 +183,21 @@ export function createFaceWorkflowToolBridge(
 }
 
 /**
+ * Sync probe before `import()` — a failed Cordis resolve can burn hundreds of
+ * ms walking `node_modules` on the Desktop listen-critical path.
+ */
+export function isXrkWorkflowPackageResolvable(
+  resolve: (specifier: string) => string = createRequire(import.meta.url).resolve,
+): boolean {
+  try {
+    resolve(XRK_WORKFLOW_SPEC);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Mount IsolatingWorkflowEngine on a dedicated Cordis Context.
  * Returns `undefined` when the Cordis workflow stub cannot load under Node
  * (missing peers / type-stripping ban under node_modules).
@@ -197,6 +213,10 @@ export async function tryMountHostIsolatingWorkflowEngine(
 ): Promise<HostWorkflowEngineMount | undefined> {
   let IsolatingWorkflowEngine = deps?.IsolatingWorkflowEngine;
   if (IsolatingWorkflowEngine === undefined) {
+    // Packaged Desktop / CLI without Cordis peers: skip before dynamic import.
+    if (!isXrkWorkflowPackageResolvable()) {
+      return undefined;
+    }
     try {
       const mod = (await import(XRK_WORKFLOW_SPEC)) as {
         IsolatingWorkflowEngine: IsolatingWorkflowEngineCtor;

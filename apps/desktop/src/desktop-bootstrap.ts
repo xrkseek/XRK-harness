@@ -4,7 +4,10 @@
  */
 
 import { resolveDesktopProductEntry } from "./product-entry.js";
-import { claimDesktopSingleInstance } from "./single-instance.js";
+import {
+  claimDesktopSingleInstance,
+  type ClaimDesktopSingleInstanceOptions,
+} from "./single-instance.js";
 import {
   attachDesktopWindowLifecycle,
   bindDesktopMainWindowClosed,
@@ -54,6 +57,8 @@ export function startDesktopMain(
      * `whenReady`. Use to spawn Desktop Host so it overlaps Chromium init.
      */
     onInstanceOwned?: () => void;
+    /** Second-instance policy (quit-during-relaunch, etc.). */
+    readonly singleInstance?: ClaimDesktopSingleInstanceOptions;
   },
 ): boolean {
   let mainWindow: DesktopShellWindow | undefined;
@@ -81,7 +86,11 @@ export function startDesktopMain(
     });
   };
 
-  const owns = claimDesktopSingleInstance(application, focusPrimary);
+  const owns = claimDesktopSingleInstance(
+    application,
+    focusPrimary,
+    options.singleInstance,
+  );
   if (!owns) return false;
   options.onInstanceOwned?.();
 

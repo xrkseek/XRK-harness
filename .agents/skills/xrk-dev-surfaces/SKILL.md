@@ -159,7 +159,7 @@ AGT（runtime 构建机）：见手机仓 `docs/HANDOFF.md` §1.3（`103.236.92.
 
 ```
 用户要什么？
-├─ 发版 / npm / GH / 桌面上 AGT     → xrk-release-flow → release-chain → desktop-update-feed
+├─ 发版 / npm / GH / 桌面 GH 资产   → xrk-release-flow → release-chain → desktop-update-feed
 ├─ 只打桌面测包 / 测更新            → desktop-update-feed · local-artifacts
 ├─ 打手机 APK / 真机                → 本篇面 C → xrk-mobile-apk 一键脚本（禁 MuMu）
 ├─ 本仓 Host 未发版也要进手机       → pack-local-engine.ps1 → ENGINE_TGZ → 面 C

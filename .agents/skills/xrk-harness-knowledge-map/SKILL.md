@@ -24,7 +24,7 @@ description: >-
 
 - 要发 XRK-harness 版本 / 跑 release / 改发布文档
 - 在 XRK-harness（或它的工作区）跑 PowerShell 命令踩坑
-- 打桌面包 / 上 AGT 更新源 / 改官网 releases.json
+- 打桌面包 / 挂主仓 GitHub Release 更新资产 / 改官网 releases.json
 - 要对照 `codex` / `deepseek-harness` 找差距，或复查旧差距清单是否已消化
 - **准备把上面这些经验「记进记忆」时 —— 停，读本篇，知识已经在这里了**
 
@@ -32,9 +32,9 @@ description: >-
 
 | 主题 | 读 |
 |---|---|
-| 发版**顺序**（tgz → release → 桌面+APK → AGT → **安卓 GH** → site push；**禁止并行 stage**） | rule `xrk-release-flow` · `docs/publishing.md`「流水线顺序」 |
+| 发版**顺序**（tgz → release → 桌面+APK → **桌面 GH** → **安卓 GH** → site push；**禁止并行 stage**） | rule `xrk-release-flow` · `docs/publishing.md`「流水线顺序」 |
 | 发包链副作用 + 终态判据（push 先于 release、devDeps 掏空、E409/E403、shasum；**本机 APK ≠ 安卓发行**） | `.agents/skills/xrk-release-chain/SKILL.md` |
-| Desktop 打包 · upload-stage · **yml 绝对 bin URL** · AGT 上传核对 | `.agents/skills/xrk-desktop-update-feed/SKILL.md` |
+| Desktop 打包 · upload-stage · GitHub Release（相对 yml）· **禁** AGT harness-download | `.agents/skills/xrk-desktop-update-feed/SKILL.md` |
 | **安卓发行版**（pubspec 同号 · `release_assets.py` · `gh release` @ mobile · `releases.json` 安卓行） | `.agents/skills/xrk-mobile-apk`「发行版」· mobile `docs/release.md` |
 | 本机产物落点 · ≤5 版 · subst 仅 X: · 测试隔离 home | rule/skill `xrk-local-artifacts` · `docs/publishing.md` · `pnpm prune:local` |
 | **三生态总控**（CLI · Desktop · Mobile；前台打包；隔离 home；禁试错） | `.agents/skills/xrk-dev-surfaces` · rule `xrk-dev-surfaces` |

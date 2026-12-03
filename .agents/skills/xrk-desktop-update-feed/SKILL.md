@@ -58,6 +58,9 @@ pnpm package:desktop
 产物：`xrk-harness-<ver>-win-x64-unsigned.exe` + `.blockmap` + `nightly.yml`。  
 正式包默认嵌入 `app-update.yml` → **`provider: github`**（`xrkseek/XRK-harness` · `channel: nightly`）。
 
+**硬门禁**：`apps/desktop/.env.windows` 的 `XRK_DESKTOP_UPDATE_*_ORIGIN` **必须留空**（GitHub）。  
+写过 AGT（`103.236.89.174` / `:6969` / `/api/harness` / `harness-download`）会在 `package:desktop` **直接抛错**——0.8.23 曾把死源打进安装包，旧客户端查不到更新。
+
 ### 体积判据（0.7.5）
 
 - `electron` / `electron-builder` **只在** Desktop `devDependencies`；运行时依赖仅 `electron-updater`。

@@ -5,6 +5,7 @@
 
 export {
   claimDesktopSingleInstance,
+  type ClaimDesktopSingleInstanceOptions,
   type DesktopSingleInstanceApplication,
 } from "./single-instance.js";
 export {
@@ -99,6 +100,7 @@ export {
   isDesktopUnsignedUpdateRequested,
   renderDesktopAppUpdateYml,
   resolveDesktopAutoUpdateChannel,
+  assertDesktopUpdateOriginAllowed,
   resolveDesktopAutoUpdateConfig,
   resolveDesktopGithubAutoUpdateConfig,
   resolveDesktopUploadConfig,

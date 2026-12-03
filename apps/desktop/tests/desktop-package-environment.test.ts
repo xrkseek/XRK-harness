@@ -79,7 +79,7 @@ describe("desktop package environment", () => {
         "XRK_DESKTOP_UNSIGNED=1",
         "XRK_DESKTOP_UNSIGNED_UPDATE=1",
         "XRK_DESKTOP_AUTO_UPDATE_ENV=test",
-        "XRK_DESKTOP_UPDATE_TEST_ORIGIN=http://127.0.0.1:6969/api/harness",
+        "XRK_DESKTOP_UPDATE_TEST_ORIGIN=https://updates.example.test/",
         "",
       ].join("\n"),
       "utf8",

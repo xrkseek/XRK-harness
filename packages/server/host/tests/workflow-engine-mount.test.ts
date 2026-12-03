@@ -71,4 +71,18 @@ describe("Host Isolating workflow mount", () => {
     } as unknown as FaceRuntime;
     await expect(tryMount(runtime)).resolves.toBeUndefined();
   });
+
+  it("isXrkWorkflowPackageResolvable reports sync resolve", async () => {
+    const { isXrkWorkflowPackageResolvable } = await import(
+      "../src/workflow-engine-mount.js"
+    );
+    expect(isXrkWorkflowPackageResolvable(() => "/virtual/xrk-workflow.js")).toBe(
+      true,
+    );
+    expect(
+      isXrkWorkflowPackageResolvable(() => {
+        throw new Error("missing");
+      }),
+    ).toBe(false);
+  });
 });

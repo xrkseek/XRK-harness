@@ -3021,19 +3021,35 @@ export function createHostManager(): HostManager {
           xrkHome: resolveXrkHome(),
         }),
       );
-      const workflowMount = await tryMountHostIsolatingWorkflowEngine(faceRuntime);
-      if (workflowMount !== undefined) {
-        Object.assign(hostPublic, {
-          workflowEngine: {
-            provider: workflowMount.provider,
-            createAgentBridged: true as const,
-            toolsBridged: workflowMount.toolsBridged,
-          },
-        });
-      } else {
+      // Isolating WorkflowEngine needs Cordis peers (often absent in Desktop
+      // installs). Never block HTTP listen on a failed `import()` walk — Desktop
+      // already defers process plugins; mount after listen there too.
+      let workflowMount:
+        | Awaited<ReturnType<typeof tryMountHostIsolatingWorkflowEngine>>
+        | undefined;
+      const applyWorkflowMount = (
+        mount: Awaited<ReturnType<typeof tryMountHostIsolatingWorkflowEngine>>,
+      ): void => {
+        workflowMount = mount;
+        if (mount !== undefined) {
+          Object.assign(hostPublic, {
+            workflowEngine: {
+              provider: mount.provider,
+              createAgentBridged: true as const,
+              toolsBridged: mount.toolsBridged,
+            },
+          });
+          return;
+        }
         log?.warn(
           "Isolating WorkflowEngine not mounted (Cordis stub unavailable under this install)",
         );
+      };
+      const mountWorkflowEngine = async (): Promise<void> => {
+        applyWorkflowMount(await tryMountHostIsolatingWorkflowEngine(faceRuntime));
+      };
+      if (!deferManagedPlugins) {
+        await mountWorkflowEngine();
       }
       sessionCwdBox.get = (sessionId) =>
         resolveSessionCwd(faceRuntime, sessionId);
@@ -4361,6 +4377,12 @@ export function createHostManager(): HostManager {
         schedulePluginUpdateProbeWarm(faceRuntime);
       };
       if (deferManagedPlugins) {
+        // Desktop: workflow mount is optional Cordis — kick in parallel with
+        // process-plugin reconcile so a missing stub never delays HTTP ready.
+        void mountWorkflowEngine().catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          log?.warn(`desktop workflow mount failed: ${message}`);
+        });
         void loadManagedPlugins()
           .then(async () => {
             await runOptionalWarmupAfterListen();

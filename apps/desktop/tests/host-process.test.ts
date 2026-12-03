@@ -115,6 +115,28 @@ listenAndReady(
     }
   });
 
+  it("shares one in-flight stop across concurrent callers", async () => {
+    const { project, entry } = projectWithHost(`
+listenAndReady('stop-once', (_req, res) => {
+  res.writeHead(204)
+  res.end()
+})
+`);
+    const host = new DesktopHostProcess(process.execPath, project, { entry });
+    try {
+      await host.start();
+      const first = host.stop({ gracefulMs: 5_000, termMs: 1_000, killMs: 1_000 });
+      const second = host.stop({ gracefulMs: 60_000 });
+      await expect(Promise.all([first, second])).resolves.toEqual([
+        undefined,
+        undefined,
+      ]);
+      expect(host.stopWasRequested).toBe(true);
+    } finally {
+      await host.stop().catch(() => undefined);
+    }
+  });
+
   it("serves SSE headers and a sibling unary on the loopback Face", async () => {
     const { project, entry } = projectWithHost(`
 listenAndReady('sse-unary', (req, res) => {

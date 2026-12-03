@@ -260,6 +260,27 @@ describe("desktop auto-update environment", () => {
       owner: "xrkseek",
       repo: "XRK-harness",
     });
+    expect(() =>
+      resolveDesktopAutoUpdateConfig(
+        {
+          [DESKTOP_AUTO_UPDATE_ENV]: "test",
+          XRK_DESKTOP_UPDATE_TEST_ORIGIN:
+            "http://103.236.89.174:6969/api/harness",
+        },
+        "win32",
+        "x64",
+      ),
+    ).toThrow(/refused retired feed origin/i);
+    expect(() =>
+      resolveDesktopAutoUpdateConfig(
+        {
+          [DESKTOP_AUTO_UPDATE_ENV]: "test",
+          XRK_DESKTOP_UPDATE_TEST_ORIGIN: "http://127.0.0.1:6969/api/harness",
+        },
+        "win32",
+        "x64",
+      ),
+    ).toThrow(/refused retired feed origin/i);
     const github = resolveDesktopAutoUpdateConfig(
       { [DESKTOP_AUTO_UPDATE_ENV]: "production" },
       "win32",

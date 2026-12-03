@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.24',
+    date: '2026-12-03',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: 'Desktop：关窗再开不再撞写锁慢启动；退出中点快捷方式会取消退出并接回。',
+        en: 'Desktop: close→reopen no longer stalls on the sessions write lock; a shortcut mid-quit cancels quit and resumes.',
+      },
+      {
+        zh: '更新源只认 GitHub；本轮仅 Desktop（npm/安卓仍 0.8.23）。完整清单见 docs/releases/v0.8.24.md。',
+        en: 'Update feed is GitHub-only; Desktop-only this round (npm/Android stay 0.8.23). Full list: docs/releases/v0.8.24.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.23',
     date: '2026-12-03',
     title: {

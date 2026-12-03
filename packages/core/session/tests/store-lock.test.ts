@@ -84,6 +84,35 @@ describe("sessions dir write lock", () => {
     );
   });
 
+  it("desktop surface waits then acquires after the previous Host exits", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-sess-desk-wait-"));
+    dirs.push(dir);
+    const lockPath = path.join(dir, SESSIONS_WRITE_LOCK_FILENAME);
+    writeFileSync(lockPath, "424242\n" + SESSIONS_LOCK_HOLDER_KIND + "\n");
+    let alive = true;
+    let polls = 0;
+    let cmdlineReads = 0;
+    const lock = acquireSessionsDirLock(dir, {
+      env: { XRK_SURFACE: "desktop" },
+      isAlive: () => alive,
+      readCmdline: () => {
+        cmdlineReads += 1;
+        return "node C:\\Programs\\XRK Harness\\resources\\host\\dist\\index.js";
+      },
+      sleepMs: () => {
+        polls += 1;
+        if (polls >= 2) alive = false;
+      },
+    });
+    locks.push(lock);
+    expect(polls).toBeGreaterThanOrEqual(2);
+    // Cmdline must be cached across desktop wait polls (no tasklist storm).
+    expect(cmdlineReads).toBe(1);
+    expect(readFileSync(lockPath, "utf8").trim().split(/\r?\n/)[0]).toBe(
+      String(process.pid),
+    );
+  });
+
   it("refuses an empty lockfile instead of stealing it", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "xrk-sess-empty-"));
     dirs.push(dir);

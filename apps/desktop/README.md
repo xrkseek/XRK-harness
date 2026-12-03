@@ -17,7 +17,7 @@
 | **通信** | Host 仅 listen **`127.0.0.1`**；产品页 `xrk-app://` + Host Fetch 桥；IPC 仅生命周期 | 无 Face 分帧管道；禁止绑 `0.0.0.0` |
 | **状态归属** | 共享 `~/.xrk` 产品数据；隔离 desktop profile · lock · `node_modules` · 桌面 pnpm store | CLI **不得**启动/改写 `profiles/desktop`；单实例锁为主 owner |
 | **激活** | staging → 健康检查 → 日记激活 → rollback / recover | `DesktopProfileTransactionManager`；≠ 离线 seed 已可装 |
-| **更新** | 更新单元 = 壳 + runtime + seed 同版；MVP = **整包** + generic `app-update.yml`；`upload:desktop` 校验 + 本地镜像 | 差分块 / COS HTTPS PUT **二期** |
+| **更新** | 更新单元 = 壳 + runtime + seed 同版；MVP = **整包** + GitHub `app-update.yml`（`provider: github`）；`upload:desktop` 校验 + 本地镜像 | 差分块 / COS HTTPS PUT **二期** |
 | **插件安装** | 结构化 list/add/remove/update；内置 pnpm 固定 argv | ≠ CLI `xrkh plugin` / `web/boot.json` overlay / dsh-compat；`isDesktopPluginInstallReady()===false` |
 | **打包目标** | 发布矩阵 **`win-x64`** · **`mac-arm64`** · **`mac-x64`**；`package:desktop` + `upload:desktop`；`installerShipped=true` | Linux / win-arm64 **暂缓**；实网 COS PUT **凭据门控**；day-1 入口仍是 CLI/Web |
 
@@ -79,11 +79,11 @@ pnpm --filter @xrkseek/harness-desktop clean:build
 | `XRK_DESKTOP_TARGET_PLATFORM` / `XRK_DESKTOP_TARGET_ARCH` | 推导目标时的平台/CPU 覆盖 |
 | `XRK_DESKTOP_PACKAGE=1` | 真正调用 electron-builder（默认仅校验流水线） |
 | `XRK_DESKTOP_UNSIGNED=1` | 未签名 Windows NSIS（产物名 `-unsigned`；默认不嵌 `app-update.yml`；仅 win-x64） |
-| `XRK_DESKTOP_UNSIGNED_UPDATE=1` | 未签名仍写入 test 更新源（须同时有 `XRK_DESKTOP_UPDATE_TEST_ORIGIN`；壳内关闭签名校验） |
+| `XRK_DESKTOP_UNSIGNED_UPDATE=1` | 未签名仍写入 `app-update.yml`（默认 GitHub；壳内关闭签名校验） |
 | `XRK_DESKTOP_WINDOWS_*` | Windows 真签（须齐：`CER_FILE` · `SIGNTOOL` · `TOKEN_PIN` · `KEY_CONTAINER`）。本地填 `.env.windows`（自 example 复制） |
 | `XRK_DESKTOP_MACOS_IDENTITY` / `APPLE_ID*` / `TEAM_ID` | macOS 签名；Apple-id 三件齐则 notarize（`.env.macos`） |
 | `XRK_DESKTOP_AUTO_UPDATE_ENV` | `test` \| `production`（默认 test） |
-| `XRK_DESKTOP_UPDATE_TEST_ORIGIN` / `XRK_DESKTOP_UPDATE_ORIGIN` | generic 更新源；写入 `app-update.yml`（**unsigned 不写**） |
+| `XRK_DESKTOP_UPDATE_TEST_ORIGIN` / `XRK_DESKTOP_UPDATE_ORIGIN` | **默认留空 → GitHub**；非空才写 generic。已退役 AGT（`:6969` / `/api/harness` / `103.236.89.174`）打包直接拒绝 |
 | `XRK_DESKTOP_UPDATE_FORCE=1` | 开发态强制启用更新检查（仍需可解析的 feed） |
 | `XRK_DESKTOP_UPDATE_CHECK_INTERVAL_MS` / `MAX_BACKOFF_MS` / `JITTER` | 自动检查间隔 · 退避上限 · 抖动（默认 10min / 1h / 0.2） |
 | `XRK_DESKTOP_UPLOAD_*` | 更新频道上传（bucket / secret；打包子进程剥离；`pnpm upload:desktop`） |
@@ -119,7 +119,7 @@ The shell wraps the assembled XRK Web UI. The private Host (`@xrkseek/harness-de
 | **Transport** | Host listen **`127.0.0.1` only**; product page `xrk-app://` + Host Fetch bridge; IPC lifecycle-only | No Face framed pipes; never bind `0.0.0.0` |
 | **State ownership** | Share `~/.xrk` product data; isolate desktop profile · lock · `node_modules` · desktop pnpm store | CLI **must not** start/mutate `profiles/desktop`; single-instance lock is the primary owner |
 | **Activation** | staging → health check → journaled activate → rollback / recover | `DesktopProfileTransactionManager`; ≠ offline seed installable |
-| **Updates** | Update unit = shell + runtime + seed, same version; MVP = **full-package** + generic `app-update.yml`; `upload:desktop` validates + filesystem mirror | Blockmap differential / COS HTTPS PUT **phase 2** |
+| **Updates** | Update unit = shell + runtime + seed, same version; MVP = **full-package** + GitHub `app-update.yml` (`provider: github`); `upload:desktop` validates + filesystem mirror | Blockmap differential / COS HTTPS PUT **phase 2** |
 | **Plugin install** | Structured list/add/remove/update; fixed bundled-pnpm argv | ≠ CLI `xrkh plugin` / `web/boot.json` overlay / dsh-compat; `isDesktopPluginInstallReady()===false` |
 | **Packaging targets** | Release matrix **`win-x64`** · **`mac-arm64`** · **`mac-x64`**; `package:desktop` + `upload:desktop`; `installerShipped=true` | Linux / win-arm64 **deferred**; live COS PUT **credential-gated**; day-1 entry stays CLI/Web |
 
@@ -181,11 +181,11 @@ Related unit tests (`apps/desktop/tests`): single-instance · host-protocol · h
 | `XRK_DESKTOP_TARGET_PLATFORM` / `XRK_DESKTOP_TARGET_ARCH` | Platform/CPU override when deriving the target |
 | `XRK_DESKTOP_PACKAGE=1` | Invoke electron-builder (default is pipeline check only) |
 | `XRK_DESKTOP_UNSIGNED=1` | Unsigned Windows NSIS (`-unsigned` artifact name; no `app-update.yml` by default; win-x64 only; CLI wins over dotenv) |
-| `XRK_DESKTOP_UNSIGNED_UPDATE=1` | Embed the test feed on unsigned builds (`XRK_DESKTOP_UPDATE_TEST_ORIGIN`; disables Authenticode verify) |
+| `XRK_DESKTOP_UNSIGNED_UPDATE=1` | Embed `app-update.yml` on unsigned builds (GitHub by default; disables Authenticode verify) |
 | `XRK_DESKTOP_WINDOWS_*` | Windows token signing (`CER_FILE` · `SIGNTOOL` · `TOKEN_PIN` · `KEY_CONTAINER`). Fill `.env.windows` (from example) |
 | `XRK_DESKTOP_MACOS_IDENTITY` / `APPLE_ID*` / `TEAM_ID` | macOS signing; notarize when Apple-id trio present (`.env.macos`) |
 | `XRK_DESKTOP_AUTO_UPDATE_ENV` | `test` \| `production` (default test) |
-| `XRK_DESKTOP_UPDATE_TEST_ORIGIN` / `XRK_DESKTOP_UPDATE_ORIGIN` | Generic update feed → `app-update.yml` (**omitted when unsigned**) |
+| `XRK_DESKTOP_UPDATE_TEST_ORIGIN` / `XRK_DESKTOP_UPDATE_ORIGIN` | **Empty → GitHub**; non-empty → generic. Retired AGT (`:6969` / `/api/harness` / `103.236.89.174`) is refused at package time |
 | `XRK_DESKTOP_UPDATE_FORCE=1` | Force-enable update checks in development (still needs a resolvable feed) |
 | `XRK_DESKTOP_UPDATE_CHECK_INTERVAL_MS` / `MAX_BACKOFF_MS` / `JITTER` | Auto-check interval · backoff cap · jitter (default 10m / 1h / 0.2) |
 | `XRK_DESKTOP_UPLOAD_*` | Update-channel upload (bucket / secret; scrubbed from packaging; `pnpm upload:desktop`) |

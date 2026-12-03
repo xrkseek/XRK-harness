@@ -28,14 +28,14 @@ Coding Agent / 克隆本仓改**内核**：根 [`AGENTS.md`](../../AGENTS.md) ·
 | **Face wire ↔ client Zod / session.list** | rule `xrk-face-client-wire` |
 | Session / meter / compaction | `xrk-meter-session` |
 | **Desktop / Web 事件载波**（host SSE · MCP/子代理实时） | `xrk-desktop-events` · rule `xrk-desktop-events` · [host-face](../../docs/host-face.md) |
-| **Desktop 测包 / 自动更新源 / 发新版上 AGT** | 本仓 `.agents/skills/xrk-desktop-update-feed` · 发包链 `xrk-release-chain` |
+| **Desktop 测包 / 自动更新源 / 发新版上 GitHub Release** | 本仓 `.agents/skills/xrk-desktop-update-feed` · 发包链 `xrk-release-chain` |
 | **本机产物落点 · ≤5 版备份 · 测试隔离 home** | rule **`xrk-local-artifacts`** · skill **`xrk-local-artifacts`** · [publishing](../../docs/publishing.md) · [testing](../../docs/testing.md) |
 | **三生态总控**（CLI · Desktop · Mobile 打包/隔离验收；前台命令） | `.agents/skills/xrk-dev-surfaces` · rule `xrk-dev-surfaces` |
 | **手机 APK / 真机**（ASCII 拷贝、arm64+runtime 门禁、**ENGINE_TGZ**、**禁 MuMu**、壳≠机内 xrkh） | `.agents/skills/xrk-mobile-apk` · rule `xrk-mobile-apk` · `pack-local-engine.ps1` · 总控 `xrk-dev-surfaces` |
 | **安卓发行版**（同号必做：`release_assets.py` → `gh release` @ mobile · **本机 out APK ≠ 发行**） | `xrk-mobile-apk`「发行版」· `xrk-release-flow` 步骤 6–7 · mobile `docs/release.md` |
 | 写 / 改文档 | `xrk-docs-audience` |
 | 发行说明 | `xrk-release-notes` |
-| **发版流水线**（预备 → tgz → release → **再**桌面+APK → AGT → **安卓 GH** → site push → 清理；**禁止并行 stage**） | rule **`xrk-release-flow`** · `.agents/skills/xrk-release-chain` · `xrk-desktop-update-feed` · `xrk-mobile-apk` |
+| **发版流水线**（预备 → tgz → release → **再**桌面+APK → **桌面 GH** → **安卓 GH** → site push → 清理；**禁止并行 stage**） | rule **`xrk-release-flow`** · `.agents/skills/xrk-release-chain` · `xrk-desktop-update-feed` · `xrk-mobile-apk` |
 | **npm 打包选源**（官方 registry + Clash；**禁淘宝/npmmirror**） | `.agents/skills/xrk-github-npm-net` |
 | 项目知识总索引（发版/网络/手机/踩坑） | `.agents/skills/xrk-harness-knowledge-map` |
 | Node ≥26 / 门禁 | rule `xrk-node26` |
@@ -52,7 +52,7 @@ Coding Agent / 克隆本仓改**内核**：根 [`AGENTS.md`](../../AGENTS.md) ·
 | **`xrk-workspace-skills`** | 产品 skill 写法 · frontmatter |
 | `xrk-meter-session` | Meter / compaction / TokenUsage |
 | **`xrk-desktop-events`** | Web vs Desktop mux/host 载波；禁 stub host SSE |
-| **`xrk-desktop-update-feed`**（`.agents/skills`） | 未签名测包、AGT `data/harness-download`、N-1 装 / N 喂；发新版必上传 |
+| **`xrk-desktop-update-feed`**（`.agents/skills`） | 未签名测包、GitHub Release（exe+yml）、N-1 装 / N 喂；AGT harness-download 已退役 |
 | **`xrk-local-artifacts`** | 固定落点、`pnpm prune:local`、`subst` 仅 X:、`XRK_HOME` 隔离 |
 | rule `xrk-local-artifacts` | 同上红线（alwaysApply） |
 | rule `xrk-face-client-wire` | Face 发射字段与 apiproxy Zod 同批扩展；list 按行容错 |

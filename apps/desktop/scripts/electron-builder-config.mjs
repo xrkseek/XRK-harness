@@ -61,9 +61,10 @@ export function createElectronBuilderConfig(
     resolveDesktopMacOSSigningEnvironment,
     resolveDesktopWindowsSigningEnvironment,
   } = requireFromApp("./dist/desktop-signing-environment.js");
-  const { isDesktopUnsignedUpdateRequested } = requireFromApp(
-    "./dist/desktop-auto-update-environment.js",
-  );
+  const {
+    assertDesktopUpdateOriginAllowed,
+    isDesktopUnsignedUpdateRequested,
+  } = requireFromApp("./dist/desktop-auto-update-environment.js");
   const {
     assertDesktopWindowsSigningReady,
     createDesktopWindowsTokenSigner,
@@ -135,8 +136,11 @@ export function createElectronBuilderConfig(
       ? env.XRK_DESKTOP_UPDATE_ORIGIN?.trim()
       : env.XRK_DESKTOP_UPDATE_TEST_ORIGIN?.trim();
   // Product default: GitHub Releases (phone-aligned). Optional UPDATE_*_ORIGIN
-  // still embeds a generic feed for local mirrors. Unsigned omits feed unless
-  // XRK_DESKTOP_UNSIGNED_UPDATE=1.
+  // still embeds a generic feed for local/dev mirrors. Unsigned omits feed unless
+  // XRK_DESKTOP_UNSIGNED_UPDATE=1. Retired AGT harness-download origins are refused.
+  if (updateOrigin && updateOrigin.length > 0) {
+    assertDesktopUpdateOriginAllowed(updateOrigin);
+  }
   const embedUpdateFeed =
     !unsigned || isDesktopUnsignedUpdateRequested(env);
   const genericUpdateUrl =

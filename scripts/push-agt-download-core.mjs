@@ -1,19 +1,18 @@
-import { spawnSync } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+#!/usr/bin/env node
+/**
+ * RETIRED: harness-download-Core is no longer pushed to AGT.
+ *
+ * Desktop update assets ship on GitHub Releases only
+ * (exe + blockmap + nightly.yml / latest.yml). Operators packs ship on
+ * Pages / GitHub — not AGT harness-download.
+ *
+ * Phone guest runtime rebuild still uses AGT via xrk-mobile-apk scripts.
+ */
+import process from "node:process";
 
-const harnessRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const core = path.join(
-  harnessRoot,
-  "..",
-  "XRK-AGT",
-  "core",
-  "harness-download-Core",
+console.error(
+  "RETIRED: push-agt-download-core is removed.\n" +
+    "Do not deploy desktop/operators update APIs on AGT harness-download.\n" +
+    "Ship Desktop updates via: gh release upload vN <exe> <blockmap> nightly.yml latest.yml --repo xrkseek/XRK-harness",
 );
-const helper = path.join(process.env.USERPROFILE, ".cursor", "xrk-ssh-deploy-core.py");
-const result = spawnSync(process.env.PYTHON || "python", [helper, core], {
-  stdio: "inherit",
-  env: process.env,
-  windowsHide: true,
-});
-process.exit(result.status ?? 1);
+process.exit(2);

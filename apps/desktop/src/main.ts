@@ -207,10 +207,11 @@ function createMainBrowserWindow(): BrowserWindow {
     return { action: "deny" };
   });
   attachDesktopNavigationGuard(window.webContents, DESKTOP_PROTOCOL_SCHEME);
-  // Abort Host auto-restart as soon as the user closes the window — will-quit
-  // is later and races a dying Host's watchExit → queueRestart.
+  // Abort Host auto-restart on close; kick Host shutdown so sessions.lock can
+  // free before a fast relaunch (before-quit awaits the same stop promise).
   window.on("close", () => {
-    desktopQuitting = true;
+    desktopAbsorbQuit = false;
+    void requestDesktopHostShutdown();
   });
   return window;
 }
@@ -249,12 +250,118 @@ function loadProductShell(window: BrowserWindow): void {
 let desktopHost: DesktopHostProcess | undefined;
 /** Active bring-up scheduler (auto-restart + manual rebring). */
 let desktopHostBringUp: DesktopHostBringUpHandle | undefined;
-/** Set on will-quit so Host exit does not auto-restart into a dying app. */
+/** Single-flight Host teardown (window close + before-quit share one stop). */
+let desktopHostShutdown: Promise<void> | undefined;
+/**
+ * Single-flight quit gate: Host stop → either rebring (shortcut during quit)
+ * or allow process exit. Must arm exactly once per quit attempt so a
+ * second-instance flag set before the first before-quit still resumes.
+ */
+let desktopQuitArm: Promise<void> | undefined;
+/** After awaited Host stop, allow before-quit to proceed without re-blocking. */
+let desktopHostShutdownDone = false;
+/**
+ * Shortcut relaunch while we were exiting: cancel quit and rebring Host after
+ * the in-flight stop finishes (avoids splash on a dying Host).
+ */
+let desktopRelaunchDuringQuit = false;
+/** Set while quitting so Host exit does not auto-restart into a dying app. */
 let desktopQuitting = false;
+/**
+ * Update `quitAndInstall` path: never cancel quit into a shortcut rebring.
+ */
+let desktopUpdateRestarting = false;
+/**
+ * After cancelling quit + rebring, absorb the trailing `window-all-closed` →
+ * `app.quit()` so it does not tear down the Host we just respawned.
+ * Cleared on the next real window close.
+ */
+let desktopAbsorbQuit = false;
 let updateCoordinator: DesktopUpdateCoordinator | undefined;
 let updateSchedule: DesktopUpdateSchedule | undefined;
 /** Codex-style idle-sleep inhibitor (display may still blank). */
 let sleepInhibitor: DesktopSleepInhibitor | undefined;
+
+/** Hard ceiling so a wedged Host never leaves the shell "Not responding". */
+const DESKTOP_QUIT_HOST_BUDGET_MS = 3_500;
+
+/**
+ * Stop the Desktop Host once. Window close starts this early; before-quit
+ * awaits it so a double-click relaunch does not hit a live sessions.lock.
+ */
+function requestDesktopHostShutdown(): Promise<void> {
+  desktopQuitting = true;
+  desktopHostFetchApp = undefined;
+  resetDesktopHostFetchReady();
+  const host = desktopHost;
+  desktopHost = undefined;
+  if (host === undefined) {
+    return desktopHostShutdown ?? Promise.resolve();
+  }
+  // Tight budgets: prefer a dead-PID reclaimable lock over a 10s graceful hang.
+  // Sum (1.5+1+1) ≤ quit budget so withQuitBudget rarely races ahead of SIGKILL.
+  desktopHostShutdown ??= host
+    .stop({ gracefulMs: 1_500, termMs: 1_000, killMs: 1_000 })
+    .catch((error: unknown) => {
+      console.error(error);
+    });
+  return desktopHostShutdown;
+}
+
+function noteDesktopRelaunchDuringQuit(): void {
+  if (desktopUpdateRestarting) return;
+  if (!desktopQuitting && desktopHostShutdown === undefined) return;
+  desktopRelaunchDuringQuit = true;
+}
+
+function resumeDesktopAfterQuitRelaunch(): void {
+  desktopRelaunchDuringQuit = false;
+  desktopQuitting = false;
+  desktopHostShutdown = undefined;
+  desktopHostShutdownDone = false;
+  desktopQuitArm = undefined;
+  // window-all-closed may still call app.quit() after this resume.
+  desktopAbsorbQuit = true;
+  const webRoot = desktopWebRoot;
+  if (webRoot === undefined) return;
+  if (desktopHostBringUp !== undefined) {
+    desktopHostBringUp.rebring();
+    return;
+  }
+  beginDesktopHostBringUp(webRoot);
+}
+
+function withQuitBudget(stop: Promise<void>): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(), DESKTOP_QUIT_HOST_BUDGET_MS);
+    timer.unref?.();
+    void stop.finally(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+/**
+ * One stop → one decision (rebring vs exit). Window-close may already have
+ * started `requestDesktopHostShutdown`; before-quit and second-instance share
+ * this arm so relaunch never loses the resume finally.
+ */
+function armDesktopHostQuit(): Promise<void> {
+  if (desktopQuitArm !== undefined) return desktopQuitArm;
+  sleepInhibitor?.dispose();
+  sleepInhibitor = undefined;
+  desktopQuitArm = withQuitBudget(requestDesktopHostShutdown()).finally(() => {
+    desktopQuitArm = undefined;
+    if (desktopRelaunchDuringQuit && !desktopUpdateRestarting) {
+      resumeDesktopAfterQuitRelaunch();
+      return;
+    }
+    desktopHostShutdownDone = true;
+    app.quit();
+  });
+  return desktopQuitArm;
+}
 
 function ensureSleepInhibitor(): DesktopSleepInhibitor {
   if (sleepInhibitor === undefined) {
@@ -384,6 +491,14 @@ const ownsDesktopInstance = startDesktopMain(app, {
     loadProductShell(window as BrowserWindow);
   },
   getWindowCount: () => BrowserWindow.getAllWindows().length,
+  singleInstance: {
+    onSecondInstance: () => {
+      noteDesktopRelaunchDuringQuit();
+      // If before-quit already armed a stop, keep the gate; otherwise a
+      // window-close-only teardown still needs the resume finally.
+      if (desktopRelaunchDuringQuit) void armDesktopHostQuit();
+    },
+  },
   onInstanceOwned: () => {
     try {
       desktopWebRoot = resolveDesktopWebRoot({
@@ -424,19 +539,15 @@ const ownsDesktopInstance = startDesktopMain(app, {
   },
 });
 
-app.on("will-quit", () => {
-  desktopQuitting = true;
-  sleepInhibitor?.dispose();
-  sleepInhibitor = undefined;
-  const host = desktopHost;
-  desktopHostFetchApp = undefined;
-  desktopHost = undefined;
-  resetDesktopHostFetchReady();
-  if (host !== undefined) {
-    void host.stop().catch((error: unknown) => {
-      console.error(error);
-    });
+app.on("before-quit", (event) => {
+  if (desktopHostShutdownDone) return;
+  if (desktopAbsorbQuit) {
+    desktopAbsorbQuit = false;
+    event.preventDefault();
+    return;
   }
+  event.preventDefault();
+  void armDesktopHostQuit();
 });
 
 const execFileAsync = promisify(execFile);
@@ -700,9 +811,11 @@ async function bootstrapDesktopUpdates(): Promise<void> {
       enabled: feedEnabled,
       currentVersion: () => app.getVersion(),
       beforeRestart: async () => {
-        const host = desktopHost;
-        desktopHost = undefined;
-        if (host !== undefined) await host.stop();
+        // Installer restart must exit — do not treat a late shortcut as rebring.
+        desktopUpdateRestarting = true;
+        desktopRelaunchDuringQuit = false;
+        await withQuitBudget(requestDesktopHostShutdown());
+        desktopHostShutdown = undefined;
       },
     });
     if (feedEnabled()) {

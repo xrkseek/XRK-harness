@@ -89,6 +89,35 @@ function requiredEnv(env: NodeJS.ProcessEnv, name: string): string {
   return value;
 }
 
+/**
+ * Retired AGT harness-download hosts/paths. Product Desktop updates ship on
+ * GitHub Releases only — baking these into `app-update.yml` silently bricks
+ * in-app update for every install of that build.
+ */
+const RETIRED_DESKTOP_UPDATE_ORIGIN = [
+  /103\.236\.89\.174/iu,
+  /:6969(?:\/|$)/u,
+  /\/api\/harness(?:\/|$)/iu,
+  /harness-download/iu,
+];
+
+/**
+ * Refuse known-dead AGT / harness-download origins before packaging embeds them.
+ * Local/dev generic mirrors must use a live URL (e.g. `http://127.0.0.1:…`).
+ */
+export function assertDesktopUpdateOriginAllowed(origin: string): void {
+  const raw = origin.trim();
+  if (!raw) return;
+  for (const pattern of RETIRED_DESKTOP_UPDATE_ORIGIN) {
+    if (pattern.test(raw)) {
+      throw new Error(
+        `xrk desktop auto-update: refused retired feed origin ${JSON.stringify(raw)} ` +
+          `(AGT harness-download is gone — leave XRK_DESKTOP_UPDATE_*_ORIGIN empty for GitHub Releases)`,
+      );
+    }
+  }
+}
+
 /** Resolve test|production; default test for local packaging. */
 export function resolveDesktopAutoUpdateChannel(
   env: NodeJS.ProcessEnv = process.env,
@@ -149,6 +178,7 @@ export function resolveDesktopAutoUpdateConfig(
   const spec = CHANNELS[channel];
   const origin = trimEnv(env, spec.originEnv);
   if (origin !== undefined) {
+    assertDesktopUpdateOriginAllowed(origin);
     const target = resolveSupportedUpdateTarget(platform, arch);
     const base = origin.replace(/\/+$/u, "");
     return {
@@ -176,6 +206,7 @@ export function resolveDesktopUploadConfig(
   const channel = resolveDesktopAutoUpdateChannel(env);
   const spec = CHANNELS[channel];
   const origin = requiredEnv(env, spec.originEnv).replace(/\/+$/u, "");
+  assertDesktopUpdateOriginAllowed(origin);
   const keyPrefix = `desktop/${target}`;
   const binaryKeyPrefix = `desktop/bin/${target}`;
   return {

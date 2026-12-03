@@ -5,6 +5,7 @@
 
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { resolveXrkHome } from "@xrkseek/server-config";
 import type { DesktopAppUpdater } from "./update-coordinator.js";
 import {
   DESKTOP_UPDATE_PREFERRED_MIRROR_KEY,
@@ -28,9 +29,10 @@ export interface DesktopElectronUpdaterOptions {
 }
 
 function defaultPreferredMirrorPath(): string {
-  const home = process.env.XRK_HOME?.trim() || process.env.USERPROFILE || process.env.HOME;
-  if (!home) return path.join(process.cwd(), ".xrk", "desktop-update-mirror.json");
-  return path.join(home, ".xrk", "desktop-update-mirror.json");
+  // Preference lives under the product home root (`resolveXrkHome`), next to
+  // settings.yaml — not `home/.xrk` (that doubles when `XRK_HOME` is already
+  // `~/.xrk` and silently drops the remembered mirror).
+  return path.join(resolveXrkHome(process.env), "desktop-update-mirror.json");
 }
 
 export function readPreferredDesktopUpdateMirror(

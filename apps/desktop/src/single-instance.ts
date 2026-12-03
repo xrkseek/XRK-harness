@@ -14,6 +14,16 @@ export interface DesktopSingleInstanceApplication {
   on(event: "second-instance", listener: () => void): unknown;
 }
 
+export interface ClaimDesktopSingleInstanceOptions {
+  /**
+   * When false, skip focusing/recreating the primary window (e.g. owner is
+   * mid-quit and will cancel quit + rebring Host instead).
+   */
+  readonly shouldFocus?: () => boolean;
+  /** Runs before focus; use to cancel an in-flight quit on shortcut relaunch. */
+  readonly onSecondInstance?: () => void;
+}
+
 /**
  * Claim the process-lifetime Desktop lock and route later launches to the owner.
  * @returns true only in the process that may access the Desktop profile.
@@ -21,11 +31,18 @@ export interface DesktopSingleInstanceApplication {
 export function claimDesktopSingleInstance(
   application: DesktopSingleInstanceApplication,
   focusOwner: () => void,
+  options?: ClaimDesktopSingleInstanceOptions,
 ): boolean {
   if (!application.requestSingleInstanceLock()) {
     application.quit();
     return false;
   }
-  application.on("second-instance", focusOwner);
+  application.on("second-instance", () => {
+    options?.onSecondInstance?.();
+    if (options?.shouldFocus !== undefined && !options.shouldFocus()) {
+      return;
+    }
+    focusOwner();
+  });
   return true;
 }

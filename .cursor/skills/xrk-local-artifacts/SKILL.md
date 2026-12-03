@@ -9,7 +9,7 @@ description: >-
 
 规则（自动挂载）：`.cursor/rules/xrk-local-artifacts.mdc`。  
 教科书：[docs/publishing.md](../../../docs/publishing.md)「本机产物」· [docs/testing.md](../../../docs/testing.md) §10。  
-Desktop 打包 / AGT 上传步骤：`.agents/skills/xrk-desktop-update-feed`。
+Desktop 打包 / GitHub Release 上传步骤：`.agents/skills/xrk-desktop-update-feed`。
 
 ## 何时用
 
