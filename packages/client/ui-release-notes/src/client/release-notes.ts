@@ -69,6 +69,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.25',
+    date: '2026-12-03',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '关窗/停 Host 先放会话写锁；Desktop 另跳过全量记忆整理，避免再开撞死锁。',
+        en: 'Stop/quit frees the sessions write lock first; Desktop also skips full memory finalize so reopen stays snappy.',
+      },
+      {
+        zh: 'CLI · Desktop · 安卓同号；侧栏图预览/手机双指请升 xrkh-better-sidebar@0.20.37。完整清单见 docs/releases/v0.8.25.md。',
+        en: 'CLI · Desktop · Android same version; sidebar image pan/pinch via xrkh-better-sidebar@0.20.37. Full list: docs/releases/v0.8.25.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.24',
     date: '2026-12-03',
     title: {

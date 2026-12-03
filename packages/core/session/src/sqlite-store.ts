@@ -2253,6 +2253,11 @@ export function createPersistentSessionStore(
           } catch {
             /* busy reader */
           }
+          // Drop the cross-process lease BEFORE VACUUM. Desktop quit budgets
+          // SIGKILL after ~1.5s graceful; VACUUM on a fat freelist can outrun
+          // that and leave sessions.write.lock pointing at a dead PID — the
+          // next double-click then waits on reclaim / feels like a hung boot.
+          writeLock?.release();
           maybeVacuum(db, {
             minFreeBytes: VACUUM_MIN_FREE_BYTES,
             minFreeRatio: VACUUM_MIN_FREE_RATIO,

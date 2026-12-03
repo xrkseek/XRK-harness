@@ -4473,13 +4473,27 @@ export function createHostManager(): HostManager {
             mcpClosed = true;
             cronBox.scheduler?.stop();
             policyFileWatch?.dispose();
-            // Phase1 consolidate before agents/store go away (Hermes finalize).
-            for (const sessionId of store.list()) {
-              consolidateCuratedMemoryForSession(sessionId);
+            // Desktop quit budget is ~1.5s graceful (+ SIGTERM/KILL). Hydrating
+            // every session for curated-memory on stop (70+ × large logs) blows
+            // that budget → SIGKILL → stale sessions.write.lock → slow reopen.
+            // CLI/serve keep the full finalize; Desktop relies on archive/idle.
+            const desktopQuitFast =
+              String(process.env.XRK_SURFACE ?? "").trim() === "desktop";
+            if (!desktopQuitFast) {
+              for (const sessionId of store.list()) {
+                consolidateCuratedMemoryForSession(sessionId);
+              }
+              runWorkspaceSkillCurator();
             }
-            runWorkspaceSkillCurator();
             await http.close();
+            // Stop agents first so nothing appends after we close the store.
             await agentCache.dispose();
+            // Free sessions.write.lock before MCP/PTY drain. Desktop quit
+            // budgets SIGKILL mid-teardown; holding the lock through 10 MCP
+            // disconnects is what makes "close → reopen" wait on a dead PID.
+            if ("close" in store && typeof store.close === "function") {
+              store.close();
+            }
             try {
               await workspaceMcpPool.disposeAll();
             } catch {
@@ -4525,9 +4539,6 @@ export function createHostManager(): HostManager {
               } catch {
                 // Host stop must continue even if PTY cleanup partially fails.
               }
-            }
-            if ("close" in store && typeof store.close === "function") {
-              store.close();
             }
             invariantsRegistry?.dispose();
             for (const p of loader.list()) {
