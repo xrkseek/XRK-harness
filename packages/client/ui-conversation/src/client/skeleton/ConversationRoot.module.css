@@ -76,11 +76,9 @@
 .header {
   position: relative;
   flex: none;
-  /* Top 8px + titleRow 32px = 40px content; with sidebar logoRow 48px the
-     collapse control and session title share one top chrome band (no dead
-     square at the left junction). Left 12px keeps a hairline from the
-     sidebar border without a vacant “button seat” next to the rail toggle. */
-  padding: 8px 28px 0 12px;
+  /* Top 16px + titleRow 32px: PresenceDock chip is 48px absolute-centered on
+     the titleRow, so pad must clear chipHeight/2 − titleRow/2 (=8) plus ~8 air. */
+  padding: 16px 28px 0 12px;
   border-bottom: 1px solid transparent;
   /* Name `xrk-conversation-header` + type live in containers.css on
      [data-conversation-header]. Do not set container-name here (hash overwrite).
@@ -169,7 +167,7 @@
   overflow: hidden;
   padding: 4px 8px;
   border: none;
-  border-radius: 12px;
+  border-radius: 8px;
   background: transparent;
   font-size: 14px;
   line-height: 20px;
@@ -312,9 +310,7 @@
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Selected tab is blue, not ink: brand-primary resolves to neutral black in
-   this token sheet, so the selected state rides the business blue — the
-   nearest semantic token that stays blue in both themes. */
+/* Selected tab rides business primary (sunflower ochre), not ink brand. */
 .tabActive {
   color: var(--dsw-alias-state-business-primary);
 }
@@ -725,7 +721,7 @@
   }
 
   /* Blank hero hides the session header; clear the floating menu so the
-     fish/title stack is not covered on first paint. */
+     brand/title stack is not covered on first paint. */
   .root[data-phase='hero'] .scrollBody {
     padding-top: max(48px, calc(max(env(safe-area-inset-top, 0px), var(--ds-safe-top, 0px)) + 40px));
   }

@@ -118,7 +118,8 @@ export function createCronTools(
     description:
       "Manage Host scheduled tasks (create, list, pause, resume, run, remove, or inspect runs). " +
       "Creating a job needs schedule_kind (every / at / cron) and run_kind (agent / script). " +
-      "Agent jobs inherit the current session model unless you pass provider/model. " +
+      "Agent jobs inherit the current session model and workspace membership unless you pass " +
+      "provider/model/workspace_id. Without workspace_id the run parks under 未分组. " +
       "Results can POST to a webhook or append to a file.",
     parameters: {
       type: "object",
@@ -156,6 +157,12 @@ export function createCronTools(
           type: "string",
           description: "Optional LLM model for run_kind=agent (defaults to current session).",
         },
+        workspace_id: {
+          type: "string",
+          description:
+            "Optional Face workspace id for agent runs (defaults to the creating session's membership). " +
+            "Stamps sidebar grouping + canvas/memory seat for the unattended session.",
+        },
         command: { type: "string", description: "Shell command when run_kind=script." },
         cwd: { type: "string" },
         delivery_kind: {
@@ -183,6 +190,9 @@ export function createCronTools(
                         `${j.id} enabled=${j.enabled} next=${j.nextRunAt ?? "-"} ` +
                         `run=${j.run.kind} last=${j.lastStatus ?? "-"}` +
                         (j.name ? ` name=${j.name}` : "") +
+                        (j.run.kind === "agent" && j.run.workspaceId
+                          ? ` workspace=${j.run.workspaceId}`
+                          : "") +
                         (j.run.kind === "agent" && j.run.model
                           ? ` model=${j.run.provider ?? ""}/${j.run.model}`
                           : ""),

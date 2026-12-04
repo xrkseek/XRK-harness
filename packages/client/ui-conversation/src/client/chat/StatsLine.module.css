@@ -39,7 +39,7 @@
   min-width: 0;
   padding: 1px 8px;
   border: none;
-  border-radius: 24px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   font: inherit;

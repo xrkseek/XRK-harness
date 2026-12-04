@@ -110,7 +110,7 @@
   margin: 4px 0 4px 4px;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-markdown-code-block);
 }
 

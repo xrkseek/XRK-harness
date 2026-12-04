@@ -69,6 +69,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.26',
+    date: '2026-12-04',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '壳点缀收为向日葵赭石（页签/发送/新建）；圆角对齐输入框 10 / 控件 8 / 对话框 24；表情球贴顶。',
+        en: 'Shell accent narrowed to sunflower ochre; radius ladder matches input 10 / control 8 / dialog 24; presence flush under chrome.',
+      },
+      {
+        zh: '干员席 canvas/cwd 优先干员家；定时任务 agent 可跟创建会话工作区，不再默认掉进未分组。',
+        en: 'Agent-seat canvas/cwd prefers agent-home; cron agent runs inherit creating-session workspace instead of Ungrouped.',
+      },
+      {
+        zh: '手机壳 AppShape 与 Web 圆角阶梯对齐。',
+        en: 'Phone AppShape radii align with the Web ladder.',
+      },
+    ],
+  },
+  {
     version: '0.8.25',
     date: '2026-12-03',
     title: {

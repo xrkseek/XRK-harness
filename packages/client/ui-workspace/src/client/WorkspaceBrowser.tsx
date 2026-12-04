@@ -35,6 +35,7 @@ import { DEFAULT_SIDEBAR_SPLIT_RATIO, FLAT_SESSION_ORDER_KEY } from './stores.ts
 import { WorkspacePickFlow } from './WorkspacePicker.tsx'
 import { TeamRoster } from './TeamRoster.tsx'
 import { AddAgentPanel } from './AddAgentPanel.tsx'
+import { bindAddAgentHomeOpener } from './add-agent-home.ts'
 import { useSeatTitles } from './dressing-scope.ts'
 import css from './WorkspaceBrowser.module.css'
 
@@ -1465,6 +1466,8 @@ export function WorkspaceBrowser({
     if (currentSessionId === undefined) startSession()
     setAddAgentOpen(true)
   }, [teamAvailable, currentSessionId, startSession])
+
+  useEffect(() => bindAddAgentHomeOpener(openAddAgent), [openAddAgent])
 
   const boundMemberIds = useMemo(() => {
     const ids = new Set<string>()

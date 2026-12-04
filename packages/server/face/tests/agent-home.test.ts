@@ -7,7 +7,11 @@ import {
   mintAgentHomeForMember,
   unbindAgentHomeForMember,
 } from "../src/agent-home.js";
-import { refuseCrossAgentHomeLane } from "../src/agent-home-boundary.js";
+import {
+  refuseCrossAgentHomeLane,
+  refuseCrossAgentHomeWorkspace,
+} from "../src/agent-home-boundary.js";
+import { canvasWorkspaceIdForSession } from "../src/canvas-tools.js";
 import { sessionCreate } from "../src/handlers/session.js";
 import { workspaceDeleteFace } from "../src/workspace-face.js";
 
@@ -185,6 +189,42 @@ describe("agent-home + identity session", () => {
     expect(last.workspace?.boundMemberAppearance?.color).toBe("coral");
   });
 
+  it("look-only workspace-changed keeps sessionIds (findAgentHomeByMember has none)", async () => {
+    const { publishWorkspaceChanged } = await import("../src/workspace-member-look.js");
+    const runtime = createBareFaceRuntime();
+    const member = runtime.agentRoster.upsertAtScope(runtime.workspaces.defaultId(), "global", {
+      name: "Painter",
+      playbook: "Paint.",
+      role: "worker",
+      appearance: { shape: "orb", color: "sage" },
+    });
+    expect(member).toBeTruthy();
+    const home = await mintAgentHomeForMember(
+      runtime,
+      member!,
+      runtime.workspaces.defaultId(),
+    );
+    const created = await sessionCreate(runtime, "t-look-ids", {
+      workspaceId: home.workspaceId,
+      memberId: member!.id,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const sessionId = String(
+      (created.value as { sessionId?: string }).sessionId ?? "",
+    );
+    const frames: Array<{ type: string; workspace?: { sessionIds?: string[] } }> = [];
+    runtime.bus.subscribeHost((_id, frame) => {
+      if (frame.type === "host/workspace-changed") frames.push(frame);
+    });
+    const bare = runtime.workspaces.findAgentHomeByMember(member!.id);
+    expect(bare).toBeTruthy();
+    expect("sessionIds" in (bare as object)).toBe(false);
+    publishWorkspaceChanged(runtime, bare!);
+    const last = frames[frames.length - 1]!;
+    expect(last.workspace?.sessionIds).toContain(sessionId);
+  });
+
   it("refuses cross-lane messaging between coding project and agent-home sessions", async () => {
     const runtime = createBareFaceRuntime();
     const member = runtime.agentRoster.upsertAtScope(runtime.workspaces.defaultId(), "global", {
@@ -228,6 +268,19 @@ describe("agent-home + identity session", () => {
     );
     expect(refuseCrossAgentHomeLane(runtime, homeId, homeId)).toBeUndefined();
     expect(refuseCrossAgentHomeLane(runtime, projectId, projectId)).toBeUndefined();
+    expect(
+      refuseCrossAgentHomeWorkspace(runtime, projectId, home.workspaceId),
+    ).toMatch(/cannot target agent-home/);
+    expect(
+      refuseCrossAgentHomeWorkspace(
+        runtime,
+        homeId,
+        project.workspace.workspaceId,
+      ),
+    ).toMatch(/cannot target this project workspace/);
+    expect(
+      refuseCrossAgentHomeWorkspace(runtime, homeId, home.workspaceId),
+    ).toBeUndefined();
   });
 
   it("allows messaging both ways between 向阳 and agent-home", async () => {
@@ -307,5 +360,81 @@ describe("agent-home + identity session", () => {
     if (sel.result.ok) return;
     expect(sel.result.error.message).toMatch(/roster basePreset/i);
     expect(runtime.sessionAgentPresets.get(sessionId)).toBe("shell");
+  });
+
+  it("canvasWorkspaceIdForSession recovers agent-home when membership is missing", async () => {
+    const { canvasWorkspaceIdForSession } = await import(
+      "../src/canvas-tools.js"
+    );
+    const runtime = createBareFaceRuntime();
+    const member = runtime.agentRoster.upsertAtScope(
+      runtime.workspaces.defaultId(),
+      "global",
+      {
+        name: "CanvasSeat",
+        playbook: "Keep canvas on the home.",
+        role: "worker",
+      },
+    );
+    expect(member).toBeTruthy();
+    const home = await mintAgentHomeForMember(
+      runtime,
+      member!,
+      runtime.workspaces.defaultId(),
+    );
+    // Identity bound, no workspace membership — must not fall to 向阳 defaultId.
+    const unboundId = `sess_canvas_unbound_${Date.now().toString(36)}`;
+    runtime.sessionIdentities.bind({
+      sessionId: unboundId,
+      memberId: member!.id,
+      workspaceId: home.workspaceId,
+    });
+    expect(runtime.workspaces.workspaceIdOf(unboundId)).toBeUndefined();
+    expect(canvasWorkspaceIdForSession(runtime, unboundId)).toBe(
+      home.workspaceId,
+    );
+    expect(canvasWorkspaceIdForSession(runtime, unboundId)).not.toBe(
+      runtime.workspaces.defaultId(),
+    );
+  });
+
+  it("resolveSessionCwd recovers agent-home path when membership is missing", async () => {
+    const { resolveSessionCwd, resolveParentWorkspaceAttach } = await import(
+      "../src/session-cwd.js"
+    );
+    const runtime = createBareFaceRuntime();
+    const member = runtime.agentRoster.upsertAtScope(
+      runtime.workspaces.defaultId(),
+      "global",
+      {
+        name: "CwdSeat",
+        playbook: "Tools run under the home.",
+        role: "worker",
+      },
+    );
+    expect(member).toBeTruthy();
+    const home = await mintAgentHomeForMember(
+      runtime,
+      member!,
+      runtime.workspaces.defaultId(),
+    );
+    const unboundId = `sess_cwd_unbound_${Date.now().toString(36)}`;
+    runtime.sessionIdentities.bind({
+      sessionId: unboundId,
+      memberId: member!.id,
+      workspaceId: home.workspaceId,
+    });
+    expect(runtime.workspaces.workspaceIdOf(unboundId)).toBeUndefined();
+    const homePath = runtime.workspaces.get(home.workspaceId)?.path;
+    expect(homePath).toBeTruthy();
+    expect(resolveSessionCwd(runtime, unboundId)).toBe(
+      path.resolve(homePath!),
+    );
+    expect(resolveSessionCwd(runtime, unboundId)).not.toBe(
+      path.resolve(runtime.workspaceRoot),
+    );
+    expect(resolveParentWorkspaceAttach(runtime, unboundId)).toEqual({
+      workspaceId: home.workspaceId,
+    });
   });
 });

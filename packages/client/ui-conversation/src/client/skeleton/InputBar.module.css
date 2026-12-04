@@ -94,9 +94,11 @@
      the input border is one notch weaker than buttons) — exactly the
      l2-darkmode-thin pair. Fill: the input surface token (elevated in dark). */
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 22px;
+  /* 向阳工作台: instrument surface — squared, quiet elevation. */
+  border-radius: 10px;
   background: var(--dsw-specific-input-major);
-  box-shadow: var(--dsw-shadow-lv2);
+  box-shadow: var(--dsw-shadow-lv1);
+  transition: border-color 120ms ease;
   font-size: var(--dsh-content-font-size, 14px);
   line-height: calc(24px + var(--dsh-content-font-delta, 0px));
   /* Elevated surface in dark, same as the menus: the draft scrollport inside
@@ -115,11 +117,20 @@
    says where the box is live, and painting the resting border white on every
    click into the composer reads as a stray outline (product call, 2026-10).
    Halo rides box-shadow so it never moves the layout. */
+/* Ordinary draft: soft sunflower edge — enough to feel live, no chat halo. */
+.card:focus-within {
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-state-business-primary) 38%,
+    var(--dsw-alias-border-l2-darkmode-thin)
+  );
+}
+
 .root:has([data-edit-staging]) .card:focus-within {
-  border-color: var(--dsw-alias-brand-primary);
+  border-color: var(--dsw-alias-state-business-primary);
   box-shadow:
     var(--dsw-shadow-lv2),
-    0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
 }
 
 /* No-workspace trigger state: dashed l4 stroke marks the card as a pick-a-
@@ -127,7 +138,7 @@
    business blue to invite the click. Native `dashed` has a fixed browser
    pattern, so the stroke is an ::after overlay: theme-token background masked
    by an SVG dash ring (stroke-width 2 centered on the box edge = 1px visible
-   inside), which keeps the 22px radius and both themes. */
+   inside), which keeps the card radius and both themes. */
 .cardWorkspaceTrigger {
   border-color: transparent;
   cursor: pointer;
@@ -136,16 +147,16 @@
 /* Mask SVG uses width/height 100% (no viewBox + preserveAspectRatio=none):
    a fixed 100×100 viewBox stretches rx/dash on a wide short card and breaks
    into the corner blobs seen after archive → no-workspace hero. inset -1px
-   centers the 2px stroke on the border edge. */
+   centers the 2px stroke on the border edge. rx matches .card (16). */
 .cardWorkspaceTrigger::after {
   content: '';
   position: absolute;
   inset: -1px;
-  border-radius: 22px;
+  border-radius: 10px;
   background: var(--dsw-alias-border-l4);
   transition: background-color 100ms ease;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='none' rx='22' ry='22' stroke='black' stroke-width='2' stroke-dasharray='4 4'/%3E%3C/svg%3E");
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='none' rx='22' ry='22' stroke='black' stroke-width='2' stroke-dasharray='4 4'/%3E%3C/svg%3E");
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='none' rx='10' ry='10' stroke='black' stroke-width='2' stroke-dasharray='4 4'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' fill='none' rx='10' ry='10' stroke='black' stroke-width='2' stroke-dasharray='4 4'/%3E%3C/svg%3E");
   -webkit-mask-size: 100% 100%;
   mask-size: 100% 100%;
   -webkit-mask-repeat: no-repeat;
@@ -385,6 +396,16 @@
 }
 
 /* Attach circle (figma + control): 28px, selector fill, primary glyph. */
+/* Hover hit for disabled tool buttons — native :disabled swallows pointer
+   events, so Tooltip needs a wrapping span to explain *why* the control is off. */
+.toolHit {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 8px;
+  cursor: not-allowed;
+}
+
 .add {
   display: grid;
   place-items: center;
@@ -392,14 +413,16 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 999px;
-  background: var(--dsw-specific-selector);
-  color: var(--dsw-alias-label-primary);
+  /* Ghost like voice/access — only send keeps a filled seat. */
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
 }
 
 .add:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover-solid);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .add:disabled {
@@ -444,25 +467,56 @@
   cursor: default;
 }
 
-/* Primary send (figma IconButton 34:10465): 34px circle, #3964FE light /
-   #679EFE dark — the info-fill pair (500–600), NOT button-primary (ink);
-   white glyph; empty text = 0.4 opacity. */
+/* B2B primary send: squared control; fill is sunflower ochre (info-fill).
+   Ink glyph on gold reads calmer than white-on-neon yellow. */
 .primary {
   display: grid;
   place-items: center;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--dsw-alias-button-info-fill);
-  /* Static white, not the foreground token: the arrow stays white on the blue
-     fill in both themes (design 34:10465). */
-  color: #fff;
+  color: #1a1610;
   cursor: pointer;
-  transition: background-color 100ms ease;
-  /* No translateY: a -2px lift with tight bottom pad shoved the disc past the
-     card's 22px radius under squeeze (clipped send). Row padding owns the seat. */
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+/* Qoder-style secondary: ghost mic, same seat size as send — hierarchy via
+   fill, not a second blue disc. */
+.voice {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+
+.voice:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.voice:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.voice.needsSetup {
+  color: var(--dsw-alias-label-tertiary);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+.voice.needsSetup:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
 }
 
 .primary:hover:not(:disabled) {
@@ -474,31 +528,26 @@
   cursor: default;
 }
 
-/* A take in flight: the mic seat swaps to a stop square and its fill turns
-   red, so "recording now" reads at a glance beside the blue send circle.
-   Pulse via box-shadow only — keep transform free for seat tweaks. */
-.primary.recording {
+/* Recording: only the voice seat turns danger — send stays the primary accent. */
+.voice.recording {
   background: var(--dsw-alias-button-danger-fill, #d93f3f);
   color: #fff;
   animation: voicePulse 1.4s ease-in-out infinite;
 }
 
-/* Nothing is configured yet: the seat drops the blue send fill and becomes an
-   outline, so it reads as 「this needs a step first」 rather than as another
-   send button. Placed after the hover rule so it wins at equal specificity. */
-.primary.needsSetup {
-  background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+.voice.recording:hover:not(:disabled) {
+  background: var(--dsw-alias-button-danger-fill, #d93f3f);
 }
 
-.primary.needsSetup:hover:not(:disabled) {
-  background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-1));
-  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-primary));
+/* Stop-in-flight on the send seat (abort) keeps the danger fill briefly. */
+.primary.recording {
+  background: var(--dsw-alias-button-danger-fill, #d93f3f);
+  color: #fff;
 }
 
 .primary.recording:hover:not(:disabled) {
   background: var(--dsw-alias-button-danger-fill, #d93f3f);
+  color: #fff;
 }
 
 @keyframes voicePulse {
@@ -538,7 +587,8 @@
     touch-action: manipulation;
   }
 
-  .primary {
+  .primary,
+  .voice {
     width: 40px;
     height: 40px;
     /* Desktop lifts send 2px vs smaller chips; phone chips are 40px too — keep flush. */

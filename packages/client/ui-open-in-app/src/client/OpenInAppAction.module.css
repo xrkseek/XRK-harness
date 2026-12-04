@@ -3,7 +3,7 @@
   align-items: stretch;
   height: 32px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-control, 8px);
   overflow: hidden;
 }
 

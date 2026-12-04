@@ -136,7 +136,7 @@
   var HAT_Y_OFF = {
     halo: -28, antenna: -2, wizard: 0, tophat: 0, party: 1, crown: 1, cake: 1, chef: 1,
     bow: -4, 'flower-crown': 1, 'cat-ears': 1, straw: 0, beanie: 0, headphones: 0,
-    cap: 2, visor: -4,
+    cap: 2, bucket: 1, beret: -2, visor: -4,
   };
   var HAT_SCALE = {
     cake: 1.4, party: 1.3, antenna: 1.3, crown: 1.25, 'flower-crown': 1.2, chef: 1.2,
@@ -192,6 +192,66 @@
     function silAt(y) {
       var r = Math.round((clamp(y, silMinY, silMaxY) - silMinY) / SIL_STEP);
       return silRows[clamp(r, 0, silRows.length - 1)];
+    }
+
+    /* Mirror ball.js crown/held seats — tip skip + fit caps for pointed / wide shapes. */
+    var HAT_FIT_CAP = 2.45;
+    var HELD_FIT_CAP = 2.15;
+    var CROWN_MIN_HW = 26;
+    var CROWN_SCAN_FRAC = 0.24;
+
+    function crownSeat(yOff) {
+      var height = Math.max(silMaxY - silMinY, 1);
+      var scanEnd = silMinY + height * CROWN_SCAN_FRAC;
+      var bestY = silMinY;
+      var bestHw = 0;
+      var foundY = null;
+      for (var sy = silMinY; sy <= scanEnd + 0.01; sy += SIL_STEP) {
+        var row = silAt(sy);
+        var hwRow = (row[1] - row[0]) / 2;
+        if (hwRow > bestHw) {
+          bestHw = hwRow;
+          bestY = sy;
+        }
+        if (hwRow >= CROWN_MIN_HW) {
+          foundY = sy;
+          break;
+        }
+      }
+      var seatY = (foundY !== null ? foundY : bestY) + yOff;
+      var sampleY = Math.min(silMaxY - 4, Math.max(silMinY + 6, seatY + 12));
+      var band = silAt(sampleY);
+      var hw = Math.max((band[1] - band[0]) / 2, 14);
+      if (hw <= 16) {
+        var seatBand = silAt(Math.max(silMinY, seatY));
+        var seatHw = (seatBand[1] - seatBand[0]) / 2;
+        if (seatHw > hw) {
+          band = seatBand;
+          hw = Math.max(seatHw, 14);
+        }
+      }
+      return { y: seatY, cx: (band[0] + band[1]) / 2, hw: hw };
+    }
+
+    function heldSeat() {
+      var height = Math.max(silMaxY - silMinY, 1);
+      var y = silMinY + height * 0.78;
+      var band = silAt(y);
+      var hw = (band[1] - band[0]) / 2;
+      if (hw < 28) {
+        var floor = silMinY + height * 0.48;
+        for (var sy = y; sy >= floor; sy -= SIL_STEP) {
+          var row = silAt(sy);
+          var hwRow = (row[1] - row[0]) / 2;
+          if (hwRow > hw) {
+            hw = hwRow;
+            band = row;
+            y = sy;
+          }
+          if (hwRow >= 28) break;
+        }
+      }
+      return { y: y, cx: (band[0] + band[1]) / 2, hw: Math.max(hw, 14) };
     }
 
     var canvas = null;
@@ -401,19 +461,31 @@
         drawGlassesSticker(img);
         return;
       } else if (slot === 'hat') {
-        /* 与 SVG 同锚：名义 64×64 框中心压在 silMinY+2，按头部半宽缩放。 */
-        var bandH = silAt(Math.min(silMaxY - 4, Math.max(silMinY + 6, silMinY + 16)));
-        var hwH = Math.max((bandH[1] - bandH[0]) / 2, 14);
-        var fitH = (hwH * 2) / 54;
-        cx = (bandH[0] + bandH[1]) / 2;
-        cy = silMinY + 2;
-        w = 64 * fitH;
+        /* Same crown seat + yaw foreshorten as SVG layoutHat / drawBuiltInHat. */
+        var yawH = (lastPose && lastPose.body && typeof lastPose.body.yaw === 'number')
+          ? lastPose.body.yaw
+          : 0;
+        var cnH = Math.cos(yawH);
+        if (cnH <= -0.12) return;
+        var seatH = crownSeat(2);
+        var sxH = 0.45 + 0.55 * Math.max(cnH, 0);
+        var fitH = Math.min((seatH.hw * 2) / 54, HAT_FIT_CAP);
+        cx = seatH.cx + seatH.hw * Math.sin(yawH) * 0.74;
+        cy = seatH.y;
+        w = 64 * fitH * sxH;
         h = 64 * fitH;
-      } else if (slot === 'held' && R) {
-        cx = R.x + 36;
-        cy = R.y + 28;
-        w = 36;
-        h = 36;
+      } else if (slot === 'held') {
+        /* Silhouette lower-torso seat — never the eye slot (old R.x+36 bug). */
+        var yawHeld = (lastPose && lastPose.body && typeof lastPose.body.yaw === 'number')
+          ? lastPose.body.yaw
+          : 0;
+        var seatHeld = heldSeat();
+        var facePullH = (face && typeof face.x === 'number') ? face.x * 0.35 : 0;
+        var fitHeld = Math.min(seatHeld.hw / 34, HELD_FIT_CAP);
+        cx = seatHeld.cx + seatHeld.hw * (0.62 + Math.sin(yawHeld) * 0.18) + facePullH;
+        cy = seatHeld.y;
+        w = 52 * fitHeld;
+        h = 52 * fitHeld;
       }
       ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
     }
@@ -461,17 +533,16 @@
       /* Halo stays through spin/bounce; solid hats hide only behind the head. */
       if (!isHalo && cn <= -0.12) return;
       var yOff = HAT_Y_OFF[kitHat] !== undefined ? HAT_Y_OFF[kitHat] : 0;
-      var y = silMinY + yOff;
-      var sampleY = Math.min(silMaxY - 4, Math.max(silMinY + 6, y + 14));
-      var band = silAt(sampleY);
-      var hw = Math.max((band[1] - band[0]) / 2, 14);
-      var cx = (band[0] + band[1]) / 2;
+      var seat = crownSeat(yOff);
+      var y = seat.y;
+      var hw = seat.hw;
+      var cx = seat.cx;
       var x = cx + hw * Math.sin(yaw || 0) * (isHalo ? 0.22 : 0.74);
       var cnAbs = Math.abs(cn);
       var sx = isHalo ? (0.55 + 0.45 * cnAbs) : (0.45 + 0.55 * Math.max(cn, 0));
       var boost = HAT_SCALE[kitHat] || 1;
-      /* 与 SVG 路径同规格：按整条弦宽 2·hw 归一化（旧式 hw/54 只有头宽 1/4）。 */
-      var fit = (hw * 2) / 54 * boost;
+      /* 与 SVG 路径同规格：按整条弦宽 2·hw 归一化；宽冠封顶。 */
+      var fit = Math.min((hw * 2) / 54 * boost, HAT_FIT_CAP);
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(fit * sx, fit);
@@ -813,12 +884,13 @@
         return;
       }
       if (!kitHeld || kitHeld === 'none') return;
-      var y = silMinY + (silMaxY - silMinY) * 0.78;
-      var band = silAt(y);
-      var hw = Math.max((band[1] - band[0]) / 2, 14);
-      var cx = (band[0] + band[1]) / 2;
-      var x = cx + hw * (0.62 + Math.sin(yaw || 0) * 0.18);
-      var fit = hw / 42;
+      var seat = heldSeat();
+      var y = seat.y;
+      var hw = seat.hw;
+      var cx = seat.cx;
+      var facePull = (face && typeof face.x === 'number') ? face.x * 0.35 : 0;
+      var x = cx + hw * (0.62 + Math.sin(yaw || 0) * 0.18) + facePull;
+      var fit = Math.min(hw / 42, HELD_FIT_CAP);
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(fit, fit);

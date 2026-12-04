@@ -21,7 +21,7 @@
   overscroll-behavior: contain;
   padding: 16px;
   border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-shadow-lv3);
   font-size: 12px;

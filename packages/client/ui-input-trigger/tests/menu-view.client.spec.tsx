@@ -296,7 +296,7 @@ describe('MenuView', () => {
       ],
       highlight: null,
     }))
-    expect(screen.getByText('无匹配项')).toBeTruthy()
+    expect(screen.getByText(/无匹配项/)).toBeTruthy()
     expect(screen.getAllByRole('option')).toHaveLength(1)
   })
 

@@ -997,3 +997,12 @@ export {
   checkpointDiagnostic,
   clearSnapshotHealth,
 } from "./workspace-checkpoint.js";
+export {
+  persistWorkspaceDoc,
+} from "./workspace-store.js";
+export {
+  publishWorkspaceChanged,
+} from "./workspace-member-look.js";
+export {
+  publishSessionAdded,
+} from "./handlers/session-added.js";

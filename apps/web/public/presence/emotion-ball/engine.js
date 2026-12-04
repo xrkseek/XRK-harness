@@ -923,3 +923,15 @@
     });
   }
 })();
+
+/* Grok Ball MIT facade — same create API; Host keeps EmotionBall. */
+(function () {
+  'use strict';
+  var EB = globalThis.EmotionBall;
+  if (!EB || typeof EB.create !== 'function') return;
+  globalThis.GrokBall = {
+    create: EB.create,
+    config: EB.config,
+    version: EB.version || '1.0.0'
+  };
+})();

@@ -60,12 +60,29 @@ function toPath(ring) {
   const scale = inner / span
   const ox = (VIEW - w * scale) / 2
   const oy = (VIEW - h * scale) / 2
+  // Uniform stride keeps the path short; also pin silhouette extrema so sharp
+  // tips (tri / diamond / star arms) survive when polar() densifies edges.
   const step = Math.max(1, Math.ceil(ring.length / TARGET_POINTS))
-  const pts = []
-  for (let i = 0; i < ring.length; i += step) {
+  const keep = new Set()
+  for (let i = 0; i < ring.length; i += step) keep.add(i)
+  let iMinX = 0
+  let iMaxX = 0
+  let iMinY = 0
+  let iMaxY = 0
+  for (let i = 1; i < ring.length; i++) {
     const [x, y] = ring[i]
-    pts.push([round((x - minX) * scale + ox), round((y - minY) * scale + oy)])
+    if (x < ring[iMinX][0]) iMinX = i
+    if (x > ring[iMaxX][0]) iMaxX = i
+    if (y < ring[iMinY][1]) iMinY = i
+    if (y > ring[iMaxY][1]) iMaxY = i
   }
+  for (const i of [iMinX, iMaxX, iMinY, iMaxY, 0]) keep.add(i)
+  const pts = [...keep]
+    .sort((a, b) => a - b)
+    .map((i) => {
+      const [x, y] = ring[i]
+      return [round((x - minX) * scale + ox), round((y - minY) * scale + oy)]
+    })
   if (pts.length < 3) throw new Error('ring collapsed')
   return 'M' + pts.map(([x, y]) => `${trim(x)} ${trim(y)}`).join('L') + 'Z'
 }

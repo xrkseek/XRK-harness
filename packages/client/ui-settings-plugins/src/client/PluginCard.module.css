@@ -4,7 +4,7 @@
   list-style: none;
   margin: 0;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl, 12px);
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-3);
   transition: border-color .16s, background .16s, box-shadow .16s;
 }

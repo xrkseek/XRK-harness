@@ -8,6 +8,7 @@ import { makeTranslate } from '@xrkseek/client-test-runtime'
 import { zh as commonZh } from '@xrkseek/client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
 import { bindSnapshotSelector } from '@xrkseek/client-web-react'
+import { bindAddAgentHomeOpener } from '../src/client/add-agent-home.ts'
 import { resetWorkspacePickerPaintForTests, WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -261,12 +262,13 @@ describe('WorkspacePicker', () => {
     expect(b.createWorkspace).not.toHaveBeenCalled()
   })
 
-  it('closes the folder-error surface when the user cancels', () => {
+  it('closes the folder-error surface when the user cancels', async () => {
     const b = mount([workspace('alpha', 'Alpha')])
     chooseAdd()
     act(() => { b.probe.owner!.onError('no chooser installed') })
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    // Modal keeps role=dialog through the exit animation before unmount.
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
   it('waits to show its menu until an optional anchor is available', () => {
@@ -366,5 +368,40 @@ describe('WorkspacePicker', () => {
     expect(b.probe.owner!.open).toBe(false)
     expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: /^Alpha/ }).disabled).toBe(false)
     expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
+  })
+
+  it('routes agent-home add to the roster opener, never the directory flow', () => {
+    const onAdd = vi.fn()
+    const unbind = bindAddAgentHomeOpener(onAdd)
+    try {
+      const items = [
+        workspace('agent', 'Agent Home', 'agent-home'),
+        workspace('agent2', 'Other Home', 'agent-home'),
+      ]
+      const onClose = vi.fn()
+      const { probe, renderSlot } = flowProbe()
+      render(
+        <WorkspacePicker
+          open
+          anchorRef={anchor()}
+          useSessions={hook(sessions)}
+          useWorkspaces={hook(workspaceState(items))}
+          selectedId={wid('agent')}
+          onPick={vi.fn()}
+          onClose={onClose}
+          createWorkspace={vi.fn()}
+          useDirectoryFlow={occupancySource().useDirectoryFlow}
+          renderSlot={renderSlot}
+          t={t}
+        />,
+      )
+      fireEvent.click(screen.getByRole('menuitem', { name: '添加干员工作区' }))
+      expect(onClose).toHaveBeenCalled()
+      expect(onAdd).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('directory-flow')).toBeNull()
+      void probe
+    } finally {
+      unbind()
+    }
   })
 })

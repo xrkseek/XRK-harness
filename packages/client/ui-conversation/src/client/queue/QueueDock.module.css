@@ -22,7 +22,7 @@
     var(--dsh-composer-dock-inset)
   );
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 88%, transparent);
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background:
     linear-gradient(
       165deg,
@@ -76,7 +76,7 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
   color: var(--dsw-alias-label-secondary);
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
@@ -253,7 +253,7 @@
   height: 26px;
   padding: 0 8px;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, var(--dsw-alias-border-l2));
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 70%, transparent);
   color: var(--dsw-alias-label-primary);
@@ -285,7 +285,7 @@
   height: 26px;
   padding: 0;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;

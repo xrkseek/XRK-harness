@@ -73,6 +73,15 @@ export class FaceWorkspaceRegistry {
     return this.workspaces.get(workspaceId);
   }
 
+  /**
+   * Full WorkspaceView including live sessionIds. Host frames must use this
+   * (or an attach/rename return) — bare {@link get} / findAgentHomeByMember
+   * omit sessionIds and would wipe client membership if published as-is.
+   */
+  peekView(workspaceId: string): FaceWorkspaceView | undefined {
+    return this.view(workspaceId);
+  }
+
   findByPath(absPath: string): Omit<FaceWorkspaceView, "sessionIds"> | undefined {
     const want = path.resolve(absPath);
     for (const row of this.workspaces.values()) {

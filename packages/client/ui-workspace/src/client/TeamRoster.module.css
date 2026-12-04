@@ -556,7 +556,7 @@
   box-sizing: border-box;
   min-height: 88px;
   padding: 12px 14px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   border: 1px solid var(--dsw-alias-border-secondary);
   background:
     radial-gradient(
@@ -1033,7 +1033,7 @@
     gap: 16px;
     min-height: 120px;
     padding: 14px 16px;
-    border-radius: 14px;
+    border-radius: var(--dsw-radius-lg, 10px);
   }
 
   .lookPreviewName {

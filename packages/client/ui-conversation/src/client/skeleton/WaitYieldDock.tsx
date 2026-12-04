@@ -35,10 +35,14 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
   const toastSeq = useRef(0)
+  const dockRef = useRef<HTMLElement | null>(null)
   const showToast = useCallback((text: string) => {
     toastSeq.current += 1
     setToast({ seq: toastSeq.current, text })
   }, [])
+  const toastAnchor = (): HTMLElement | null =>
+    dockRef.current?.closest<HTMLElement>('[data-composer-card]')
+    ?? document.querySelector<HTMLElement>('[data-composer-card]')
 
   if (wait === null) {
     return toast !== null
@@ -47,6 +51,7 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
           key={toast.seq}
           text={toast.text}
           icon={<IconInfoOutlineRegular size={16} />}
+          anchor={toastAnchor()}
           onDone={() => { setToast(null) }}
         />
       )
@@ -79,6 +84,7 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
   return (
     <>
       <section
+        ref={dockRef}
         className={css.root}
         data-testid="wait-yield-dock"
         data-kind={wait.kind}
@@ -141,6 +147,7 @@ export function WaitYieldDock({ useSession, yieldWait, t }: WaitYieldDockProps) 
           key={toast.seq}
           text={toast.text}
           icon={<IconInfoOutlineRegular size={16} />}
+          anchor={toastAnchor()}
           onDone={() => { setToast(null) }}
         />
       ) : null}

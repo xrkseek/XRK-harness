@@ -19,17 +19,19 @@ body {
   --dsw-static-blue-800: rgb(30, 64, 175);
   --dsw-static-blue-900: rgb(14, 48, 116);
   --dsw-static-blue-950: rgb(23, 37, 84);
-  --dsw-static-deepseek-100: rgb(228, 237, 253);
-  --dsw-static-deepseek-200: rgb(211, 226, 255);
-  --dsw-static-deepseek-300: rgb(183, 200, 254);
-  --dsw-static-deepseek-400: rgb(103, 158, 254);
-  --dsw-static-deepseek-450: rgb(86, 134, 254);
-  --dsw-static-deepseek-500: rgb(65, 118, 230);
-  --dsw-static-deepseek-50: rgb(237, 243, 254);
-  --dsw-static-deepseek-600: rgb(72, 104, 178);
-  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
-  --dsw-static-deepseek-800: rgb(52, 65, 91);
-  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  /* Product accent (legacy `deepseek-*`): calm sunflower ochre ≈ BrandMark
+     petal `#eab039` — muted, not neon. Warn stays on `--dsw-static-amber-*`. */
+  --dsw-static-deepseek-50: rgb(252, 247, 236);
+  --dsw-static-deepseek-100: rgb(246, 234, 208);
+  --dsw-static-deepseek-200: rgb(236, 214, 168);
+  --dsw-static-deepseek-300: rgb(224, 190, 118);
+  --dsw-static-deepseek-400: rgb(210, 164, 64);
+  --dsw-static-deepseek-450: rgb(200, 152, 52);
+  --dsw-static-deepseek-500: rgb(186, 140, 42);
+  --dsw-static-deepseek-600: rgb(156, 116, 36);
+  --dsw-static-deepseek-700-delete: rgb(120, 88, 30);
+  --dsw-static-deepseek-800: rgb(72, 56, 28);
+  --dsw-static-deepseek-900: rgb(48, 40, 24);
   --dsw-static-green-100: rgb(230, 250, 237);
   --dsw-static-green-400: rgb(78, 209, 126);
   --dsw-static-green-500: rgb(34, 197, 94);
@@ -96,17 +98,19 @@ body[data-ds-dark-theme] {
   --dsw-static-blue-800: rgb(30, 64, 175);
   --dsw-static-blue-900: rgb(14, 48, 116);
   --dsw-static-blue-950: rgb(23, 37, 84);
-  --dsw-static-deepseek-100: rgb(228, 237, 253);
-  --dsw-static-deepseek-200: rgb(211, 226, 255);
-  --dsw-static-deepseek-300: rgb(183, 200, 254);
-  --dsw-static-deepseek-400: rgb(103, 158, 254);
-  --dsw-static-deepseek-450: rgb(86, 134, 254);
-  --dsw-static-deepseek-500: rgb(65, 118, 230);
-  --dsw-static-deepseek-50: rgb(237, 243, 254);
-  --dsw-static-deepseek-600: rgb(72, 104, 178);
-  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
-  --dsw-static-deepseek-800: rgb(52, 65, 91);
-  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  /* Product accent (legacy `deepseek-*`): calm sunflower ochre ≈ BrandMark
+     petal `#eab039` — muted, not neon. Warn stays on `--dsw-static-amber-*`. */
+  --dsw-static-deepseek-50: rgb(252, 247, 236);
+  --dsw-static-deepseek-100: rgb(246, 234, 208);
+  --dsw-static-deepseek-200: rgb(236, 214, 168);
+  --dsw-static-deepseek-300: rgb(224, 190, 118);
+  --dsw-static-deepseek-400: rgb(210, 164, 64);
+  --dsw-static-deepseek-450: rgb(200, 152, 52);
+  --dsw-static-deepseek-500: rgb(186, 140, 42);
+  --dsw-static-deepseek-600: rgb(156, 116, 36);
+  --dsw-static-deepseek-700-delete: rgb(120, 88, 30);
+  --dsw-static-deepseek-800: rgb(72, 56, 28);
+  --dsw-static-deepseek-900: rgb(48, 40, 24);
   --dsw-static-green-100: rgb(230, 250, 237);
   --dsw-static-green-400: rgb(78, 209, 126);
   --dsw-static-green-500: rgb(34, 197, 94);
@@ -155,6 +159,16 @@ body[data-ds-dark-theme] {
 }
 
 body {
+  /* Radius ladder (ZCode nest + 向阳 squared): controls step under shells.
+     Existing call sites already use --dsw-radius-lg / -xl with fallbacks. */
+  --dsw-radius-sm: 4px;
+  --dsw-radius-md: 6px;
+  --dsw-radius-control: 8px;
+  --dsw-radius-lg: 10px;
+  --dsw-radius-xl: 12px;
+  --dsw-radius-2xl: 16px;
+  --dsw-radius-dialog: 24px;
+
   --dsw-alias-bg-base: var(--dsw-static-neutral-bluish-00);
   /* Real light elevation steps (were all pure white → flat chrome). */
   --dsw-alias-bg-layer-1: var(--dsw-static-neutral-bluish-00);
@@ -210,8 +224,8 @@ body {
   --dsw-alias-fill-tertiary: var(--dsw-alias-bg-skeleton);
   --dsw-alias-fill-tsp-secondary: var(--dsw-alias-bg-layer-2);
   --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-blue-950));
-  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-blue-950));
+  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-deepseek-900));
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-deepseek-900));
   --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
   --dsw-alias-label-error: var(--dsw-alias-state-error-primary);
   --dsw-alias-label-inverse: var(--dsw-alias-label-primary-inverted);
@@ -270,8 +284,9 @@ body {
   --dsw-alias-turn-trigger-bg-hover: var(--dsw-alias-interactive-bg-hover);
   --dsw-hovercard-bg: var(--dsw-alias-bg-layer-3);
   --dsw-alias-font-mono: var(--ds-font-family-code);
-  --dsw-specific-bubble-highlight: var(--dsw-static-deepseek-200);
-  --dsw-specific-bubble: var(--dsw-static-deepseek-50);
+  /* Surfaces stay neutral; sunflower ochre is accent-only (tabs/send/new). */
+  --dsw-specific-bubble-highlight: var(--dsw-static-neutral-bluish-100);
+  --dsw-specific-bubble: var(--dsw-static-neutral-bluish-75);
   --dsw-specific-input-major: var(--dsw-static-neutral-bluish-00);
   --dsw-specific-login-input: var(--dsw-static-neutral-bluish-50);
   /* Default Host menus are opaque. Community themes may rebind
@@ -342,8 +357,8 @@ body[data-ds-dark-theme] {
   --dsw-alias-fill-tertiary: var(--dsw-alias-bg-skeleton);
   --dsw-alias-fill-tsp-secondary: var(--dsw-alias-bg-layer-2);
   --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-400);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-450) 55%, var(--dsw-static-neutral-bluish-400));
-  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-blue-300) 65%, var(--dsw-static-deepseek-400));
+  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-400) 55%, var(--dsw-static-neutral-bluish-400));
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-300) 55%, var(--dsw-static-neutral-bluish-400));
   --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-750);
   --dsw-alias-label-error: var(--dsw-alias-state-error-primary);
   --dsw-alias-label-inverse: var(--dsw-alias-label-primary-inverted);
@@ -411,7 +426,7 @@ body[data-ds-dark-theme] {
   --dsw-specific-selector: var(--dsw-static-neutral-bluish-800);
   --dsw-specific-sidebar-fill: var(--dsw-static-neutral-bluish-900);
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-neutral-bluish-800);
-  --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-750);
+  --dsw-specific-sidebar-nav-item-active: color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
   /* Hover must clear layer-2 (850): same token was invisible on Settings/sidebar. */
   --dsw-specific-sidebar-nav-item-hover: var(--dsw-static-neutral-bluish-800);
   --dsw-specific-tip: var(--dsw-static-neutral-bluish-800);

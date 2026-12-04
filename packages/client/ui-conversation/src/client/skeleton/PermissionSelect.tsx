@@ -138,13 +138,16 @@ export function PermissionSelect({
   }
 
   // Subagent / other locked seats: show the live mode as a static chip
-  // (same chrome as 向阳) instead of a disabled dropdown.
+  // (same chrome as 向阳) instead of a disabled dropdown. Hint mirrors the
+  // locked model chip — mode description alone looked like a broken select.
   if (locked) {
+    const lockedHint = t('access.lockedHint')
+    const modeDesc = current === undefined ? undefined : descOf(current)
     return (
       <span
         className={css.orchChip}
-        title={current === undefined ? undefined : descOf(current)}
-        aria-label={t('input.accessMode', { name: currentLabel })}
+        title={modeDesc ? `${lockedHint} · ${modeDesc}` : lockedHint}
+        aria-label={t('access.lockedAria', { name: currentLabel })}
       >
         {permissionGlyph(currentValue) !== undefined && (
           <span className={css.triggerIcon} aria-hidden>{permissionGlyph(currentValue)}</span>

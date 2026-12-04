@@ -37,7 +37,7 @@
   padding: 0 10px 0 8px;
   box-sizing: border-box;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   cursor: pointer;
   color: var(--dsw-alias-label-primary);
@@ -101,7 +101,15 @@
   inset: 0;
   background: var(--dsw-alias-bg-mask-1);
   backdrop-filter: var(--dsw-mask-blur);
+}
+
+.overlay[data-state='open'] .mask {
   animation: settingsMaskIn 160ms var(--ds-ease-out, ease) both;
+}
+
+.overlay[data-state='closing'] .mask {
+  /* 120ms must match EXIT_MS in SettingsRoot.tsx. */
+  animation: settingsMaskOut 120ms var(--ds-ease-in, ease) both;
 }
 
 /* Panel (figma Settings 501:29947): r24, white, lv3 shadow (figma effects
@@ -120,7 +128,7 @@
   height: min(800px, calc(100vh - 48px), calc(100% - 48px));
   max-height: min(800px, calc(100vh - 48px), calc(100% - 48px));
   max-width: calc(100vw - 48px);
-  border-radius: 24px;
+  border-radius: var(--dsw-radius-dialog, 24px);
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: var(--dsw-shadow-lv3);
@@ -131,15 +139,27 @@
      styles/scrollbar.css for the rebinding contract). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  /* Enter only (panel unmounts on close). Opacity-only end state — leaving a
-     residual transform / will-change layer breaks Android WebView native
-     pickers and was still risky for portaled menus over the panel. */
+  /* Opacity + light transform only (compositor-friendly). Exit keeps the
+     panel mounted briefly — see EXIT_MS / data-state=closing. Avoid leaving a
+     residual will-change layer after enter (Android WebView pickers). */
+}
+
+.overlay[data-state='open'] .panel {
   animation: settingsPanelIn 180ms var(--ds-ease-out, ease) both;
+}
+
+.overlay[data-state='closing'] .panel {
+  animation: settingsPanelOut 120ms var(--ds-ease-in, ease) both;
 }
 
 @keyframes settingsMaskIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes settingsMaskOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 @keyframes settingsPanelIn {
@@ -150,6 +170,26 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes settingsPanelOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.99);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-state='open'] .mask,
+  .overlay[data-state='open'] .panel,
+  .overlay[data-state='closing'] .mask,
+  .overlay[data-state='closing'] .panel {
+    animation: none;
   }
 }
 
@@ -208,8 +248,7 @@
   gap: 4px;
 }
 
-/* Nav cell (figma .Setting-nav-cell 501:29962): 164x40, r12, pad
-   (12,9,16,9), gap 8; label 14/400 lh22; selected fill #EBEEF2. */
+/* Nav cell: match sidebar soft-lift row radius (ZCode md inside dialog). */
 .navCell {
   display: flex;
   align-items: center;
@@ -218,7 +257,7 @@
   padding: 9px 16px 9px 12px;
   box-sizing: border-box;
   border: none;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   cursor: pointer;
   font-family: inherit;
@@ -283,7 +322,7 @@
   margin-left: auto;
 }
 
-/* Close button (figma .Icon_container 501:29982): 28x28, r28, 14px glyph. */
+/* Close: squared 28 hit (ZCode: circle only when deliberate disc). */
 .close {
   display: inline-flex;
   align-items: center;
@@ -292,7 +331,7 @@
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 28px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   cursor: pointer;
   color: var(--dsw-alias-label-primary);

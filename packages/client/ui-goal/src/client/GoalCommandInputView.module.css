@@ -17,7 +17,7 @@
   max-width: 100%;
   padding: 10px 16px;
   overflow-wrap: anywhere;
-  border-radius: 22px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-bubble);
   color: var(--dsw-alias-label-primary);
   font: var(--dsw-font-markdown-code);

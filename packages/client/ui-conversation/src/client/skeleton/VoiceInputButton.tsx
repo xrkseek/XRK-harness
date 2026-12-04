@@ -55,6 +55,8 @@ function codeOf(error: unknown): string | undefined {
 export interface VoiceInputButtonProps {
   /** Session-removed lock (the bar's chrome disable state). */
   readonly locked: boolean
+  /** Why the seat is locked — shown when hover cannot land on :disabled. */
+  readonly lockedHint?: string
   /** Host dictation callback; absent with the session. */
   readonly transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
   /** Settings trip for an unconfigured Host; absent without the Settings shell. */
@@ -67,7 +69,7 @@ export interface VoiceInputButtonProps {
 }
 
 export function VoiceInputButton({
-  locked, transcribeVoice, openVoiceSettings, paste, keepFocus, t,
+  locked, lockedHint, transcribeVoice, openVoiceSettings, paste, keepFocus, t,
 }: VoiceInputButtonProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
@@ -159,43 +161,61 @@ export function VoiceInputButton({
   if (transcribeVoice === undefined || !dictationAvailable()) return null;
   // The Host's own failure text is left untranslated on purpose: it names a
   // backend/mode the user fixes in Settings, and rewriting it hides that.
-  const label = refusal?.text
-    ?? (recording
-      ? t("input.voice.stop")
-      : phase === "transcribing"
-        ? t("input.voice.transcribing")
-        : t("input.voice"));
+  const off = !usable || busy
+  const label = locked && lockedHint
+    ? lockedHint
+    : refusal?.text
+      ?? (recording
+        ? t("input.voice.stop")
+        : phase === "transcribing"
+          ? t("input.voice.transcribing")
+          : busy
+            ? t("input.locked.busy")
+            : t("input.voice"));
+  const aria = needsSetup ? t("input.voice.setup") : label
+  const icon = recording ? (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+      <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+      <rect x="5.6" y="1.6" width="4.8" height="8" rx="2.4" fill="currentColor" />
+      <path
+        d="M3.6 7.2a4.4 4.4 0 0 0 8.8 0M8 11.6V14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+  const button = (
+    <button
+      type="button"
+      className={clsx(css.voice, recording && css.recording, needsSetup && css.needsSetup)}
+      aria-label={off ? undefined : aria}
+      aria-hidden={off || undefined}
+      tabIndex={off ? -1 : undefined}
+      aria-pressed={recording}
+      aria-busy={busy}
+      aria-haspopup={needsSetup ? "dialog" : undefined}
+      disabled={off}
+      onMouseDown={keepFocus}
+      onClick={press}
+    >
+      {icon}
+    </button>
+  )
 
   return (
-    <Tooltip label={label} side="top">
-      <button
-        type="button"
-        className={clsx(css.primary, recording && css.recording, needsSetup && css.needsSetup)}
-        aria-label={needsSetup ? t("input.voice.setup") : label}
-        aria-pressed={recording}
-        aria-busy={busy}
-        aria-haspopup={needsSetup ? "dialog" : undefined}
-        disabled={!usable || busy}
-        onMouseDown={keepFocus}
-        onClick={press}
-      >
-        {recording ? (
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-            <rect x="3" y="3" width="10" height="10" rx="3" fill="currentColor" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
-            <rect x="5.6" y="1.6" width="4.8" height="8" rx="2.4" fill="currentColor" />
-            <path
-              d="M3.6 7.2a4.4 4.4 0 0 0 8.8 0M8 11.6V14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </svg>
-        )}
-      </button>
+    <Tooltip label={aria} side="top">
+      {off
+        ? (
+          <span className={css.toolHit} tabIndex={0} role="group" aria-label={aria}>
+            {button}
+          </span>
+        )
+        : button}
     </Tooltip>
   );
 }

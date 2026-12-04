@@ -86,7 +86,7 @@
   margin: 0;
   padding: 3px 5px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
   cursor: pointer;

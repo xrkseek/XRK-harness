@@ -40,6 +40,7 @@ import {
 import {
   isAgentHomeSession,
   refuseCrossAgentHomeLane,
+  refuseCrossAgentHomeWorkspace,
 } from "./agent-home-boundary.js";
 import { readWorkspaceDiscoverySettings } from "./workspace-discovery.js";
 
@@ -421,6 +422,16 @@ export function bindSessionThreadTools(
           isError: true,
         };
       }
+      if (requested) {
+        const laneProblem = refuseCrossAgentHomeWorkspace(
+          runtime,
+          sessionId,
+          workspaceId,
+        );
+        if (laneProblem) {
+          return { content: `thread_list: ${laneProblem}`, isError: true };
+        }
+      }
       return {
         content: JSON.stringify({
           workspaceId,
@@ -512,6 +523,16 @@ export function bindSessionThreadTools(
           content: `thread_upsert: unknown workspace_id ${requestedWs}`,
           isError: true,
         };
+      }
+      if (requestedWs) {
+        const laneProblem = refuseCrossAgentHomeWorkspace(
+          runtime,
+          sessionId,
+          requestedWs,
+        );
+        if (laneProblem) {
+          return { content: `thread_upsert: ${laneProblem}`, isError: true };
+        }
       }
       if (ownerWs && ownerWs !== workspaceId) {
         return {

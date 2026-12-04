@@ -22,7 +22,7 @@
   max-height: min(60vh, 520px);
   padding: 0 0 12px;
   border: 1px solid var(--dsw-alias-border-l2-darkmode-thin);
-  border-radius: 20px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-input-major);
   box-shadow: var(--dsw-shadow-lv2);
   color: var(--dsw-alias-label-primary);
@@ -225,7 +225,7 @@
   flex-shrink: 0;
   padding: 8px 12px 8px 8px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -354,7 +354,7 @@
   flex-shrink: 0;
   padding: 8px 12px 8px 8px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-control, 8px);
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 
@@ -441,7 +441,7 @@
     --question-inset: 14px;
     /* Seat already lifts with the keyboard; keep the card inside the seat. */
     max-height: min(70dvh, 560px);
-    border-radius: 16px;
+    border-radius: var(--dsw-radius-lg, 10px);
   }
 
   @supports not (height: 100dvh) {

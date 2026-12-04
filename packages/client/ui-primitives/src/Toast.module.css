@@ -23,7 +23,8 @@
   gap: 10px;
   max-width: min(560px, calc(100vw - 48px - var(--ds-safe-h)));
   padding: 12px 16px;
-  border-radius: 14px;
+  /* ZCode toast exception: soft shell (~2xl), not a control chip. */
+  border-radius: var(--dsw-radius-2xl, 16px);
   background: var(--dsw-alias-button-contrast-fill);
   color: var(--dsw-alias-label-primary-inverted);
   font-size: 14px;

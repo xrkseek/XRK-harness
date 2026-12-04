@@ -62,10 +62,10 @@ describe('delegate stack overlap', () => {
   it('fans peeks with fixed stage width so behind balls never flex-shrink away', () => {
     expect(previewCss).toMatch(/flex:\s*0\s+0\s+auto/)
     expect(previewCss).toMatch(
-      /margin-right:\s*calc\(var\(--xrk-delegate-stage,\s*118px\)\s*\*\s*-0\.56\)/,
+      /margin-right:\s*calc\(var\(--xrk-delegate-stage,\s*152px\)\s*\*\s*-0\.56\)/,
     )
     expect(previewCss).toMatch(
-      /padding-left:\s*calc\(var\(--xrk-delegate-stage,\s*118px\)\s*\*\s*0\.42\)/,
+      /padding-left:\s*calc\(var\(--xrk-delegate-stage,\s*152px\)\s*\*\s*0\.42\)/,
     )
     // Equal seat tracks — never reintroduce 1.35fr left bias.
     expect(previewCss).toMatch(
@@ -122,12 +122,12 @@ describe('delegate stack overlap', () => {
   })
 
   it('publishes a shared stage reference that shrinks with stack count', () => {
-    expect(previewCss).toMatch(/--xrk-delegate-stage:\s*118px/)
+    expect(previewCss).toMatch(/--xrk-delegate-stage:\s*152px/)
     expect(previewCss).toMatch(
-      /\.delegatePair\[data-stack-count='2'\]\s*\{[^}]*--xrk-delegate-stage:\s*100px/,
+      /\.delegatePair\[data-stack-count='2'\]\s*\{[^}]*--xrk-delegate-stage:\s*130px/,
     )
     expect(previewCss).toMatch(
-      /\.delegatePair\[data-stack-count='3'\][\s\S]*?--xrk-delegate-stage:\s*88px/,
+      /\.delegatePair\[data-stack-count='3'\][\s\S]*?--xrk-delegate-stage:\s*114px/,
     )
   })
 
@@ -155,7 +155,7 @@ describe('presence ball mount geometry', () => {
     expect(block).toMatch(/left:\s*50%/)
     expect(block).toMatch(/top:\s*50%/)
     expect(block).toMatch(/transform:\s*translate\(-50%,\s*-50%\)/)
-    expect(block).toMatch(/width:\s*calc\(83\.3333%\s*\*\s*var\(--ball-size,\s*1\)\)/)
+    expect(block).toMatch(/width:\s*calc\(92%\s*\*\s*var\(--ball-size,\s*1\)\)/)
   })
 
   /* Android WebView + phone SVG path: ancestor opacity (incl. fade-in) drops

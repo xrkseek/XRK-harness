@@ -94,7 +94,7 @@
   height: 64px;
   padding: 4px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--dsw-radius-lg, 10px);
 }
 
 /* Overflow cell of a long gallery: same silhouette as a tile, so the grid

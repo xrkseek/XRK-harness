@@ -1,12 +1,12 @@
 /**
- * XRK Harness wordmark: plate-traced mark + XRK lettering + HARNESS badge.
+ * XRK wordmark: plate-traced mark + XRK lettering (no capsule badge).
  * Mark paths traced from `apps/web/public/logo-plate.png` (vectorizer).
  */
 import type { IconProps } from './icons/props.ts'
 
 const MARK = 348
-/** Mark column + gap + lettering + gap + badge. */
-const WORD_W = 168
+/** Mark column + gap + lettering. */
+const WORD_W = 78
 const WORD_H = 28
 
 /**
@@ -42,22 +42,9 @@ export function BrandWordmark({ size = 24, className }: IconProps) {
         fontFamily="ui-sans-serif, system-ui, sans-serif"
         fontSize="14"
         fontWeight="700"
-        letterSpacing="0.04em"
+        letterSpacing="0.06em"
       >
         XRK
-      </text>
-      <rect x="72" y="6" width="92" height="16" rx="2" fill="currentColor" />
-      <text
-        x="118"
-        y="17.5"
-        fill="var(--dsw-alias-label-primary-inverted, #fff)"
-        fontFamily="ui-sans-serif, system-ui, sans-serif"
-        fontSize="9"
-        fontWeight="700"
-        letterSpacing="0.12em"
-        textAnchor="middle"
-      >
-        HARNESS
       </text>
     </svg>
   )

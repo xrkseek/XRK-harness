@@ -67,7 +67,12 @@ function jobVisibleInWorkspace(
   filterWorkspaceId: string | undefined,
 ): boolean {
   if (!filterWorkspaceId) return true
-  return job.run.kind === 'agent' && job.run.workspaceId === filterWorkspaceId
+  if (job.run.kind !== 'agent') return false
+  const stamped = job.run.workspaceId?.trim()
+  // Legacy agent jobs created before workspace stamp: keep them visible in
+  // every session Tasks tab so they do not vanish from the product surface.
+  if (!stamped) return true
+  return stamped === filterWorkspaceId
 }
 
 /** Render the scheduled-task directory (jobs + expanded run history). */
@@ -165,6 +170,9 @@ export function ScheduleSettingsTab({
                   title,
                   job.enabled ? t('enabledTag') : t('disabledTag'),
                   job.schedule.kind === 'at' ? t('oneShotTag') : null,
+                  job.run.kind === 'agent' && !job.run.workspaceId?.trim()
+                    ? t('workspaceUnstampedTag')
+                    : null,
                   oneShotDone ? t('oneShotDone') : null,
                   scheduleLabel(job.schedule, t),
                   lastStatusLabel(job, t),
@@ -198,6 +206,14 @@ export function ScheduleSettingsTab({
                         )}
                         {job.schedule.kind === 'at' ? (
                           <span className={css.oneShotTag}>{t('oneShotTag')}</span>
+                        ) : null}
+                        {job.run.kind === 'agent' && !job.run.workspaceId?.trim() ? (
+                          <span
+                            className={css.unstampedTag}
+                            title={t('workspaceUnset')}
+                          >
+                            {t('workspaceUnstampedTag')}
+                          </span>
                         ) : null}
                       </span>
                       <span className={css.cardTrailing}>
@@ -257,10 +273,12 @@ function JobDetail({
   const [actionError, setActionError] = useState<string | null>(null)
   const [runsTick, setRunsTick] = useState(0)
   const [removeOpen, setRemoveOpen] = useState(false)
+  const [removeError, setRemoveError] = useState<string | null>(null)
 
   const act = (action: JobAction): void => {
     if (busy) return
     if (action === 'remove') {
+      setRemoveError(null)
       setRemoveOpen(true)
       return
     }
@@ -291,16 +309,18 @@ function JobDetail({
     if (busy) return
     setBusy('remove')
     setActionError(null)
+    setRemoveError(null)
     void api.remove(job.id).then(
       () => {
         setBusy(null)
         setRemoveOpen(false)
+        setRemoveError(null)
         onChanged()
       },
       () => {
         setBusy(null)
-        setActionError(t('actionError'))
-        setRemoveOpen(false)
+        // Keep the confirm dialog open so a failed delete does not look like cancel.
+        setRemoveError(t('actionError'))
       },
     )
   }
@@ -359,10 +379,12 @@ function JobDetail({
           <dt>{t('detailModel')}</dt>
           <dd>{modelLabel(job, t)}</dd>
         </div>
-        {workspaceId ? (
+        {job.run.kind === 'agent' ? (
           <div>
             <dt>{t('detailWorkspace')}</dt>
-            <dd className={css.mono}>{workspaceId}</dd>
+            <dd className={workspaceId ? css.mono : undefined}>
+              {workspaceId ?? t('workspaceUnset')}
+            </dd>
           </div>
         ) : null}
         <div>
@@ -388,7 +410,11 @@ function JobDetail({
       />
       <Modal
         open={removeOpen}
-        onClose={() => { if (busy !== 'remove') setRemoveOpen(false) }}
+        onClose={() => {
+          if (busy === 'remove') return
+          setRemoveOpen(false)
+          setRemoveError(null)
+        }}
         title={t('confirmRemoveTitle')}
         description={t('confirmRemove')}
         closeLabel={t('confirmRemoveClose')}
@@ -398,7 +424,10 @@ function JobDetail({
             <Button
               variant="outline"
               disabled={busy === 'remove'}
-              onClick={() => { setRemoveOpen(false) }}
+              onClick={() => {
+                setRemoveOpen(false)
+                setRemoveError(null)
+              }}
             >
               {t('confirmRemoveCancel')}
             </Button>
@@ -413,7 +442,9 @@ function JobDetail({
             </Button>
           </>
         )}
-      />
+      >
+        {removeError ? <p className={css.actionError} role="alert">{removeError}</p> : null}
+      </Modal>
     </div>
   )
 }

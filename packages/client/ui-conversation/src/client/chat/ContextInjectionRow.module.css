@@ -17,7 +17,7 @@
   width: min(100%, 420px);
   min-width: 0;
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)) 65%, transparent);
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: color-mix(
     in srgb,
     var(--dsw-specific-tip, var(--dsw-alias-bg-l1, #fff)) 92%,
@@ -29,7 +29,7 @@
 }
 
 .noticeCard[data-open] {
-  border-radius: 16px;
+  border-radius: var(--dsw-radius-lg, 10px);
   border-color: color-mix(
     in srgb,
     var(--dsw-alias-state-business-primary, #3b82f6) 16%,
@@ -143,7 +143,7 @@
   margin: 0 12px 12px;
   overflow: auto;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: var(--dsw-alias-markdown-code-block, color-mix(in srgb, var(--dsw-alias-label-caption) 8%, transparent));
   color: var(--dsw-alias-label-secondary);
   font: 400 12px/18px var(--ds-font-family-code, ui-monospace, monospace);

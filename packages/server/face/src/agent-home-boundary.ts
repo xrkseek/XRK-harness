@@ -80,11 +80,13 @@ export function isAgentHomeSession(
  *
  * - dispatched child → the link's `memberId`
  * - 干员 office (agent-home identity session) → the identity binding
+ * - 干员家 membership without identity (cron / blank seats) → home
+ *   `boundMemberId` — never the project 经理
  * - project 经理 seat → {@link MANAGER_MEMBER_ID} (the office lead who runs
  *   this workspace; 向日葵 is a different person and never inherits it)
  *
  * Undefined for seats that are nobody in particular (tool children spawned
- * without a member, forks, plain project sessions).
+ * without a member, forks, IM channel seats).
  */
 export function sessionSeatMemberId(
   runtime: FaceRuntime,
@@ -97,14 +99,21 @@ export function sessionSeatMemberId(
   }
   const identity = runtime.sessionIdentities.get(sessionId)?.memberId?.trim();
   if (identity) return identity;
-  // Office lead: a top-level project-parent seat (not a delegated child, not
-  // 向阳 — that workspace is 向日葵's, and the manager must not absorb it).
+  // Tool children without a member must not inherit anyone's agent zone.
   if (link && link.mode !== "fork") return undefined;
   const workspaceId = runtime.workspaces.workspaceIdOf(sessionId);
   if (!workspaceId) return undefined;
   if (workspaceId === XIANGYANG_WORKSPACE_ID) return SUNFLOWER_MEMBER_ID;
   // IM is a channel surface, not an office: nobody's agent zone.
   if (workspaceId === IM_WORKSPACE_ID) return undefined;
+  // 干员家 (incl. cron / blank seats parked there): memory follows the home's
+  // bound member — never the project 经理 id.
+  const row = runtime.workspaces.get(workspaceId);
+  if (row?.kind === "agent-home") {
+    const bound = row.boundMemberId?.trim();
+    return bound || undefined;
+  }
+  // Project top-level seat → office lead (经理).
   return MANAGER_MEMBER_ID;
 }
 

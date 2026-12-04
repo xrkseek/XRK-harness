@@ -132,7 +132,7 @@
   padding: 12px 14px;
   resize: vertical;
   border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-inverted));
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-layer-2));
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
@@ -166,7 +166,7 @@
   padding: 12px 14px;
   overflow: auto;
   border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-inverted));
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-layer-2));
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);

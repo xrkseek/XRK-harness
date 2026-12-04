@@ -1,7 +1,8 @@
-# Emotion Ball
+# Seat Orb
 
-基于 [Emotion Ball](https://github.com/sam70361/aora-bot/tree/emotion-ball)（`rings.js` · `emotions.js` · `ball.js` · `engine.js`）。
+Runtime: [Grok Ball](https://github.com/tycoding/grok-ball) (MIT).
+Host API remains `window.EmotionBall` (same create / setEmotion / setDressing wire).
 
-许可：[LICENSE](https://github.com/sam70361/aora-bot/blob/emotion-ball/LICENSE) · [NOTICE](https://github.com/sam70361/aora-bot/blob/emotion-ball/NOTICE.md) · [COMMERCIAL](https://github.com/sam70361/aora-bot/blob/emotion-ball/LICENSE-COMMERCIAL.md)
+XRK adds dressing kits (hat · glasses · held) on the SVG / canvas engines in this folder.
 
-仓级：[THIRD_PARTY.md](../../../../../THIRD_PARTY.md)
+License: [LICENSE](./LICENSE) · warehouse [THIRD_PARTY.md](../../../../../THIRD_PARTY.md)

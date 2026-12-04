@@ -101,7 +101,7 @@
      row keeps scrolling the document behind the open menu. */
   overscroll-behavior: contain;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-menu);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
@@ -225,7 +225,7 @@
 .kind {
   flex: none;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-alias-fill-l2);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
@@ -291,7 +291,7 @@
   height: 22px;
   padding: 0;
   border: 0.5px solid var(--dsw-alias-border-l2);
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-specific-menu);
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -355,7 +355,7 @@
   min-height: 22px;
   padding: 0 6px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-alias-fill-l2);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;

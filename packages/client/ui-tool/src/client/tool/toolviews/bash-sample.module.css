@@ -26,7 +26,7 @@
   flex-direction: column;
   margin: 4px 0 4px 4px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-markdown-code-block);
   font: var(--dsw-font-markdown-code-block-small);
 }
@@ -94,29 +94,43 @@
   container-type: inline-size;
 }
 
-/* Running sweep glare — same transform-composited pattern as ToolRow. */
+/* Running: gold rail + warmer sweep (match ToolRow). */
+.root[data-state='running']::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, #eab039 78%, var(--dsw-alias-state-business-primary, #eab039));
+  pointer-events: none;
+  z-index: 1;
+}
+
 .root[data-state='running']::after {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 300px;
+  width: 280px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent) 55%,
+    color-mix(in srgb, #eab039 18%, transparent) 42%,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent) 62%,
     transparent 100%
   );
-  transform: translate3d(-300px, 0, 0);
-  animation: dsh-bash-row-sweep 2.6s ease-out infinite;
+  transform: translate3d(-280px, 0, 0);
+  animation: dsh-bash-row-sweep 2.1s ease-out infinite;
   pointer-events: none;
   will-change: transform;
 }
 
 @keyframes dsh-bash-row-sweep {
-  0% { transform: translate3d(-300px, 0, 0); }
-  90%, 100% { transform: translate3d(100cqw, 0, 0); }
+  0% { transform: translate3d(-280px, 0, 0); }
+  88%, 100% { transform: translate3d(100cqw, 0, 0); }
 }
 
 .leading {
@@ -196,5 +210,9 @@
     animation: none;
     display: none;
     will-change: auto;
+  }
+
+  .root[data-state='running']::before {
+    opacity: 0.85;
   }
 }

@@ -119,7 +119,7 @@
 .entry {
   padding: 12px 14px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: 10px;
 }
 
 .entryOpen {

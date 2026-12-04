@@ -55,6 +55,7 @@ export function RiskConfirmation({
             variant="primary"
             className={css.confirmAction}
             disabled={disabled || !acknowledged}
+            title={!acknowledged ? acknowledgeLabel : undefined}
             onClick={onConfirm}
           >
             {confirmLabel}

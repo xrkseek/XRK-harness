@@ -4,7 +4,7 @@
   grid-column: 1 / -1;
   margin-top: 6px;
   padding: 10px 12px 12px;
-  border-radius: var(--dsw-radius-xl, 12px);
+  border-radius: var(--dsw-radius-lg, 10px);
   border: 1px solid var(--dsw-alias-border-l2);
   background: var(--dsw-alias-bg-layer-2);
   box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);

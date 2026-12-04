@@ -152,7 +152,7 @@
   padding-left: 4px;
   margin-bottom: 4px;
   box-sizing: border-box;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
 }
@@ -164,14 +164,19 @@
 
 .sectionLabel {
   /* Grow into free header space before search/actions — a fixed 45% cap
-     clipped "Agent workspaces" to "Agent workspac" on typical sidebar widths. */
+     clipped "Agent workspaces" to "Agent workspac" on typical sidebar widths.
+     B2B (Qoder): section titles are caption-weight, not chrome heroes. */
   flex: 1 1 auto;
   max-width: none;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
   line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-tertiary);
   opacity: 1;
   visibility: visible;
   /* No transform: the phone drawer also translates; a nested transform
@@ -583,7 +588,7 @@
   height: 44px;
   padding: 7px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 22px;
+  border-radius: var(--dsw-radius-lg, 10px);
   outline: none;
   background: transparent;
   font-size: 14px;

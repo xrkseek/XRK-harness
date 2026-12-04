@@ -21,7 +21,8 @@
   overflow: hidden;
   height: 28px;
   padding: 0 10px 0 8px;
-  border-radius: 24px;
+  /* Squared chip (ZCode control radius), not a DSH pill. */
+  border-radius: var(--dsw-radius-control, 8px);
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
@@ -43,8 +44,8 @@
   height: 28px;
   padding: 0 4px 0 8px;
   border: none;
-  /* Rounded chip chrome, matching the sibling permission trigger. */
-  border-radius: 24px;
+  /* Squared chip chrome, matching the sibling permission trigger. */
+  border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -111,7 +112,7 @@
   /* Surface tokens match the Menu primitive card (ui-primitives
    * Menu.module.css) so every dropdown reads as the same material. */
   border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-shadow-lv3);
   color: var(--dsw-alias-label-primary);
@@ -203,7 +204,7 @@
   gap: 8px;
   margin-bottom: 4px;
   padding: 7px 8px;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: var(--dsw-alias-interactive-bg-hover-danger);
   color: var(--dsw-alias-state-error-primary);
   font-size: 12px;
@@ -231,7 +232,7 @@
   margin: 2px 2px 4px;
   padding: 6px 8px;
   border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
@@ -281,7 +282,7 @@
   min-height: 38px;
   padding: 6px 8px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: transparent;
   color: inherit;
@@ -376,9 +377,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* Two-level root cells (figma 496:26454 .Menu_cell): 40px row, 10px side
-   padding, 8px gap, 10px radius; 14/22 label in primary, value in the
-   #81858C tertiary tone, right chevron drilling into the sub-list. */
+/* Two-level root cells: ZCode menu option = control radius under xl shell. */
 .cell {
   display: flex;
   align-items: center;
@@ -387,7 +386,7 @@
   height: 40px;
   padding: 0 10px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 14px;
@@ -423,11 +422,54 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* Sticky footer CTA → Settings → Models (composer model seat shortcut). */
+.configure {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 2px;
+  padding: 6px 10px;
+  border: none;
+  border-top: 1px solid var(--dsw-alias-border-inverted);
+  border-radius: 0 0 8px 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+}
+
+.configure:hover:not(:disabled),
+.configure:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.configure:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.configureIcon {
+  flex: 0 0 auto;
+  color: inherit;
+}
+
 @media (max-width: 767px) {
   .search {
     /* 16px avoids iOS Safari focus zoom on inputs (U-7). */
     font-size: 16px;
     min-height: 40px;
     padding: 8px 10px;
+  }
+
+  .configure {
+    min-height: 44px;
+    touch-action: manipulation;
   }
 }

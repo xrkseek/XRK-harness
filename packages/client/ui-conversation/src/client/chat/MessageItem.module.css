@@ -35,7 +35,7 @@
   min-height: 64px;
   padding: 8px 12px;
   border: 0.5px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12));
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--dsw-specific-input-major, transparent);
 }
 
@@ -91,7 +91,7 @@
   }
 
   .bubble {
-    border-radius: 18px;
+    border-radius: var(--dsw-radius-lg, 10px);
     padding: 10px 14px;
   }
 
@@ -200,7 +200,8 @@
   /* 525px cap inside the 736 column; percentage keeps narrow windows sane. */
   max-width: 100%;
   background: var(--dsw-specific-bubble);
-  border-radius: 22px;
+  /* Match composer card radius — one surface language. */
+  border-radius: 10px;
   /* 44px single-line bubble: 24 line + 10 vertical padding each side. */
   padding: 10px 16px;
   font-size: var(--dsh-content-font-size, 14px);

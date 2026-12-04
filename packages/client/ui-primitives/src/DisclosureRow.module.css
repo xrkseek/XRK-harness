@@ -82,12 +82,29 @@ button.leading {
   /* Match call-site · margins: title —6px— › —6px— · —6px— summary. */
   margin-left: 6px;
   margin-right: 0;
+  color: var(--dsw-alias-label-quaternary);
+  opacity: 0;
+  transition: opacity 160ms ease-out, transform 160ms ease-out, color 160ms ease-out;
+}
+
+/* Quiet affordance until hover/focus/open (ZCode tool-summary chevron). */
+.row[data-expandable]:hover .trailChevron,
+.row[data-expandable]:focus-visible .trailChevron,
+.root[data-open] .trailChevron {
+  opacity: 1;
   color: var(--dsw-alias-label-tertiary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trailChevron {
+    transition: none;
+  }
 }
 
 .title {
   flex: none;
-  font-size: 14px;
-  line-height: 24px;
+  font-size: 13px;
+  line-height: 22px;
+  font-weight: 500;
   color: var(--dsw-alias-label-secondary);
 }

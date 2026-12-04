@@ -46,7 +46,7 @@ export type { CompanionColor, CompanionHeld, CompanionKit, CompanionShape }
 const SCRIPT_BASE = '/presence/emotion-ball'
 const SCRIPT_ORDER = ['rings.js', 'emotions.js', 'ball.js', 'engine.js'] as const
 /** Bump when rings.js gains shapes so cached engine scripts reload. */
-const PRESENCE_BALL_REV = '43'
+const PRESENCE_BALL_REV = '46'
 
 /** Free-form override guard — the picker yields exactly `#rrggbb`. */
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/

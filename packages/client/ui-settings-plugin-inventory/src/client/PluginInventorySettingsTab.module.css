@@ -55,7 +55,7 @@
   padding: 12px;
   box-sizing: border-box;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl, 12px);
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-3);
 }
 
@@ -635,7 +635,7 @@
   margin: 0;
   padding: 12px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl, 12px);
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-3);
   transition: border-color .16s, background .16s;
 }
@@ -734,10 +734,13 @@
   background: transparent;
 }
 
-/* Desktop: two cards per row for denser inventory; headings / open cards span. */
+/* Desktop: two cards per row for denser inventory; section headings span.
+ * Expanded cards stay in-column — full-row span left a lone orphan card.
+ * align-items:start keeps the neighbor card short while one expands. */
 .cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -749,15 +752,11 @@
   grid-column: 1 / -1;
 }
 
-.cards > .card[data-open='true'] {
-  grid-column: 1 / -1;
-}
-
 .card {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl, 12px);
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-3);
   transition: opacity 160ms ease, border-color .16s, background .16s, box-shadow .16s;
 }
@@ -1028,7 +1027,7 @@
   min-width: 0;
   max-width: 5rem;
   min-height: 18px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 0 5px;
   overflow: hidden;
   background: color-mix(in srgb, var(--dsw-alias-state-warning-primary, #c9892e) 14%, transparent);
@@ -1049,7 +1048,7 @@
   min-width: 0;
   max-width: 100%;
   min-height: 18px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 0 5px;
   font-size: 10px;
   line-height: 16px;
@@ -1162,7 +1161,7 @@
   display: inline-flex;
   align-items: center;
   min-height: 20px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 1px 6px;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-secondary);
@@ -1203,10 +1202,11 @@
   line-height: 18px;
 }
 
+/* Stacked label/value — half-width grid cells cannot fit a 76px+value row. */
 .details {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
-  gap: 6px 10px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 0;
   margin: 8px 0 0;
 }
 
@@ -1215,9 +1215,14 @@
 }
 
 .details dt {
+  margin-top: 6px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 11px;
   line-height: 17px;
+}
+
+.details dt:first-child {
+  margin-top: 0;
 }
 
 .details dd {
@@ -1236,7 +1241,7 @@
   min-width: 0;
   max-width: 4.5rem;
   min-height: 18px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 0 5px;
   overflow: hidden;
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
@@ -1366,19 +1371,6 @@
   .updateCheckFailedTag,
   .updateCheckingTag {
     max-width: 4.75rem;
-  }
-
-  .details {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px 0;
-  }
-
-  .details dt {
-    margin-top: 6px;
-  }
-
-  .details dt:first-child {
-    margin-top: 0;
   }
 
   .registryRow {

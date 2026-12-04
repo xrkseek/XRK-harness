@@ -5,13 +5,12 @@
   display: block;
 }
 
-/* Preview card (figma session hover card): 244 wide, r12, pad 12/16, the
- * menu card's elevation. Surface is #2C2C2E in both themes (figma value,
- * light/dark identical), so a component-level variable, not a theme token.
+/* Preview card (session / workspace hover): 244 wide, r12, pad 12/16, the
+ * menu card's elevation. Surface follows `--dsw-hovercard-bg` (theme SoT in
+ * design-platform: light layer-3 / dark layer-3) — never hardcode dark fill.
  * Hit-testable on purpose: resting the pointer on the card holds it open
  * (HoverCard's grace close), which a `pointer-events: none` card cannot do. */
 .card {
-  --dsw-hovercard-bg: #2C2C2E;
   position: fixed;
   z-index: var(--ds-z-popover);
   box-sizing: border-box;
@@ -21,9 +20,13 @@
      back. */
   width: min(244px, calc(100vw - 24px - var(--ds-safe-h)));
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-xl, 12px);
+  /* Same hairline as Menu: inverted is transparent in light, soft in dark —
+     avoid stacking a solid l2 border on top of lv3 shadow (felt heavy). */
+  border: 1px solid var(--dsw-alias-border-inverted);
   background: var(--dsw-hovercard-bg);
   box-shadow: var(--dsw-shadow-lv3);
+  color: var(--dsw-alias-label-primary);
   /* Same overlay grammar as Menu: short opacity + tiny slide/zoom. */
   animation: hovercard-in var(--ds-motion-fast) var(--ds-ease-out) both;
 }
@@ -62,7 +65,7 @@
 }
 
 .copied {
-  color: #FFFFFF;
+  color: var(--dsw-alias-label-primary);
   font-size: 14px;
   line-height: 20px;
   text-align: center;

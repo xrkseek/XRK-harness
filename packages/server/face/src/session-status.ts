@@ -14,6 +14,7 @@ import {
 } from "@xrkseek/protocol";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import type { FaceRuntime } from "./context.js";
 import {
   formatPermissionStatusLabel,
@@ -1550,8 +1551,15 @@ function resolveDelegatedChildPaint(
   if (!member) {
     const spawnLabel = childLink.label?.trim() ?? "";
     if (spawnLabel && spawnLabel !== "untitled") {
+      // Prefer durable membership, then agent-home for unbound identity seats,
+      // before 向阳 defaultId (same trap class as canvasWorkspaceIdForSession).
+      const memberForSeat = sessionSeatMemberId(runtime, sessionId)?.trim();
+      const homeWs = memberForSeat
+        ? runtime.workspaces.findAgentHomeByMember(memberForSeat)?.workspaceId
+        : undefined;
       const canvas =
         runtime.workspaces.workspaceIdOf(sessionId)
+        ?? homeWs
         ?? runtime.workspaces.defaultId();
       const hit = runtime.agentRoster
         .listForTeamPanel(canvas)

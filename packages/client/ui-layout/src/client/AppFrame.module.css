@@ -44,10 +44,15 @@
 
 /* Desktop track toggle: pin Overview / sidebar content to open/rest widths so
    intermediate grid-template-columns frames do not reflow heavy subtrees every
-   tick. Column overflow:hidden clips the slide. Phone uses transform sheets. */
+   tick. Column overflow:hidden clips the slide. Phone uses transform sheets.
+   Own compositor layer + pointer-events:none: low-end GPUs keep the slide off
+   the main-thread paint path and ignore mid-animation clicks. */
 .frame[data-animating]:not([data-phone]) .detailsCol,
 .frame[data-animating]:not([data-phone]) .sidebarCol {
-  contain: layout paint;
+  contain: layout paint style;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  pointer-events: none;
 }
 
 .frame[data-animating]:not([data-phone]) .detailsCol > * {
@@ -55,6 +60,7 @@
   min-width: var(--xrk-details-anim-width, 360px);
   max-width: var(--xrk-details-anim-width, 360px);
   box-sizing: border-box;
+  contain: layout paint;
 }
 
 .frame[data-animating]:not([data-phone]) .sidebarCol > * {
@@ -62,11 +68,20 @@
   min-width: var(--xrk-sidebar-anim-width, 280px);
   max-width: var(--xrk-sidebar-anim-width, 280px);
   box-sizing: border-box;
+  contain: layout paint;
 }
 
 /* Isolate chat paint from the moving track edge (layout still follows 1fr). */
 .frame[data-animating]:not([data-phone]) .centerCol {
-  contain: paint;
+  contain: paint style;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Collapsed Overview stays mounted (inert) — skip paint until it opens. */
+.frame[data-details-collapsed]:not([data-animating]):not([data-phone]) .detailsCol > * {
+  content-visibility: hidden;
+  contain-intrinsic-size: auto 480px;
 }
 
 /* Frameless Desktop: thin titlebar above the whole shell (all columns).
@@ -113,7 +128,8 @@
   min-width: 0;
   overflow: hidden;
   background: var(--dsw-specific-sidebar-fill);
-  border-right: 1px solid var(--dsw-alias-border-l1);
+  /* Hairline only — B2B panels separate by surface, not heavy chrome. */
+  border-right: 1px solid var(--dsw-alias-border-l2-darkmode-thin, var(--dsw-alias-border-l2));
 }
 
 .centerCol {

@@ -42,7 +42,7 @@ function mount() {
 describe('AppRoot', () => {
   it('shows the loading page and never calls renderApp before settled', () => {
     const { queryByTestId, counts, getByText } = mount()
-    expect(getByText('HARNESS')).toBeTruthy()
+    expect(getByText('XRK')).toBeTruthy()
     expect(getByText('Summoning plugins…')).toBeTruthy()
     expect(queryByTestId('boot-dino-runner')).toBeTruthy()
     expect(queryByTestId('real-ui')).toBeNull()
@@ -242,7 +242,7 @@ describe('AppRoot', () => {
     act(() => { settled.set(true) })
     // Product UI mounts under the splash this commit.
     expect(getByTestId('real-ui')).toBeTruthy()
-    expect(queryByText('HARNESS')).toBeTruthy()
+    expect(queryByText('XRK')).toBeTruthy()
     expect(counts()).toBe(1)
     await act(async () => {
       await new Promise<void>((resolve) => {
@@ -251,6 +251,6 @@ describe('AppRoot', () => {
         })
       })
     })
-    expect(queryByText('HARNESS')).toBeNull()
+    expect(queryByText('XRK')).toBeNull()
   })
 })

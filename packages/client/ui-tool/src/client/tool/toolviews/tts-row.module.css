@@ -29,7 +29,7 @@
   min-height: 32px;
   padding: 2px 8px 2px 2px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-layer-2);
 }
 

@@ -22,7 +22,7 @@
     var(--dsh-composer-dock-inset)
   );
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 88%, transparent);
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background:
     linear-gradient(
       165deg,

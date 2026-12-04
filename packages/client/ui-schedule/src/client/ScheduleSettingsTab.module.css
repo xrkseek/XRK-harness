@@ -118,35 +118,37 @@
 .cards {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
   width: 100%;
+  border-bottom: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
 }
 
 .card {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-xl, 12px);
-  background: var(--dsw-alias-bg-layer-3);
-  transition: border-color .16s, background .16s, box-shadow .16s;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
+  border-radius: 0;
+  background: transparent;
+  transition: background .16s;
 }
 
 .card:hover {
-  border-color: var(--dsw-alias-border-l1, var(--dsw-alias-label-dimmed));
-  background: var(--dsw-alias-interactive-bg-hover, var(--dsw-alias-bg-layer-3));
+  border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3.5%, transparent);
 }
 
 .card[data-open='true'] {
-  background: var(--dsw-alias-bg-layer-2);
-  border-color: var(--dsw-alias-label-dimmed);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 5%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
+  box-shadow: none;
 }
 
 .card[data-open='true']:hover {
-  background: var(--dsw-alias-bg-layer-2);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 5%, transparent);
 }
 
 .cardContent {
@@ -201,9 +203,10 @@
 
 .enabledTag,
 .disabledTag,
-.oneShotTag {
+.oneShotTag,
+.unstampedTag {
   flex: none;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 1px 6px;
   font-size: 11px;
   line-height: 16px;
@@ -225,6 +228,11 @@
   color: var(--dsw-alias-state-business-primary);
 }
 
+.unstampedTag {
+  background: color-mix(in srgb, var(--dsw-alias-state-warning-primary) 12%, transparent);
+  color: var(--dsw-alias-state-warning-primary);
+}
+
 .card[data-one-shot-done='true'] .scheduleTag {
   color: var(--dsw-alias-label-tertiary);
 }
@@ -244,7 +252,7 @@
   align-items: center;
   min-height: 20px;
   max-width: 220px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   padding: 1px 6px;
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-1);

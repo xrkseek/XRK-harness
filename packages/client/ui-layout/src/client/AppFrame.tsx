@@ -419,10 +419,12 @@ export function AppFrame({
   }, [detailsSession, panels.details])
 
   // Track the frame's own box (may be squeezed by workbench push).
-  // Sync — never rAF-defer: shell.overlay workbenches write `--xrkh-workbench-*`
-  // in useLayoutEffect (child before parent). A deferred RO callback painted one
-  // frame of full-width columns under a pushed #root (composer overflow +
-  // duplicated header chrome). RO itself fires before paint; flush setState here.
+  // Sync on ResizeObserver — never rAF-defer: workbench push must land before
+  // paint or the centre paints one full-width frame under a pushed `#root`.
+  // Do NOT MutationObserver `documentElement[style]`: every keyboard/workbench
+  // CSS var write used to force getBoundingClientRect mid Overview open /
+  // Desktop resize (layout thrash). Observe `#root` as a second RO target so
+  // push still notifies without a style-mutation storm.
   useLayoutEffect(() => {
     const el = frameRef.current
     /* v8 ignore next -- the ref is always attached by effect time: the frame div renders unconditionally. */
@@ -434,26 +436,32 @@ export function AppFrame({
     sync()
     const observer = new ResizeObserver(sync)
     observer.observe(el)
-    // Workbench push mutates documentElement style; #root width changes without
-    // always delivering an RO tick on the first layout pass in every engine.
-    const mo = new MutationObserver(sync)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    const root = document.getElementById('root')
+    if (root !== null && root !== el) observer.observe(root)
     return () => {
       observer.disconnect()
-      mo.disconnect()
     }
   }, [])
 
   // Window chrome width for phone / narrow — independent of frame squeeze.
-  // Measure synchronously: CDP device metrics / background Electron windows can
-  // starve rAF, leaving phone/narrow latches stuck on a wide chromeWidth.
+  // Coalesce to one commit per frame so continuous Desktop resize does not
+  // rebuild columns / Overview / conversation on every WM_SIZE tick.
   useEffect(() => {
+    let raf = 0
+    let pending = window.innerWidth
+    const flush = (): void => {
+      raf = 0
+      setChromeWidth((prev) => (prev === pending ? prev : pending))
+    }
     const onResize = (): void => {
-      setChromeWidth(window.innerWidth)
+      pending = window.innerWidth
+      if (raf !== 0) return
+      raf = requestAnimationFrame(flush)
     }
     window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
+      if (raf !== 0) cancelAnimationFrame(raf)
     }
   }, [])
 
@@ -547,7 +555,9 @@ export function AppFrame({
       return
     }
     const root = document.documentElement
+    let raf = 0
     const sync = (): void => {
+      raf = 0
       // Compat: copy `--xrkh-workbench-*` → `--dsh-sidebar-*` for community CSS.
       mirrorWorkbenchPushToDshAliases()
       // Bottom: CSS present (incl. 0px from reserveBottom) is live truth; CSS
@@ -564,10 +574,20 @@ export function AppFrame({
         ...('bottom' in resolved ? { bottom: resolved.bottom } : {}),
       })
     }
+    const schedule = (): void => {
+      if (raf !== 0) return
+      raf = requestAnimationFrame(sync)
+    }
     sync()
-    const observer = new MutationObserver(sync)
+    // Style-attribute thrash (keyboard inset / workbench CSS vars) coalesces
+    // to one insets publish per frame — keeps Overview open + Desktop resize
+    // off the forced-layout path.
+    const observer = new MutationObserver(schedule)
     observer.observe(root, { attributes: true, attributeFilter: ['style'] })
-    return () => { observer.disconnect() }
+    return () => {
+      observer.disconnect()
+      if (raf !== 0) cancelAnimationFrame(raf)
+    }
   }, [cols.details, cols.sidebar, detailsCollapsed, phone, publishLayoutInsets])
 
   // Phone: picking a session (or starting a blank) should tuck the drawer away
@@ -679,19 +699,32 @@ export function AppFrame({
 
   const drawerOpen = phone && !sidebarCollapsed
   const menuRef = useRef<HTMLButtonElement | null>(null)
+  const sidebarColRef = useRef<HTMLDivElement | null>(null)
   const drawerWasOpen = useRef(false)
   const swipeOrigin = useRef<{ x: number; y: number; pointerId: number } | null>(null)
   const swipeTracking = useRef(false)
   const [drawerShift, setDrawerShift] = useState(0)
 
-  // Return focus to the floating open control only when that control is
-  // actually shown (drawer closed AND details sheet closed). Opening details
-  // also collapses the drawer; focusing a missing menu would be a no-op at
-  // best and a confusing tab stop at worst.
+  // Phone drawer dialog contract: move focus in on open; restore to the
+  // floating menu on close when that control is actually painted (drawer and
+  // details both closed). Opening details also collapses the drawer — do not
+  // park focus on a missing menu button.
   useEffect(() => {
     const wasOpen = drawerWasOpen.current
     drawerWasOpen.current = drawerOpen
-    if (!wasOpen || drawerOpen || !detailsCollapsed || !phone) return
+    if (!phone) return
+    if (!wasOpen && drawerOpen) {
+      const id = requestAnimationFrame(() => {
+        const root = sidebarColRef.current
+        if (root === null) return
+        const first = root.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        )
+        first?.focus()
+      })
+      return () => { cancelAnimationFrame(id) }
+    }
+    if (!wasOpen || drawerOpen || !detailsCollapsed) return
     const id = requestAnimationFrame(() => { menuRef.current?.focus() })
     return () => { cancelAnimationFrame(id) }
   }, [detailsCollapsed, drawerOpen, phone])
@@ -791,6 +824,7 @@ export function AppFrame({
     >
       {desktopChrome ? <DesktopChrome t={t} /> : null}
       <div
+        ref={sidebarColRef}
         className={css.sidebarCol}
         style={phone ? { width: drawerWidth } : undefined}
         onPointerDown={phone ? onDrawerPointerDown : undefined}

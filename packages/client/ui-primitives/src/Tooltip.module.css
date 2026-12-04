@@ -17,7 +17,7 @@
   width: max-content;
   max-width: min(50vw, calc(100vw - 24px - var(--ds-safe-h)));
   padding: 3px 7px;
-  border-radius: 8px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: var(--dsw-alias-tooltip-bg);
   color: var(--dsw-static-neutral-bluish-00);
   font-size: 13px;

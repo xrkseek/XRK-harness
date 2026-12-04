@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
 import {
   createMemorySessionStore,
   listPendingAdmits,
@@ -6,6 +8,8 @@ import {
   readSessionEvents,
 } from "@xrkseek/core-session";
 import { createToolRegistry } from "@xrkseek/core-tools";
+import { mintAgentHomeForMember } from "../src/agent-home.js";
+import { sessionCreate } from "../src/handlers/session.js";
 import { bindSessionThreadTools } from "../src/session-thread-tools.js";
 import { dispatchFaceMethod } from "../src/dispatch.js";
 import type { HostFrame } from "../src/types.js";
@@ -376,5 +380,64 @@ describe("thread_* tools", () => {
     ).thread.id;
     const deleted = await childTools.get("thread_delete")!.execute({ id: ownId });
     expect(deleted.isError).toBeFalsy();
+  });
+
+  it("refuses thread_list / thread_upsert across coding project ↔ agent-home", async () => {
+    const runtime = createBareFaceRuntime();
+    const member = runtime.agentRoster.upsertAtScope(
+      runtime.workspaces.defaultId(),
+      "global",
+      {
+        name: "LaneGuard",
+        playbook: "Stay on your side.",
+        role: "worker",
+      },
+    );
+    expect(member).toBeTruthy();
+    const home = await mintAgentHomeForMember(
+      runtime,
+      member!,
+      runtime.workspaces.defaultId(),
+    );
+    const homeSession = await sessionCreate(runtime, "tl-home", {
+      workspaceId: home.workspaceId,
+      memberId: member!.id,
+    });
+    expect(homeSession.ok).toBe(true);
+    if (!homeSession.ok) return;
+    const homeId = String(
+      (homeSession.value as { sessionId?: string }).sessionId ?? "",
+    );
+
+    // Non-向阳 coding project — 向阳↔agent-home is the allowed bridge.
+    const peerPath = path.join(runtime.productDir!, "coding-lane-peer");
+    mkdirSync(peerPath, { recursive: true });
+    const project = runtime.workspaces.create(peerPath);
+    const projectSession = await sessionCreate(runtime, "tl-proj", {
+      workspaceId: project.workspace.workspaceId,
+    });
+    expect(projectSession.ok).toBe(true);
+    if (!projectSession.ok) return;
+    const projectId = String(
+      (projectSession.value as { sessionId?: string }).sessionId ?? "",
+    );
+
+    const projectTools = createToolRegistry();
+    bindSessionThreadTools(projectTools, { runtime, sessionId: projectId });
+    const listed = await projectTools.get("thread_list")!.execute({
+      workspace_id: home.workspaceId,
+    });
+    expect(listed.isError).toBe(true);
+    expect(String(listed.content)).toMatch(/cannot target agent-home/);
+
+    const homeTools = createToolRegistry();
+    bindSessionThreadTools(homeTools, { runtime, sessionId: homeId });
+    const upsert = await homeTools.get("thread_upsert")!.execute({
+      title: "cross",
+      workspace_id: project.workspace.workspaceId,
+      session_id: projectId,
+    });
+    expect(upsert.isError).toBe(true);
+    expect(String(upsert.content)).toMatch(/cannot target this project workspace/);
   });
 });

@@ -54,7 +54,7 @@
   box-sizing: border-box;
   padding: 12px 8px 10px;
   border: 1px solid transparent;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
@@ -131,6 +131,7 @@
   place-items: center;
   font-size: 16px;
   font-weight: 600;
+  /* Glyph sits on pastel companion fills — keep dark ink for contrast. */
   color: #1a1a1a;
 }
 
@@ -159,7 +160,7 @@
   .tile {
     min-height: 112px;
     padding: 14px 10px 12px;
-    border-radius: 14px;
+    border-radius: var(--dsw-radius-lg, 10px);
   }
 
   .tileName {
@@ -175,7 +176,7 @@
   .initial {
     width: 48px;
     height: 48px;
-    border-radius: 12px;
+    border-radius: var(--dsw-radius-lg, 10px);
     font-size: 18px;
   }
 }

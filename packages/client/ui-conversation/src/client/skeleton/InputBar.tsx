@@ -682,6 +682,30 @@ export const InputBar = memo(function InputBar({
                 ? t('placeholder.busySteer')
                 : planActive ? t('placeholder.plan') : t('placeholder.default'))
 
+  // Disabled tool chrome must explain *why* (native disabled buttons swallow
+  // hover — wrap a hit target so Tooltip can still land).
+  const lockHint = removed || !live
+    ? t('placeholder.unavailable')
+    : reconnecting
+      ? t('placeholder.reconnecting')
+      : oneShot
+        ? t('placeholder.oneShot')
+        : parentOffline
+          ? t('placeholder.parentOffline')
+          : inert
+            ? t('placeholder.workspace')
+            : t('placeholder.unavailable')
+  const commandsOff = locked || toggleCommandMenu === undefined
+  const commandsHint = commandsOff ? lockHint : t('input.commands')
+  const attachOff = !canPickAttach || locked || machineBusy
+  const attachHint = locked
+    ? lockHint
+    : machineBusy
+      ? t('input.locked.busy')
+      : addImages === undefined
+        ? t('file.subagentUnsupported')
+        : t('input.attach')
+
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
       {toast !== null && (
@@ -773,19 +797,38 @@ export const InputBar = memo(function InputBar({
         />
         <div className={css.row} data-composer-tool-row="">
           <div className={css.tools}>
-            <Tooltip label={t('input.commands')} side="top">
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.commands')}
-                aria-haspopup="listbox"
-                aria-expanded={commandMenuOpen}
-                disabled={locked || toggleCommandMenu === undefined}
-                onMouseDown={keepFocus}
-                onClick={onToggleCommandMenu}
-              >
-                <IconPlusOutlineRegular size={14} />
-              </button>
+            <Tooltip label={commandsHint} side="top">
+              {commandsOff
+                ? (
+                  <span className={css.toolHit} tabIndex={0} role="group" aria-label={commandsHint}>
+                    <button
+                      type="button"
+                      className={css.add}
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      aria-haspopup="listbox"
+                      aria-expanded={commandMenuOpen}
+                      disabled
+                      onMouseDown={keepFocus}
+                      onClick={onToggleCommandMenu}
+                    >
+                      <IconPlusOutlineRegular size={14} />
+                    </button>
+                  </span>
+                )
+                : (
+                  <button
+                    type="button"
+                    className={css.add}
+                    aria-label={commandsHint}
+                    aria-haspopup="listbox"
+                    aria-expanded={commandMenuOpen}
+                    onMouseDown={keepFocus}
+                    onClick={onToggleCommandMenu}
+                  >
+                    <IconPlusOutlineRegular size={14} />
+                  </button>
+                )}
             </Tooltip>
             <input
               ref={fileInputRef}
@@ -795,17 +838,34 @@ export const InputBar = memo(function InputBar({
               accept={fileAccept}
               onChange={onPickFiles}
             />
-            <Tooltip label={t('input.attach')} side="top">
-              <button
-                type="button"
-                className={css.add}
-                aria-label={t('input.attach')}
-                disabled={!canPickAttach || locked || machineBusy}
-                onMouseDown={keepFocus}
-                onClick={onOpenAttach}
-              >
-                <IconPaperclipOutlineRegular size={14} />
-              </button>
+            <Tooltip label={attachHint} side="top">
+              {attachOff
+                ? (
+                  <span className={css.toolHit} tabIndex={0} role="group" aria-label={attachHint}>
+                    <button
+                      type="button"
+                      className={css.add}
+                      aria-hidden="true"
+                      tabIndex={-1}
+                      disabled
+                      onMouseDown={keepFocus}
+                      onClick={onOpenAttach}
+                    >
+                      <IconPaperclipOutlineRegular size={14} />
+                    </button>
+                  </span>
+                )
+                : (
+                  <button
+                    type="button"
+                    className={css.add}
+                    aria-label={attachHint}
+                    onMouseDown={keepFocus}
+                    onClick={onOpenAttach}
+                  >
+                    <IconPaperclipOutlineRegular size={14} />
+                  </button>
+                )}
             </Tooltip>
             <div className={css.modes}>
               {accessSelect}
@@ -823,6 +883,7 @@ export const InputBar = memo(function InputBar({
               {showDictation ? (
                 <VoiceInputButton
                   locked={modelSeatLocked}
+                  lockedHint={modelSeatLocked ? lockHint : undefined}
                   transcribeVoice={transcribeVoice}
                   openVoiceSettings={openVoiceSettings}
                   paste={text => { keyboard?.paste(text) }}

@@ -2,6 +2,8 @@
  * Model-facing canvas_* tools — workspace-scoped, not session-scoped.
  */
 import type { ToolDefinition, ToolRegistry } from "@xrkseek/core-tools";
+import path from "node:path";
+import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import type { FaceRuntime } from "./context.js";
 import {
   isValidCanvasId,
@@ -22,13 +24,33 @@ function registerTool(tools: ToolRegistry, tool: ToolDefinition): void {
   tools.register(tool);
 }
 
+/**
+ * Resolve the Face workspace that owns canvas_* for this seat.
+ * Prefer durable membership. Identity / bound-member seats recover agent-home
+ * before Host-root cwd (often registered as an extra coding workspace next to
+ * 向阳) or defaultId would trap unbound 干员 into the wrong lane. Explicit
+ * project cwd (not Host root) still wins over agent-home.
+ */
 function workspaceIdForSession(runtime: FaceRuntime, sessionId: string): string {
   const mapped = runtime.workspaces.workspaceIdOf(sessionId);
   if (mapped) return mapped;
+  const memberId = sessionSeatMemberId(runtime, sessionId)?.trim();
+  const home = memberId
+    ? runtime.workspaces.findAgentHomeByMember(memberId)
+    : undefined;
   const cwd = resolveSessionCwd(runtime, sessionId);
   const byPath = runtime.workspaces.findByPath(cwd);
+  const defaultId = runtime.workspaces.defaultId();
+  const cwdIsHostRoot =
+    path.resolve(cwd) === path.resolve(runtime.workspaceRoot);
+  if (byPath && byPath.workspaceId !== defaultId) {
+    // Host launch root is auto-registered as a coding workspace; treat that
+    // as "no project binding" when the seat already has an agent-home.
+    if (!(cwdIsHostRoot && home)) return byPath.workspaceId;
+  }
+  if (home) return home.workspaceId;
   if (byPath) return byPath.workspaceId;
-  return runtime.workspaces.defaultId();
+  return defaultId;
 }
 
 function compactDoc(doc: CanvasDocument): unknown {

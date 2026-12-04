@@ -162,6 +162,8 @@ function copyPresenceAssets() {
   const src = path.join(ROOT, "apps", "web", "public", "presence");
   const dest = path.join(DIST, "presence");
   if (!existsSync(src)) return;
+  // Replace whole tree so retired engines (e.g. emotion-ball) do not linger.
+  rmSync(dest, { recursive: true, force: true });
   copyDirSync(src, dest);
   process.stdout.write("presence assets\n");
 }

@@ -13,7 +13,7 @@
   min-width: 34px;
   padding: 2px 8px;
   border: none;
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--dsw-alias-state-warn-tertiary);
   color: var(--dsw-alias-state-warn-label);
   font-size: 13px;

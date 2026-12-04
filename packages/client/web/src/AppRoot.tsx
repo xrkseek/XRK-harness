@@ -29,6 +29,7 @@ import {
   resolveBootLang,
   type BootLang,
 } from './boot-hints.ts'
+import { BrandMark } from '@xrkseek/client-ui-primitives'
 import { BootDinoRunner } from './BootDinoRunner.tsx'
 import { BootWindowChrome } from './BootWindowChrome.tsx'
 import { clearBooting, stampBooting } from './boot-stamp.ts'
@@ -145,7 +146,10 @@ export function AppRoot(props: AppRootProps) {
             <BootWindowChrome lang={lang} />
             <div className={css.ambient} aria-hidden />
             <div className={css.card}>
-              <div className={css.wordmark}>HARNESS</div>
+              <div className={css.wordmark} aria-label="XRK">
+                <BrandMark size={22} className={css.wordmarkMark} />
+                <span className={css.wordmarkText}>XRK</span>
+              </div>
               {!loud
                 ? (
                   <>

@@ -164,13 +164,12 @@ describe("presence glasses sticker follows yaw", () => {
     expect(ballSrc).toMatch(/viewBox:\s*'-15 -100 259 344'/);
     expect(canvasSrc).toMatch(/ORIGIN_Y = -100/);
     expect(canvasSrc).toMatch(/VIEW_H = 344/);
-    /* Size trim is a *shrink inside a fixed stage*: the bitmap box is 5/6 of
-     * the stage (83.3333% = 1/1.2) and centred, so the 120% end fills the stage
-     * exactly and the box itself never grows — hats cannot be sheared flat. */
+    /* Size trim shrinks inside a fixed stage: mount is centred at ~92% of the
+     * seat card (fills most of the stage; --ball-size still scales inside). */
     expect(cssSrc).toMatch(/\.mount\s*\{[^}]*top:\s*50%;/s);
     expect(cssSrc).toMatch(/\.mount\s*\{[^}]*transform:\s*translate\(-50%,\s*-50%\)/s);
     expect(cssSrc).toMatch(
-      /\.mount\s*\{[^}]*width:\s*calc\(83\.3333%\s*\*\s*var\(--ball-size,\s*1\)\)/s,
+      /\.mount\s*\{[^}]*width:\s*calc\(92%\s*\*\s*var\(--ball-size,\s*1\)\)/s,
     );
     expect(cssSrc).toMatch(/\.mount\s*\{[^}]*overflow:\s*visible/s);
     expect(cssSrc).toMatch(/\.mount\s*\{[^}]*contain:\s*layout style/s);

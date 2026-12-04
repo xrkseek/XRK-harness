@@ -1,4 +1,4 @@
-/* NEW SESSION hero (figma Input_Bottom 75:8208): fish + title, workspace chip
+/* NEW SESSION hero (figma Input_Bottom 75:8208): brand mark + title, workspace chip
    above the shared InputBar card. The input itself is InputBar — only stack
    geometry and the chip live here. */
 
@@ -53,18 +53,20 @@
   overflow: visible;
 }
 
-/* figma 34:10411: fish + title, gap 10, centered; 26/32 wt500. The preview
+/* Brand mark + title, gap 10, centered; 26/32 wt500. The preview
    badge is a product addition outside that source: a mono superscript pill
    riding the title's top-right. */
 .headline {
   display: grid;
-  grid-template-columns: 34px auto auto;
+  grid-template-columns: 28px auto auto;
   column-gap: 10px;
   align-items: center;
   justify-content: center;
-  font-size: 26px;
-  line-height: 32px;
+  /* 向阳工作台: tool welcome, not marketing billboard. */
+  font-size: 18px;
+  line-height: 24px;
   font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -95,7 +97,7 @@
 }
 
 /* Keep hover detection on a stationary box while the mark moves within it. */
-.fishHitbox {
+.brandHitbox {
   grid-row: 1;
   grid-column: 1;
   display: inline-flex;
@@ -104,12 +106,12 @@
 }
 
 /* Keep the hero mark in the same primary ink as its headline. */
-.fish {
+.brandMark {
   color: var(--dsw-alias-label-primary);
   transform-origin: 50% 60%;
 }
 
-@keyframes hero-fish-swim {
+@keyframes hero-brand-nudge {
   0%, 100% {
     transform: translate(0, 0) rotate(0deg);
   }
@@ -124,8 +126,8 @@
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .fishHitbox:hover .fish {
-    animation: hero-fish-swim var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+  .brandHitbox:hover .brandMark {
+    animation: hero-brand-nudge var(--ds-transition-duration-slow) var(--ds-ease-in-out);
   }
 }
 
@@ -166,7 +168,7 @@
   min-height: 28px;
   padding: 0 8px;
   border: none;
-  border-radius: 16px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
@@ -214,7 +216,7 @@
   height: 44px;
   padding: 7px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 22px;
+  border-radius: 10px;
   outline: none;
   background: transparent;
   font-size: 14px;

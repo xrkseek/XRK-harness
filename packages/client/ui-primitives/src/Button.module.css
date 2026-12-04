@@ -1,13 +1,12 @@
-/* Capsule geometry from the figma Button component (1:155 instances:
- * h36, pad 14/7, gap 4, r18; the wide New Session form is r24 at h38 —
- * owners with the wide form set their own radius/width). */
+/* Squared control (ZCode: rounded-full only for deliberate pills/circles).
+ * Height/pad stay dense; radius rides --dsw-radius-control. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   border: none;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-control, 8px);
   cursor: pointer;
   font-size: 14px;
   line-height: 22px;
@@ -32,7 +31,6 @@
   font-size: 12px;
   line-height: 18px;
   padding: 0 10px;
-  border-radius: 14px;
 }
 
 .primary {
@@ -52,7 +50,7 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-/* Dialog Cancel (figma 451:18655): bordered capsule on transparent fill. */
+/* Dialog Cancel: bordered squared control on transparent fill. */
 .outline {
   border: 1px solid var(--dsw-alias-border-l2);
   background: transparent;

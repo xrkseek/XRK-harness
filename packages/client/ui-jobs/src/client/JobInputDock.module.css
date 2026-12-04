@@ -35,7 +35,7 @@
 .body {
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-tip);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
@@ -51,7 +51,7 @@
   min-height: 28px;
   padding: 4px 10px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 13px;

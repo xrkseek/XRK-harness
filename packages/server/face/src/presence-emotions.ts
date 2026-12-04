@@ -1,6 +1,6 @@
 /**
  * Overview presence emotion catalog — same ids as
- * `apps/web/public/presence/emotion-ball/emotions.js` (`EMOTION_SEED`).
+ * `@xrkseek/client-presence-engine` emotion poses.
  * Tool descriptions (`presence_set`) stay in lockstep with that list.
  */
 

@@ -1,13 +1,16 @@
 /**
  * Resolve / change the filesystem cwd bound to a session.
- * Prefer live `sessionCwds`, then durable workspace membership, then Host root.
- * Survives Host restart when membership is persisted in workspaces.json.
+ * Prefer live `sessionCwds`, then durable workspace membership, then the
+ * seat's agent-home path (identity / bound-member without membership yet),
+ * then Host root. Survives Host restart when membership is persisted in
+ * workspaces.json.
  *
  * Effective cwd may diverge from the project workspace path after
  * `working_directory` / `create_worktree` (DSH working-directory semantic).
  */
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
+import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import type { FaceRuntime } from "./context.js";
 import { ensureOrchestrationFullAccess } from "./permissions.js";
 import { persistWorkspaceDoc } from "./workspace-store.js";
@@ -24,15 +27,22 @@ export function resolveSessionCwd(
     const row = runtime.workspaces.get(wsId);
     if (row) return path.resolve(row.path);
   }
+  // Unbound identity / roster seats: tools must not run under Host launch root
+  // (often a coding workspace) before membership is stamped.
+  const memberId = sessionSeatMemberId(runtime, sessionId)?.trim();
+  if (memberId) {
+    const home = runtime.workspaces.findAgentHomeByMember(memberId);
+    if (home?.path) return path.resolve(home.path);
+  }
   return path.resolve(runtime.workspaceRoot);
 }
 
 /**
  * Attach a child session to the parent's workspace — never the Host default
  * root just because `sessionCwds` is briefly empty.
- * Prefer durable membership, then a registry row whose path equals the
- * parent's cwd. Callers pass the result to `resolveAttachTarget` (exactly one
- * of workspaceId / cwd).
+ * Prefer durable membership, then the parent's agent-home (identity seat),
+ * then a registry row whose path equals the parent's cwd. Callers pass the
+ * result to `resolveAttachTarget` (exactly one of workspaceId / cwd).
  */
 export function resolveParentWorkspaceAttach(
   runtime: FaceRuntime,
@@ -41,6 +51,11 @@ export function resolveParentWorkspaceAttach(
   const parentWs = runtime.workspaces.workspaceIdOf(parentSessionId);
   if (parentWs && runtime.workspaces.get(parentWs)) {
     return { workspaceId: parentWs };
+  }
+  const memberId = sessionSeatMemberId(runtime, parentSessionId)?.trim();
+  if (memberId) {
+    const home = runtime.workspaces.findAgentHomeByMember(memberId);
+    if (home) return { workspaceId: home.workspaceId };
   }
   return { cwd: resolveSessionCwd(runtime, parentSessionId) };
 }

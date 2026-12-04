@@ -90,6 +90,7 @@ export function createCronApiHandler(options: {
 
     if (method === "GET") {
       if (url.pathname === "/api/cron/jobs" || url.pathname === "/api/cron/jobs/") {
+        scheduler.store.reload();
         const jobs = scheduler.store.list();
         sendJson(res, 200, { jobs });
         return true;
@@ -100,6 +101,7 @@ export function createCronApiHandler(options: {
           sendError(res, 404, `unknown cron route: ${url.pathname}`);
           return true;
         }
+        scheduler.store.reload();
         const job = scheduler.store.get(route.id);
         if (!job) {
           sendError(res, 404, `cron job not found: ${route.id}`);
@@ -124,6 +126,9 @@ export function createCronApiHandler(options: {
         sendError(res, 404, `unknown cron route: ${url.pathname}`);
         return true;
       }
+      // Align with runNow: disk may have jobs the in-memory list has not
+      // picked up yet (hand edit / smoke seed before the next ticker).
+      scheduler.store.reload();
       const job = scheduler.store.get(route.id);
       if (!job) {
         sendError(res, 404, `cron job not found: ${route.id}`);

@@ -12,16 +12,16 @@
   box-sizing: border-box;
   background: var(--dsw-specific-sidebar-fill);
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  /* B2B: slightly denser chrome; tree body keeps 14 via rows. */
+  font-size: 13px;
   /* The sidebar is elevated above the conversation surface, so a revealed
      scrollbar uses the l2 pair. .quietBars hides it without changing layout. */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
-/* Rail geometry (figma rail spec): 36x36 control boxes centered in the 56px
-   rail (10px side padding), 12px vertical rhythm, 18px from the rail top to
-   the whale's box (24px to the 24-wide whale glyph itself). */
+/* Rail geometry: 36x36 control boxes centered in the 56px rail (10px side
+   padding), 12px vertical rhythm, 18px from the rail top to the brand mark. */
 .root.collapsed {
   padding: 18px 10px 6px;
 }
@@ -84,10 +84,10 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  height: 48px;
-  padding: 8px 4px 8px 4px;
-  margin-bottom: 4px;
+  gap: 6px;
+  height: 40px;
+  padding: 4px 2px;
+  margin-bottom: 2px;
   box-sizing: border-box;
   overflow: hidden;
 }
@@ -95,7 +95,7 @@
 .collapsed .logoRow {
   height: 36px;
   padding: 0;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   justify-content: flex-start;
 }
 
@@ -124,7 +124,8 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 50%;
+  /* Squared control (ZCode: rounded-full only for deliberate pills/circles). */
+  border-radius: 8px;
   padding: 0;
   background: transparent;
   cursor: pointer;
@@ -138,11 +139,11 @@
 .collapsed .iconButton {
   width: 36px;
   height: 36px;
+  border-radius: 8px;
 }
 
-/* Rail logo swap: collapsed, the toggle rests as the brand mark (primary ink,
-   no hover circle) and hovering reveals the panel icon — the expand
-   affordance (figma sidebar-hover flow). Expanded it is a plain panel icon. */
+/* Rail logo swap: collapsed, the toggle rests as the brand mark (primary ink)
+   and hovering reveals the panel icon. Expanded it is a plain panel icon. */
 .railMark {
   flex-shrink: 0;
 }
@@ -167,32 +168,33 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* New Session: 38px bar, 12px radius (figma 133:7634 geometry, squared-off
-   corners); collapsed it renders as the rail's plain icon control. */
+/* New Session: sunflower wash — XRK primary seat, not outline-chat chrome.
+   Collapsed → rail icon control. */
 .newSession {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 38px;
-  padding: 8px 16px;
-  margin: 0 2px 8px;
+  height: 32px;
+  padding: 0 12px;
+  margin: 0 2px 6px;
   box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 12px;
-  background: var(--dsw-alias-button-elevated-fill);
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 42%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
   color: var(--dsw-alias-label-primary);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
-  line-height: 22px;
+  line-height: 20px;
   cursor: pointer;
   overflow: hidden;
 }
 
 .newSession:hover,
 .newSession:focus-visible {
-  background: var(--dsw-alias-button-floating-hover);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 58%, transparent);
 }
 
 .collapsed .newSession {
@@ -200,10 +202,11 @@
   width: 36px;
   height: 36px;
   padding: 0;
-  margin: 0 0 12px;
+  margin: 0 0 10px;
   gap: 0;
   border-color: transparent;
   background: transparent;
+  border-radius: 8px;
 }
 
 /* Utility rows between New Session and workspaces (DSH panellist geometry).
@@ -270,14 +273,16 @@
   .iconButton {
     width: 40px;
     height: 40px;
+    border-radius: 10px;
   }
 
   .newSession {
     min-height: 44px;
+    border-radius: 10px;
   }
 
   .logoRow {
-    height: 52px;
+    height: 48px;
   }
 }
 

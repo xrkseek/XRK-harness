@@ -32,7 +32,7 @@
   flex-direction: column;
   gap: 0;
   border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-xl, 12px);
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-shadow-lv3);
   /* ZCode overlay rule: short fade + tiny slide/zoom — clarifies “opened”,
@@ -145,8 +145,7 @@
   position: relative;
 }
 
-/* Menu cell (figma .Menu_cell): min-h 40, r10, pad 10/8, 14/22 primary,
- * gap 8 between leading icon / label / trailing check. */
+/* Menu cell: ZCode option = rounded-md inside rounded-lg shell (12→8). */
 .item {
   display: flex;
   align-items: center;
@@ -155,7 +154,7 @@
   min-height: 40px;
   padding: 8px 10px;
   border: none;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   cursor: pointer;
   font-size: 14px;
@@ -192,14 +191,14 @@
 .submenu.compactList {
   min-width: 164px;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
 }
 
 .compactList .item {
   min-height: 26px;
   gap: 6px;
   padding: 3px 7px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   font-size: 12px;
   line-height: 18px;
 }
@@ -395,7 +394,7 @@
 .contextMenu .item {
   min-height: 32px;
   padding: 5px 10px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
 }
 
 .contextMenu .separator {

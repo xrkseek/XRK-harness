@@ -13,18 +13,18 @@
 
 /** Desktop stage caps by left-stack count (1 = solo lead). */
 export const DELEGATE_STAGE_CAP_PX = Object.freeze({
-  1: 118,
-  2: 100,
-  3: 88,
-  4: 88,
+  1: 152,
+  2: 130,
+  3: 114,
+  4: 114,
 } as const)
 
 /** Phone / narrow caps (match PreviewTabs.module.css media + layout-phone). */
 export const DELEGATE_STAGE_CAP_PHONE_PX = Object.freeze({
-  1: 104,
-  2: 92,
-  3: 80,
-  4: 80,
+  1: 132,
+  2: 114,
+  3: 98,
+  4: 98,
 } as const)
 
 /** Fraction of stage reserved as left pad so peek rims stay inside the cell. */

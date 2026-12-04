@@ -152,6 +152,9 @@ import {
   schedulePluginUpdateProbeWarm,
   sessionCreatedByBoss,
   dispatchFaceMethod,
+  persistWorkspaceDoc,
+  publishWorkspaceChanged,
+  publishSessionAdded,
   type FaceApprovalBroker,
   type FaceQuestionBroker,
   type FaceRuntime,
@@ -1913,18 +1916,42 @@ export function createHostManager(): HostManager {
                       const face = faceBox.runtime;
                       if (!face) return undefined;
                       try {
+                        // Stamp durable membership, not canvasWorkspaceIdForSession
+                        // (that falls back to defaultId for unbound seats and would
+                        // park 干员家-created jobs under the 经理 default workspace).
+                        // workspaceId must NOT depend on provider/model — missing
+                        // route used to drop the whole defaults object and leave
+                        // agent jobs unstamped → runAgent skipped attach → 未分组.
+                        let workspaceId =
+                          face.workspaces.workspaceIdOf(sessionId)?.trim() ||
+                          "";
+                        // Identity / roster seats without membership yet: recover
+                        // the bound agent-home so create still stamps a workspace.
+                        if (!workspaceId) {
+                          const memberId = sessionSeatMemberId(
+                            face,
+                            sessionId,
+                          )?.trim();
+                          if (memberId) {
+                            workspaceId =
+                              face.workspaces
+                                .findAgentHomeByMember(memberId)
+                                ?.workspaceId?.trim() || "";
+                          }
+                        }
                         const sel = resolveSessionModelSelection(
                           face,
                           sessionId,
                         );
-                        if (!sel.provider || !sel.model) return undefined;
+                        const provider = sel.provider?.trim() || "";
+                        const model = sel.model?.trim() || "";
+                        if (!workspaceId && !provider && !model) {
+                          return undefined;
+                        }
                         return {
-                          provider: sel.provider,
-                          model: sel.model,
-                          workspaceId: canvasWorkspaceIdForSession(
-                            face,
-                            sessionId,
-                          ),
+                          ...(provider ? { provider } : {}),
+                          ...(model ? { model } : {}),
+                          ...(workspaceId ? { workspaceId } : {}),
                         };
                       } catch {
                         return undefined;
@@ -2509,15 +2536,31 @@ export function createHostManager(): HostManager {
               } catch {
                 // title normalize can reject empty — ignore
               }
-              // Group under the creating session's workspace 主线 (not the
-              // ephemeral cron session's default workspace).
+              // Membership + 主线: switchTo alone left cron sessions in 未分组
+              // (sidebar groups by workspaces.membership, not thread binds).
+              // Prefer the job's stamped workspaceId (createCronTools inherits
+              // the creating seat's canvas). Do NOT fall back to defaultId via
+              // canvasWorkspaceIdForSession on a brand-new unbound session —
+              // that parked 干员家 jobs under the 经理 default workspace.
               if (face) {
                 try {
-                  const workspaceId =
-                    (run.workspaceId?.trim() ||
-                      canvasWorkspaceIdForSession(face, session.id)) ??
-                    "";
+                  const workspaceId = run.workspaceId?.trim() || "";
                   if (workspaceId) {
+                    const workspace = face.workspaces.attachSession(
+                      session.id,
+                      workspaceId,
+                    );
+                    // Unknown / deleted workspaceId → attach returns undefined.
+                    // Refuse the run instead of prompting into 未分组 with the
+                    // wrong canvas / memory seat.
+                    if (!workspace) {
+                      return {
+                        ok: false,
+                        output: "",
+                        error: `cron workspace not found: ${workspaceId}`,
+                        sessionId: session.id,
+                      };
+                    }
                     const thread = face.sessionThreads.upsert(workspaceId, {
                       id: "th_cron_scheduled",
                       title: "定时任务",
@@ -2530,9 +2573,16 @@ export function createHostManager(): HostManager {
                         thread.id,
                       );
                     }
+                    publishSessionAdded(face, session.id);
+                    publishWorkspaceChanged(face, workspace);
+                    void persistWorkspaceDoc(face, face.workspaces).catch(
+                      () => {
+                        /* best-effort durable membership */
+                      },
+                    );
                   }
                 } catch {
-                  // thread store best-effort
+                  // thread / membership best-effort
                 }
               }
               // Face admit as 老板 (human_face / kind:user) — same ownership as

@@ -2,11 +2,8 @@
  * Workspace pick/add flow. WorkspacePickFlow is the reusable core (menu +
  * path error dialog) consumed directly by WorkspaceBrowser (same package) and
  * wrapped by WorkspacePicker for the conversation empty-state slot
- * registration. Directory picking itself lives in the composed flow package's
- * slot occupant (see the contract module doc): this core only opens the flow,
- * adopts the picked path, and owns the error surface. Adding a workspace has
- * exactly one route — pick a host directory, new or existing — because the
- * occupant's own create-folder affordance already covers creating one.
+ * registration. Project add opens the directory-flow occupant; agent-home add
+ * opens the roster 「添加干员工作区」 panel (never a folder chooser).
  */
 import type { ReactNode, RefObject } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -18,6 +15,7 @@ import type {
 } from '@xrkseek/client-runtime/client'
 import type { SnapshotSelectorHook } from '@xrkseek/client-ui-slots'
 import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from './contract/slots.ts'
+import { openAddAgentHome } from './add-agent-home.ts'
 import { useSeatTitles } from './dressing-scope.ts'
 import css from './WorkspacePicker.module.css'
 
@@ -77,6 +75,12 @@ export interface WorkspacePickFlowProps {
   listKind?: 'project' | 'agent-home' | 'auto'
   /** Live Settings seat title for `{agent}` in add-row copy (default 干员). */
   seatAgent?: string
+  /**
+   * Open the roster pick panel for a new agent-home. Defaults to the shared
+   * {@link openAddAgentHome} binder (sidebar). When neither works, the
+   * agent-home add row is omitted — never route into the directory chooser.
+   */
+  onAddAgentHome?: () => void
 }
 
 /**
@@ -99,6 +103,7 @@ export function WorkspacePickFlow({
   selectedId,
   listKind = 'auto',
   seatAgent = '干员',
+  onAddAgentHome,
 }: WorkspacePickFlowProps) {
   const workspaceSnapshot = useWorkspaces(state => state)
   const workspaces = workspaceSnapshot.items
@@ -120,16 +125,11 @@ export function WorkspacePickFlow({
   // selection or adoption.
   const flowBusy = flowOpen || pickingFolder
 
-  // The occupied hole gates the picking affordance: with no composed flow the
-  // entry simply is not there (the seam's documented no-flow default). The
-  // framework-bound hook keeps occupancy live: flow plugins activate (and
-  // HMR-reload) independently of this menu's renders.
+  // The occupied hole gates the project picking affordance: with no composed
+  // flow the entry simply is not there (the seam's documented no-flow default).
   const flowAvailable = useDirectoryFlow(occupied => occupied)
   // An occupant that unloads mid-interaction leaves nobody to cancel: an
   // open flow over an empty hole withdraws so the menu actions come back.
-  // flowOpen is a dependency because the flow can also OPEN over an already
-  // empty hole (Choose again after the occupant unloaded with the error
-  // dialog up) — that transition must snap back too, not just occupancy loss.
   useEffect(() => {
     if (flowOpen && !flowAvailable) setFlowOpen(false)
   }, [flowOpen, flowAvailable])
@@ -140,7 +140,20 @@ export function WorkspacePickFlow({
     return selected !== undefined && isAgentHome(selected) ? 'agent-home' : 'project'
   }, [listKind, selectedId, workspaces])
 
-  const addEntries: MenuEntry[] = flowAvailable
+  const requestAddAgentHome = useCallback((): boolean => {
+    if (onAddAgentHome) {
+      onAddAgentHome()
+      return true
+    }
+    return openAddAgentHome()
+  }, [onAddAgentHome])
+
+  // Project add needs the directory-flow occupant. Agent-home add always
+  // offers the roster CTA (binder may attach a tick later) — never a folder
+  // chooser (that was the 选择位置 bug).
+  const addEntries: MenuEntry[] = (
+    resolvedKind === 'agent-home' ? true : flowAvailable
+  )
     ? [{
       id: ADD_WORKSPACE,
       label: resolvedKind === 'agent-home'
@@ -216,18 +229,22 @@ export function WorkspacePickFlow({
   // A menu exists to disambiguate between targets. With no workspaces listed
   // and the add action the only entry left, the anchor gesture IS that action:
   // a one-row popover would cost a click and offer nothing to choose between.
-  // The owner's open request is consumed the same way selecting the entry
-  // would consume it (close the popover, raise the flow). An empty list is
-  // only final once the baseline lands — until then the menu stays up with its
-  // loading status instead of jumping into a flow the arriving list would have
-  // made unnecessary; the add-only surface lists nothing and never waits.
+  // Project → directory flow; agent-home → roster panel (never 选择位置).
   const listSettled = addOnly || workspaceSnapshot.phase === 'ready'
   const addIsTheOnlyEntry = !pinAdd && listSettled && addEntries.length === 1
-  // `flowBusy` gates this exactly as it disables the equivalent menu entry: a
-  // pick still being adopted owns the surface until it settles.
   useEffect(() => {
-    if (open && addIsTheOnlyEntry && !flowBusy) openDirectoryFlow()
-  }, [open, addIsTheOnlyEntry, flowBusy, openDirectoryFlow])
+    if (!open || !addIsTheOnlyEntry || flowBusy) return
+    if (resolvedKind === 'agent-home') {
+      onClose()
+      // Defer so WorkspaceBrowser's bind effect can land in the same tick.
+      queueMicrotask(() => { requestAddAgentHome() })
+      return
+    }
+    openDirectoryFlow()
+  }, [
+    open, addIsTheOnlyEntry, flowBusy, resolvedKind,
+    onClose, requestAddAgentHome, openDirectoryFlow,
+  ])
 
   /** Owner side of the flow conversation: adopt keeps the flow open (busy) until the Host answers. */
   const flowOwner: DirectoryFlowOwnerProps = {
@@ -247,6 +264,11 @@ export function WorkspacePickFlow({
 
   const handleSelect = (id: string): void => {
     if (id === ADD_WORKSPACE) {
+      if (resolvedKind === 'agent-home') {
+        onClose()
+        requestAddAgentHome()
+        return
+      }
       openDirectoryFlow()
       return
     }

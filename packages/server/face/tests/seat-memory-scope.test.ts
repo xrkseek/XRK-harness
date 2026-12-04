@@ -89,6 +89,35 @@ describe("sessionSeatMemberId", () => {
     expect(sessionSeatMemberId(runtime, childId)).toBe("mem_coach");
   });
 
+  it("干员家无身份座位（如 cron）跟 boundMember，不冒领经理", async () => {
+    const { root, runtime } = await runtimeAt();
+    runtime.agentRoster.upsert(GLOBAL_ROSTER_ID, {
+      id: "mem_builder",
+      name: "施工员",
+      playbook: "Build.",
+      role: "worker",
+      kind: "advanced",
+      ready: true,
+    });
+    const home = path.join(root, "agent-homes", "mem_builder");
+    mkdirSync(home, { recursive: true });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: home,
+      memberId: "mem_builder",
+      title: "施工员",
+    });
+    const blank = await dispatchFaceMethod(runtime, "session.create", "cron", {
+      workspaceId: workspace.workspaceId,
+      agentPreset: "harness",
+    });
+    if (!blank.result.ok) throw new Error("blank create failed");
+    const blankId = (blank.result.value as { sessionId: string }).sessionId;
+    // No sessionIdentities bind — same shape as Host cron runAgent attach.
+    expect(runtime.sessionIdentities.get(blankId)).toBeUndefined();
+    expect(sessionSeatMemberId(runtime, blankId)).toBe("mem_builder");
+    expect(sessionSeatMemberId(runtime, blankId)).not.toBe(MANAGER_MEMBER_ID);
+  });
+
   it("项目工作区顶层会话是经理；向阳是向日葵，两者不混", async () => {
     const { root, runtime } = await runtimeAt();
     const { workspace } = runtime.workspaces.create(path.join(root, "proj"));

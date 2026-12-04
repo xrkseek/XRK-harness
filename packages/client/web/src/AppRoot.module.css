@@ -63,12 +63,23 @@
 }
 
 .wordmark {
-  font-size: 15px;
-  line-height: 1;
-  font-weight: 650;
-  letter-spacing: 0.14em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: var(--dsw-alias-label-primary, #14161a);
   animation: xrk-boot-mark 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.wordmarkMark {
+  flex: none;
+  color: inherit;
+}
+
+.wordmarkText {
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 :global(body[data-ds-dark-theme]) .wordmark {

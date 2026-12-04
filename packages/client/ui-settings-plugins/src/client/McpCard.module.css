@@ -268,7 +268,7 @@
   margin-top: 8px;
   padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -341,7 +341,7 @@
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   color: var(--dsw-alias-label-primary);
   font: inherit;

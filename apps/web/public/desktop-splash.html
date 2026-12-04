@@ -136,9 +136,11 @@
         filter: blur(2px); animation: breathe 3.6s ease-in-out infinite; pointer-events: none;
       }
       .mark {
-        font-size: 15px; font-weight: 650; letter-spacing: 0.14em; line-height: 1;
+        display: inline-flex; align-items: center; gap: 8px;
+        font-size: 15px; font-weight: 700; letter-spacing: 0.08em; line-height: 1;
         animation: mark 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
+      .mark svg { flex: none; display: block; }
       .spin { position: relative; width: 28px; height: 28px; }
       .ring, .core {
         position: absolute; inset: 0; border-radius: 50%; box-sizing: border-box;
@@ -200,7 +202,7 @@
     </div>
     <div class="ambient" aria-hidden="true"></div>
     <div class="card" role="status" aria-live="polite" aria-busy="true">
-      <div class="mark">HARNESS</div>
+      <div class="mark">XRK</div>
       <div class="spin" aria-hidden="true"><div class="ring"></div><div class="core"></div></div>
       <div class="hint" id="hint"></div>
     </div>

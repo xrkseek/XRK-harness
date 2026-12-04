@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useEffect, useState } from 'react'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { SettingsRootComponentProps } from '../src/client/shell-contract.ts'
 import { SettingsRoot } from '../src/client/SettingsRoot.tsx'
 import { en, type SettingsKey } from '../src/client/locales.ts'
@@ -203,7 +203,7 @@ describe('SettingsRoot trigger', () => {
     expect(trigger.className.split(/\s+/).some((c) => /rail/i.test(c))).toBe(true)
   })
 
-  it('inerts #root while the settings dialog is open', () => {
+  it('inerts #root while the settings dialog is open', async () => {
     let appRoot = document.getElementById('root')
     if (appRoot === null) {
       appRoot = document.createElement('div')
@@ -215,7 +215,8 @@ describe('SettingsRoot trigger', () => {
     openPanel()
     expect(appRoot.inert).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(appRoot.inert).toBe(false)
+    // Inert clears only after the exit latch unmounts the panel.
+    await waitFor(() => { expect(appRoot.inert).toBe(false) })
   })
 
   it('opens Models from a #/models deep link', () => {
@@ -229,13 +230,13 @@ describe('SettingsRoot trigger', () => {
     window.location.hash = ''
   })
 
-  it('clears a settings deep-link hash when the panel closes', () => {
+  it('clears a settings deep-link hash when the panel closes', async () => {
     window.location.hash = '#/models'
     mount()
     expect(screen.getByRole('dialog')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
     expect(window.location.hash).toBe('')
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
   it('shows retry progress and a two-second recovery confirmation', () => {
@@ -356,26 +357,27 @@ describe('SettingsPanel chrome seats', () => {
 })
 
 describe('SettingsPanel close paths', () => {
-  it('closes via the header button', () => {
+  it('closes via the header button', async () => {
     mount()
     openPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('[data-state="closing"]')).not.toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
-  it('closes via a mask click', () => {
+  it('closes via a mask click', async () => {
     mount()
     openPanel()
     const dialog = screen.getByRole('dialog')
     fireEvent.click(dialog.parentElement!.firstElementChild!)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
-  it('closes via document-level Escape and unhooks the listener with the panel', () => {
+  it('closes via document-level Escape and unhooks the listener with the panel', async () => {
     mount()
     openPanel()
     fireEvent.keyDown(document, { key: 'Escape' })
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
     // Ignored while closed (listener removed with the panel) and non-Escape
     // keys are ignored while open.
     fireEvent.keyDown(document, { key: 'Escape' })
@@ -384,7 +386,7 @@ describe('SettingsPanel close paths', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
-  it('Escape still closes when a non-modal role=dialog popover is also mounted', () => {
+  it('Escape still closes when a non-modal role=dialog popover is also mounted', async () => {
     // Phone Face keeps StatsLine / ContextMeter / BossStatusSheet as
     // role=dialog without aria-modal. The old guard counted every dialog and
     // swallowed Escape — Android back then needed a second press to dismiss.
@@ -398,7 +400,9 @@ describe('SettingsPanel close paths', () => {
       openPanel()
       expect(document.querySelectorAll('[role="dialog"]').length).toBeGreaterThan(1)
       fireEvent.keyDown(document, { key: 'Escape' })
-      expect(document.querySelector('[data-shortcut-modal="settings"]')).toBeNull()
+      await waitFor(() => {
+        expect(document.querySelector('[data-shortcut-modal="settings"]')).toBeNull()
+      })
       expect(popover.isConnected).toBe(true)
     } finally {
       popover.remove()
@@ -444,13 +448,13 @@ describe('SettingsPanel close paths', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' })
   })
 
-  it('returns focus to the Settings trigger when the dialog closes', () => {
+  it('returns focus to the Settings trigger when the dialog closes', async () => {
     mount()
     const trigger = screen.getByRole('button', { name: 'Settings' })
     openPanel()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }))
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
     expect(document.activeElement).toBe(trigger)
   })
 })
@@ -504,7 +508,7 @@ describe('SettingsPanel navigation', () => {
     expect(screen.getByText('Plugins')).toBeTruthy()
   })
 
-  it('keeps the Plugins home close control tappable under a narrow phone viewport', () => {
+  it('keeps the Plugins home close control tappable under a narrow phone viewport', async () => {
     const { openSection } = mount({
       onboardingActive: false,
       rows: [
@@ -536,7 +540,7 @@ describe('SettingsPanel navigation', () => {
     const close = screen.getByRole('button', { name: 'Close' })
     expect(close).toBeTruthy()
     fireEvent.click(close)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   })
 
   it('switches the rendered section on nav click', () => {

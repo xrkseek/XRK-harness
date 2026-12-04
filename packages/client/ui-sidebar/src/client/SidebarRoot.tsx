@@ -135,8 +135,8 @@ export function SidebarRoot({
             <BrandWordmark />
           </button>
         )}
-        {/* Rail resting state is the whale mark; hovering swaps in the panel
-            icon (the expand affordance, figma sidebar-hover flow). */}
+        {/* Rail resting state is the brand mark; hovering swaps in the panel
+            icon (the expand affordance). */}
         <Tooltip label={toggleOpenLabel ? t('toggle.open') : t('toggle.collapse')}>
           <button
             type="button"

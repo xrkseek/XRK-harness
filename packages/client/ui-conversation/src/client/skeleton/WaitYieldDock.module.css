@@ -26,7 +26,7 @@
     )
   );
   border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l1) 88%, transparent);
-  border-radius: 14px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background:
     linear-gradient(
       165deg,
@@ -82,7 +82,7 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  border-radius: 7px;
+  border-radius: var(--dsw-radius-control, 8px);
   color: var(--dsw-alias-state-business-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
 }

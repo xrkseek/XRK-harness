@@ -126,6 +126,68 @@
       return silRows[clamp(r, 0, silRows.length - 1)];
     }
 
+    /* Dress mounts follow the silhouette — not face.x/y (eyes only). Needle
+     * tips (teardrop/star/tri) are too skinny at silMinY; scan down to a real
+     * crown band. Wide crowns (bowtie/pill) get a fit cap so hats don't explode. */
+    var HAT_FIT_CAP = 2.45;
+    var HELD_FIT_CAP = 2.15;
+    var CROWN_MIN_HW = 26;
+    var CROWN_SCAN_FRAC = 0.24;
+
+    function crownSeat(yOff) {
+      var height = Math.max(silMaxY - silMinY, 1);
+      var scanEnd = silMinY + height * CROWN_SCAN_FRAC;
+      var bestY = silMinY;
+      var bestHw = 0;
+      var foundY = null;
+      for (var sy = silMinY; sy <= scanEnd + 0.01; sy += SIL_STEP) {
+        var row = silAt(sy);
+        var hwRow = (row[1] - row[0]) / 2;
+        if (hwRow > bestHw) {
+          bestHw = hwRow;
+          bestY = sy;
+        }
+        if (hwRow >= CROWN_MIN_HW) {
+          foundY = sy;
+          break;
+        }
+      }
+      var seatY = (foundY !== null ? foundY : bestY) + yOff;
+      var sampleY = Math.min(silMaxY - 4, Math.max(silMinY + 6, seatY + 12));
+      var band = silAt(sampleY);
+      var hw = Math.max((band[1] - band[0]) / 2, 14);
+      if (hw <= 16) {
+        var seatBand = silAt(Math.max(silMinY, seatY));
+        var seatHw = (seatBand[1] - seatBand[0]) / 2;
+        if (seatHw > hw) {
+          band = seatBand;
+          hw = Math.max(seatHw, 14);
+        }
+      }
+      return { y: seatY, cx: (band[0] + band[1]) / 2, hw: hw };
+    }
+
+    function heldSeat() {
+      var height = Math.max(silMaxY - silMinY, 1);
+      var y = silMinY + height * 0.78;
+      var band = silAt(y);
+      var hw = (band[1] - band[0]) / 2;
+      if (hw < 28) {
+        var floor = silMinY + height * 0.48;
+        for (var sy = y; sy >= floor; sy -= SIL_STEP) {
+          var row = silAt(sy);
+          var hwRow = (row[1] - row[0]) / 2;
+          if (hwRow > hw) {
+            hw = hwRow;
+            band = row;
+            y = sy;
+          }
+          if (hwRow >= 28) break;
+        }
+      }
+      return { y: y, cx: (band[0] + band[1]) / 2, hw: Math.max(hw, 14) };
+    }
+
     /* ---- SVG 骨架 ---- */
     /* Top pad to y=-100: bounce peak ≈ -58, halo ≈ -28 → about -86. */
     var svg = el('svg', {
@@ -1406,11 +1468,10 @@
       var yOff = hatImage
         ? 2
         : (HAT_Y_OFF[kitHat] !== undefined ? HAT_Y_OFF[kitHat] : 0);
-      var y = silMinY + yOff;
-      var sampleY = Math.min(silMaxY - 4, Math.max(silMinY + 6, y + 14));
-      var band = silAt(sampleY);
-      var hw = Math.max((band[1] - band[0]) / 2, 14);
-      var cx = (band[0] + band[1]) / 2;
+      var seat = crownSeat(yOff);
+      var y = seat.y;
+      var hw = seat.hw;
+      var cx = seat.cx;
       var x = cx + hw * Math.sin(yaw) * (isHalo ? 0.22 : 0.74);
       var cnAbs = Math.abs(cn);
       var sx = isHalo
@@ -1419,8 +1480,9 @@
       var boost = hatImage ? 1 : (HAT_SCALE[kitHat] || 1);
       /* 帽子本体按 54 宽设计（glyph 占据 ±27）。旧式 `hw / 54` 把「帽宽 = 头
        * 半宽」当成目标，实物只有头宽的四分之一，鸭舌/帽檐根本读不出来；
-       * 按整条弦宽 2·hw 归一化，帽子才真正扣在脑门上（光环按 72 宽同规格）。 */
-      var fit = (hw * 2) / 54 * boost;
+       * 按整条弦宽 2·hw 归一化，帽子才真正扣在脑门上（光环按 72 宽同规格）。
+       * HAT_FIT_CAP：宽冠形体（bowtie / pill）避免爆成整颗身体那么大。 */
+      var fit = Math.min((hw * 2) / 54 * boost, HAT_FIT_CAP);
       hatG.setAttribute('transform',
         'translate(' + r2(x) + ' ' + r2(y) + ') scale(' + r2(fit * sx) + ' ' + r2(fit) + ')' +
         (isHalo ? ' rotate(-8)' : ''));
@@ -1432,13 +1494,15 @@
         return;
       }
       heldG.style.display = '';
-      var y = silMinY + (silMaxY - silMinY) * 0.78;
-      var band = silAt(y);
-      var hw = Math.max((band[1] - band[0]) / 2, 14);
-      var cx = (band[0] + band[1]) / 2;
-      var x = cx + hw * (0.62 + Math.sin(lastYaw) * 0.18);
-      /* 贴纸手持略放大，贴近内置小花视觉体量。 */
-      var fit = hw / (heldImage ? 34 : 42);
+      var seat = heldSeat();
+      var y = seat.y;
+      var hw = seat.hw;
+      var cx = seat.cx;
+      /* crescent / star 等 face.x 偏心：手持略往脸侧靠，避免挂在空弯里。 */
+      var facePull = (face && typeof face.x === 'number') ? face.x * 0.35 : 0;
+      var x = cx + hw * (0.62 + Math.sin(lastYaw) * 0.18) + facePull;
+      /* 贴纸手持略放大，贴近内置小花视觉体量；宽底形体同样封顶。 */
+      var fit = Math.min(hw / (heldImage ? 34 : 42), HELD_FIT_CAP);
       heldG.setAttribute('transform',
         'translate(' + r2(x) + ' ' + r2(y) + ') scale(' + r2(fit) + ' ' + r2(fit) + ')');
     }

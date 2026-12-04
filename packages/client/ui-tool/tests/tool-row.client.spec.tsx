@@ -55,6 +55,19 @@ describe('tool-call-model', () => {
     expect(classifyTool('cordis_stop')).toBe('others')
     expect(classifyTool('cordis_undefine')).toBe('others')
     expect(classifyTool('todo_write')).toBe('others')
+    expect(classifyTool('cronjob')).toBe('others')
+    expect(classifyTool('memory')).toBe('others')
+    expect(classifyTool('canvas_upsert')).toBe('others')
+  })
+
+  it('names Face product tools instead of dumping wire names', () => {
+    const titleOf = (name: string, args: string) =>
+      toolRowModel(name, running({ name, argsRaw: args }))
+    expect(titleOf('cronjob', '{"action":"list"}').title).toBe('Schedule')
+    expect(titleOf('cronjob', '{"action":"list"}').summary).toBe('list')
+    expect(titleOf('memory', '{"action":"add","content":"x"}').title).toBe('Memory')
+    expect(titleOf('canvas_upsert', '{"title":"Board"}').title).toBe('Write canvas')
+    expect(titleOf('subagent', '{"member_id":"mem_1"}').title).toBe('Subagent')
   })
 
   it('names each cordis verb instead of leaving it a bare tool call', () => {

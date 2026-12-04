@@ -16,15 +16,15 @@
   align-items: center;
   gap: 4px;
   box-sizing: border-box;
-  height: 28px;
-  padding: 6px 8px;
+  height: 24px;
+  padding: 2px 6px;
   border: none;
-  border-radius: 28px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  color: var(--dsw-alias-label-quaternary, var(--dsw-alias-label-tertiary));
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 24px;
+  line-height: 20px;
   white-space: nowrap;
   cursor: pointer;
 }

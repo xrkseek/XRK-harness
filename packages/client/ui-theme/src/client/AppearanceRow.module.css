@@ -23,9 +23,9 @@
   flex-wrap: wrap;
 }
 
-/* Appearance cube (figma '.Selector Cube' 276x82 r16, pad 20/32, centered
- * icon-over-label column, gap 4); flexed down from the figma width so all
- * three sit on one row in the 800 panel, wrapping when narrower. */
+/* Appearance cube: squared card inside Settings dialog (ZCode: dialog shell
+ * does not count; first content container steps from xl — we keep product
+ * 10px instrument radius, not pill-soft 16). */
 .themeCube {
   box-sizing: border-box;
   flex: 1 1 180px;
@@ -36,7 +36,7 @@
   gap: 4px;
   padding: 20px 32px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 16px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   font: inherit;
   font-size: 14px;
@@ -60,7 +60,7 @@
 
 .themeCube:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary, var(--dsw-alias-interactive-primary));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
 }
 
 /* Selected cube: #F5F6F7 fill + #ADB2B8 border (static token — the bluish-400

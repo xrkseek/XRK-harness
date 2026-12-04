@@ -170,9 +170,9 @@ describe('ModelSelect reasoning effort', () => {
     expect((await screen.findByRole('status')).textContent).toBe(zh['status.selecting'])
     expect(screen.getByRole('menu').getAttribute('aria-busy')).toBe('true')
     expect(screen.getByRole('menuitemradio', { name: /DeepSeek Reasoner/ }).getAttribute('aria-checked')).toBe('true')
-    // Outside click must not dismiss while selecting.
+    // Outside click closes the menu while selecting; the in-flight RPC continues.
     fireEvent.mouseDown(document.body)
-    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(screen.queryByRole('menu')).toBeNull()
 
     directory.set(state({
       groups,
@@ -181,7 +181,7 @@ describe('ModelSelect reasoning effort', () => {
     }))
     resolveSelect(true)
     await waitFor(() => {
-      expect(screen.queryByRole('menu')).toBeNull()
+      expect(screen.getByRole('button', { name: /DeepSeek Reasoner/ })).toBeTruthy()
     })
   })
 
@@ -456,5 +456,41 @@ describe('ModelSelect reasoning effort', () => {
     expect(screen.getByText('极高')).toBeTruthy()
     expect(screen.queryByText('xhigh')).toBeNull()
     expect(screen.getByLabelText('子代理模型（已锁定）：Qwen3.8-Flash · 极高')).toBeTruthy()
+  })
+
+  it('offers Configure models and deep-links to Settings → Models', () => {
+    const openSettings = vi.fn()
+    ;(window as Window & { __xrkOpenSettings?: (id?: string) => void }).__xrkOpenSettings = openSettings
+    try {
+      render(<ModelSelect
+        locked={false}
+        available
+        directory={createSnapshotStore(state())}
+        load={vi.fn()}
+        select={vi.fn().mockResolvedValue(true)}
+        t={t}
+      />)
+      fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
+      fireEvent.click(screen.getByRole('button', { name: '配置模型' }))
+      expect(openSettings).toHaveBeenCalledWith('models')
+      expect(screen.queryByRole('menu')).toBeNull()
+    } finally {
+      delete (window as Window & { __xrkOpenSettings?: (id?: string) => void }).__xrkOpenSettings
+    }
+  })
+
+  it('toasts when Configure models has no Settings bridge', async () => {
+    delete (window as Window & { __xrkOpenSettings?: (id?: string) => void }).__xrkOpenSettings
+    render(<ModelSelect
+      locked={false}
+      available
+      directory={createSnapshotStore(state())}
+      load={vi.fn()}
+      select={vi.fn().mockResolvedValue(true)}
+      t={t}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: /选择模型/ }))
+    fireEvent.click(screen.getByRole('button', { name: '配置模型' }))
+    expect(await screen.findByText('无法打开设置。请从侧栏进入设置 → 模型。')).toBeTruthy()
   })
 })

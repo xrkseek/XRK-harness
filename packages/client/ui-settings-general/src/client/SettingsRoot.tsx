@@ -38,6 +38,14 @@ import { DesktopReleaseFooter } from './DesktopReleaseFooter.tsx'
 import css from './SettingsRoot.module.css'
 
 const RECOVERY_CONFIRMATION_MS = 2_000
+/** Exit fade window — keep in sync with settingsMaskOut / settingsPanelOut. */
+const EXIT_MS = 120
+
+/** Instant teardown when the user asked for less motion. */
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 /**
  * Sections opened from outside Settings (sidebar utility) — not listed in the
@@ -63,6 +71,8 @@ type PanelProps = {
   onClose: () => void
   /** Sidebar trigger — focus returns here when the panel unmounts. */
   openerRef: RefObject<HTMLElement | null>
+  /** Enter / exit motion latch (matches Modal `data-state`). */
+  state: 'open' | 'closing'
 }
 
 /**
@@ -99,7 +109,7 @@ function settingsHashTarget(hash: string): { section?: string } | null {
  * behind the dialog (same contract as OnboardingModal / OnboardingSurface).
  */
 function SettingsPanel({
-  navRows, allRows, renderSlot, activeId, onSelect, onClose, openerRef,
+  navRows, allRows, renderSlot, activeId, onSelect, onClose, openerRef, state,
 }: PanelProps) {
   const homeRow = activeId !== undefined && HOME_ONLY_SECTIONS.has(activeId)
     ? allRows.find(r => r.id === activeId)
@@ -176,8 +186,17 @@ function SettingsPanel({
   // the containing block for `position: fixed` and crush the panel to the
   // drawer width (~280px). Same escape hatch as Modal / ImageLightbox.
   return createPortal((
-    <div ref={overlayRef} className={css.overlay} role="presentation">
-      <div className={css.mask} aria-hidden="true" onClick={onClose} />
+    <div
+      ref={overlayRef}
+      className={css.overlay}
+      role="presentation"
+      data-state={state}
+    >
+      <div
+        className={css.mask}
+        aria-hidden="true"
+        onClick={state === 'open' ? onClose : undefined}
+      />
       <div
         className={clsx(css.panel, homeMode && css.homePanel)}
         role="dialog"
@@ -243,6 +262,8 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
     wide, reconnect, bindOpenSection, useConnectionState, useConnectionPhase, useSections, useOnboardingSteps, useHostVersion, useSessions, renderSlot, t,
   } = props
   const [open, setOpen] = useState(false)
+  // Keep the panel mounted through `closing` so exit motion can play (Modal parity).
+  const [phase, setPhase] = useState<'closed' | 'open' | 'closing'>('closed')
   const [activeId, setActiveId] = useState<string | undefined>(undefined)
   const [completedOnboarding, setCompletedOnboarding] = useState<ReadonlySet<string>>(() => new Set())
   const [showRecovery, setShowRecovery] = useState(false)
@@ -250,7 +271,6 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
 
   const close = useCallback(() => {
     setOpen(false)
-    setActiveId(undefined)
     // Drop a settings deep-link hash so remount / refresh does not reopen.
     if (settingsHashTarget(window.location.hash) !== null) {
       const url = new URL(window.location.href)
@@ -258,6 +278,23 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
       window.history.replaceState(null, '', `${url.pathname}${url.search}`)
     }
   }, [])
+
+  useEffect(() => {
+    if (open) {
+      setPhase('open')
+      return
+    }
+    setPhase((prev) => (prev === 'open' ? 'closing' : prev))
+  }, [open])
+
+  useEffect(() => {
+    if (phase !== 'closing') return
+    const timer = window.setTimeout(() => {
+      setPhase('closed')
+      setActiveId(undefined)
+    }, prefersReducedMotion() ? 0 : EXIT_MS)
+    return () => { window.clearTimeout(timer) }
+  }, [phase])
 
   const openSection = useCallback((id: string) => {
     setActiveId(id)
@@ -358,7 +395,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           type="button"
           className={clsx(css.trigger, !wide && css.rail)}
           aria-haspopup="dialog"
-          aria-expanded={open}
+          aria-expanded={phase !== 'closed'}
           // Always name the control: rail and wide icon-only (English collapse)
           // paint only the gear — visible「设置」still matches this label.
           aria-label={t('trigger')}
@@ -385,7 +422,7 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           ? <DesktopReleaseFooter t={t} hostVersion={hostVersion} />
           : null}
       </div>
-      {open && (
+      {phase !== 'closed' ? (
         <SettingsPanel
           navRows={navRows}
           allRows={rows}
@@ -394,8 +431,9 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           onSelect={setActiveId}
           onClose={close}
           openerRef={triggerRef}
+          state={phase === 'closing' ? 'closing' : 'open'}
         />
-      )}
+      ) : null}
       {/* Dialog chrome and `#root` inert ownership live inside each step's
           visible branch. A step still deciding (private facts loading)
           renders null, so nothing paints or blocks while it decides. */}

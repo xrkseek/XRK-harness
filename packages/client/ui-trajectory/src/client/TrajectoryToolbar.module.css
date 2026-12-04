@@ -110,7 +110,7 @@
   flex: none;
   width: 20px;
   height: 10px;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-alias-border-l2);
   transition: background-color 120ms var(--ds-ease-in-out);
 }

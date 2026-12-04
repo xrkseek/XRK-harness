@@ -212,13 +212,10 @@ function applyTheme(pref) {
 let ballScriptsPromise = null;
 
 function loadBallScripts() {
-  if (window.EmotionBall && window.EmotionBall.create) return Promise.resolve();
+  if (window.XrkBall && window.XrkBall.create) return Promise.resolve();
   if (ballScriptsPromise) return ballScriptsPromise;
   const files = [
-    "/presence/emotion-ball/rings.js",
-    "/presence/emotion-ball/emotions.js",
-    "/presence/emotion-ball/ball.js",
-    "/presence/emotion-ball/engine.js",
+    "/presence/xrk-ball/engine.js",
   ];
   ballScriptsPromise = files.reduce(
     (chain, src) =>
@@ -244,7 +241,7 @@ async function mountBalls() {
   const nodes = document.querySelectorAll("[data-ball]");
   if (!nodes.length) return;
   await loadBallScripts();
-  const create = window.EmotionBall && window.EmotionBall.create;
+  const create = window.XrkBall && window.XrkBall.create;
   if (!create) return;
   nodes.forEach((el) => {
     if (el._ball && el._ball.destroy) el._ball.destroy();

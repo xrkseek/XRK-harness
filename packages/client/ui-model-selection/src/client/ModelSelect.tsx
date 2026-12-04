@@ -22,7 +22,7 @@ import {
   ANCHORED_MEASURE_STYLE,
   ANCHORED_VIEWPORT_MARGIN,
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular,
-  IconWarningOutlineRegular, isComposingKeyboardEvent,
+  IconSettingsOutlineRegular, IconWarningOutlineRegular, isComposingKeyboardEvent,
   isTopEscapeLayer, popEscapeLayer, pushEscapeLayer,
   SHELL_KEYBOARD_ATTR, Toast,
   useAnchoredPosition,
@@ -34,6 +34,16 @@ import css from './ModelSelect.module.css'
 
 /** Which pane the dropdown shows: the two-row root or one drilled-in list. */
 type Pane = 'root' | 'model' | 'effort'
+
+/** Deep-link into Settings → Models via the ui-settings window bridge. */
+function openSettingsModels(): boolean {
+  const open = (window as Window & {
+    __xrkOpenSettings?: (sectionId?: string) => void
+  }).__xrkOpenSettings
+  if (typeof open !== 'function') return false
+  open('models')
+  return true
+}
 
 /** Prefer the Settings→Models CTA over raw Zod / Host dumps. */
 function formatModelsError(
@@ -669,6 +679,23 @@ export function ModelSelect(
               <div className={css.empty}>{t('empty.models')}</div>
             )}
           </>
+        )}
+
+        {(pane === 'root' || pane === 'model') && (
+          <button
+            type="button"
+            className={css.configure}
+            disabled={busy}
+            onClick={() => {
+              close()
+              if (openSettingsModels()) return
+              toastSeq.current += 1
+              setToast({ seq: toastSeq.current, text: t('error.settingsUnavailable') })
+            }}
+          >
+            <IconSettingsOutlineRegular size={16} className={css.configureIcon} />
+            <span>{t('action.configureModels')}</span>
+          </button>
         )}
 
         {pane === 'effort' && (

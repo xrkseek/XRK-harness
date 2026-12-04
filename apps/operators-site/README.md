@@ -17,7 +17,7 @@ Cloudflare **Pages 静态站**（与下载站 Worker `apps/site` **分开**）�
 
 **可以。** 复用下载站同源静态脚本：
 
-`public/presence/emotion-ball/{rings,emotions,ball,engine}.js`（[NOTICE.md](./public/presence/emotion-ball/NOTICE.md)）
+`public/presence/xrk-ball/engine.js`（[NOTICE.md](./public/presence/xrk-ball/NOTICE.md)）
 
 与产品壳 / `apps/site` 同契约：`EmotionBall.create(el, { emotion, idle, lite, shape, color, … })`。  
 装扮与体色**只活在站点展示层**——`team_export` 的 card/pack **不** round-trip appearance（见 `agent-member-card.ts`）。
@@ -100,4 +100,4 @@ GitHub 资产下载与下载站同款：**UTC+8 镜像加速优先 + GitHub 直�
 Cloudflare **Pages** (separate from the download **Worker** in `apps/site`).  
 UI + emotion balls here; pack/card bytes are **static GitHub / Pages assets** — AGT harness-download operators API is retired.
 
-Emotion-ball scripts are vendored under `public/presence/emotion-ball/` (same as `apps/site`). Pack layout: Face `agent-member-pack.ts`. Pages root = `apps/operators-site`, output = `public`, project name `xrk-operators`. Catalog is static `catalog.json` only (no live AGT hop).
+Seat Orb scripts are under `public/presence/xrk-ball/` (same as `apps/site`). Pack layout: Face `agent-member-pack.ts`. Pages root = `apps/operators-site`, output = `public`, project name `xrk-operators`. Catalog is static `catalog.json` only (no live AGT hop).

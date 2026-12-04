@@ -48,15 +48,20 @@ export function withBoundMemberLook(
  * Publish `host/workspace-changed` with live Team look on agent-home rows.
  * Session attach / rename / move must use this — a bare registry view would
  * wipe `boundMemberAppearance` and leave the 干员 pane showing only a folder.
+ *
+ * Always rehydrate sessionIds from the registry. Callers like Team appearance
+ * updates pass {@link FaceWorkspaceRegistry.findAgentHomeByMember} (no
+ * sessionIds); shipping `sessionIds: []` used to wipe client membership and
+ * leave a blank agent-home session stuck on the 「选择工作区」 hero.
  */
 export function publishWorkspaceChanged(
   runtime: FaceRuntime,
   row: FaceWorkspaceView | Omit<FaceWorkspaceView, "sessionIds">,
 ): void {
-  // findAgentHomeByMember returns the stored row without sessionIds; clients
-  // only need look/title refresh here — empty list is fine for that event.
-  const workspace: FaceWorkspaceView =
-    "sessionIds" in row ? row : { ...row, sessionIds: [] };
+  const hydrated = runtime.workspaces.peekView(row.workspaceId);
+  const workspace: FaceWorkspaceView = hydrated ?? (
+    "sessionIds" in row ? row : { ...row, sessionIds: [] }
+  );
   runtime.bus.publishHost({
     type: "host/workspace-changed",
     workspace: withBoundMemberLook(runtime, workspace),

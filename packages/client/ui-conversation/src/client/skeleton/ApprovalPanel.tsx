@@ -118,7 +118,7 @@ function ApprovalFlow({ pending, command, localized, t }: {
           )}
           {command !== undefined && <div className={css.command}>{command}</div>}
         </div>
-        <div className={css.actionRow}>
+        <div className={css.actionRow} aria-busy={answered || undefined}>
           <Button
             variant="outline"
             className={css.reject}
@@ -126,11 +126,11 @@ function ApprovalFlow({ pending, command, localized, t }: {
             data-cordis-decline=""
             onClick={() => { answer('rejected') }}
           >
-            {t('approval.reject')}
+            {answered ? t('approval.submitting') : t('approval.reject')}
           </Button>
           {pathOverreach && (
             <Button variant="outline" disabled={answered} onClick={() => { answer('whitelisted') }}>
-              {t('approval.whitelist')}
+              {answered ? t('approval.submitting') : t('approval.whitelist')}
             </Button>
           )}
           <Button
@@ -139,7 +139,7 @@ function ApprovalFlow({ pending, command, localized, t }: {
             data-cordis-approve=""
             onClick={() => { answer('allowed-once') }}
           >
-            {t('approval.allowOnce')}
+            {answered ? t('approval.submitting') : t('approval.allowOnce')}
           </Button>
         </div>
       </div>

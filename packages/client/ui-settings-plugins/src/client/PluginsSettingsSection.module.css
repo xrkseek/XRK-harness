@@ -89,7 +89,7 @@
   .tab {
     flex: none;
     padding: 8px 12px;
-    border-radius: 12px;
+    border-radius: var(--dsw-radius-lg, 10px);
     font-size: 14px;
     line-height: 22px;
     min-height: 40px;

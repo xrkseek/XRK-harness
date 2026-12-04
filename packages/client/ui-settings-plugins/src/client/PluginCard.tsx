@@ -138,6 +138,15 @@ export function PluginCard(props: PluginCardProps) {
               checked={master.checked}
               aria-label={master.label ?? title}
               disabled={switchDisabled}
+              title={
+                switchDisabled
+                  ? (documentLocked || master.disabled === true
+                    ? props.t('readOnly')
+                    : state.saving
+                      ? props.t('saving')
+                      : undefined)
+                  : undefined
+              }
               onCheckedChange={(next) => {
                 // Header switch is visible while the card is collapsed; Save is
                 // not. Staging alone would leave the Host off until the user

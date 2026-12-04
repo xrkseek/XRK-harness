@@ -7,7 +7,7 @@
   flex: none;
 }
 
-/* Same 28px circular hit target family as the composer's attach button. */
+/* Same 28px squared hit target as composer attach / mic (ZCode control). */
 .trigger {
   display: grid;
   place-items: center;
@@ -15,7 +15,7 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -59,7 +59,7 @@
   width: min(264px, calc(100vw - 32px - var(--ds-safe-h, 0px)));
   padding: 12px;
   border: 1px solid var(--dsw-alias-border-inverted);
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-xl, 12px);
   background: var(--dsw-specific-menu);
   box-shadow: var(--dsw-shadow-lv3);
   font-size: 12px;

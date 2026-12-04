@@ -20,7 +20,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 4px 10px;
-  border-radius: 999px;
+  /* Squared chip (ZCode: rounded-full only for deliberate pills/circles). */
+  border-radius: var(--dsw-radius-control, 8px);
   background: color-mix(in srgb, var(--dsw-alias-label-secondary) 12%, transparent);
   color: var(--dsw-alias-label-secondary);
   font: var(--dsw-font-xs-13);
@@ -38,7 +39,7 @@
   cursor: pointer;
   color: inherit;
   font: inherit;
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-control, 8px);
 }
 
 .hit:hover .version {

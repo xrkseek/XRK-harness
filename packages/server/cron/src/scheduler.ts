@@ -115,6 +115,9 @@ export function createCronScheduler(
     id: string,
     signal?: AbortSignal,
   ): Promise<CronRunResult> => {
+    // Pick up jobs.json edits (hand / smoke writes the file; in-memory store
+    // otherwise lags until the next ticker).
+    options.store.reload();
     const job = options.store.get(id);
     if (!job) {
       return { ok: false, output: "", error: `cron job not found: ${id}` };

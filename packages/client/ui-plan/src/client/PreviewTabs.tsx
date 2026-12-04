@@ -938,7 +938,13 @@ function StatusPanel({
 }) {
   const runningJobs = status.jobs.filter((j) => j.status === 'running')
   const liveSubs = status.subagents.live.filter((s) => s.activity === 'running')
-  const wiredIm = status.channels.im.filter((c) => c.wired !== 'bridge')
+  // Face inventory always lists IM discover stubs (bridge/stub/discover).
+  // Overview only surfaces connectors that are actually wired.
+  const wiredIm = status.channels.im.filter((c) => (
+    c.wired !== 'bridge'
+    && c.wired !== 'stub'
+    && c.wired !== 'discover'
+  ))
   // Status summary reads Face `session.status.timeline` only. Live
   // `contextTimeline` projection stays on the Context tab — merging it here
   // re-entered React #185 when the projection face churned under Status.
@@ -985,7 +991,8 @@ function StatusPanel({
     || badge === 'shallow'
     || badge === 'server'
     || status.subagents.live.length > 0
-    || status.subagents.graph.nodes.length > 0
+    || status.subagents.graph.edges.length > 0
+    || status.subagents.graph.nodes.some((n) => n.id !== status.sessionId)
   const turnActive = status.delivery.turnActive
   const queued = status.delivery.queued
   const steering = status.delivery.steering
@@ -1010,8 +1017,11 @@ function StatusPanel({
 
   // Hide empty / duplicate Status cards — the hero already carries health +
   // zero counts; only surface sections that have something to inspect.
+  // Lone root / observer nodes with no edges or live children are not a graph.
   const hasSubagentGraph =
-    status.subagents.graph.nodes.length > 0 || status.subagents.live.length > 0
+    status.subagents.live.length > 0
+    || status.subagents.graph.edges.length > 0
+    || status.subagents.graph.nodes.some((n) => n.id !== status.sessionId)
   const hasTeamTasks = status.teamTasks.length > 0
   const hasJobs = status.jobs.length > 0
   const hasDeliveryActivity =
@@ -1032,10 +1042,24 @@ function StatusPanel({
   const curatedMemoryPhase2Label = curatedMemory
     ? previewCuratedMemoryPhase2Label(curatedMemory.phase2, t)
     : ''
+  // Discover-stub IM / note alerts are Face inventory facts — keep them off
+  // Overview chrome; Settings → channels owns that detail.
+  const channelActionAlerts = status.channels.alerts.filter((a) => (
+    a.severity !== 'info'
+    && a.id !== 'im:discover-stubs'
+    && a.id !== 'channels:empty'
+    && a.id !== 'channels:note'
+  ))
+  const fleetHeroAlerts = status.fleet.alerts.filter((a) => (
+    a.severity !== 'info'
+    && a.id !== 'im:discover-stubs'
+    && a.id !== 'channels:empty'
+    && a.id !== 'channels:note'
+  ))
   const hasChannels =
     status.channels.process.length > 0
     || wiredIm.length > 0
-    || status.channels.alerts.length > 0
+    || channelActionAlerts.length > 0
   // Hero strip: at most three cells so a wrapped last row stays centered.
   // Prefer live activity (≤2), then always keep context total.
   type SummaryStat = { key: string; hot?: true; value: string; label: string }
@@ -1095,14 +1119,14 @@ function StatusPanel({
                 <span className={css.summaryHealth}>
                   {t(`preview.status.fleetHealth.${status.fleet.health}`)}
                 </span>
-                {status.fleet.alerts.length > 0
+                {fleetHeroAlerts.length > 0
                   ? (
                     <span
                       className={css.summaryAlert}
-                      data-severity={status.fleet.alerts[0]?.severity ?? undefined}
-                      title={status.fleet.alerts[0]?.message ?? undefined}
+                      data-severity={fleetHeroAlerts[0]?.severity ?? undefined}
+                      title={fleetHeroAlerts[0]?.message ?? undefined}
                     >
-                      {status.fleet.alerts[0]?.message}
+                      {fleetHeroAlerts[0]?.message}
                     </span>
                   )
                   : null}
@@ -1165,7 +1189,7 @@ function StatusPanel({
         label={t('preview.status.subagents')}
         title={t('preview.status.subagents')}
         signal={collapseSignal}
-        defaultOpen
+        defaultOpen={liveSubs.length > 0}
         meta={(
           <>
             {t('preview.status.subagentLiveMeta', {
@@ -1818,7 +1842,7 @@ function StatusPanel({
         defaultOpen={false}
         meta={t('preview.status.channelsMeta', {
           process: status.channels.process.length,
-          im: status.channels.im.length,
+          im: wiredIm.length,
           gateway: wiredIm.length > 0
             ? t('preview.status.channelsMetaGateway', { count: wiredIm.length })
             : '',
@@ -1838,13 +1862,10 @@ function StatusPanel({
                 </li>
               ))}
             </ul>
-        {status.channels.note.trim()
-          ? <p className={css.note} role="note">{status.channels.note.trim()}</p>
-          : null}
-        {status.channels.alerts.length > 0
+        {channelActionAlerts.length > 0
           ? (
             <ul className={css.itemList}>
-              {status.channels.alerts.slice(0, 6).map((alert) => (
+              {channelActionAlerts.slice(0, 6).map((alert) => (
                 <li key={alert.id} className={css.itemRow}>
                   <span className={css.itemTitle}>[{alert.severity}]</span>
                   <span className={css.itemMeta}>{alert.message}</span>
@@ -2377,7 +2398,7 @@ export function PreviewTabs({
     Boolean(delegatedOverview && !presenceRailCompact && delegateParentPaintChain.length > 1),
   )
   // Shared --xrk-delegate-stage from equal-track fit so L/R shrink together when
-  // Overview narrows (never leave a fixed 118px left ball while the right dies).
+  // Overview narrows (never leave a fixed stage left ball while the right dies).
   const delegatePairRef = useRef<HTMLDivElement>(null)
   const [delegateStagePx, setDelegateStagePx] = useState<number | undefined>()
   useLayoutEffect(() => {

@@ -157,7 +157,7 @@ docs/ 用法与契约教科书
 
 ## 致谢
 
-[Codex](https://github.com/openai/codex) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Emotion Ball](https://github.com/sam70361/aora-bot/tree/emotion-ball) — 见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
+[Codex](https://github.com/openai/codex) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — 见 [THIRD_PARTY.md](./THIRD_PARTY.md)。
 
 ## 许可证
 
@@ -318,7 +318,7 @@ More: [troubleshooting](./docs/troubleshooting.md).
 
 ## Acknowledgments
 
-[Codex](https://github.com/openai/codex) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) · [Emotion Ball](https://github.com/sam70361/aora-bot/tree/emotion-ball) — [THIRD_PARTY.md](./THIRD_PARTY.md).
+[Codex](https://github.com/openai/codex) · [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) — [THIRD_PARTY.md](./THIRD_PARTY.md).
 
 ## License
 

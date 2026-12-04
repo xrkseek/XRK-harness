@@ -9,7 +9,7 @@
   height: var(--ball-base);
   display: block;
   overflow: visible;
-  border-radius: 10px;
+  border-radius: var(--dsw-radius-lg, 10px);
   background:
     radial-gradient(
       ellipse 70% 60% at 50% 45%,
@@ -23,21 +23,21 @@
 .stage[data-compact] {
   --ball-base: 18px;
   --ball-size: 1;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: transparent;
 }
 
 /* Agent Team look preview — large enough to read shape / kit / face. */
 .stage[data-preview] {
   --ball-base: 72px;
-  border-radius: 12px;
+  border-radius: var(--dsw-radius-lg, 10px);
   flex: none;
 }
 
 @media (min-width: 641px) {
   .stage[data-preview] {
     --ball-base: 96px;
-    border-radius: 14px;
+    border-radius: var(--dsw-radius-lg, 10px);
   }
 }
 

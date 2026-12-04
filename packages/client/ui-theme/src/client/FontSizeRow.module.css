@@ -49,7 +49,7 @@
   justify-content: center;
   min-width: 72px;
   height: 36px;
-  border-radius: 18px;
+  border-radius: var(--dsw-radius-control, 8px);
   background: var(--dsw-alias-bg-module-platform);
 }
 

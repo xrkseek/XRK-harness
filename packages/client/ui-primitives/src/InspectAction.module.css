@@ -11,7 +11,7 @@
   margin: 4px 0 2px 4px;
   padding: 2px 8px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
+  border-radius: var(--dsw-radius-control, 8px);
   /* Base background, not bg-overlay: overlay reads too heavy for a quiet
      in-flow affordance over terminal / code surfaces. */
   background: var(--dsw-alias-bg-base);
@@ -41,7 +41,7 @@
 
 .root:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
 }
 
 @media (prefers-reduced-motion: reduce) {
