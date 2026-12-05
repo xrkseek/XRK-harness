@@ -3,7 +3,8 @@ import type {
   SessionId, SessionListState, SessionSummary, WorkspaceId, WorkspaceView,
 } from '@xrkseek/client-runtime/client'
 import {
-  deriveFlat, deriveGroups, deriveSearchResults, workspaceLabel, relativeTime,
+  deriveFlat, deriveGroups, deriveSearchResults, localSearchRank, searchTokens,
+  workspaceLabel, relativeTime,
   UNGROUPED_KEY, UNGROUPED_LABEL,
 } from '../src/client/tree.ts'
 import { createWorkspaceViewStore } from '../src/client/stores.ts'
@@ -342,13 +343,14 @@ describe('deriveFlat', () => {
     expect(deriveFlat(list(kept, gone), archived('gone')).map(row => row.id)).toEqual([kept.id])
   })
 
-  it('leads pinned sessions in Face pin order (newest first)', () => {
+  it('leads pinned sessions in Face pin order (earlier pins first; new pins append)', () => {
     const older = summary('older', 30)
     const newer = summary('newer', 20)
     const unpinned = summary('unpinned', 40)
-    const pinned = [sid('newer'), sid('older')]
+    // Face appends: first pin stays ahead of a later pin.
+    const pinned = [sid('older'), sid('newer')]
     const rows = deriveFlat(list(older, newer, unpinned), noArchive, 'hidden', pinned)
-    expect(rows.map(row => row.id)).toEqual([sid('newer'), sid('older'), sid('unpinned')])
+    expect(rows.map(row => row.id)).toEqual([sid('older'), sid('newer'), sid('unpinned')])
     expect(rows.map(row => row.pinned)).toEqual([true, true, false])
 
     const groups = deriveGroups(
@@ -360,7 +362,7 @@ describe('deriveFlat', () => {
       pinned,
     )
     expect(groups[0]!.sessions.map(session => session.id)).toEqual([
-      sid('newer'), sid('older'), sid('unpinned'),
+      sid('older'), sid('newer'), sid('unpinned'),
     ])
   })
 })
@@ -502,6 +504,55 @@ describe('deriveSearchResults', () => {
     expect(backendMore.hasMore).toBe(true)
     expect(deriveSearchResults(list(), [], '  ', noArchive, { items: [], hasMore: true }, 3))
       .toEqual({ items: [], hasMore: false })
+  })
+
+  it('AND-matches whitespace tokens and ranks title prefix above workspace hits', () => {
+    expect(searchTokens('  Foo   Bar ')).toEqual(['foo', 'bar'])
+    expect(localSearchRank('Foo Bar Plan', 'Other', undefined, ['foo', 'bar'])).toBeGreaterThan(
+      localSearchRank('Ordinary', 'Foo Bar Room', undefined, ['foo', 'bar'])!,
+    )
+    const titleHit = summary('title-hit', 10)
+    titleHit.displayTitle = 'Foo Bar Plan'
+    const workspaceHit = summary('ws-hit', 20)
+    workspaceHit.displayTitle = 'Ordinary'
+    const sidelineHit = summary('side-hit', 30)
+    sidelineHit.displayTitle = 'Quiet'
+    sidelineHit.sideline = 'Foo Bar tip'
+    const miss = summary('miss', 40)
+    miss.displayTitle = 'Foo only'
+    const result = deriveSearchResults(
+      list(titleHit, workspaceHit, sidelineHit, miss),
+      [
+        workspace('a', ['title-hit'], 'Alpha'),
+        workspace('b', ['ws-hit'], 'Foo Bar Room'),
+        workspace('c', ['side-hit', 'miss'], 'Gamma'),
+      ],
+      'foo bar',
+      noArchive,
+      { items: [], hasMore: false },
+      10,
+    )
+    expect(result.items.map(item => item.id)).toEqual([titleHit.id, workspaceHit.id, sidelineHit.id])
+  })
+
+  it('scopes results to the provided session set (agent pane)', () => {
+    const agent = summary('agent-session', 10)
+    agent.displayTitle = 'Needle'
+    const project = summary('project-session', 20)
+    project.displayTitle = 'Needle'
+    // Agent pane only passes agent homes into `workspaces`; scope still drops
+    // title/content hits that belong to other sessions (project pane).
+    const result = deriveSearchResults(
+      list(agent, project),
+      [workspace('agent-home', ['agent-session'], '施工员')],
+      'needle',
+      noArchive,
+      { items: [{ sessionId: project.id, snippet: 'needle body' }], hasMore: false },
+      10,
+      'hidden',
+      { scopeSessionIds: new Set([agent.id]) },
+    )
+    expect(result.items.map(item => item.id)).toEqual([agent.id])
   })
 })
 

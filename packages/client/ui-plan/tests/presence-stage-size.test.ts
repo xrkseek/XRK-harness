@@ -15,6 +15,21 @@ describe('resolvePresenceStageSize', () => {
     })).toBe(1)
   })
 
+  it('composer-floor compact still honors 干员团队 size', () => {
+    expect(resolvePresenceStageSize({
+      compact: true,
+      honorSize: true,
+      memberLook: undefined,
+      bossSize: 1.16,
+    })).toBe(1.16)
+    expect(resolvePresenceStageSize({
+      compact: true,
+      honorSize: true,
+      memberLook: { size: 0.86 },
+      bossSize: 1.2,
+    })).toBe(0.86)
+  })
+
   it('boss seat (no memberLook) uses Settings ui-presence.size', () => {
     expect(resolvePresenceStageSize({
       compact: false,

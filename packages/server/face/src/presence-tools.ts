@@ -84,8 +84,21 @@ export function bindPresenceTools(
         return { content: "presence_set: emotionId required", isError: true };
       }
 
+      const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
+
       if (rawId.toLowerCase() === "auto") {
         runtime.presence.clear(sessionId);
+        // Keep durable 支线 caption; only drop the mood so the ball can sleep.
+        const prev = runtime.sessionThreads.bindOf(workspaceId, sessionId);
+        if (prev) {
+          runtime.sessionThreads.setSideline(
+            workspaceId,
+            sessionId,
+            prev.sideline ?? "",
+            { emotionId: null },
+          );
+          publishSessionThread(runtime, workspaceId, sessionId);
+        }
         return {
           content: JSON.stringify({
             sessionId,
@@ -107,13 +120,14 @@ export function bindPresenceTools(
         emotionId: rawId,
         ...(tips ? { tips } : {}),
       });
-      if (tips) {
-        const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
-        if (runtime.sessionThreads.bindOf(workspaceId, sessionId)) {
-          runtime.sessionThreads.setSideline(workspaceId, sessionId, tips);
-        }
-        publishSessionThread(runtime, workspaceId, sessionId);
-      }
+      // Persist mood + 支线 together. Process sticky alone dies on Host restart
+      // and left a sleeping floor ball under a live sidebar caption.
+      const prev = runtime.sessionThreads.bindOf(workspaceId, sessionId);
+      const caption = tips ?? prev?.sideline ?? "";
+      runtime.sessionThreads.setSideline(workspaceId, sessionId, caption, {
+        emotionId: rawId,
+      });
+      publishSessionThread(runtime, workspaceId, sessionId);
       return {
         content: JSON.stringify({
           sessionId,

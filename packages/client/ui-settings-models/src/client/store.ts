@@ -53,6 +53,8 @@ export interface DefaultModelOption {
 export interface DefaultModelSelection {
   readonly provider: string
   readonly model: string
+  /** Durable default thinking intensity for new sessions. */
+  readonly reasoningEffort?: string
 }
 
 /** Encode a catalog route as the select value. */
@@ -69,11 +71,22 @@ export function parseDefaultModelRoute(value: string): DefaultModelSelection | u
 
 function selectionFromNamespace(view: SettingsNamespaceView | undefined): DefaultModelSelection | null {
   if (view === undefined || view.value === null || typeof view.value !== 'object') return null
-  const raw = view.value as { provider?: unknown; model?: unknown }
+  const raw = view.value as {
+    provider?: unknown
+    model?: unknown
+    reasoningEffort?: unknown
+  }
   const provider = typeof raw.provider === 'string' ? raw.provider.trim() : ''
   const model = typeof raw.model === 'string' ? raw.model.trim() : ''
   if (!provider || !model) return null
-  return { provider, model }
+  const reasoningEffort = typeof raw.reasoningEffort === 'string'
+    ? raw.reasoningEffort.trim()
+    : ''
+  return {
+    provider,
+    model,
+    ...(reasoningEffort.length > 0 ? { reasoningEffort } : {}),
+  }
 }
 
 function optionsFromCatalog(
@@ -169,6 +182,8 @@ export interface ModelsSettingsState {
   defaultModelRevision: number
   /** Catalog rows for the default-model select. */
   defaultModelOptions: readonly DefaultModelOption[]
+  /** Last successful `llm.models` groups (effort menus for the default card). */
+  catalogGroups: readonly ModelProviderGroup[]
 }
 
 /**
@@ -232,6 +247,7 @@ export class ModelsSettingsStore {
     defaultModelOverridden: false,
     defaultModelRevision: 0,
     defaultModelOptions: [],
+    catalogGroups: [],
   })
 
   /** Latest load wins; an older response never overwrites a newer one. */
@@ -344,12 +360,14 @@ export class ModelsSettingsStore {
       const sameSelection = soft
         && s.defaultModel?.provider === defaultModel?.provider
         && s.defaultModel?.model === defaultModel?.model
+        && s.defaultModel?.reasoningEffort === defaultModel?.reasoningEffort
         && s.defaultModelOverridden === defaultModelOverridden
         && s.defaultModelRevision === (defaultNs?.revision ?? 0)
         && (
           sameDefaultModelOptions(s.defaultModelOptions, nextOptions)
           || sameDefaultModelOptionSet(s.defaultModelOptions, nextOptions)
         )
+      s.catalogGroups = catalogGroups
       if (!sameSelection) {
         s.defaultModel = defaultModel
         s.defaultModelOverridden = defaultModelOverridden
@@ -366,6 +384,7 @@ export class ModelsSettingsStore {
    */
   async setDefaultModel(selection: DefaultModelSelection): Promise<string | undefined> {
     const snap = this.store.getSnapshot()
+    const effort = selection.reasoningEffort?.trim() ?? ''
     try {
       const response = await this.api.settings.mutate({
         ns: AGENT_DEFAULT_MODEL_NS,
@@ -373,6 +392,9 @@ export class ModelsSettingsStore {
         ops: [
           { op: 'set', path: ['provider'], value: selection.provider },
           { op: 'set', path: ['model'], value: selection.model },
+          effort.length > 0
+            ? { op: 'set', path: ['reasoningEffort'], value: effort }
+            : { op: 'unset', path: ['reasoningEffort'] },
         ],
       })
       if (!response.result.ok) return response.result.error.message

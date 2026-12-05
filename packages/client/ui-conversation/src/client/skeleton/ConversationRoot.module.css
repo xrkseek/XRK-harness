@@ -76,9 +76,8 @@
 .header {
   position: relative;
   flex: none;
-  /* Top 16px + titleRow 32px: PresenceDock chip is 48px absolute-centered on
-     the titleRow, so pad must clear chipHeight/2 − titleRow/2 (=8) plus ~8 air. */
-  padding: 16px 28px 0 12px;
+  /* Presence chip moved to the composer floor — title row only needs light air. */
+  padding: 10px 28px 0 12px;
   border-bottom: 1px solid transparent;
   /* Name `xrk-conversation-header` + type live in containers.css on
      [data-conversation-header]. Do not set container-name here (hash overwrite).
@@ -310,13 +309,13 @@
   transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Selected tab rides business primary (sunflower ochre), not ink brand. */
+/* Selected tab rides shell accent (sunflower), not semantic business blue. */
 .tabActive {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 .tabActive::after {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
   transform: scaleX(1);
 }
 
@@ -363,9 +362,12 @@
      .root variables above so takeover siblings match the stack. */
   --dsh-composer-stack-gap: 6px;
 
+  position: relative; /* PresenceDock composer-floor chip anchors here. */
   display: flex;
   flex-direction: column;
   gap: var(--dsh-composer-stack-gap);
+  /* Floor presence bubble sits above the ball into the transcript band. */
+  overflow: visible;
 }
 
 /* Common seat for the composer chain (fallback + elected overlay siblings). */
@@ -442,6 +444,28 @@
   left: calc(50% + var(--dsh-chat-content-width) / 2 + var(--dsh-chat-width-handle-inset));
 }
 
+/* Idle: no always-on hairline (too loud in the transcript). Hover/drag still
+   shows the short pointer-following core via ::after. */
+.widthHandle::before {
+  content: '';
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  width: 1px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 35%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.widthHandle[data-side='left']::before {
+  right: calc(var(--dsh-chat-width-line-in-strip) + 1px);
+}
+
+.widthHandle[data-side='right']::before {
+  left: calc(var(--dsh-chat-width-line-in-strip) + 1px);
+}
+
 /* The glow: a short 3px bar riding the pointer's Y, inset 16px outward from
    the strip's inner edge (40px from the content column),
    not a full-height rule — a 24px solid core centered on the pointer
@@ -476,6 +500,11 @@
 .widthHandle:hover::after,
 .widthHandle[data-dragging]::after {
   opacity: 1;
+}
+
+.widthHandle:hover::before,
+.widthHandle[data-dragging]::before {
+  opacity: 0;
 }
 
 /* Views that elect a composer overlay (trajectory etc.) own their full-bleed
@@ -528,6 +557,13 @@
      gutter moves the input card sideways by the bar's width whenever the two
      differ ([decision](../../../../../../.agents/notes/implemented/bug-fix/2026-08-04-composer-tab-gutter-reservation.md)). */
   scrollbar-gutter: stable;
+}
+
+/* Packaged phone chrome can be wider than 767px (Flutter WebView). Drop the
+ * desktop stable gutter there too — media-only would leave an 8px empty band. */
+:global(html[data-xrk-layout-phone]) .scrollBody {
+  scrollbar-gutter: auto;
+  overscroll-behavior-y: contain;
 }
 
 .root[data-phase='active'] .viewArea {
@@ -618,27 +654,23 @@
 .composerHero {
   position: relative; /* .heroGlow positioning context */
   align-self: center;
-  /* figma 75:8208 drew 12 between all three rows; the workspace row now sits
-     8 above the card (its margin-top restores 12 under the hero chrome). */
-  gap: 8px;
-  /* Foot inside the centered box floats the stack a bit above true center. */
-  padding-bottom: 32px;
+  /* Light tuck under the softly faded last week (31 still readable). */
+  --dsh-hero-cal-overlap: 28px;
+  gap: 0;
+  padding-bottom: 14px;
   /* Card cap + both clearances: the hero input card lands at exactly the same
      width as the docked composer at every viewport. */
   width: min(calc(var(--dsh-composer-card-max-width) + 2 * var(--dsh-composer-side-clearance)), 100%);
   z-index: 1;
 }
 
-/* Blue backdrop ellipse (figma 313:14109), centered on the input card: the
-   card's resting center sits ~92px above the stack bottom (32 foot pad +
-   half of the ~120px two-row card); width tracks the card (glow asset 1051
-   vs design card 776) so blur scales in userSpace with it. z-index -1 keeps
-   it behind the in-flow hero content inside this stacking context. */
+/* Soft sunflower wash behind the input — micro-highlight, not a heavy halo. */
 .heroGlow {
   position: absolute;
   left: 50%;
-  bottom: 92px;
+  bottom: 90px;
   z-index: -1;
+  /* Track the card width so the blur scales with the composer (figma 1051/776). */
   width: calc(100% * 1051 / 776);
   aspect-ratio: 1051 / 468;
   transform: translate(-50%, 50%);
@@ -654,8 +686,8 @@
 
 .heroAccessHint {
   margin: 0;
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 11px;
+  line-height: 15px;
   color: var(--dsw-alias-label-tertiary);
   text-align: center;
 }
@@ -663,12 +695,9 @@
 .heroWorkspaceRow {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   min-width: 0;
-  margin-top: 4px;
-  /* figma drew px 8; nudged +12 so the chip's folder glyph lines up closer to
-     the card's inner controls below. */
-  padding-left: 20px;
 }
 
 /* Hero: the composer sits inside the session scroll body; center there so
@@ -698,6 +727,18 @@
     --dsh-composer-text-max-height: min(22vh, 140px);
   }
 
+  .heroAccessHint {
+    font-size: 10px;
+    line-height: 14px;
+    max-width: 260px;
+  }
+
+  .composerHero {
+    --dsh-hero-cal-overlap: 26px;
+    padding-bottom: 10px;
+    gap: 0;
+  }
+
   .widthHandle {
     display: none;
   }
@@ -716,6 +757,8 @@
   }
 
   .scrollBody {
+    /* Classic `stable` gutter is an 8px desktop band; phone hairline must not
+       reserve that empty strip beside the transcript. */
     scrollbar-gutter: auto;
     overscroll-behavior-y: contain;
   }
@@ -762,9 +805,11 @@
   /* Bottom safe-area lives on InputBar only — avoid stacking with composerSeat. */
 
   .crumb {
-    /* Tighter left chrome frees title — let crumbs use a bit more width. */
+    /* Tighter left chrome frees title — let crumbs use a bit more width.
+       Asymmetric inline pad: hug phoneChrome on the start, keep end hit air. */
     max-width: min(160px, 44vw);
     min-height: 40px;
+    padding: 4px 8px 4px 2px;
     touch-action: manipulation;
   }
 
@@ -791,9 +836,11 @@
     gap: 8px;
     margin-top: 2px;
     /* Optical align 「对」 with the 16px hamburger glyph inside .phoneMenu
-       (chrome left 6 + (36−16)/2 = 16). Bare glyphs at chrome's outer 6px
-       read as flush against the screen even though the chip itself is fine. */
-    padding-left: max(16px, calc(env(safe-area-inset-left, 0px) + 10px));
+       (edge + (btn−16)/2). Bare glyphs at chrome's outer edge read flush. */
+    padding-left: calc(
+      var(--xrk-phone-chrome-edge, max(6px, env(safe-area-inset-left, 0px), var(--ds-safe-left, 0px)))
+      + (var(--xrk-phone-chrome-btn, 36px) - 16px) / 2
+    );
     overflow-x: auto;
     overscroll-behavior-x: contain;
     -webkit-overflow-scrolling: touch;
@@ -813,17 +860,37 @@
   }
 
   .titleRow {
-    /* Blank / no Status: phoneChrome = menu only (6 + 36 + 4). */
+    /* Clear AppFrame .phoneChrome via shared --xrk-phone-title-inset
+       (frame[data-phone] owns the formula; status stamp widens it). */
     min-height: 40px;
-    padding-left: max(50px, calc(env(safe-area-inset-left, 0px) + 46px));
-  }
-
-  /* Settled: menu | ball | 概况 → 6+36+4+36+4+36 = 122, +4 air. */
-  :global(html[data-xrk-layout-status]) .titleRow {
-    padding-left: max(126px, calc(env(safe-area-inset-left, 0px) + 122px));
+    padding-left: var(
+      --xrk-phone-title-inset,
+      calc(
+        max(6px, env(safe-area-inset-left, 0px), var(--ds-safe-left, 0px))
+        + 36px
+        + 2px
+      )
+    );
   }
 
   .headerActions {
     gap: 4px;
   }
+}
+
+/* Packaged phone chrome can be wider than 767px — same title clearance. */
+:global(html[data-xrk-layout-phone]) .titleRow {
+  min-height: 40px;
+  padding-left: var(
+    --xrk-phone-title-inset,
+    calc(
+      max(6px, env(safe-area-inset-left, 0px), var(--ds-safe-left, 0px))
+      + 36px
+      + 2px
+    )
+  );
+}
+
+:global(html[data-xrk-layout-phone]) .crumb {
+  padding: 4px 8px 4px 2px;
 }

@@ -3,6 +3,35 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { FaceWorkspaceRegistry } from "../src/workspace-registry.js";
+import { XIANGYANG_WORKSPACE_ID } from "../src/xiangyang-workspace.js";
+
+describe("FaceWorkspaceRegistry pin append order", () => {
+  it("appends session pins below earlier pins instead of leaping to slot 0", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-ws-pin-sess-"));
+    const reg = new FaceWorkspaceRegistry(root);
+    const { workspace } = reg.create(path.join(root, "proj"));
+    reg.attachSession("sess_a", workspace.workspaceId);
+    reg.attachSession("sess_b", workspace.workspaceId);
+
+    expect(reg.pinSession("sess_a").pinnedSessionIds).toEqual(["sess_a"]);
+    expect(reg.pinSession("sess_b").pinnedSessionIds).toEqual(["sess_a", "sess_b"]);
+    // Re-pin moves to the end (still append), does not invent a new lead.
+    expect(reg.pinSession("sess_a").pinnedSessionIds).toEqual(["sess_b", "sess_a"]);
+  });
+
+  it("appends workspace pins so an earlier pin (向阳) keeps first", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-ws-pin-ws-"));
+    const reg = new FaceWorkspaceRegistry(root);
+    const { workspace } = reg.create(path.join(root, "proj"));
+
+    expect(reg.pinWorkspace(XIANGYANG_WORKSPACE_ID)).toEqual([XIANGYANG_WORKSPACE_ID]);
+    expect(reg.pinWorkspace(workspace.workspaceId)).toEqual([
+      XIANGYANG_WORKSPACE_ID,
+      workspace.workspaceId,
+    ]);
+    expect(reg.displayOrder()[0]).toBe(XIANGYANG_WORKSPACE_ID);
+  });
+});
 
 describe("FaceWorkspaceRegistry forgetAbsent", () => {
   it("scrubs sessionOrder ghosts even when membership is already gone", async () => {

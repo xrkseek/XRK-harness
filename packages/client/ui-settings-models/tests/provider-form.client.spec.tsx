@@ -9,6 +9,7 @@ import { ModelsSection, providerCopy } from '../src/client/ModelsSection.tsx'
 import type { ModelsSectionInjected } from '../src/client/ModelsSection.tsx'
 import { CustomProviderCard } from '../src/client/CustomProviderCard.tsx'
 import { formatCapacity, parseCapacity } from '../src/client/DeepSeekModelsEditor.tsx'
+import { ProviderEditor } from '../src/client/ProviderEditor.tsx'
 import { resetProviderFormSessionForTests } from '../src/client/provider-form-session.ts'
 import { ModelsSettingsStore, deriveKeyRef, protocolChoices } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'
@@ -19,6 +20,17 @@ afterEach(() => {
 })
 
 const t: ModelsSectionInjected['t'] = key => en[key]
+
+/** Open a FieldChoiceMenu and pick one option by its visible label. */
+function pickChoice(ariaLabel: string, optionLabel: string): void {
+  fireEvent.click(screen.getByLabelText(ariaLabel))
+  fireEvent.click(screen.getByRole('menuitem', { name: optionLabel }))
+}
+
+/** Closed-trigger text of a FieldChoiceMenu. */
+function choiceText(ariaLabel: string): string {
+  return (screen.getByLabelText(ariaLabel).textContent ?? '').trim()
+}
 
 const PROTOCOLS = ['openai-completions', 'openai-responses', 'anthropic-messages']
 
@@ -162,6 +174,10 @@ function openEditor(provider: string): void {
   fireEvent.click(within_(row, en.edit))
   const summary = document.querySelector('summary')
   if (summary === null) throw new Error('no customized fold')
+  const details = summary.closest('details')
+  // Declared (custom) providers start with the fold open — clicking again
+  // would close it and hide the fields the assertions need.
+  if (details instanceof HTMLDetailsElement && details.open) return
   fireEvent.click(summary)
 }
 
@@ -489,8 +505,10 @@ describe('endpoint interrogation', () => {
 
     fireEvent.click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
-    // Every discovered model starts checked; deselect before adopting if needed.
+    // Configured ids start unchecked; only fresh ones are pre-checked.
     const boxes = [...document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    expect(boxes.map(box => box.checked)).toEqual([false, true])
+    fireEvent.click(screen.getByText(en.fetchSelectAll))
     expect(boxes.map(box => box.checked)).toEqual([true, true])
     fireEvent.click(screen.getByText(en.fetchDeselectAll))
     expect(boxes.map(box => box.checked)).toEqual([false, false])
@@ -691,7 +709,7 @@ describe('endpoint interrogation', () => {
 
     fireEvent.click(screen.getByText(en.fetchModels))
 
-    await screen.findByText(/answered 401; check the API key/)
+    await screen.findByText(en.fetchAuthFailed)
     // The failure is a detour, not a dead end: hand-entry is still offered.
     expect(screen.getByRole('button', { name: en.addModel })).toBeTruthy()
   })
@@ -841,6 +859,8 @@ describe('endpoint interrogation', () => {
 
     fireEvent.click(screen.getByText(en.fetchModels))
     await screen.findByText(en.fetchTitle)
+    // Both ids are already configured → start unchecked; re-check before adopt.
+    fireEvent.click(screen.getByText(en.fetchSelectAll))
     fireEvent.click(screen.getByText(en.fetchAdopt))
     fireEvent.click(screen.getByText(en.apply))
 
@@ -927,12 +947,28 @@ describe('provider rows', () => {
 })
 
 describe('hand-declared providers', () => {
+  /** Gate / single-row write tests start empty; product starters are separate. */
+  const emptyDeclareDraft = {
+    route: '',
+    displayName: '',
+    baseURL: '',
+    proxy: '',
+    protocol: 'openai-completions',
+    keyDraft: '',
+    models: [] as { id: string; name?: string }[],
+  }
+
   function mountCard(
     overrides: Partial<Parameters<typeof CustomProviderCard>[0]> = {},
     wire: Parameters<typeof scriptedFace>[0] = {},
   ) {
     const scripted = scriptedFace(wire)
     const onClose = vi.fn()
+    const { restoreDraft, ...rest } = overrides
+    // Omitted → empty (legacy assertions). `restoreDraft: undefined` → product starters.
+    const draftProp = Object.prototype.hasOwnProperty.call(overrides, 'restoreDraft')
+      ? restoreDraft
+      : emptyDeclareDraft
     render(
       <CustomProviderCard
         taken={['openai']}
@@ -942,7 +978,8 @@ describe('hand-declared providers', () => {
         t={t}
         readOnly={false}
         onClose={onClose}
-        {...overrides}
+        {...(draftProp !== undefined ? { restoreDraft: draftProp } : {})}
+        {...rest}
       />,
     )
     return { ...scripted, onClose }
@@ -982,17 +1019,35 @@ describe('hand-declared providers', () => {
     expect(set).toHaveBeenCalledWith({ ref: 'ACME_GATEWAY_API_KEY', value: 'gw-key' })
   })
 
+  it('seeds gateway starter models so a key-only create is not the default path', () => {
+    mountCard({ restoreDraft: undefined })
+    expect(screen.getByText(en.customModelsHint)).toBeTruthy()
+    expect(screen.getByLabelText(`${en.modelId} 1`)).toHaveProperty(
+      'value',
+      'deepseek/deepseek-v4.1-flash',
+    )
+    expect(screen.getByLabelText(`${en.modelName} 1`)).toHaveProperty(
+      'value',
+      'DeepSeek V4.1 Flash',
+    )
+    expect(screen.getByLabelText(`${en.modelId} 6`)).toHaveProperty(
+      'value',
+      'stealth/glyph-cluster:free',
+    )
+  })
+
   it('scopes each card to fields a provider can actually own', async () => {
     // Reasoning effort is a per-MODEL capability and the
     // models under one provider disagree about it, so a provider-scoped
     // control could only be set to a value some of them reject — which would
     // take the whole provider out of the picker. The composer's model picker
     // owns the choice, and a switch there records provider+model+effort together.
-    const fields = () => [...document.querySelectorAll('input,select')]
+    const fields = () => [...document.querySelectorAll('input,button[aria-haspopup="menu"]')]
       .map(el => el.getAttribute('aria-label')).filter(Boolean)
 
     mountCard()
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
+    // Models sit above the key so starter / hand-added ids are not buried.
     expect(fields()).toEqual([
       en.customRoute, en.customDisplayName, en.baseUrl, en.proxy, en.customApi, en.keyInput,
     ])
@@ -1007,12 +1062,15 @@ describe('hand-declared providers', () => {
     cleanup()
 
     // A hand-declared route named its own protocol at creation, so editing it
-    // reaches the same field the create card asked for.
+    // reaches the same field the create card asked for — fold starts open.
     await mountSection({
       providers: { 'acme-gateway': { api: 'openai-completions', baseURL: 'https://gateway.acme.example/v1' } },
       declaredRoutes: ['acme-gateway'],
     })
     openEditor('acme-gateway')
+    const declaredDetails = document.querySelector('details')
+    expect(declaredDetails).toBeInstanceOf(HTMLDetailsElement)
+    expect((declaredDetails as HTMLDetailsElement).open).toBe(true)
     expect(fields()).toEqual([en.keyInput, en.customDisplayName, en.baseUrl, en.proxy, en.customApi])
   })
 
@@ -1118,9 +1176,8 @@ describe('hand-declared providers', () => {
     })
     openEditor('acme-gateway')
 
-    const protocol = screen.getByLabelText<HTMLSelectElement>(en.customApi)
-    expect(protocol.value).toBe('openai-completions')
-    fireEvent.change(protocol, { target: { value: 'anthropic-messages' } })
+    expect(choiceText(en.customApi)).toBe('openai-completions')
+    pickChoice(en.customApi, 'anthropic-messages')
     fireEvent.click(screen.getByText(en.apply))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledTimes(1) })
@@ -1143,7 +1200,7 @@ describe('hand-declared providers', () => {
     })
     openEditor('acme-gateway')
 
-    expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
+    expect(choiceText(en.customApi)).toBe(en.customApiUnset)
   })
 
   it('retries only the key after the profile landed, and reports the provider on cancel', async () => {
@@ -1472,7 +1529,7 @@ describe('hand-declared providers', () => {
 
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.change(screen.getByLabelText(en.customApi), { target: { value: 'anthropic-messages' } })
+    pickChoice(en.customApi, 'anthropic-messages')
     fireEvent.click(screen.getByRole('button', { name: en.addModel }))
     fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
     fireEvent.click(screen.getByText(en.create))
@@ -1490,8 +1547,13 @@ describe('hand-declared providers', () => {
   })
 
   it('offers no protocol when the namespace declares none', () => {
-    mountCard({ protocols: [] })
-    expect(screen.getByLabelText<HTMLSelectElement>(en.customApi).value).toBe('')
+    mountCard({
+      protocols: [],
+      restoreDraft: { ...emptyDeclareDraft, protocol: '' },
+    })
+    expect(choiceText(en.customApi)).toBe('—')
+    fireEvent.click(screen.getByLabelText(en.customApi))
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0)
   })
 
   it('closes without writing on cancel, and honors a read-only deployment', () => {
@@ -1504,6 +1566,30 @@ describe('hand-declared providers', () => {
     mountCard({ readOnly: true })
     expect(screen.getByLabelText<HTMLInputElement>(en.customRoute).disabled).toBe(true)
     expect(buttonNamed(en.create).disabled).toBe(true)
+  })
+
+  it('opens 自定义设置 by default on catalog Add provider', () => {
+    // SiliconFlow-style add (hideTitle): key alone looked finished while
+    // models/base URL stayed folded shut.
+    const scripted = scriptedFace({ providers: { openai: { apiKeyEnv: 'OPENAI_API_KEY' } } })
+    const onClose = vi.fn()
+    render(
+      <ProviderEditor
+        provider="siliconflow"
+        displayName="SiliconFlow (China)"
+        hideTitle
+        namespace={scripted.namespace}
+        settingsPath={['providers', 'siliconflow']}
+        api={scripted.face as never}
+        t={t}
+        readOnly={false}
+        onClose={onClose}
+      />,
+    )
+    const details = document.querySelector('details')
+    expect(details).toBeInstanceOf(HTMLDetailsElement)
+    expect((details as HTMLDetailsElement).open).toBe(true)
+    expect(screen.getByLabelText(en.baseUrl)).toBeTruthy()
   })
 
   it('closes the create card when an existing row is opened for editing', async () => {
@@ -1739,8 +1825,8 @@ describe('API key field', () => {
     fireEvent.click(screen.getByRole('button', { name: en.customAdd }))
     fireEvent.change(screen.getByLabelText(en.customRoute), { target: { value: 'acme' } })
     fireEvent.change(screen.getByLabelText(en.baseUrl), { target: { value: 'https://acme.test/v1' } })
-    fireEvent.click(screen.getByRole('button', { name: en.addModel }))
-    fireEvent.change(screen.getByLabelText(`${en.modelId} 1`), { target: { value: 'm' } })
+    // Section declare seeds starter models — do not addModel (empty row blocks create).
+    expect(screen.getByLabelText(`${en.modelId} 1`)).toBeTruthy()
     fireEvent.click(screen.getByText(en.create))
 
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })

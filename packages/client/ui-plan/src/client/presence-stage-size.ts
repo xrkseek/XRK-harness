@@ -21,12 +21,17 @@ function pairBalancedSize(raw: number): number {
 
 export function resolvePresenceStageSize(options: {
   readonly compact: boolean
+  /**
+   * Compact seats normally freeze at 1× (rail / phone icon). Composer-floor
+   * still honors 干员团队 `ui-presence.size` / member appearance.size.
+   */
+  readonly honorSize?: boolean
   readonly memberLook: { readonly size?: number } | undefined
   readonly bossSize: number
   /** Overview 委派方 / 被委派方 pair — balance visual weight. */
   readonly pairSeat?: boolean
 }): number {
-  if (options.compact) return 1
+  if (options.compact && !options.honorSize) return 1
   const raw = options.memberLook !== undefined
     ? (typeof options.memberLook.size === 'number'
       ? options.memberLook.size

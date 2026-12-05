@@ -7,6 +7,10 @@
   max-width: none;
   margin: 0 auto;
   color: var(--dsw-alias-label-primary);
+  /* Elevated install / card surfaces share this sheet with phone filter
+     scrollers — keep the thumb on the l2 pair (scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 .catalogHeading h3,
@@ -1456,24 +1460,6 @@
   .cardTitle {
     font-size: 12.5px;
   }
-}
-
-/* Packaged WebView may report width >767 while AppFrame stamps phone —
-   mirror the density rules off the layout stamp. */
-:global(html[data-xrk-layout-phone]) .cards {
-  grid-template-columns: 1fr;
-}
-
-:global(html[data-xrk-layout-phone]) .filterRow {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-:global(html[data-xrk-layout-phone]) .cardContent {
-  min-height: 44px;
-  padding: 8px 10px;
 }
 
 /* Packaged WebView may report width >767 while AppFrame stamps phone —

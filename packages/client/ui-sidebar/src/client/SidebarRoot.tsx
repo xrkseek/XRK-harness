@@ -16,7 +16,7 @@
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
-  BrandWordmark, BrandMark,
+  BrandMark,
   IconNewChatOutlineRegular, IconPanelLeftOutlineRegular,
   Tooltip,
 } from '@xrkseek/client-ui-primitives'
@@ -123,8 +123,7 @@ export function SidebarRoot({
       onPointerLeave={() => { armLinger() }}
     >
       <div className={css.logoRow}>
-        {/* Expanded, the wordmark doubles as a New Session shortcut; the
-            collapsed rail's logo is the expand toggle below instead. */}
+        {/* Expanded: mark-only brand (no XRK lettering) doubles as New Session. */}
         {wide && (
           <button
             type="button"
@@ -132,7 +131,7 @@ export function SidebarRoot({
             aria-label={t('session.new.label')}
             onClick={() => { startSession() }}
           >
-            <BrandWordmark />
+            <BrandMark size={24} />
           </button>
         )}
         {/* Rail resting state is the brand mark; hovering swaps in the panel

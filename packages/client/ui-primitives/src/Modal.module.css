@@ -97,6 +97,9 @@
   border: 1px solid var(--dsw-alias-border-inverted);
   border-radius: var(--dsw-radius-dialog, 24px);
   background: var(--dsw-alias-bg-layer-2);
+  /* Phone body scrolls inside this elevated panel — l2 thumb (scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   box-shadow: var(--dsw-shadow-lv3);
 }
 

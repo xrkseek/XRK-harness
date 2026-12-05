@@ -11,17 +11,35 @@ import { tryWriteJsonSidecar } from "./json-sidecar.js";
 export const THREAD_TITLE_MAX = 80;
 export const THREAD_BRIEF_MAX = 4_000;
 export const SIDELINE_MAX = 200;
+/**
+ * Auto-minted when `presence_set` / sideline needs a bind but no 主线 exists.
+ * Not a real chrome title — {@link isPlaceholderThread} keeps it out of
+ * `displayTitle` until `thread_upsert` / rename writes a real name.
+ */
+export const PLACEHOLDER_THREAD_TITLE = "会话";
 
 export interface WorkspaceThread {
   readonly id: string;
   readonly title: string;
   readonly brief: string;
   readonly updatedAt: number;
+  /**
+   * True when minted only to hang sideline/presence (not a user/AI 主线 name).
+   * Absent on legacy rows — those still match via {@link isPlaceholderThread}.
+   */
+  readonly placeholder?: boolean;
 }
 
 export interface SessionThreadBind {
   readonly threadId: string;
   readonly sideline?: string;
+  /**
+   * Last `presence_set` emotion — durable with 支线 so Host restart does not
+   * leave a sleeping ball under a live caption.
+   */
+  readonly emotionId?: string;
+  /** Wall clock when {@link emotionId} was last written. */
+  readonly presenceAt?: number;
 }
 
 interface PersistShape {
@@ -34,6 +52,24 @@ const ID_RE = /^th_[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
 export function threadsRoot(productHome?: string): string {
   return path.join(path.resolve(productHome ?? resolveXrkHome()), "session-threads");
+}
+
+/**
+ * True when chrome must not use this thread's title as `mainline`.
+ * Flag wins; legacy auto-mints (title only, no flag) still match the stub title.
+ */
+export function isPlaceholderThread(
+  thread: Pick<WorkspaceThread, "title" | "placeholder"> | undefined,
+): boolean {
+  if (!thread) return false;
+  if (thread.placeholder === true) return true;
+  if (thread.placeholder === false) return false;
+  return thread.title.trim() === PLACEHOLDER_THREAD_TITLE;
+}
+
+/** @deprecated Prefer {@link isPlaceholderThread} — title-only check is legacy. */
+export function isPlaceholderThreadTitle(title: string | undefined): boolean {
+  return (title?.trim() ?? "") === PLACEHOLDER_THREAD_TITLE;
 }
 
 function sanitizeWorkspaceId(workspaceId: string): string {
@@ -62,9 +98,20 @@ function parseBind(raw: unknown): SessionThreadBind | undefined {
   if (typeof o.threadId !== "string" || !ID_RE.test(o.threadId)) return undefined;
   const sideline =
     typeof o.sideline === "string" ? clip(o.sideline, SIDELINE_MAX) : "";
-  return sideline
-    ? { threadId: o.threadId, sideline }
-    : { threadId: o.threadId };
+  const emotionId =
+    typeof o.emotionId === "string" && o.emotionId.trim()
+      ? o.emotionId.trim().slice(0, 16)
+      : undefined;
+  const presenceAt =
+    typeof o.presenceAt === "number" && Number.isFinite(o.presenceAt)
+      ? o.presenceAt
+      : undefined;
+  return {
+    threadId: o.threadId,
+    ...(sideline ? { sideline } : {}),
+    ...(emotionId ? { emotionId } : {}),
+    ...(emotionId && presenceAt !== undefined ? { presenceAt } : {}),
+  };
 }
 
 function parseThread(raw: unknown): WorkspaceThread | undefined {
@@ -79,7 +126,14 @@ function parseThread(raw: unknown): WorkspaceThread | undefined {
     typeof o.updatedAt === "number" && Number.isFinite(o.updatedAt)
       ? o.updatedAt
       : 0;
-  return { id: o.id, title, brief, updatedAt };
+  const placeholder = o.placeholder === true ? true : o.placeholder === false ? false : undefined;
+  return {
+    id: o.id,
+    title,
+    brief,
+    updatedAt,
+    ...(placeholder !== undefined ? { placeholder } : {}),
+  };
 }
 
 function emptyDoc(): PersistShape {
@@ -168,15 +222,17 @@ export class FaceSessionThreadStore {
     const doc = this.load(workspaceId);
     const id = input.id?.trim();
     const now = Date.now();
+    // Explicit write — even title「会话」is a real chrome name after upsert.
+    const next: WorkspaceThread = {
+      id: id && ID_RE.test(id) ? id : mintId(),
+      title,
+      brief,
+      updatedAt: now,
+      placeholder: false,
+    };
     if (id) {
       if (!ID_RE.test(id)) return undefined;
       const index = doc.threads.findIndex((row) => row.id === id);
-      const next: WorkspaceThread = {
-        id,
-        title,
-        brief,
-        updatedAt: now,
-      };
       const threads =
         index === -1
           ? [...doc.threads, next]
@@ -184,14 +240,8 @@ export class FaceSessionThreadStore {
       this.save(workspaceId, { ...doc, threads });
       return next;
     }
-    const minted: WorkspaceThread = {
-      id: mintId(),
-      title,
-      brief,
-      updatedAt: now,
-    };
-    this.save(workspaceId, { ...doc, threads: [...doc.threads, minted] });
-    return minted;
+    this.save(workspaceId, { ...doc, threads: [...doc.threads, next] });
+    return next;
   }
 
   switchTo(
@@ -236,20 +286,55 @@ export class FaceSessionThreadStore {
     return true;
   }
 
+  /**
+   * Write 支线 and/or durable presence emotion onto the session bind.
+   * @param sideline - Caption under the session name (empty keeps prior).
+   * @param presence - `emotionId` sets mood; `null` clears durable mood only.
+   */
   setSideline(
     workspaceId: string,
     sessionId: string,
     sideline: string,
+    presence?: { readonly emotionId?: string | null },
   ): SessionThreadBind | undefined {
     const doc = this.load(workspaceId);
-    const prev = doc.sessions[sessionId];
-    if (!prev) return undefined;
+    let prev = doc.sessions[sessionId];
+    let threads = doc.threads;
+    // presence_set tips are the product 支线. Without a prior thread_* bind the
+    // old path no-oped, so chrome fell back to sticky presence.tips and vanished
+    // when the Overview TTL expired — floor bubble / sidebar lost the caption.
+    if (!prev) {
+      const minted: WorkspaceThread = {
+        id: mintId(),
+        title: PLACEHOLDER_THREAD_TITLE,
+        brief: "",
+        updatedAt: Date.now(),
+        placeholder: true,
+      };
+      threads = [...threads, minted];
+      prev = { threadId: minted.id };
+    }
     const clipped = clip(sideline, SIDELINE_MAX);
-    const next: SessionThreadBind = clipped
-      ? { threadId: prev.threadId, sideline: clipped }
-      : { threadId: prev.threadId };
+    const nextSideline = clipped || prev.sideline;
+    let emotionId = prev.emotionId;
+    let presenceAt = prev.presenceAt;
+    if (presence && "emotionId" in presence) {
+      if (presence.emotionId === null || presence.emotionId === "") {
+        emotionId = undefined;
+        presenceAt = undefined;
+      } else if (typeof presence.emotionId === "string") {
+        emotionId = presence.emotionId.trim().slice(0, 16);
+        presenceAt = Date.now();
+      }
+    }
+    const next: SessionThreadBind = {
+      threadId: prev.threadId,
+      ...(nextSideline ? { sideline: nextSideline } : {}),
+      ...(emotionId ? { emotionId, ...(presenceAt !== undefined ? { presenceAt } : {}) } : {}),
+    };
     this.save(workspaceId, {
       ...doc,
+      threads,
       sessions: { ...doc.sessions, [sessionId]: next },
     });
     return next;

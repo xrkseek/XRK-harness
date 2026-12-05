@@ -5,6 +5,7 @@
  */
 import type { FaceRuntime } from "./context.js";
 import type { HostFrame } from "./types.js";
+import { isPlaceholderThread } from "./session-thread-store.js";
 
 export function sessionThreadFrame(
   runtime: FaceRuntime,
@@ -16,13 +17,16 @@ export function sessionThreadFrame(
     ? runtime.sessionThreads.get(workspaceId, bind.threadId)
     : undefined;
   const sideline = bind?.sideline ?? runtime.presence.get(sessionId)?.tips;
+  // Placeholder auto-mint must not own chrome — keep mainlineId for bind
+  // identity, omit mainline so the shell falls back to durable / id tail.
+  const realMainline =
+    thread && !isPlaceholderThread(thread) ? thread.title : undefined;
   return {
     type: "host/session-thread",
     sessionId,
     bound: thread !== undefined,
-    ...(thread
-      ? { mainline: thread.title, mainlineId: thread.id }
-      : {}),
+    ...(thread ? { mainlineId: thread.id } : {}),
+    ...(realMainline ? { mainline: realMainline } : {}),
     ...(sideline ? { sideline } : {}),
   };
 }

@@ -48,3 +48,55 @@
  * moment a hybrid laptop reports a coarse primary pointer. Sheets raise their
  * own rows inside a coarse-pointer block -- the pattern
  * ChangedFiles.module.css already uses -- rather than the shell doing it. */
+
+/* Phone scrollbars (Doubao-style): rebind scrollbar.css geometry tokens only.
+ * WebKit track size and ConversationRoot overlay-seat compensation both read
+ * --dsh-scrollbar-width, so a 2px hairline stays aligned with the seat — no
+ * second px literal that can drift from the painted bar. Thumb paint stays
+ * soft (not a drag affordance); elevation rebinds still flow through
+ * --dsh-scrollbar-thumb{,-hover}. Matches narrow viewports and the packaged
+ * phone attribute (WebViews can be wide while still phone-chrome). */
+@media (max-width: 767px) {
+  body {
+    --dsh-scrollbar-width: 2px;
+    --dsh-scrollbar-radius: 1px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--dsh-scrollbar-thumb) 55%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, var(--dsh-scrollbar-thumb-hover) 55%, transparent);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  @media (max-width: 767px) {
+    body,
+    body * {
+      /* Firefox: keep a hairline, never a reserved gutter. */
+      scrollbar-width: thin;
+    }
+  }
+}
+
+html[data-xrk-layout-phone] body {
+  --dsh-scrollbar-width: 2px;
+  --dsh-scrollbar-radius: 1px;
+}
+
+html[data-xrk-layout-phone] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--dsh-scrollbar-thumb) 55%, transparent);
+}
+
+html[data-xrk-layout-phone] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--dsh-scrollbar-thumb-hover) 55%, transparent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html[data-xrk-layout-phone] body,
+  html[data-xrk-layout-phone] body * {
+    scrollbar-width: thin;
+  }
+}

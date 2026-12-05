@@ -14,13 +14,34 @@ import {
   DeepSeekModelsEditor, formatCapacity, modelDrafts, parseCapacity, validateDeepSeekModels,
 } from '../src/client/DeepSeekModelsEditor.tsx'
 import { apiKeyFailure, isApiKeyProbeAuthFailure } from '../src/client/apiKey.ts'
+import { resetProviderFormSessionForTests } from '../src/client/provider-form-session.ts'
 import { deriveKeyRef, ModelsSettingsStore } from '../src/client/store.ts'
 import type { ProviderRow } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  resetProviderFormSessionForTests()
+})
 
 const t: ModelsSectionInjected['t'] = key => en[key]
+
+/** Open a FieldChoiceMenu and pick one option by its visible label. */
+function pickChoice(ariaLabel: string, optionLabel: string): void {
+  fireEvent.click(screen.getByLabelText(ariaLabel))
+  fireEvent.click(screen.getByRole('menuitem', { name: optionLabel }))
+}
+
+/** Closed-trigger text of a FieldChoiceMenu. */
+function choiceText(ariaLabel: string): string {
+  return (screen.getByLabelText(ariaLabel).textContent ?? '').trim()
+}
+
+/** Open labels currently listed in a FieldChoiceMenu. */
+function choiceOptions(ariaLabel: string): string[] {
+  fireEvent.click(screen.getByLabelText(ariaLabel))
+  return screen.getAllByRole('menuitem').map((item) => (item.textContent ?? '').trim())
+}
 const OPENAI_TARGET = { provider: 'openai', displayName: 'openai' }
 const openaiCopy = (template: string): string => providerCopy(template, OPENAI_TARGET)
 const DEEPSEEK_TARGET = { provider: 'deepseek-official', displayName: 'DeepSeek' }
@@ -31,9 +52,10 @@ function expandRow(position: number): void {
   fireEvent.click(screen.getByLabelText(`${en.modelAdvanced} ${String(position)}`))
 }
 
-/** The capacity inputs of every open row, in row order. */
+/** The capacity inputs of every open row, in row order (exact text fields). */
 function capacityInputs(label: string): HTMLInputElement[] {
-  return screen.getAllByLabelText<HTMLInputElement>(new RegExp(label))
+  return screen.getAllByLabelText<HTMLInputElement>(new RegExp(`^${label}`))
+    .filter((el) => el instanceof HTMLInputElement && el.type === 'text')
 }
 
 const PiAiConfig = Schema.object({
@@ -906,9 +928,11 @@ describe('ModelsSection', () => {
   it('adds a dormant provider with a derived reference and stores its key', async () => {
     const { mutate, set } = await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    const pick = await screen.findByLabelText<HTMLSelectElement>(en.provider)
-    expect([...pick.options].map(option => option.value)).toEqual(['anthropic', 'broken', 'plain'])
-    expect(pick.value).toBe('anthropic')
+    await screen.findByLabelText(en.provider)
+    expect(choiceOptions(en.provider)).toEqual(['anthropic', 'broken', 'plain'])
+    // Close the menu opened by choiceOptions before continuing.
+    fireEvent.click(screen.getByLabelText(en.provider))
+    expect(choiceText(en.provider)).toBe('anthropic')
     // A dormant profile has no endpoint anywhere: the pi-ai placeholder
     // falls back to the provider-default wording.
     fireEvent.click(screen.getByText(en.customized))
@@ -990,8 +1014,9 @@ describe('ModelsSection', () => {
     })))
     await mountFace(scripted)
     fireEvent.click(screen.getByText(en.add))
-    const pick = await screen.findByLabelText<HTMLSelectElement>(en.provider)
-    fireEvent.change(pick, { target: { value: 'deepseek-pending' } })
+    await screen.findByLabelText(en.provider)
+    // Only the inactive DeepSeek (__pending) is addable; official is already active.
+    pickChoice(en.provider, 'DeepSeek')
     expect(screen.queryByText(/unresolvable settings path/)).toBeNull()
     expect(screen.getByLabelText(en.keyInput)).toBeTruthy()
   })
@@ -999,10 +1024,10 @@ describe('ModelsSection', () => {
   it('switches the add card target and degrades unknown or broken targets loudly', async () => {
     await mountSection()
     fireEvent.click(screen.getByText(en.add))
-    const pick = await screen.findByLabelText<HTMLSelectElement>(en.provider)
-    fireEvent.change(pick, { target: { value: 'broken' } })
+    await screen.findByLabelText(en.provider)
+    pickChoice(en.provider, 'broken')
     await screen.findByText(/unresolvable settings path/)
-    fireEvent.change(pick, { target: { value: 'plain' } })
+    pickChoice(en.provider, 'plain')
     await waitFor(() => {
       expect(screen.getAllByText(content => content.includes(en.advancedHint)).length).toBeGreaterThan(0)
     })

@@ -1,21 +1,19 @@
 /**
- * Compact PresenceBall on the conversation header while Overview is closed.
- * When Overview opens, exit toward the details column, then unmount so the
- * Overview rail can own the ball.
+ * Compact PresenceBall on the composer floor (input card top edge, right)
+ * while Overview is closed. When Overview opens, exit then unmount so the
+ * Overview rail can own the ball — same Face / look cache as 概况.
  *
- * Phone: portal an icon-only ball into AppFrame `[data-phone-presence-slot]`
- * (menu | ball | 概况). Tap bounces like desktop — Overview opens only from
- * the gauge. Mid-width desktop (&lt; {@link PRESENCE_ICON_ONLY_ENTER}) collapses
- * the title-row chip to the same icon-only frame so 概况 / jobs stay visible.
+ * Empty hero and active chats share one seat: always the composer floor
+ * (never a title-row / phone-chrome header ball). Wide and narrow are
+ * ball-only (no status chip); click bounces.
  */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type RefObject,
 } from 'react'
-import { createPortal } from 'react-dom'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import type {} from '@xrkseek/client-ui-conversation/client'
 import { PresenceBall, usePresenceEnabled } from './PresenceBall.tsx'
@@ -24,6 +22,10 @@ import {
   PRESENCE_DOCK_ENTER_MS,
   PRESENCE_DOCK_EXIT_MS,
 } from './presence-handoff.ts'
+import {
+  clearComposerFloorPlace,
+  syncComposerFloorPlace,
+} from './presence-floor-align.ts'
 import {
   EMPTY_PRESENCE_SESSION_CUES,
   type PresenceSessionCues,
@@ -39,32 +41,15 @@ import { overviewStatusPollMs } from './overview-status-poll.ts'
 import css from './PresenceDock.module.css'
 
 const NOOP_SUBSCRIBE = (_listener: () => void): (() => void) => () => {}
-const PHONE_ATTR = 'data-xrk-layout-phone'
-const PHONE_SLOT = '[data-phone-presence-slot]'
 
-/** Viewport / header width below which the header ball is icon-only (enter). */
+/** @deprecated Composer floor no longer collapses by viewport; kept for tests. */
 export const PRESENCE_ICON_ONLY_ENTER = 960
-/** Hysteresis exit for icon-only header ball. */
+/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
 export const PRESENCE_ICON_ONLY_EXPAND = 1008
-/**
- * Conversation header width below which the ball collapses even on a wide
- * window (four-pane squeeze: sidebar + chat + Overview + workbench).
- */
+/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
 export const PRESENCE_HEADER_ICON_ONLY_ENTER = 720
-/** Hysteresis exit for header-width icon-only. */
+/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
 export const PRESENCE_HEADER_ICON_ONLY_EXPAND = 780
-
-/** Local hysteresis — client plugins must not value-import sibling packages. */
-function latchWidthBreakpoint(
-  wasActive: boolean,
-  width: number,
-  enterBelow: number,
-  exitBelow: number,
-): boolean {
-  return wasActive ? width < exitBelow : width < enterBelow
-}
-
-const CONVERSATION_HEADER = '[data-conversation-header]'
 
 export { PRESENCE_DOCK_ENTER_MS, PRESENCE_DOCK_EXIT_MS } from './presence-handoff.ts'
 
@@ -82,192 +67,16 @@ export interface PresenceDockInjected {
 }
 
 export type PresenceDockProps =
-  PropsRuntime<'conversation.session.header.utilities'>
+  PropsRuntime<'conversation.input.dock'>
   & InjectFace<PresenceDockInjected>
   & PropsLocale<'plan'>
 
 /** idle = visible, no motion; enter/exit = animated; gone = unmounted. */
 type DockPhase = 'idle' | 'enter' | 'exit' | 'gone'
 
-function readPhonePresenceSlot(): HTMLElement | null {
-  if (typeof document === 'undefined') return null
-  if (!document.documentElement.hasAttribute(PHONE_ATTR)) return null
-  return document.querySelector(PHONE_SLOT)
-}
-
-/** Live phone chrome seat (null on desktop / Overview open). */
-function usePhonePresenceSlot(overviewOpen: boolean): HTMLElement | null {
-  const [slot, setSlot] = useState<HTMLElement | null>(() => (
-    overviewOpen ? null : readPhonePresenceSlot()
-  ))
-
-  useEffect(() => {
-    if (overviewOpen) {
-      setSlot(null)
-      return
-    }
-    let cancelled = false
-    const sync = (): void => {
-      if (cancelled) return
-      const next = readPhonePresenceSlot()
-      setSlot((prev) => (prev === next ? prev : next))
-    }
-    sync()
-    const raf = window.requestAnimationFrame(sync)
-    const obs = new MutationObserver(sync)
-    obs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [PHONE_ATTR],
-    })
-    const frameEl = document.querySelector('[data-xrk-frame], [data-dsh-frame]')
-    if (frameEl !== null) {
-      obs.observe(frameEl, { childList: true, subtree: true })
-    }
-    return () => {
-      cancelled = true
-      window.cancelAnimationFrame(raf)
-      obs.disconnect()
-    }
-  }, [overviewOpen])
-
-  return slot
-}
-
 /**
- * Side workbench reserved. Prefer Host `data-xrk-layout-side` from
- * `ctx.layout.reserveSide` (any floating workbench plugin). Fallbacks:
- * first-party `data-xrkh-side-open`, then `--xrkh-workbench-width`.
- * When open, the side column owns horizontal room — chip collapses to
- * icon-only so in-flow header.utilities (Presence + plugin toggles) stay
- * readable. With no workbench plugin, reserveSide stays 0 and this stays
- * false (no empty chrome / false icon-only).
- */
-function readSideWorkbenchOpen(): boolean {
-  if (typeof document === 'undefined') return false
-  if (document.documentElement.hasAttribute('data-xrk-layout-side')) return true
-  if (document.querySelector('[data-xrkh-panel-host][data-xrkh-side-open]') !== null) {
-    return true
-  }
-  const raw = getComputedStyle(document.documentElement)
-    .getPropertyValue('--xrkh-workbench-width')
-    .trim()
-  const px = Number.parseFloat(raw)
-  return Number.isFinite(px) && px > 0
-}
-
-function useSideWorkbenchOpen(): boolean {
-  const [open, setOpen] = useState(() => readSideWorkbenchOpen())
-  useEffect(() => {
-    const read = (): void => {
-      const next = readSideWorkbenchOpen()
-      setOpen((prev) => (prev === next ? prev : next))
-    }
-    read()
-    const obs = new MutationObserver(read)
-    // Attribute-only on documentElement + side panel host — not body subtree
-    // (style animations used to force getComputedStyle every frame).
-    obs.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['style', 'data-xrk-layout-side'],
-    })
-    const sideHost = document.querySelector('[data-xrkh-panel-host]')
-    if (sideHost !== null) {
-      obs.observe(sideHost, {
-        attributes: true,
-        attributeFilter: ['data-xrkh-side-open'],
-      })
-    }
-    return () => {
-      obs.disconnect()
-    }
-  }, [])
-  return open
-}
-
-/**
- * Collapse the chip to the ball frame when the *window* is mid-width OR the
- * conversation header itself is squeezed (Overview open on a wide desktop)
- * OR the side workbench is open (toggle cluster owns the right seam).
- */
-function useIconOnlyChrome(seatRef: RefObject<HTMLDivElement | null>): boolean {
-  const sideOpen = useSideWorkbenchOpen()
-  const [widthIconOnly, setWidthIconOnly] = useState(() => (
-    typeof window !== 'undefined' && window.innerWidth < PRESENCE_ICON_ONLY_ENTER
-  ))
-  useEffect(() => {
-    let headerRo: ResizeObserver | null = null
-    let headerEl: Element | null = null
-    let headerWidth = Number.POSITIVE_INFINITY
-    // Independent latches — sharing React `prev` across window + header made
-    // one axis "exit" while the other still needed icon-only, then flicker.
-    let windowActive = typeof window !== 'undefined'
-      && window.innerWidth < PRESENCE_ICON_ONLY_ENTER
-    let headerActive = false
-
-    const publish = (): void => {
-      windowActive = latchWidthBreakpoint(
-        windowActive,
-        window.innerWidth,
-        PRESENCE_ICON_ONLY_ENTER,
-        PRESENCE_ICON_ONLY_EXPAND,
-      )
-      headerActive = latchWidthBreakpoint(
-        headerActive,
-        headerWidth,
-        PRESENCE_HEADER_ICON_ONLY_ENTER,
-        PRESENCE_HEADER_ICON_ONLY_EXPAND,
-      )
-      const next = windowActive || headerActive
-      setWidthIconOnly((prev) => (prev === next ? prev : next))
-    }
-
-    const syncHeaderTarget = (): void => {
-      const next = seatRef.current?.closest(CONVERSATION_HEADER)
-        ?? document.querySelector(CONVERSATION_HEADER)
-      if (next === headerEl) return
-      headerRo?.disconnect()
-      headerEl = next
-      if (next === null) {
-        headerWidth = Number.POSITIVE_INFINITY
-        publish()
-        return
-      }
-      headerWidth = (next as HTMLElement).clientWidth
-      publish()
-      // jsdom / older WebViews may lack ResizeObserver — window resize still
-      // re-reads clientWidth via onResize, so the first sync is enough there.
-      if (typeof ResizeObserver === 'undefined') return
-      headerRo = new ResizeObserver((entries) => {
-        const w = entries[0]?.contentRect.width
-        if (typeof w !== 'number') return
-        headerWidth = w
-        publish()
-      })
-      headerRo.observe(next)
-    }
-
-    const onResize = (): void => {
-      if (headerEl !== null) {
-        headerWidth = (headerEl as HTMLElement).clientWidth
-      }
-      publish()
-    }
-
-    syncHeaderTarget()
-    // Seat may mount one frame after the header; re-bind once.
-    const raf = window.requestAnimationFrame(syncHeaderTarget)
-    window.addEventListener('resize', onResize)
-    return () => {
-      window.cancelAnimationFrame(raf)
-      window.removeEventListener('resize', onResize)
-      headerRo?.disconnect()
-    }
-  }, [seatRef])
-  return sideOpen || widthIconOnly
-}
-
-/**
- * Header utilities seat: glanceable emotion ball when Status column is closed.
+ * Composer-floor seat: glanceable emotion ball when Status column is closed.
+ * Same mount for empty hero and sessions with history.
  */
 export function PresenceDock({
   sessionId,
@@ -277,10 +86,8 @@ export function PresenceDock({
 }: PresenceDockProps) {
   const presenceEnabled = usePresenceEnabled()
   const overviewOpen = useOverviewOpen()
-  const phoneSlot = usePhonePresenceSlot(overviewOpen)
   const seatRef = useRef<HTMLDivElement | null>(null)
-  const iconOnlyChrome = useIconOnlyChrome(seatRef)
-  const iconOnly = phoneSlot !== null || iconOnlyChrome
+  const dockRef = useRef<HTMLDivElement | null>(null)
   const [phase, setPhase] = useState<DockPhase>(() => (overviewOpen ? 'gone' : 'idle'))
   const phaseRef = useRef(phase)
   phaseRef.current = phase
@@ -298,6 +105,12 @@ export function PresenceDock({
     const line = s.byId[sessionId]?.sideline?.trim()
     return line && line.length > 0 ? line : undefined
   })
+  // presence_set publishes 支线 on the session list before the next soft-poll —
+  // bump Status so the floor ball emotion flips with the caption, not 5s later.
+  useEffect(() => {
+    if (!sideline) return
+    setStatusTick((n) => n + 1)
+  }, [sideline, sessionId])
   const parentRunning = useSessions((s) => s.byId[sessionId]?.running ?? false)
   const childRunning = useSessions((s) => {
     const catalog = s.subagentsByParent[sessionId]
@@ -368,6 +181,70 @@ export function PresenceDock({
   }, [overviewOpen])
 
   const visible = presenceEnabled && phase !== 'gone'
+  const floorActive = visible
+
+  // Pin every EmotionBall shape's sole to the input card top edge. Offscreen
+  // worker canvases are unreadable — fall back to rings.js empty fractions via
+  // data-presence-shape; ResizeObserver covers size / card width changes.
+  useLayoutEffect(() => {
+    if (!floorActive || phase === 'gone') {
+      const dock = dockRef.current
+      if (dock !== null) clearComposerFloorPlace(dock)
+      return
+    }
+    const seat = seatRef.current
+    const dock = dockRef.current
+    if (seat === null || dock === null) return
+
+    let raf = 0
+    let frames = 0
+    // Shape-table sole is stable; a few frames cover late stage mount only.
+    const settleFrames = 4
+    const place = (): void => {
+      syncComposerFloorPlace(dock, seat)
+      if (frames >= settleFrames) return
+      frames += 1
+      raf = window.requestAnimationFrame(place)
+    }
+    const bump = (): void => {
+      window.cancelAnimationFrame(raf)
+      frames = 0
+      place()
+    }
+    place()
+
+    const ro = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(bump)
+    if (ro !== null) {
+      ro.observe(seat)
+      const card = seat.closest('[data-composer-seat]')?.querySelector('[data-composer-card]')
+      if (card instanceof HTMLElement) ro.observe(card)
+      const stageHost = dock.querySelector('[data-overview-presence]')
+      if (stageHost instanceof HTMLElement) ro.observe(stageHost)
+    }
+
+    const mo = typeof MutationObserver === 'undefined'
+      ? null
+      : new MutationObserver(bump)
+    // Do not watch `style` — EmotionBall bounce/spin rewrite canvas/SVG style
+    // every frame; re-pinning mid-bounce was the 悬空 bug (live sole ≠ rest).
+    mo?.observe(dock, {
+      attributes: true,
+      attributeFilter: ['data-presence-shape', 'data-ready'],
+      subtree: true,
+    })
+
+    window.addEventListener('resize', bump)
+
+    return () => {
+      window.cancelAnimationFrame(raf)
+      ro?.disconnect()
+      mo?.disconnect()
+      window.removeEventListener('resize', bump)
+      clearComposerFloorPlace(dock)
+    }
+  }, [floorActive, phase, sessionId, paintedLook?.shape, paintedLook?.size])
 
   // Session switch: adopt remembered Status (numbers). Look paints via
   // resolveCompanionLook even when Overview cache was evicted.
@@ -451,13 +328,12 @@ export function PresenceDock({
 
   if (!presenceEnabled) return null
 
-  const seat = (
+  return (
     <div
       ref={seatRef}
       className={css.seat}
       data-presence-dock=""
-      data-phone-dock={phoneSlot ? '' : undefined}
-      data-icon-only={iconOnly ? '' : undefined}
+      data-composer-floor=""
       data-pending={!paintedLook ? '' : undefined}
       data-phase={phase === 'idle' ? undefined : phase}
       aria-label={phase === 'gone' ? undefined : t('preview.status.presence')}
@@ -466,7 +342,7 @@ export function PresenceDock({
       {phase === 'gone'
         ? null
         : (
-          <div className={css.dock}>
+          <div ref={dockRef} className={css.dock}>
             <PresenceBall
               sessionId={sessionId}
               {...(status?.presence ? { presence: status.presence } : {})}
@@ -493,7 +369,7 @@ export function PresenceDock({
                 status?.presence?.updatedAt ?? 0,
               )}
               compact
-              density="header"
+              density="composer"
               {...(sideline ? { captionHint: sideline } : {})}
               t={t as (key: string, params?: Record<string, string>) => string}
               loadingLabel={t('preview.status.presenceLoading')}
@@ -504,7 +380,4 @@ export function PresenceDock({
         )}
     </div>
   )
-
-  if (phoneSlot) return createPortal(seat, phoneSlot)
-  return seat
 }

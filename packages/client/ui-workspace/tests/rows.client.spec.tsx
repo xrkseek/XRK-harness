@@ -386,6 +386,7 @@ describe('workspace browser rows', () => {
       onRename={vi.fn()} onFork={vi.fn()} onArchive={onArchive} onUnarchive={onUnarchive}
       onPinToggle={vi.fn()} t={t} />)
     expect(screen.getByLabelText('已归档')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /置顶会话|取消置顶会话/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '会话“Parked”的操作' }))
     expect(screen.getByRole('menuitem', { name: '取消归档' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: '归档会话' })).toBeNull()
@@ -394,6 +395,24 @@ describe('workspace browser rows', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '取消归档' }))
     expect(onUnarchive).toHaveBeenCalledWith(node.id)
     expect(onArchive).not.toHaveBeenCalled()
+  })
+
+  it('session row hover pin toggles without opening the session', () => {
+    const onOpen = vi.fn()
+    const onPinToggle = vi.fn()
+    const node: SessionNode = {
+      id: sid('pin'), title: '定时任务', blank: false, running: false,
+      runningSubagentCount: 0, completed: false, pinned: false, archived: false, updatedAt: 0,
+    }
+    const { rerender } = render(<SessionNodeItem node={node} currentId={undefined} now={0} onOpen={onOpen}
+      onRename={vi.fn()} onFork={vi.fn()} onArchive={vi.fn()} onUnarchive={vi.fn()} onPinToggle={onPinToggle} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '置顶会话“定时任务”' }))
+    expect(onPinToggle).toHaveBeenCalledWith(node.id, false)
+    expect(onOpen).not.toHaveBeenCalled()
+    rerender(<SessionNodeItem node={{ ...node, pinned: true }} currentId={undefined} now={0} onOpen={onOpen}
+      onRename={vi.fn()} onFork={vi.fn()} onArchive={vi.fn()} onUnarchive={vi.fn()} onPinToggle={onPinToggle} t={t} />)
+    fireEvent.click(screen.getByRole('button', { name: '取消置顶会话“定时任务”' }))
+    expect(onPinToggle).toHaveBeenCalledWith(node.id, true)
   })
 
   it('shows the hover card after the dwell and suppresses it while the row menu is open', () => {

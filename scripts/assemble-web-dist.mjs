@@ -168,6 +168,26 @@ function copyPresenceAssets() {
   process.stdout.write("presence assets\n");
 }
 
+/** Hero brand-cursor PNGs/SVGs (egg); Vite `web:build` copies public/, assemble alone must too. */
+function copyBrandCursorAssets() {
+  const srcDir = path.join(ROOT, "apps", "web", "public");
+  const names = [
+    "logo-cursor.png",
+    "logo-cursor.svg",
+    "logo-cursor-dark.png",
+    "logo-cursor-light.png",
+    "logo-cursor-light.svg",
+  ];
+  let copied = 0;
+  for (const name of names) {
+    const src = path.join(srcDir, name);
+    if (!existsSync(src)) continue;
+    copyFileSync(src, path.join(DIST, name));
+    copied += 1;
+  }
+  if (copied > 0) process.stdout.write(`brand cursor assets (${copied})\n`);
+}
+
 function brandPlugins() {
   const models = path.join(
     DIST,
@@ -214,6 +234,7 @@ function main() {
 
   const { copied } = copyPlugins(packages, UI_SRC);
   copyPresenceAssets();
+  copyBrandCursorAssets();
   brandPlugins();
   const boot = buildBoot(packages);
   writeFileSync(path.join(DIST, "boot.json"), `${JSON.stringify(boot, null, 2)}\n`);

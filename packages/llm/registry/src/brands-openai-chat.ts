@@ -53,7 +53,15 @@ export const OPENAI_CHAT_BRANDS: readonly BrandEntry[] = [
     path: "/chat/completions",
     authMode: "bearer",
     apiKeyEnv: "COMMANDCODE_API_KEY",
-    defaultModel: "deepseek/deepseek-v4-flash",
+    defaultModel: "deepseek/deepseek-v4.1-flash",
+    models: [
+      { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash" },
+      { id: "z-ai/glm-5.3-flash", name: "GLM-5.3 Flash" },
+      { id: "minimax/minimax-m3.1-flash", name: "MiniMax M3.1 Flash" },
+      { id: "Qwen/Qwen4-Max", name: "Qwen 4 Max" },
+      { id: "recursive/flint-v1.0:free", name: "Flint" },
+      { id: "stealth/glyph-cluster:free", name: "Glyph Cluster" },
+    ],
     notes:
       "Provider API (GOAT+); CMD_API_KEY accepted as env fallback; outbound x-session-id only — never x-opencode-session; optional x-cmd-zdr via extra headers",
   },

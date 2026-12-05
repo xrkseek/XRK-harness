@@ -198,6 +198,14 @@ export function workspaceTitleOf(cwd: string): string {
  * compacted away before a title event landed. Bare `sess_*` ids collapse to a
  * short tail so the sidebar does not look like a crash dump.
  */
+/**
+ * Host auto-mints a 主线 titled「会话」when presence/sideline needs a bind.
+ * That stub must not win chrome over durable title / id tail.
+ */
+function isPlaceholderMainline(main: string): boolean {
+  return main === '会话'
+}
+
 function displayTitleOf(
   title: string | undefined,
   _cwd: string | undefined,
@@ -206,7 +214,7 @@ function displayTitleOf(
   seatLabel?: string,
 ): string {
   const main = mainline?.trim()
-  if (main !== undefined && main !== '') {
+  if (main !== undefined && main !== '' && !isPlaceholderMainline(main)) {
     const seat = seatLabel?.trim()
     if (seat !== undefined && seat !== '' && seat !== main && !isWeakSubagentLabel(seat)) {
       return `${seat} · ${main}`
@@ -635,7 +643,11 @@ export class SessionRuntime implements ISessions {
       ...(agentPreset !== undefined ? { agentPreset } : {}),
     })
     if (!result.ok) {
-      this.manager.dropOptimisticCreate(sessionId)
+      // manager.create already upserts the published id on workspace-attach-failed
+      // (publication precedes attachment). Dropping here would erase that row.
+      if (result.error.code !== 'workspace-attach-failed') {
+        this.manager.dropOptimisticCreate(sessionId)
+      }
       this.projectList()
       throw new SessionCreateError(result.error, sessionId)
     }
@@ -925,7 +937,10 @@ export class SessionRuntime implements ISessions {
         ...(entry.parentSessionId !== undefined ? { parentId: entry.parentSessionId } : {}),
         ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
         ...(entry.agentPreset !== undefined ? { agentPreset: entry.agentPreset } : {}),
-        ...(entry.mainline !== undefined ? { mainline: entry.mainline } : {}),
+        // Drop Host auto-mint stub so byId.mainline cannot sticky-rename chrome.
+        ...(entry.mainline !== undefined && !isPlaceholderMainline(entry.mainline.trim())
+          ? { mainline: entry.mainline }
+          : {}),
         ...(entry.mainlineId !== undefined ? { mainlineId: entry.mainlineId } : {}),
         ...(entry.sideline !== undefined ? { sideline: entry.sideline } : {}),
         ...(entry.memberId !== undefined ? { memberId: entry.memberId } : {}),

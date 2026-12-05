@@ -12,8 +12,12 @@ import {
   PendingQuestion, planReviewOf,
   type QuestionAnswer, type QuestionComposerProps,
 } from './contract/slots.ts'
+import { AskDictationButton } from './AskDictationButton.tsx'
 import { PlanReviewPanel } from './PlanReviewPanel.tsx'
 import css from './QuestionComposer.module.css'
+
+/** Surfaces with no dictation inject (unit tests) read as off. */
+const ABSENT_DICTATION = (): boolean => false
 
 interface DraftAnswer {
   selected: string[]
@@ -67,6 +71,7 @@ export function QuestionComposer(props: QuestionComposerProps) {
   const deadlineAt = props.matched.payload.mode === 'timed'
     ? props.matched.payload.deadlineAt
     : undefined
+  const dictationOn = (props.useDictation ?? ABSENT_DICTATION)(s => s)
   return review === undefined
     ? (
       <QuestionFlow
@@ -74,6 +79,9 @@ export function QuestionComposer(props: QuestionComposerProps) {
         pending={question}
         deadlineAt={deadlineAt}
         t={props.t}
+        dictationOn={dictationOn}
+        transcribeVoice={props.transcribeVoice}
+        openVoiceSettings={props.openVoiceSettings}
       />
     )
     : <PlanReviewPanel key={question.key} pending={question} review={review} t={props.t} />
@@ -112,9 +120,15 @@ function QuestionFlow({
   pending,
   deadlineAt,
   t,
+  dictationOn,
+  transcribeVoice,
+  openVoiceSettings,
 }: {
   pending: PendingQuestion
   deadlineAt?: number
+  dictationOn: boolean
+  transcribeVoice: QuestionComposerProps['transcribeVoice']
+  openVoiceSettings: QuestionComposerProps['openVoiceSettings']
 } & Pick<QuestionComposerProps, 't'>) {
   const questions = pending.questions
   const [index, setIndex] = useState(0)
@@ -358,20 +372,54 @@ function QuestionFlow({
                         onChange={draftCustom}
                         onKeyDown={continueFromCustom}
                       />
+                      <AskDictationButton
+                        locked={busy !== null}
+                        dictationOn={dictationOn}
+                        transcribeVoice={transcribeVoice}
+                        openVoiceSettings={openVoiceSettings}
+                        paste={(text) => {
+                          updateDraft(current => ({
+                            ...current,
+                            custom: current.custom.trim() === '' ? text : `${current.custom}${text}`,
+                            selected: [],
+                            skipped: false,
+                          }))
+                        }}
+                        t={t}
+                      />
                     </div>
                   )
                   : (
-                    <textarea
-                      autoFocus={!focusedQuestions.current.has(index)}
-                      className={css.customTextarea}
-                      value={draft.custom}
-                      disabled={busy !== null}
-                      rows={2}
-                      placeholder={t('custom.placeholder')}
-                      onFocus={() => { focusedQuestions.current.add(index) }}
-                      onChange={draftCustom}
-                      onKeyDown={continueFromCustom}
-                    />
+                    <div className={css.textareaVoiceRow}>
+                      <textarea
+                        autoFocus={!focusedQuestions.current.has(index)}
+                        className={css.customTextarea}
+                        value={draft.custom}
+                        disabled={busy !== null}
+                        rows={2}
+                        placeholder={t('custom.placeholder')}
+                        onFocus={() => { focusedQuestions.current.add(index) }}
+                        onChange={draftCustom}
+                        onKeyDown={continueFromCustom}
+                      />
+                      <span className={css.textareaVoice}>
+                        <AskDictationButton
+                          locked={busy !== null}
+                          dictationOn={dictationOn}
+                          transcribeVoice={transcribeVoice}
+                          openVoiceSettings={openVoiceSettings}
+                          paste={(text) => {
+                            updateDraft(current => ({
+                              ...current,
+                              custom: current.custom.trim() === '' ? text : `${current.custom}\n${text}`,
+                              selected: [],
+                              skipped: false,
+                            }))
+                          }}
+                          t={t}
+                        />
+                      </span>
+                    </div>
                   )}
               </div>
             </div>

@@ -194,13 +194,15 @@
   border-radius: var(--dsw-radius-control, 8px);
 }
 
+/* Match settings / ChoiceField body (13/20). True micro-chrome uses
+ * ContextMenuHost; field menus must not read smaller than their triggers. */
 .compactList .item {
-  min-height: 26px;
+  min-height: 28px;
   gap: 6px;
-  padding: 3px 7px;
+  padding: 4px 8px;
   border-radius: var(--dsw-radius-md, 6px);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .compactList .itemIcon {
@@ -213,9 +215,9 @@
 }
 
 .compactList .label {
-  padding: 4px 7px;
-  font-size: 11px;
-  line-height: 16px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .item:disabled {
@@ -408,11 +410,12 @@
     touch-action: manipulation;
   }
 
+  /* Phone: grow the hit target, keep compact type (do not re-inflate to 14). */
   .compactList .item {
-    min-height: 40px;
+    min-height: 44px;
     gap: 8px;
-    padding: 8px 10px;
-    font-size: 14px;
+    padding: 10px 12px;
+    font-size: 13px;
     line-height: 20px;
   }
 

@@ -14,18 +14,18 @@
  * and at least one model — are required here rather than at load, so the
  * failure names the field while the user is still looking at it.
  *
- * There is deliberately no reasoning-effort control, here or on the editor
- * card: effort is a per-MODEL capability, and the models under one provider
- * disagree about it, so a provider-scoped control can only be set to a value
- * some of them reject. The composer's model picker offers each model its own
- * levels instead.
+ * There is deliberately no provider-scoped reasoning-effort control: effort is
+ * per-MODEL. Rows that disclose a thinking menu set `reasoning.defaultEffort`
+ * in the model list; the fleet Default model card overrides only that route.
  */
 
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { IApiClient } from '@xrkseek/xrk-api-remotes/client'
 import { apiKeyFailure, isApiKeyProbeAuthFailure } from './apiKey.ts'
+import { cloneDefaultCustomProviderModels } from './custom-provider-default-models.ts'
 import { EditorFooter } from './EditorFooter.tsx'
+import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
 import { validateDeepSeekModels } from './DeepSeekModelsEditor.tsx'
 import { ModelListEditor } from './ModelListEditor.tsx'
 import type { DeclaringDraftPersist } from './provider-form-session.ts'
@@ -100,9 +100,11 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
     () => seed?.protocol || protocols[0] || '',
   )
   const [keyDraft, setKeyDraft] = useState(() => seed?.keyDraft ?? '')
-  const [models, setModels] = useState(
-    () => seed?.models?.map((row) => ({ ...row })) ?? [],
-  )
+  const [models, setModels] = useState(() => (
+    seed?.models !== undefined
+      ? seed.models.map((row) => ({ ...row }))
+      : cloneDefaultCustomProviderModels()
+  ))
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | undefined>(undefined)
 
@@ -316,16 +318,33 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
       </div>
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('customApi')}</span>
-        <select
-          className={`${styles['input']} ${styles['selectInput']}`}
+        <FieldChoiceMenu
+          ariaLabel={t('customApi')}
           value={protocol}
-          aria-label={t('customApi')}
           disabled={profileDisabled}
-          onChange={(event) => { setProtocol(event.target.value) }}
-        >
-          {protocols.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-        </select>
+          options={protocols.map((choice) => ({ value: choice, label: choice }))}
+          onChange={setProtocol}
+        />
       </div>
+      {/* Models before the key: the picker needs ids; key-only creates look
+          "done" and then fail at send time (common with gateway brands). */}
+      <p className={styles['advancedHint']}>{t('customModelsHint')}</p>
+      <ModelListEditor
+        models={models}
+        onChange={setModels}
+        probe={{
+          settingsNs: NS,
+          baseURL: normalizedBaseURL,
+          api: protocol,
+          ...keyValue.length === 0 ? {} : { apiKey: keyValue },
+        }}
+        probeBlocked={baseUrlInvalid
+          ? 'customBaseUrlInvalid'
+          : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
+        api={api}
+        t={t}
+        disabled={profileDisabled}
+      />
       <div className={styles['field']}>
         <span className={styles['fieldLabel']}>{t('keyInput')}</span>
         <input
@@ -345,25 +364,9 @@ export function CustomProviderCard(props: CustomProviderCardProps): ReactNode {
           ? null
           : <p className={styles['error']}>{t(keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure)}</p>}
       </div>
-      <ModelListEditor
-        models={models}
-        onChange={setModels}
-        probe={{
-          settingsNs: NS,
-          baseURL: normalizedBaseURL,
-          api: protocol,
-          ...keyValue.length === 0 ? {} : { apiKey: keyValue },
-        }}
-        probeBlocked={baseUrlInvalid
-          ? 'customBaseUrlInvalid'
-          : keyFailure === 'keyBlank' ? 'keyBlankNew' : keyFailure}
-        api={api}
-        t={t}
-        disabled={profileDisabled}
-      />
-      {failure !== undefined ? <p className={styles['error']} role="alert">{failure}</p> : null}
-      {/* Only the gates with something to say render; the route-id gate has its
-          own field-level hint, so its blocked state would print an empty line. */}
+      {failure === undefined
+        ? null
+        : <p role="alert" className={styles['error']}>{failure}</p>}
       {hint === undefined ? null : <p className={styles['advancedHint']}>{hint}</p>}
       <EditorFooter
         t={t}

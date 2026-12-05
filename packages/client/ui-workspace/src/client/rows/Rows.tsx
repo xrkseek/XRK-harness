@@ -396,7 +396,7 @@ export const ProjectRowItem = memo(function ProjectRowItem(
         t={t}
       />}
       disabled={menuOpen}
-      copyText={row.cwd}
+      copyText={row.cwd !== undefined && row.cwd.trim() !== '' ? row.cwd : undefined}
       copyLabel={t('copy')}
       copiedLabel={t('hover.copied')}
     />
@@ -775,37 +775,53 @@ export const SessionNodeItem = memo(function SessionNodeItem(
       {/* A blank New Session row is a provisional placeholder: nothing has
           happened in it yet, so a "now" timestamp and the row verbs
           (rename/fork/archive) would all act on content that does not
-          exist — both trailing cells stay off until the first prompt. */}
-      {!row.blank && <span className={css.time}>{timeLabel(row.updatedAt, now, t)}</span>}
+          exist — both trailing cells stay off until the first prompt.
+          Time and pin/⋯ share one fixed slot so hover never grows the row. */}
       {!row.blank && (
-        <span className={css.rowActions}>
-          <Menu
-            open={menuOpen}
-            onClose={() => { setMenuOpen(false) }}
-            items={sessionMenuItems}
-            onSelect={(id) => {
-              setMenuOpen(false)
-              if (id === 'rename') onRename(node.id, row.title)
-              if (id === 'fork') onFork(node.id)
-              if (id === 'pin') onPinToggle(node.id, row.pinned)
-              if (id === 'archive') {
-                if (row.archived) onUnarchive(node.id)
-                else onArchive(node.id)
-              }
-            }}
-            portal
-            closeOnPointerLeave
-            anchor={(
+        <span className={css.sessionTrailing}>
+          <span className={css.time}>{timeLabel(row.updatedAt, now, t)}</span>
+          <span className={css.rowActions}>
+            {!row.archived ? (
               <button
                 type="button"
-                className={css.iconButton}
-                aria-label={t('actions.session.aria', { name: title })}
-                onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
+                className={clsx(css.iconButton, css.pinToggle, row.pinned && css.pinActive)}
+                aria-label={t(row.pinned ? 'actions.unpinSession.aria' : 'actions.pinSession.aria', { name: title })}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onPinToggle(node.id, row.pinned)
+                }}
               >
-                <IconEllipsisOutlineRegular />
+                <IconPinOutlineRegular />
               </button>
-            )}
-          />
+            ) : null}
+            <Menu
+              open={menuOpen}
+              onClose={() => { setMenuOpen(false) }}
+              items={sessionMenuItems}
+              onSelect={(id) => {
+                setMenuOpen(false)
+                if (id === 'rename') onRename(node.id, row.title)
+                if (id === 'fork') onFork(node.id)
+                if (id === 'pin') onPinToggle(node.id, row.pinned)
+                if (id === 'archive') {
+                  if (row.archived) onUnarchive(node.id)
+                  else onArchive(node.id)
+                }
+              }}
+              portal
+              closeOnPointerLeave
+              anchor={(
+                <button
+                  type="button"
+                  className={css.iconButton}
+                  aria-label={t('actions.session.aria', { name: title })}
+                  onClick={(e) => { e.stopPropagation(); setMenuOpen(v => !v) }}
+                >
+                  <IconEllipsisOutlineRegular />
+                </button>
+              )}
+            />
+          </span>
         </span>
       )}
     </div>
@@ -815,7 +831,7 @@ export const SessionNodeItem = memo(function SessionNodeItem(
       anchor={ownRow}
       content={<SessionHoverContent node={node} now={now} t={t} />}
       disabled={menuOpen || drag?.active === true}
-      copyText={row.blank ? undefined : row.title}
+      copyText={row.blank || row.title.trim() === '' ? undefined : row.title}
       copyLabel={t('copy')}
       copiedLabel={t('hover.copied')}
     />

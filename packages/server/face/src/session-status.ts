@@ -74,6 +74,7 @@ import {
   writeStatusSnapshotCache,
 } from "./status-snapshot-cache.js";
 import { readSessionOpener } from "./session-opener.js";
+import { canvasWorkspaceIdForSession } from "./canvas-tools.js";
 
 export interface SessionStatusJobRow {
   readonly id: string;
@@ -2001,7 +2002,27 @@ export function buildSessionStatusSnapshotUncached(
     : undefined;
 
   const listedPresence = (id: string) => {
-    const row = runtime.presence.get(id);
+    let row = runtime.presence.get(id);
+    if (!row) {
+      // Host restart wipes process sticky — hydrate from durable thread bind
+      // so the floor / Overview ball matches the surviving 支线 caption.
+      const ws =
+        runtime.workspaces.workspaceIdOf(id)
+        ?? (() => {
+          try {
+            return canvasWorkspaceIdForSession(runtime, id);
+          } catch {
+            return undefined;
+          }
+        })();
+      const bind = ws ? runtime.sessionThreads.bindOf(ws, id) : undefined;
+      if (bind?.emotionId) {
+        row = runtime.presence.set(id, {
+          emotionId: bind.emotionId,
+          ...(bind.sideline ? { tips: bind.sideline } : {}),
+        });
+      }
+    }
     if (!row) return undefined;
     return {
       emotionId: row.emotionId,

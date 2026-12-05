@@ -33,6 +33,16 @@ const DARK_ATTRIBUTE = '[data-ds-dark-theme]'
 const TOKEN_PREFIX = '--dsw-alias-scrollbar-'
 /** Prefix of the rebindable indirection scrollbar.css owns. */
 const INDIRECTION_PREFIX = '--dsh-scrollbar-'
+/**
+ * Elevation-pair names only. `--dsh-scrollbar-width` / `--dsh-scrollbar-radius`
+ * are geometry tokens (WebKit track + composer seat compensation; phone
+ * hairline rebind in mobile.css), not thumb-colour rebinds — scanning them as
+ * elevation would reject every phone geometry override.
+ */
+const ELEVATION_INDIRECTION = new Set([
+  `${INDIRECTION_PREFIX}thumb`,
+  `${INDIRECTION_PREFIX}thumb-hover`,
+])
 /** The one non-token rebind value: a surface that draws no thumb at all. */
 const HIDDEN_THUMB = 'transparent'
 /** The elevation rebind, spelled per property: value-wholeness, not token shape. */
@@ -258,7 +268,7 @@ for (const file of packageStylesheets()) {
     let rebindsElevation = false
     const ruleSurfaces: string[] = []
     for (const [property, value] of rule.declarations) {
-      if (property.startsWith(INDIRECTION_PREFIX) && file !== join(STYLES, 'scrollbar.css')) {
+      if (ELEVATION_INDIRECTION.has(property) && file !== join(STYLES, 'scrollbar.css')) {
         rebinds = true
         if (value !== HIDDEN_THUMB) rebindsElevation = true
       }
@@ -345,12 +355,12 @@ describe('scrollbar.css base-surface binding', () => {
 
 describe('scrollbar.css width variable', () => {
   const WIDTH_VARIABLE = `${INDIRECTION_PREFIX}width`
+  const RADIUS_VARIABLE = `${INDIRECTION_PREFIX}radius`
 
   it('defines the width variable on body as a static length', () => {
-    // The overlay seat compensation reads a fixed number, not a second
-    // indirection: the mirror check below compares the WebKit rule against
-    // this value, so a var()-to-var() chain would compare one indirection to
-    // another instead of pinning the number.
+    // Desktop default is a concrete px; phone (mobile.css) rebinds the same
+    // token. WebKit and the overlay seat both read var(--dsh-scrollbar-width),
+    // so the painted track and the compensation band cannot drift.
     const value = scrollbarRules
       .filter(rule => rule.selectors.includes('body'))
       .flatMap(rule => rule.declarations)
@@ -359,20 +369,33 @@ describe('scrollbar.css width variable', () => {
     expect(value, WIDTH_VARIABLE).toMatch(/^\d+(?:\.\d+)?px$/)
   })
 
-  it('mirrors the ::-webkit-scrollbar width rule with the variable value', () => {
-    // The compensation stays aligned with the WebKit bar only while both read
-    // the same number. A change to one side without the other puts the overlay
-    // seat a band off from Chat on WebKit engines.
-    const variableValue = scrollbarRules
+  it('defines the radius variable on body as a static length', () => {
+    const value = scrollbarRules
       .filter(rule => rule.selectors.includes('body'))
       .flatMap(rule => rule.declarations)
-      .findLast(([property]) => property === WIDTH_VARIABLE)?.[1]
+      .findLast(([property]) => property === RADIUS_VARIABLE)?.[1]
+    expect(value, RADIUS_VARIABLE).toBeDefined()
+    expect(value, RADIUS_VARIABLE).toMatch(/^\d+(?:\.\d+)?px$/)
+  })
+
+  it('wires ::-webkit-scrollbar geometry to the shared tokens', () => {
+    // One source of truth: phone rebinds body tokens; the pseudo-element path
+    // picks them up without a second px literal in mobile.css.
     const webkitWidth = scrollbarRules
       .filter(rule => rule.selectors.includes('::-webkit-scrollbar'))
       .flatMap(rule => rule.declarations)
       .findLast(([property]) => property === 'width')?.[1]
-    expect(webkitWidth, '::-webkit-scrollbar width').toBeDefined()
-    expect(webkitWidth).toBe(variableValue)
+    const webkitHeight = scrollbarRules
+      .filter(rule => rule.selectors.includes('::-webkit-scrollbar'))
+      .flatMap(rule => rule.declarations)
+      .findLast(([property]) => property === 'height')?.[1]
+    const thumbRadius = scrollbarRules
+      .filter(rule => rule.selectors.includes('::-webkit-scrollbar-thumb'))
+      .flatMap(rule => rule.declarations)
+      .findLast(([property]) => property === 'border-radius')?.[1]
+    expect(webkitWidth, '::-webkit-scrollbar width').toBe(`var(${WIDTH_VARIABLE})`)
+    expect(webkitHeight, '::-webkit-scrollbar height').toBe(`var(${WIDTH_VARIABLE})`)
+    expect(thumbRadius, '::-webkit-scrollbar-thumb border-radius').toBe(`var(${RADIUS_VARIABLE})`)
   })
 
   it('every reader of the width variable outside ui-theme references a defined variable', () => {
@@ -505,7 +528,9 @@ describe('elevated surface rebinds', () => {
     // A surface rebinding only the resting colour keeps the l1 hover colour,
     // so the elevation is wrong only while the pointer is over the thumb.
     for (const { file, rule } of rebindRules) {
-      const properties = rule.declarations.map(([property]) => property).filter(property => property.startsWith(INDIRECTION_PREFIX))
+      const properties = rule.declarations
+        .map(([property]) => property)
+        .filter(property => ELEVATION_INDIRECTION.has(property))
       expect(sorted(properties), `${file} ${rule.selectors.join(', ')}`).toEqual([
         `${INDIRECTION_PREFIX}thumb-hover`, `${INDIRECTION_PREFIX}thumb`,
       ].sort())
@@ -520,11 +545,11 @@ describe('elevated surface rebinds', () => {
         .flatMap(rule => rule.declarations)
         .filter(([property]) => !property.startsWith('--'))
         .flatMap(([, value]) => varReferences(value))
-        .filter(name => name.startsWith(INDIRECTION_PREFIX)),
+        .filter(name => ELEVATION_INDIRECTION.has(name)),
     )
     for (const { file, rule } of rebindRules) {
       for (const [property] of rule.declarations) {
-        if (property.startsWith(INDIRECTION_PREFIX)) expect(rendered, `${file}: ${property}`).toContain(property)
+        if (ELEVATION_INDIRECTION.has(property)) expect(rendered, `${file}: ${property}`).toContain(property)
       }
     }
   })
@@ -542,7 +567,7 @@ describe('elevated surface rebinds', () => {
     // white)` and a crossed pair (the hover token bound to the resting
     // property); neither is what the contract says.
     for (const { file, rule } of rebindRules) {
-      const rebinds = rule.declarations.filter(([property]) => property.startsWith(INDIRECTION_PREFIX))
+      const rebinds = rule.declarations.filter(([property]) => ELEVATION_INDIRECTION.has(property))
       const where = `${file} ${rule.selectors.join(', ')}`
       if (rebinds.every(([, value]) => value === HIDDEN_THUMB)) continue
       expect(rebinds.some(([, value]) => value === HIDDEN_THUMB), `${where}: mixes ${HIDDEN_THUMB} with an elevation`).toBe(false)

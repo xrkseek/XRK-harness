@@ -140,8 +140,9 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Section header: title, an inline search control, and the two trailing
-   actions. Expanding search collapses the action cluster and takes its room. */
+/* Section header: title (shrinks) + search + trailing actions (one cluster).
+   Expanding search collapses the action cluster and takes its room.
+   Only the label may shrink — search must not vanish when the sidebar narrows. */
 .sectionHeader {
   flex: none;
   display: flex;
@@ -197,10 +198,13 @@
   transition-delay: 0s, 0s, 0s, 180ms;
 }
 
+/* Idle: fixed 28px icon seat (same as headerActions glyphs). Was `flex: 1`
+   + min-width:0 so a narrow sidebar shrunk search away while actions stayed. */
 .searchSlot {
-  flex: 1;
+  flex: none;
+  width: 28px;
   max-width: 28px;
-  min-width: 0;
+  min-width: 28px;
   display: flex;
   align-items: center;
   margin-left: auto;
@@ -208,16 +212,21 @@
   box-sizing: border-box;
   transition:
     max-width 180ms var(--ds-ease-in-out),
+    width 180ms var(--ds-ease-in-out),
     padding-left 180ms var(--ds-ease-in-out);
 }
 
 .searchSlotExpanded {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
   max-width: 100%;
   padding-left: 0;
 }
 
 .headerActions {
   flex: none;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -231,8 +240,8 @@
     visibility 0s linear;
 }
 
-/* Wide chrome: search + up to three 28px actions (view / team / add).
-   96px clipped the third icon under sectionHeader overflow:hidden. */
+/* Wide chrome: up to three 28px actions (view / team / add) = 92px + pad.
+   Keep headroom so overflow:hidden never clips the last glyph. */
 .root:not(.rail) .headerActions {
   max-width: 120px;
 }
@@ -279,6 +288,19 @@
   border-radius: 10px;
   background: transparent;
   color: var(--dsw-alias-label-caption);
+  transition:
+    width 180ms var(--ds-ease-in-out),
+    padding 180ms var(--ds-ease-in-out),
+    border-color 120ms var(--ds-ease-in-out),
+    box-shadow 120ms var(--ds-ease-in-out),
+    background-color 180ms var(--ds-ease-in-out);
+}
+
+/* Soft capsule focus — brand-primary is near-black ink; a solid 2px ring
+   reads as a thunderbolt frame. Tint the hairline instead. */
+.searchExpanded:focus-within {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, var(--dsw-alias-border-l2));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
 }
 
 .searchButton {
@@ -324,13 +346,10 @@
   transition: opacity 120ms var(--ds-ease-in-out);
 }
 
-/* The field is borderless by design, so the ring cannot ride a border that
-   does not exist 閳?it draws itself instead. opacity/pointer-events keep the
-   collapsed field inert; once expanded this is the only cue that says which
-   control the keyboard is driving. */
+/* Focus cue lives on `.searchExpanded:focus-within` — the input stays
+   borderless so a second ring does not stack inside the capsule. */
 .searchInput:focus-visible {
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
+  outline: none;
 }
 
 .searchExpanded .searchInput {
@@ -700,10 +719,20 @@
   }
 }
 
-/* Phone: drawer owns motion — skip the wide remount fade. */
+/* Phone: drawer owns motion — skip the wide remount fade. Hairline scrollbar
+   must not reserve the desktop 8px gutter inside the drawer list. */
 @media (max-width: 767px) {
   .wide {
     animation: none;
+  }
+
+  .root {
+    --dsh-session-list-scrollbar-width: 0px;
+    --dsh-session-list-scrollbar-offset: 0px;
+  }
+
+  .list {
+    scrollbar-gutter: auto;
   }
 }
 

@@ -22,19 +22,15 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Selected: same lift token as Settings/nav — one shell language. */
+/* Selected: quiet wash only — no weight jump (ZCode list rows stay regular). */
 .sessionRow.selected {
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-specific-sidebar-nav-item-active);
 }
 
 .sessionRow.selected:hover,
 .sessionRow.selected:focus-within {
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent);
-}
-
-.sessionRow.selected .title {
-  font-weight: 600;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
 }
 
 .searchResultRow {
@@ -58,12 +54,8 @@
 }
 
 .searchResultRow.selected {
-  border-radius: 6px;
+  border-radius: var(--dsw-radius-md, 6px);
   background: var(--dsw-specific-sidebar-nav-item-active);
-}
-
-.searchResultRow.selected .searchResultTitle {
-  font-weight: 600;
 }
 
 .searchResultHeading {
@@ -176,11 +168,14 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* Fixed height — hover must not grow the row (time ↔ ⋯ swap / 36px phone btn). */
 .sessionRow.hasSideline {
-  height: auto;
-  min-height: 32px;
+  height: 42px;
+  min-height: 42px;
   padding-top: 4px;
   padding-bottom: 4px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .sideline {
@@ -225,7 +220,7 @@
 }
 
 .folderActive {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 .companionSlot {
@@ -269,7 +264,7 @@
   justify-content: center;
   width: 14px;
   height: 14px;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 /* agent-home awaiting env prep / team_ready — next to title like pinBadge. */
@@ -371,14 +366,60 @@
   font-size: 12px;
   line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
+  /* One line across zh/en/ja — slot width comes from intrinsic content below. */
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .dot {
   flex: none;
 }
 
-/* Trailing action buttons surface on hover only (figma 27:4668 / 27:4656):
-   bare 16px glyphs, gap 12, tertiary grey. */
+/* Trailing time / pin+⋯ stack in one grid cell. Width = max(time, actions)
+   so 「33分钟」/「20時間」/「12mo」each keep one line without a locale-biased
+   fixed em, and hover never grows the row. */
+.sessionTrailing {
+  display: grid;
+  grid-template: auto / auto;
+  align-items: center;
+  justify-items: end;
+  flex: none;
+  align-self: center;
+  min-height: 20px;
+}
+
+.sessionTrailing .time,
+.sessionTrailing .rowActions {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 100%;
+}
+
+.sessionTrailing .rowActions {
+  opacity: 0;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.sessionRow:hover .sessionTrailing .rowActions,
+.sessionRow:focus-within .sessionTrailing .rowActions,
+.sessionRow.menuOpen .sessionTrailing .rowActions,
+.sessionRow.sessionLongPress .sessionTrailing .rowActions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sessionRow:hover .sessionTrailing .time,
+.sessionRow:focus-within .sessionTrailing .time,
+.sessionRow.menuOpen .sessionTrailing .time,
+.sessionRow.sessionLongPress .sessionTrailing .time {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Project trailing actions stay display-swap (no time twin). */
 .rowActions {
   flex: none;
   display: none;
@@ -387,21 +428,10 @@
 }
 
 .projectRow:hover .rowActions,
-.sessionRow:hover .rowActions,
 .projectRow:focus-within .rowActions,
-.sessionRow:focus-within .rowActions,
 .projectRow.menuOpen .rowActions,
-.sessionRow.menuOpen .rowActions,
-.projectRow.projectLongPress .rowActions,
-.sessionRow.sessionLongPress .rowActions {
+.projectRow.projectLongPress .rowActions {
   display: inline-flex;
-}
-
-.sessionRow:hover .time,
-.sessionRow:focus-within .time,
-.sessionRow.menuOpen .time,
-.sessionRow.sessionLongPress .time {
-  display: none;
 }
 
 /* An open row menu pins the hover affordances (figma: the row keeps its
@@ -430,17 +460,17 @@
     linear-gradient(
       55deg,
       transparent calc(50% - 1px),
-      var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px),
+      var(--dsw-alias-accent-primary) calc(50% - 1px) calc(50% + 1px),
       transparent calc(50% + 1px)
     ) 0 0 / 5px 7px no-repeat,
     linear-gradient(
       125deg,
       transparent calc(50% - 1px),
-      var(--dsw-alias-state-business-primary) calc(50% - 1px) calc(50% + 1px),
+      var(--dsw-alias-accent-primary) calc(50% - 1px) calc(50% + 1px),
       transparent calc(50% + 1px)
     ) 0 5px / 5px 7px no-repeat,
     linear-gradient(
-      var(--dsw-alias-state-business-primary) 0 0
+      var(--dsw-alias-accent-primary) 0 0
     ) 4px 5px / calc(100% - 4px) 2px no-repeat;
   pointer-events: none;
 }
@@ -529,7 +559,7 @@
 }
 
 .iconButton.pinActive {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 /* Chevrons ride the caption grey (#ADB2B8); the folder glyph stays one step
@@ -549,7 +579,7 @@
 /* Phone / touch: taller rows, and surface trailing actions without hover
    (coarse pointers never get :hover, so the ellipsis would stay unreachable).
    Drop the always-visible grey pin toggle — pin/unpin lives in ⋯; a pinned
-   row still shows the small blue pinBadge beside the title. */
+   row still shows the small sunflower pinBadge beside the title. */
 @media (max-width: 767px) {
   .projectRow {
     height: 44px;
@@ -557,6 +587,16 @@
 
   .sessionRow {
     height: 44px;
+  }
+
+  .sessionRow.hasSideline {
+    height: 52px;
+    min-height: 52px;
+  }
+
+  /* Touch ⋯ is 36px tall; width still comes from max(time, actions). */
+  .sessionTrailing {
+    min-height: 36px;
   }
 
   .iconButton {
@@ -569,6 +609,8 @@
     gap: 0;
   }
 
+  /* Drop the always-visible grey pin toggle — pin/unpin lives in ⋯.
+     pinBadge (workspace) / menu pin (session) keep the affordance. */
   .pinToggle {
     display: none;
   }
@@ -584,13 +626,18 @@
 }
 
 @media (hover: none) {
-  .projectRow .rowActions,
-  .sessionRow .rowActions {
+  .projectRow .rowActions {
     display: inline-flex;
   }
 
-  .sessionRow .time {
-    display: none;
+  .sessionTrailing .rowActions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .sessionTrailing .time {
+    opacity: 0;
+    pointer-events: none;
   }
 
   /* Touch desktops / tablets without hover: same pin policy as phone. */

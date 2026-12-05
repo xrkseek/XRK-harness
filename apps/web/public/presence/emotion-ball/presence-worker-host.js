@@ -9,7 +9,24 @@
   'use strict';
 
   var EB = (globalThis.EmotionBall = globalThis.EmotionBall || {});
-  var REV = '46';
+  /*
+   * Cache-bust key for Worker + legacy scripts. Prefer ?v= from this file's
+   * own URL (PresenceBall sets PRESENCE_BALL_REV when injecting the script) —
+   * a hardcoded REV here used to leave the Worker on a stale engine.js while
+   * the TS side already bumped (bounce-in-flight ignore / click 2 silent).
+   */
+  var REV = (function () {
+    try {
+      var scripts = document.getElementsByTagName('script');
+      for (var i = scripts.length - 1; i >= 0; i--) {
+        var src = scripts[i].src || '';
+        if (src.indexOf('presence-worker-host.js') === -1) continue;
+        var v = new URL(src, location.href).searchParams.get('v');
+        if (v) return v;
+      }
+    } catch (_e) { /* ignore */ }
+    return '49';
+  })();
   var SCRIPT_BASE = '/presence/emotion-ball/';
   var IDLE_MS = 15000;
   var worker = null;

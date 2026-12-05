@@ -37,8 +37,17 @@
 .hero {
   /* No bottom pad in the centered hero, but the side clearance must survive:
      the hero wrapper is full-width on narrow viewports, so this padding is
-     the only thing keeping the card off the edges there. */
+     the only thing keeping the card off the edges there. Sits above the
+     calendar's last week (--dsh-hero-cal-overlap). */
+  position: relative;
+  z-index: 2;
   padding: 0 var(--dsh-composer-side-clearance);
+}
+
+/* Card sits over the dissolving calendar week; keep fill opaque, glow elsewhere. */
+.hero .card {
+  isolation: isolate;
+  background: var(--dsw-specific-input-major);
 }
 
 .notice {
@@ -117,20 +126,20 @@
    says where the box is live, and painting the resting border white on every
    click into the composer reads as a stray outline (product call, 2026-10).
    Halo rides box-shadow so it never moves the layout. */
-/* Ordinary draft: soft sunflower edge — enough to feel live, no chat halo. */
+/* Ordinary draft: hairline warm edge — live, not a sunflower ring. */
 .card:focus-within {
   border-color: color-mix(
     in srgb,
-    var(--dsw-alias-state-business-primary) 38%,
+    var(--dsw-alias-accent-primary) 22%,
     var(--dsw-alias-border-l2-darkmode-thin)
   );
 }
 
 .root:has([data-edit-staging]) .card:focus-within {
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-accent-primary);
   box-shadow:
     var(--dsw-shadow-lv2),
-    0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, transparent);
+    0 0 0 3px color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
 }
 
 /* No-workspace trigger state: dashed l4 stroke marks the card as a pick-a-
@@ -172,7 +181,7 @@
 }
 
 .cardWorkspaceTrigger:hover::after {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
 }
 
 .accessory {
@@ -218,7 +227,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
   animation: input-pending 1s ease-in-out infinite alternate;
 }
 
@@ -240,7 +249,7 @@
   overflow-wrap: anywhere;
   outline: none;
   color: var(--dsw-alias-label-primary);
-  caret-color: var(--dsw-alias-state-business-primary);
+  caret-color: var(--dsw-alias-accent-primary);
 }
 
 .input:focus:not(:focus-visible) {
@@ -250,7 +259,7 @@
 .input:focus-visible {
   outline: none;
   border-radius: 8px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 28%, transparent);
 }
 
 .input p {
@@ -666,7 +675,7 @@
    Chip family colors; clone keeps rounded ends on soft-wrap fragments. */
 .textRef {
   background-color: transparent;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
@@ -695,7 +704,7 @@
    reserves the icon's advance while the backdrop paints the domain glyph. */
 .chip {
   position: relative;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   background: transparent;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

@@ -1,29 +1,35 @@
 /*
- * Header presence: taller chip out of titleRow height flow.
- * Seat keeps a width reservation while visible so left chrome does not jump;
- * exit collapses that width on the same duration as the fade (no hard cut).
+ * Composer-floor presence: chip sits on the input card's top border (right).
+ * Seat is height 0 in the input.dock list so Todo/Queue cards do not jump;
+ * JS sole-align pins the ball for every EmotionBall shape.
  *
- * Phone: portal into AppFrame `[data-phone-presence-slot]` as an icon-only
- * ball (menu | ball | 概况). Tap bounces; Overview is the gauge only.
+ * Same seat for empty hero and sessions with history — never a title-row or
+ * phone-chrome header ball. Tap bounces; Overview is the gauge only.
  */
 
 .seat {
   position: relative;
   box-sizing: border-box;
-  /* Shrink before covering headerActions when utilities also hosts toggles. */
-  flex: 0 1 auto;
-  align-self: center;
-  /* Column ≠ viewport — prefer the published column width over 46vw. */
+  flex: none;
   width: min(220px, var(--dsh-conversation-column-width, 46vw));
   max-width: 100%;
   min-width: 36px;
-  /* Height 0 + absolute chip: must NOT overflow:hidden / contain:paint here —
-     that clips the ball out of the title row (idle seat is only a width reserve). */
   height: 0;
-  /* Below conversation headerActions (概况). Absolute chip must not steal hits. */
-  z-index: 0;
+  z-index: 5;
   transition: width var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
     var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)));
+}
+
+/* Full-bleed zero-height row inside input.dock; chip pins to the card right. */
+.seat[data-composer-floor] {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  align-self: stretch;
+  overflow: visible;
+  pointer-events: none;
+  transition: none;
 }
 
 .seat[data-phase='exit'],
@@ -34,6 +40,12 @@
   pointer-events: none;
 }
 
+.seat[data-composer-floor][data-phase='exit'],
+.seat[data-composer-floor][data-phase='gone'] {
+  width: 100%;
+  overflow: visible;
+}
+
 .dock {
   position: absolute;
   inset-inline: 0;
@@ -41,19 +53,50 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  /* Pin chip geometry while the seat reservation eases (clip via .seat overflow).
-     Animating dock width in lockstep used to reflow PresenceBall every frame. */
   width: min(220px, var(--dsh-conversation-column-width, 46vw));
   max-width: 100%;
   height: 48px;
   overflow: hidden;
   transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+/*
+ * Floor = input card top border. JS (`presence-floor-align`) sets left/top so
+ * every EmotionBall shape's sole sits on the card edge; CSS below is only the
+ * pre-measure fallback (stack-gap nudge at 78% mid-right).
+ */
+.seat[data-composer-floor] .dock {
+  inset-inline: auto;
+  left: 78%;
+  right: auto;
+  top: auto;
+  bottom: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  align-items: flex-end;
+  transform: translate(-50%, var(--dsh-composer-stack-gap, 6px));
+  overflow: visible;
+  filter: none;
+  /* Status plaque paints above the sticky composer into the transcript band. */
+  z-index: 2;
+}
+
+.seat[data-composer-floor] .dock[data-floor-placed] {
+  bottom: auto;
+  transform: none;
 }
 
 .dock :global([data-overview-presence]) {
   width: 100%;
   min-width: 0;
   height: 100%;
+}
+
+.seat[data-composer-floor] .dock :global([data-overview-presence]) {
+  width: auto;
+  height: auto;
 }
 
 .seat[data-phase='enter'] .dock {
@@ -69,6 +112,14 @@
     var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)))
     both;
   pointer-events: none;
+}
+
+.seat[data-composer-floor][data-phase='enter'] .dock {
+  animation-name: presenceFloorIn;
+}
+
+.seat[data-composer-floor][data-phase='exit'] .dock {
+  animation-name: presenceFloorOut;
 }
 
 @keyframes presenceDockIn {
@@ -90,6 +141,29 @@
   to {
     opacity: 0;
     transform: translateY(-50%) translateX(10px) scale(0.96);
+  }
+}
+
+/* Opacity + slight lift only — left/top from sole-align stay put. */
+@keyframes presenceFloorIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes presenceFloorOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
   }
 }
 
@@ -130,11 +204,33 @@
   height: 0;
 }
 
-.seat[data-icon-only]:not([data-phone-dock]) .dock {
-  /* Keep absolute vertical centering from the title-row chip seat. */
+.seat[data-icon-only]:not([data-phone-dock]):not([data-composer-floor]) .dock {
   inset-inline: 0;
   top: 50%;
   transform: translateY(-50%);
+}
+
+.seat[data-composer-floor][data-icon-only] {
+  width: 100%;
+}
+
+.seat[data-composer-floor][data-icon-only] .dock {
+  width: auto;
+  height: auto;
+  left: 78%;
+  right: auto;
+  transform: translate(-50%, var(--dsh-composer-stack-gap, 6px));
+}
+
+.seat[data-composer-floor][data-icon-only] .dock[data-floor-placed] {
+  bottom: auto;
+  transform: none;
+}
+
+.seat[data-composer-floor][data-icon-only] .dock :global([data-overview-presence]) {
+  background: transparent;
+  border: none;
+  box-shadow: none;
 }
 
 .seat[data-icon-only] .dock :global([data-overview-presence]) {
@@ -176,19 +272,24 @@
 }
 
 @media (max-width: 767px) {
-  .seat:not([data-phone-dock]) {
+  .seat:not([data-phone-dock]):not([data-composer-floor]) {
     width: min(132px, 38vw);
   }
 
-  .seat:not([data-phone-dock])[data-phase='exit'],
-  .seat:not([data-phone-dock])[data-phase='gone'] {
+  .seat:not([data-phone-dock]):not([data-composer-floor])[data-phase='exit'],
+  .seat:not([data-phone-dock]):not([data-composer-floor])[data-phase='gone'] {
     width: 0;
   }
 
-  .seat:not([data-phone-dock]) .dock {
-    /* Follow the (narrower) seat; still no second width transition. */
+  .seat:not([data-phone-dock]):not([data-composer-floor]) .dock {
     width: min(132px, 38vw);
     height: 40px;
+  }
+
+  .seat[data-composer-floor] .dock {
+    width: auto;
+    height: auto;
+    max-width: none;
   }
 }
 

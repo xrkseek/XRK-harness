@@ -322,13 +322,20 @@ describe('GeneralSection', () => {
     return { view, renderSlot }
   }
 
-  it('renders the intro and the item slot as the section body', () => {
+  it('renders the intro, session defaults first, then the remaining item stack', () => {
     const { renderSlot } = mount()
     // Shell nav already titles the page — no second General heading.
     expect(screen.queryByRole('heading', { name: 'General' })).toBeNull()
     expect(screen.getByText(/Session defaults and appearance/)).toBeTruthy()
-    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {})
-    expect(screen.getByTestId('slot-settings.general.item')).toBeTruthy()
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {}, { only: 'agent-preset' })
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {}, { only: 'permission' })
+    expect(renderSlot).toHaveBeenCalledWith('settings.general.item', {}, { only: 'language' })
+    expect(renderSlot).toHaveBeenCalledWith(
+      'settings.general.item',
+      {},
+      { except: ['agent-preset', 'permission', 'language'] },
+    )
+    expect(screen.getAllByTestId('slot-settings.general.item')).toHaveLength(4)
   })
 })
 

@@ -47,6 +47,9 @@
   max-height: min(50vh, 360px);
   overflow: auto;
   overscroll-behavior: contain;
+  /* Panel chrome is layer-2; keep the list thumb on the elevated pair. */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }
 
 @media (max-width: 767px) {

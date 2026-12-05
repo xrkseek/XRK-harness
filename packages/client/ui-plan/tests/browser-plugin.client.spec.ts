@@ -63,6 +63,7 @@ async function bench() {
     name: 'root',
     children: {
       'conversation.input.plan': { kind: 'single', scope: 'session' },
+      'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
       'details': { kind: 'single', scope: 'session' },
@@ -95,6 +96,7 @@ describe('ui-plan browser apply', () => {
     ctx.slots.register({
       name: 'root', children: {
         'conversation.input.plan': { kind: 'single', scope: 'session' },
+        'conversation.input.dock': { kind: 'list', scope: 'session' },
         'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
         'conversation.session.header.actions': { kind: 'list', scope: 'session' },
         'details': { kind: 'single', scope: 'session' },
@@ -174,14 +176,14 @@ describe('ui-plan browser apply', () => {
     await fiber.dispose()
   })
 
-  it('registers the presence dock on header utilities', async () => {
+  it('registers the presence dock on the composer input.dock floor', async () => {
     const b = await bench()
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    const dock = b.slots.entries('conversation.session.header.utilities')
+    const dock = b.slots.entries('conversation.input.dock')
       .find(e => e.options.id === 'presence')
     expect(dock).toBeDefined()
     await fiber.dispose()
-    expect(b.slots.entries('conversation.session.header.utilities')).toHaveLength(0)
+    expect(b.slots.entries('conversation.input.dock')).toHaveLength(0)
   })
 })

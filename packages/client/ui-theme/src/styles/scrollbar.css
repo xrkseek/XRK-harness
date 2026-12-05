@@ -12,16 +12,18 @@
  * the l1 pair here is the base-surface default, and an elevated surface
  * (menu, popover, dialog) rebinds to the l2 pair on its own container. Both
  * rendering paths below read the indirection, so one rebind reaches whichever
- * path the engine took. */
+ * path the engine took.
+ *
+ * Geometry is also tokenized: --dsh-scrollbar-width is both the WebKit track
+ * size and the layout band ConversationRoot's overlay seat reads. Phone /
+ * narrow (mobile.css) rebinds the same token to a 2px hairline — one source of
+ * truth, no duplicated px literals that can drift. */
 
 body {
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l1);
-  /* The WebKit bar's layout width, mirrored by the ::-webkit-scrollbar rule
-     below. A surface that must align itself beside a space-consuming bar
-     (ConversationRoot's overlay composer seat) reads this instead of
-     hardcoding the number. */
   --dsh-scrollbar-width: 8px;
+  --dsh-scrollbar-radius: 4px;
 }
 
 /* The two paths are mutually exclusive, and the gate is load-bearing rather
@@ -62,10 +64,11 @@ body {
 /* Not gated in turn: an engine that does not implement these pseudo-elements
    drops the rules as unknown selectors, so the gate would only restate what
    selector matching already does. Not inherited either, hence the unscoped
-   selectors. */
+   selectors. Width/height/radius read the body tokens so phone rebinds in
+   mobile.css retint geometry without restating ::-webkit-scrollbar. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: var(--dsh-scrollbar-width);
+  height: var(--dsh-scrollbar-width);
 }
 
 /* Track stays transparent so the thumb reads against whatever surface scrolls
@@ -75,7 +78,7 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  border-radius: 4px;
+  border-radius: var(--dsh-scrollbar-radius);
   background: var(--dsh-scrollbar-thumb);
 }
 

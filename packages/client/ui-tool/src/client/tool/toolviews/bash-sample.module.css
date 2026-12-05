@@ -94,7 +94,12 @@
   container-type: inline-size;
 }
 
-/* Running: gold rail + warmer sweep (match ToolRow). */
+/* Running: gold rail + warmer sweep (match ToolRow). Pad so the leading ico
+   breathes away from the rail. */
+.root[data-state='running'] {
+  padding-left: 8px;
+}
+
 .root[data-state='running']::before {
   content: '';
   position: absolute;
@@ -103,7 +108,7 @@
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: color-mix(in srgb, #eab039 78%, var(--dsw-alias-state-business-primary, #eab039));
+  background: var(--dsw-alias-accent-primary);
   pointer-events: none;
   z-index: 1;
 }

@@ -87,14 +87,14 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   flex: none;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   /* Separate the ball runway from the overview header/tools hairline. */
   margin-top: 2px;
-  padding: 12px 12px 12px;
+  padding: 8px 10px 10px;
   /* Allow delegate peek balls to paint — `contain: layout` was clipping the
      leftmost 委派方 into the rail edge (right seat looked fine). */
   overflow: visible;
@@ -134,49 +134,49 @@
   width: 100%;
   min-width: 0;
   overflow: visible;
-  /* Shared stage for BOTH seats. Stack growth trims both sides together. */
-  --xrk-delegate-stage: 152px;
+  /* Shared stage for BOTH seats — keep compact so the seat card is not loud. */
+  --xrk-delegate-stage: 120px;
 }
 
 .delegatePair[data-stack-count='2'] {
-  --xrk-delegate-stage: 130px;
+  --xrk-delegate-stage: 108px;
 }
 
 .delegatePair[data-stack-count='3'],
 .delegatePair[data-stack-count='4'] {
-  --xrk-delegate-stage: 114px;
+  --xrk-delegate-stage: 96px;
 }
 
 @media (max-width: 767px) {
   .delegatePair {
-    --xrk-delegate-stage: 132px;
+    --xrk-delegate-stage: 108px;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 4px 10px;
   }
 
   .delegatePair[data-stack-count='2'] {
-    --xrk-delegate-stage: 114px;
+    --xrk-delegate-stage: 96px;
   }
 
   .delegatePair[data-stack-count='3'],
   .delegatePair[data-stack-count='4'] {
-    --xrk-delegate-stage: 98px;
+    --xrk-delegate-stage: 88px;
   }
 }
 
 :global(html[data-xrk-layout-phone]) .delegatePair {
-  --xrk-delegate-stage: 132px;
+  --xrk-delegate-stage: 108px;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 4px 10px;
 }
 
 :global(html[data-xrk-layout-phone]) .delegatePair[data-stack-count='2'] {
-  --xrk-delegate-stage: 114px;
+  --xrk-delegate-stage: 96px;
 }
 
 :global(html[data-xrk-layout-phone]) .delegatePair[data-stack-count='3'],
 :global(html[data-xrk-layout-phone]) .delegatePair[data-stack-count='4'] {
-  --xrk-delegate-stage: 98px;
+  --xrk-delegate-stage: 88px;
 }
 
 /* N 委派方 → arrow → 1 被委派方.
@@ -193,7 +193,7 @@
   box-sizing: border-box;
   overflow: hidden;
   /* Deepest peek rim ≈ 42% of a stage — only when peeks exist (data-count≠1). */
-  padding-left: calc(var(--xrk-delegate-stage, 152px) * 0.42);
+  padding-left: calc(var(--xrk-delegate-stage, 120px) * 0.42);
 }
 
 .delegateFromStack[data-count='1'] {
@@ -204,7 +204,7 @@
 
 .delegateFromLayer {
   flex: 0 0 auto;
-  width: min(100%, var(--xrk-delegate-stage, 152px));
+  width: min(100%, var(--xrk-delegate-stage, 120px));
   max-width: 100%;
   transform-origin: top center;
   transition:
@@ -222,7 +222,7 @@
 /* Solo lead stays on the shared stage cap — never width:100% of a biased
    left track (that made only the right ball shrink when Overview narrowed). */
 .delegateFromStack[data-count='1'] .delegateFromLayer {
-  width: min(100%, var(--xrk-delegate-stage, 152px));
+  width: min(100%, var(--xrk-delegate-stage, 120px));
   max-width: 100%;
   flex: 0 0 auto;
 }
@@ -241,7 +241,7 @@
 /* Pin 被委派方 to the same stage cap as the lead layer (isometric pair). */
 .delegateToSeat > * {
   flex: 0 0 auto;
-  width: min(100%, var(--xrk-delegate-stage, 152px));
+  width: min(100%, var(--xrk-delegate-stage, 120px));
   max-width: 100%;
   box-sizing: border-box;
 }
@@ -253,19 +253,19 @@
 }
 
 .delegateFromLayer[data-depth='1'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.56);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.56);
   opacity: 0.88;
   transform: scale(0.86);
 }
 
 .delegateFromLayer[data-depth='2'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.6);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.6);
   opacity: 0.78;
   transform: scale(0.76);
 }
 
 .delegateFromLayer[data-depth='3'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.64);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.64);
   opacity: 0.68;
   transform: scale(0.68);
 }
@@ -302,7 +302,7 @@
    air beside 老板 while the arrow gaps looked unequal). */
 @media (max-width: 767px) {
   .delegateFromStack:not([data-count='1']) {
-    padding-left: calc(var(--xrk-delegate-stage, 152px) * 0.38);
+    padding-left: calc(var(--xrk-delegate-stage, 120px) * 0.38);
   }
 
   .delegateFromStack[data-count='1'] {
@@ -310,20 +310,20 @@
   }
 
   .delegateFromLayer[data-depth='1'] {
-    margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.58);
+    margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.58);
   }
 
   .delegateFromLayer[data-depth='2'] {
-    margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.62);
+    margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.62);
   }
 
   .delegateFromLayer[data-depth='3'] {
-    margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.66);
+    margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.66);
   }
 }
 
 :global(html[data-xrk-layout-phone]) .delegateFromStack:not([data-count='1']) {
-  padding-left: calc(var(--xrk-delegate-stage, 152px) * 0.38);
+  padding-left: calc(var(--xrk-delegate-stage, 120px) * 0.38);
 }
 
 :global(html[data-xrk-layout-phone]) .delegateFromStack[data-count='1'] {
@@ -331,24 +331,24 @@
 }
 
 :global(html[data-xrk-layout-phone]) .delegateFromLayer[data-depth='1'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.58);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.58);
 }
 
 :global(html[data-xrk-layout-phone]) .delegateFromLayer[data-depth='2'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.62);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.62);
 }
 
 :global(html[data-xrk-layout-phone]) .delegateFromLayer[data-depth='3'] {
-  margin-right: calc(var(--xrk-delegate-stage, 152px) * -0.66);
+  margin-right: calc(var(--xrk-delegate-stage, 120px) * -0.66);
 }
 
 .delegatePair:not([data-collapsed]) {
   /* Track stage height (4/5 of --xrk-delegate-stage) + meta, not a flat 212. */
-  min-height: calc(var(--xrk-delegate-stage, 152px) * 1.25 + 48px);
+  min-height: calc(var(--xrk-delegate-stage, 120px) * 1.25 + 48px);
 }
 
 .presenceRail[data-delegate]:not([data-collapsed]) {
-  min-height: calc(var(--xrk-delegate-stage, 152px) * 1.25 + 72px);
+  min-height: calc(var(--xrk-delegate-stage, 120px) * 1.25 + 72px);
 }
 
 .delegatePair[data-collapsed] {
@@ -366,7 +366,7 @@
   min-width: 52px;
   /* Mid of the shared stage box — follows --xrk-delegate-stage when stack grows. */
   align-self: start;
-  margin-top: calc(var(--xrk-delegate-stage, 152px) * 0.42);
+  margin-top: calc(var(--xrk-delegate-stage, 120px) * 0.42);
   padding-bottom: 0;
   color: var(--dsw-alias-label-tertiary);
   flex: none;
@@ -620,18 +620,18 @@
 
 .tab[aria-selected='true'] {
   background: transparent;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 0 var(--dsw-alias-state-business-primary);
+  box-shadow: inset 0 -2px 0 0 var(--dsw-alias-accent-primary);
 }
 
 .tab[aria-selected='true'] .tabIcon {
   opacity: 0.92;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 .root[data-pending] .tab[aria-selected='true'] {
-  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
 }
 
 .tab:focus-visible,
@@ -643,7 +643,7 @@
 .summaryToggle:focus-visible,
 .presenceCollapse:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, transparent);
 }
 
 .close {

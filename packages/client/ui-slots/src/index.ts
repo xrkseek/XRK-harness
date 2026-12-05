@@ -223,7 +223,10 @@ export type PropsRuntime<
 /** renderSlot dispatch options: keyed dispatch key, list filtering, and empty fallback. */
 export interface RenderOpts<EntryKey extends string = string> {
   entryKey?: EntryKey
+  /** List kind: keep only this entry id. */
   only?: string
+  /** List kind: drop these entry ids (e.g. a sibling strip already rendered them). */
+  except?: readonly string[]
   fallback?: ReactNode
   /** Type-erased runtime seat; PropsRenderSlots narrows or removes it per slot declaration. */
   hookContext?: unknown

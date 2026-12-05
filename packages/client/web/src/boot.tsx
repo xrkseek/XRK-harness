@@ -65,6 +65,7 @@ import {
   bootHostPhaseHint,
   bootPluginHint,
   bootSessionsHint,
+  rememberBootLang,
   resolveBootLang,
   type BootHostPhase,
   type BootLang,
@@ -343,6 +344,7 @@ export class AppWebEntry {
   }
 
   private setBootLang(lang: BootLang): void {
+    rememberBootLang(lang)
     if (this.bootLang.getSnapshot() === lang) {
       if (this.pluginHintActive) this.refreshPluginHint()
       return

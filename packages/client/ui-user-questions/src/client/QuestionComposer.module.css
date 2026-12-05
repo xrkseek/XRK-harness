@@ -366,7 +366,8 @@
 
 .customRow:focus-within,
 .customRowActive {
-  border-color: var(--dsw-alias-border-l2);
+  /* Soft hairline — avoid the harsh white ring the global focus floor draws. */
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 35%, var(--dsw-alias-border-l2));
 }
 
 .customInput {
@@ -377,10 +378,91 @@
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-primary);
-  caret-color: var(--dsw-alias-state-business-primary);
+  caret-color: var(--dsw-alias-accent-primary);
   font: inherit;
   font-size: 14px;
   line-height: 24px;
+}
+
+/* Kill the global white outline floor (interaction.css input:focus-visible) —
+   the row focus-within wash is the only cue. Match or beat (0,1,1). */
+.customInput:focus,
+.customInput:focus-visible,
+.customRow:focus-within .customInput {
+  outline: none;
+  outline-offset: 0;
+  box-shadow: none;
+}
+
+/* Ask dictation seat — same ghost mic as the composer, sized for the option row. */
+.voiceHit {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+}
+
+.voice {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -4px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.voice:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.voice:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.voiceNeedsSetup {
+  color: var(--dsw-alias-label-tertiary);
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l2);
+}
+
+.voiceRecording {
+  background: var(--dsw-alias-button-danger-fill, #d93f3f);
+  color: #fff;
+  animation: askVoicePulse 1.4s ease-in-out infinite;
+}
+
+.voiceRecording:hover:not(:disabled) {
+  background: var(--dsw-alias-button-danger-fill, #d93f3f);
+  color: #fff;
+}
+
+@keyframes askVoicePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 63, 63, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(217, 63, 63, 0); }
+}
+
+.textareaVoiceRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0 var(--question-inset);
+}
+
+.textareaVoiceRow .customTextarea {
+  margin: 0;
+  padding-right: 44px;
+}
+
+.textareaVoice {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
 }
 
 .customInput::placeholder {
@@ -402,14 +484,18 @@
   outline: none;
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-primary);
-  caret-color: var(--dsw-alias-state-business-primary);
+  caret-color: var(--dsw-alias-accent-primary);
   font: inherit;
   font-size: 14px;
   line-height: 24px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
-.customTextarea:focus {
-  border-color: var(--dsw-alias-state-business-primary);
+.customTextarea:focus,
+.customTextarea:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, var(--dsw-alias-border-l2));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
 }
 
 .customTextarea::placeholder {

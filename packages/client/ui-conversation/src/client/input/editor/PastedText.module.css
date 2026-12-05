@@ -133,7 +133,7 @@
   resize: vertical;
   border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-inverted));
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-layer-2));
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
@@ -167,7 +167,9 @@
   overflow: auto;
   border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-inverted));
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-layer-2));
+  /* Base surface only — a layer-2 fallback would flag this scroller as elevated
+     without an l2 thumb rebind (scrollbar.css contract). */
+  background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;

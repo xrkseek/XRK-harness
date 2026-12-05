@@ -2243,6 +2243,9 @@ importers:
       '@xrkseek/client-ui-slots':
         specifier: workspace:^
         version: link:../ui-slots
+      '@xrkseek/exec-voice':
+        specifier: workspace:^
+        version: link:../../exec/voice
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -2259,6 +2262,9 @@ importers:
       '@xrkseek/client-locale':
         specifier: workspace:^
         version: link:../locale
+      '@xrkseek/client-ui-settings':
+        specifier: workspace:^
+        version: link:../ui-settings
       '@xrkseek/cordis':
         specifier: workspace:^
         version: link:../../cordis

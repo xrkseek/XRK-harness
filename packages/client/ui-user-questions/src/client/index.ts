@@ -12,11 +12,15 @@
  * separate chain entry per shape would race the same carrier, so the shape
  * choice lives inside this entry — see QuestionComposer.
  */
-import type { ClientContext } from '@xrkseek/client-runtime/client'
+import { createSnapshotStore, type ClientContext } from '@xrkseek/client-runtime/client'
 import type { ComposerChainProps } from '@xrkseek/client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@xrkseek/client-locale/client'
-import type { QuestionWait } from './contract/slots.ts'
+// Type-only: the ctx.settingsScope Context merge (ASR preference).
+import type {} from '@xrkseek/client-ui-settings/client'
+// Type-only: the ctx.remote Context merge (voice.transcribe).
+import type {} from '@xrkseek/xrk-api-remotes/client'
+import type { QuestionComposerInjected, QuestionWait } from './contract/slots.ts'
 import { QuestionComposer } from './QuestionComposer.tsx'
 import { en, ja, zh, type QuestionKey } from './locales.ts'
 
@@ -36,8 +40,8 @@ declare module '@xrkseek/client-ui-slots' {
 /** Dictionary namespace owned by this plugin. */
 const NS = 'question'
 
-/** Required services: the slot registry and the question composer's copy. */
-export const inject = ['slots', 'locale']
+/** Required services: slots, locale, Host settings (ASR), remote voice. */
+export const inject = ['slots', 'locale', 'settingsScope', 'remote']
 
 /** Chain routing: claim the composer while a question wait is pending (pure — owner props only). */
 function selectQuestion({ interactions }: ComposerChainProps): QuestionWait | null {
@@ -46,15 +50,66 @@ function selectQuestion({ interactions }: ComposerChainProps): QuestionWait | nu
 
 /**
  * Client plugin body: register the `question` dictionaries and the question
- * composer into the composer chain. Zero business face — data and verbs live
- * on the matched carrier; t rides the standard locale seat.
+ * composer into the composer chain. Dictation inject mirrors the InputBar seat
+ * (Host `asr.enabled` + `voice.transcribe`).
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja }), 'ui-user-questions: dictionaries')
 
+  const asrPreference = ctx.settingsScope.bind<{ enabled?: boolean }>({
+    namespace: 'asr',
+  })
+  const readDictation = (): boolean =>
+    asrPreference.getSnapshot().value?.enabled === true
+  const dictation = createSnapshotStore(readDictation())
+  asrPreference.subscribe(() => {
+    const next = readDictation()
+    if (dictation.getSnapshot() !== next) dictation.set(next)
+  })
+
   ctx.slots.inject('conversation.composer', () => ctx.slots.register(
-    { name: 'conversation.composer', select: selectQuestion, locale: NS },
+    {
+      name: 'conversation.composer',
+      select: selectQuestion,
+      locale: NS,
+      inject: (): QuestionComposerInjected => {
+        const settingsNav = ctx.get('settingsNav') as
+          | { openSection(id: string): void }
+          | undefined
+        return {
+          hooks: { dictation },
+          transcribeVoice: async (audio: string, mimeType: string) => {
+            const gateway = ctx.get('remote') as object | undefined
+            const voice = gateway === undefined
+              ? undefined
+              : Object.getOwnPropertyDescriptor(gateway, 'voice')?.value as
+                | { transcribe(req: { audio: string; mimeType: string }): Promise<{
+                  ok: boolean
+                  value?: { text: string }
+                  error?: { message: string; code: string }
+                }> }
+                | undefined
+            if (voice === undefined) {
+              throw Object.assign(
+                new Error('this Host exposes no voice interface'),
+                { code: 'voice-unavailable' },
+              )
+            }
+            const result = await voice.transcribe({ audio, mimeType })
+            if (!result.ok) {
+              throw Object.assign(new Error(result.error.message), {
+                code: result.error.code,
+              })
+            }
+            return result.value.text
+          },
+          openVoiceSettings: settingsNav === undefined
+            ? undefined
+            : () => { settingsNav.openSection('plugins') },
+        }
+      },
+    },
     QuestionComposer,
   ))
 }

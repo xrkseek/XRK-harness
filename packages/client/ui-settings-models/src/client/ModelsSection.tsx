@@ -15,7 +15,12 @@
 import { memo, useCallback, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { IApiClient } from '@xrkseek/xrk-api-remotes/client'
-import { Button, IconPlusOutlineRegular, Modal } from '@xrkseek/client-ui-primitives'
+import {
+  Button,
+  IconPlusOutlineRegular,
+  Modal,
+} from '@xrkseek/client-ui-primitives'
+import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
 import type { SnapshotSelectorHook } from '@xrkseek/client-web-react'
 import { CustomProviderCard } from './CustomProviderCard.tsx'
 import {
@@ -269,8 +274,10 @@ export function ModelsSection(props: ModelsSectionProps): ReactNode {
 
 /**
  * Default-model card with its own uSES selectors + memo so provider-row
- * reorder / long-press drag in the parent does not rebuild the native
- * `<select>` (that flash is what users read as the card "jittering").
+ * reorder / long-press drag in the parent does not rebuild the Menu
+ * trigger (that flash is what users read as the card "jittering").
+ * Portaled Menu matches General / plugin ChoiceField — not a native
+ * OS select list that ignores theme chrome.
  */
 const DefaultModelCard = memo(function DefaultModelCard({
   controller,
@@ -286,6 +293,7 @@ const DefaultModelCard = memo(function DefaultModelCard({
   const defaultModel = useSnapshot((s) => s.defaultModel)
   const defaultModelOverridden = useSnapshot((s) => s.defaultModelOverridden)
   const defaultModelOptions = useSnapshot((s) => s.defaultModelOptions)
+  const catalogGroups = useSnapshot((s) => s.catalogGroups)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
@@ -293,6 +301,40 @@ const DefaultModelCard = memo(function DefaultModelCard({
   // when there is nothing to select (hard load / empty catalog).
   if (defaultModelOptions.length === 0) return null
   if (status !== 'ready' && status !== 'loading') return null
+
+  const selectedValue = defaultModel === null
+    ? ''
+    : defaultModelRoute(defaultModel.provider, defaultModel.model)
+  const disabled = !writable || busy || defaultModelOptions.length === 0
+  const catalogModel = defaultModel === null
+    ? undefined
+    : catalogGroups
+      .find((group) => group.id === defaultModel.provider)
+      ?.models.find((model) => model.id === defaultModel.model)
+  const effortLevels = catalogModel?.reasoning?.efforts ?? []
+
+  const applyRoute = (value: string, effort?: string): void => {
+    const next = parseDefaultModelRoute(value)
+    if (next === undefined) return
+    // Fleet override only — never copy the model's own defaultEffort here.
+    // `effort` passed → honor it ('' clears). Omitted on model change → unset
+    // so the new route uses the model-row default; same route keeps the override.
+    const reasoningEffort = effort !== undefined
+      ? (effort.trim() || undefined)
+      : (next.provider === defaultModel?.provider && next.model === defaultModel?.model
+        ? defaultModel?.reasoningEffort
+        : undefined)
+    setBusy(true)
+    setError(undefined)
+    void controller.setDefaultModel({
+      ...next,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
+    })
+      .then((failure) => {
+        if (failure !== undefined) setError(failure)
+      })
+      .finally(() => { setBusy(false) })
+  }
 
   return (
     <div className={styles['defaultModel']}>
@@ -321,33 +363,41 @@ const DefaultModelCard = memo(function DefaultModelCard({
           )
           : null}
       </div>
-      <select
+      <FieldChoiceMenu
         id="models-default-model"
-        className={`${styles['input']} ${styles['selectInput']} ${styles['defaultModelSelect']}`}
-        aria-label={t('defaultModel')}
-        disabled={!writable || busy || defaultModelOptions.length === 0}
-        value={defaultModel === null
-          ? ''
-          : defaultModelRoute(defaultModel.provider, defaultModel.model)}
-        onChange={(event) => {
-          const next = parseDefaultModelRoute(event.target.value)
-          if (next === undefined) return
-          setBusy(true)
-          setError(undefined)
-          void controller.setDefaultModel(next)
-            .then((failure) => {
-              if (failure !== undefined) setError(failure)
-            })
-            .finally(() => { setBusy(false) })
-        }}
-      >
-        {defaultModel === null
-          ? <option value="" disabled>{t('defaultModel')}</option>
-          : null}
-        {defaultModelOptions.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </select>
+        ariaLabel={t('defaultModel')}
+        className={styles['defaultModelSelect']}
+        value={selectedValue}
+        disabled={disabled}
+        listMaxHeight={320}
+        options={defaultModelOptions.map((option) => ({
+          value: option.value,
+          label: option.label,
+        }))}
+        onChange={(value) => { applyRoute(value) }}
+      />
+      {effortLevels.length > 0 && selectedValue !== ''
+        ? (
+          <div className={styles['field']}>
+            <span className={styles['fieldLabel']}>{t('defaultEffort')}</span>
+            <FieldChoiceMenu
+              ariaLabel={t('defaultEffort')}
+              className={styles['defaultModelSelect']}
+              value={defaultModel?.reasoningEffort ?? ''}
+              disabled={disabled}
+              options={[
+                { value: '', label: t('defaultEffortUnset') },
+                ...effortLevels.map((level) => ({
+                  value: level.id,
+                  label: level.name,
+                })),
+              ]}
+              onChange={(value) => { applyRoute(selectedValue, value) }}
+            />
+            <p className={styles['defaultModelHint']}>{t('defaultEffortHint')}</p>
+          </div>
+        )
+        : null}
       <p className={styles['defaultModelHint']}>{t('defaultModelHint')}</p>
       {error === undefined
         ? null
@@ -706,24 +756,23 @@ function Loaded({ injected }: { injected: ModelsSectionInjected }): ReactNode {
             <div className={styles['addCard']}>
               <div className={styles['field']}>
                 <span className={styles['fieldLabel']}>{t('provider')}</span>
-                <select
-                  className={`${styles['input']} ${styles['selectInput']}`}
+                <FieldChoiceMenu
+                  ariaLabel={t('provider')}
                   value={addTarget.provider}
-                  aria-label={t('provider')}
-                  onChange={(event) => {
-                    const row = addable.find(candidate => candidate.entry.provider === event.target.value)
-                    /* v8 ignore next -- the select only lists addable rows */
+                  options={addable.map((row) => ({
+                    value: row.entry.provider,
+                    label: row.entry.displayName,
+                  }))}
+                  onChange={(provider) => {
+                    const row = addable.find(candidate => candidate.entry.provider === provider)
+                    /* v8 ignore next -- the menu only lists addable rows */
                     if (row === undefined) return
                     const next = targetOf(row)
                     setEditing(next)
                     discardResume()
                     beginAddingProviderForm(sessionTargetFromEditor(next))
                   }}
-                >
-                  {addable.map(row => (
-                    <option key={row.entry.provider} value={row.entry.provider}>{row.entry.displayName}</option>
-                  ))}
-                </select>
+                />
               </div>
               <ProviderEditor
                 key={addTarget.provider}

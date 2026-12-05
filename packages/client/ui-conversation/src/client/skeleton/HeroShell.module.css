@@ -4,11 +4,40 @@
 
 .root {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
-  height: 100%;
+  /* Auto height so the month calendar sits just above the input — not
+     vertically centered in leftover column space. */
+  height: auto;
+  flex: none;
   min-width: 0;
   padding: 0 24px;
+}
+
+/* Soft sunflower wash behind the hero input (was a fixed blue ellipse).
+ * Both themes stay micro — light a hair quieter so white canvas doesn't blob. */
+.glowPaint {
+  color: var(--dsw-alias-accent-primary);
+}
+
+.glowPaint ellipse {
+  fill-opacity: 0.08;
+}
+
+:global(body:not([data-ds-dark-theme])) .glowPaint ellipse {
+  fill-opacity: 0.055;
+}
+
+/* Cap matches the InputBar card. Glow may paint past the sides. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  /* Slogan → workspace → 一言 → calendar (input tucks over last week). */
+  gap: 10px;
+  width: 100%;
+  max-width: var(--dsh-composer-card-max-width);
+  overflow: visible;
 }
 
 @media (max-width: 767px) {
@@ -16,15 +45,19 @@
     padding: 0 12px;
   }
 
-  /* ~360 CSS px Termux: keep the brand line on one row (no awkward wrap). */
+  .stack {
+    gap: 10px;
+  }
+
   .headline {
-    font-size: 17px;
-    line-height: 22px;
     column-gap: 8px;
-    grid-template-columns: 28px minmax(0, auto) auto;
+    grid-template-columns: 26px minmax(0, auto);
   }
 
   .headlineText {
+    font-size: 15px;
+    line-height: 20px;
+    letter-spacing: -0.02em;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -41,122 +74,56 @@
   }
 }
 
-/* Cap matches the InputBar card. Glow may paint past the sides. */
-.stack {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  /* figma 75:8208: 12 between title block / workspace / card. */
-  gap: 12px;
-  width: 100%;
-  max-width: var(--dsh-composer-card-max-width);
-  overflow: visible;
-}
-
-/* Brand mark + title, gap 10, centered; 26/32 wt500. The preview
-   badge is a product addition outside that source: a mono superscript pill
-   riding the title's top-right. */
+/* Product mark + slogan — quiet brand, not a landing billboard. */
 .headline {
   display: grid;
-  grid-template-columns: 28px auto auto;
+  grid-template-columns: 26px auto;
   column-gap: 10px;
   align-items: center;
   justify-content: center;
-  /* 向阳工作台: tool welcome, not marketing billboard. */
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: var(--dsw-alias-label-primary);
 }
 
 .headlineText {
-  grid-row: 1;
-  grid-column: 2;
   margin: 0;
-  font: inherit;
-  color: inherit;
-}
-
-.previewBadge {
-  grid-row: 1;
-  grid-column: 3;
-  align-self: start;
-  margin-top: 2px;
-  margin-left: -3px;
-  padding: 1px 7px 0;
-  border: 1px solid var(--dsw-alias-interactive-bg-hover);
-  border-radius: 24px;
-  background: var(--dsw-alias-state-business-tertiary);
-  color: var(--dsw-alias-label-primary-bluish);
-  font-family: var(--ds-font-family-code);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 22px;
+  line-height: 28px;
   font-weight: 500;
-  white-space: nowrap;
+  letter-spacing: -0.03em;
+  color: var(--dsw-alias-label-primary);
 }
 
-/* Keep hover detection on a stationary box while the mark moves within it. */
+/* Easter egg: hover spins the mark (~0.6s) and arms a global petal cursor for
+ * 60s (JS: brand-cursor-egg). Tone follows theme — light UI → dark petals.
+ * Decorative only — no click handler / no a11y role. */
 .brandHitbox {
-  grid-row: 1;
-  grid-column: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
 }
 
-/* Keep the hero mark in the same primary ink as its headline. */
 .brandMark {
   color: var(--dsw-alias-label-primary);
-  transform-origin: 50% 60%;
+  transform-origin: 50% 50%;
 }
 
-@keyframes hero-brand-nudge {
-  0%, 100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-
-  35% {
-    transform: translate(-1px, -1px) rotate(-5deg);
-  }
-
-  70% {
-    transform: translate(1px, 0) rotate(3deg);
-  }
+.brandHitbox.brandEggSpin .brandMark {
+  animation: hero-brand-egg-spin 0.6s var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) 1;
 }
 
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .brandHitbox:hover .brandMark {
-    animation: hero-brand-nudge var(--ds-transition-duration-slow) var(--ds-ease-in-out);
+@keyframes hero-brand-egg-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }
 
-/* Workspace row sits 12px above the input card (figma y80 → y112). The blue
-   glow lives with the owner (ConversationRoot .heroGlow) so it can center on
-   the input card. */
-.body {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  overflow: visible;
-}
-
-.body > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* Must beat `.body > :not(.glow)` specificity so the open Menu (and its
-   right-hand submenu) paints above the InputBar card. */
-.body > .workspaceRow {
-  z-index: var(--ds-z-column-hero-menu);
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  /* figma 75:8208 workspace row: px 8 above the card. */
-  padding-left: 8px;
+@media (prefers-reduced-motion: reduce) {
+  .brandHitbox.brandEggSpin .brandMark {
+    animation: none;
+  }
 }
 
 /* Folder + label + chevron — transparent at rest; fill only on hover / open. */

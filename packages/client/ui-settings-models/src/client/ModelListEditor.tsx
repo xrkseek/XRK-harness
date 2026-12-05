@@ -18,8 +18,26 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { DiscoveredModelView, IApiClient } from '@xrkseek/xrk-api-remotes/client'
 import { Button, Modal } from '@xrkseek/client-ui-primitives'
+import {
+  CAPACITY_OUTPUT_MARKS,
+  CAPACITY_OUTPUT_MAX,
+  CAPACITY_SOFT_SMALL_MARKS,
+  CAPACITY_SOFT_SMALL_MAX,
+  CapacitySlider,
+} from './CapacitySlider.tsx'
+import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
 import { formatCapacity, parseCapacity } from './DeepSeekModelsEditor.tsx'
-import { adopt, candidateFacts, numberOf, syncListedModels, textOf, type ModelDraft } from './model-list-sync.ts'
+import { isApiKeyProbeAuthFailure } from './apiKey.ts'
+import {
+  adopt,
+  candidateFacts,
+  mergeListedModel,
+  numberOf,
+  reasoningMenu,
+  syncListedModels,
+  textOf,
+  type ModelDraft,
+} from './model-list-sync.ts'
 import { messageOf } from './store.ts'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
@@ -143,6 +161,19 @@ function sameProbeTarget(left: ModelListEditorProps['probe'], right: ModelListEd
     && left.apiKey === right.apiKey
 }
 
+/** Prefer short actionable copy over raw Host / network dumps. */
+function humanizeDiscoverFailure(
+  message: string,
+  t: ModelListEditorProps['t'],
+): string {
+  if (isApiKeyProbeAuthFailure(message)) return t('fetchAuthFailed')
+  if (/\b(timeout|etimedout|aborted|abort)\b/i.test(message)) return t('fetchTimeout')
+  if (/\b(could not reach|enotfound|econnrefused|econnreset|network|fetch failed)\b/i.test(message)) {
+    return t('fetchUnreachable')
+  }
+  return message
+}
+
 /**
  * Render the model list with its fetch action.
  * @param props - the drafted rows, probe target, wire face, and copy.
@@ -220,7 +251,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     })
   }
 
-  const patch = (index: number, next: Record<string, string | number | undefined>): void => {
+  const patch = (index: number, next: Record<string, unknown>): void => {
     onChange(models.map((model, at) => {
       if (at !== index) return model
       // Rebuilt rather than spread over: an emptied optional field has to leave
@@ -235,6 +266,21 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
         Object.entries({ ...model, ...next }).filter(([key]) => !cleared.has(key)),
       )
     }))
+  }
+
+  /** Persist this row's default thinking intensity without dropping the menu. */
+  const setModelDefaultEffort = (index: number, effortId: string): void => {
+    const model = models[index]
+    if (model === undefined) return
+    const menu = reasoningMenu(model)
+    if (menu === undefined) return
+    const raw = model['reasoning']
+    if (raw === null || typeof raw !== 'object') return
+    const next: Record<string, unknown> = { ...(raw as Record<string, unknown>) }
+    const trimmed = effortId.trim()
+    if (trimmed.length === 0) delete next['defaultEffort']
+    else next['defaultEffort'] = trimmed
+    patch(index, { reasoning: next })
   }
 
   const askListing = async (options?: {
@@ -255,7 +301,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       // failure both describe a provider the reader has already replaced.
       if (!sameProbeTarget(launched, latestProbe.current)) return undefined
       if (!response.result.ok) {
-        setFailure(response.result.error.message)
+        setFailure(humanizeDiscoverFailure(response.result.error.message, t))
         return undefined
       }
       const found: readonly DiscoveredModelView[] = response.result.value.models
@@ -268,7 +314,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       if (!sameProbeTarget(launched, latestProbe.current)) return undefined
       // The transport rejected rather than answering; without this the button
       // would stay busy with nothing shown.
-      setFailure(messageOf(error))
+      setFailure(humanizeDiscoverFailure(messageOf(error), t))
       return undefined
     }
   }
@@ -278,11 +324,15 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
     try {
       const found = await askListing()
       if (found === undefined) return
-      // Default every discovered model to checked; the user can deselect
-      // before adopting. Already-configured rows are merged without
-      // overwriting tuned capacities.
+      // New ids start checked; rows already in the list start unchecked so
+      // "Add selected" only appends unless the user re-checks a tuned row.
+      const configured = new Set(
+        latestModels.current
+          .map((model) => textOf(model, 'id').trim())
+          .filter((id) => id.length > 0),
+      )
       setCandidates(found)
-      setPicked(new Set(found.map(model => model.id)))
+      setPicked(new Set(found.filter((model) => !configured.has(model.id)).map((model) => model.id)))
     } finally {
       setProbeKind(undefined)
     }
@@ -322,26 +372,12 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       // Keyed by id, so a half-typed row whose id is still empty is not a
       // match and the candidate joins as its own row — correct, since a row
       // without an id is not yet a model and the create/apply gates refuse it.
-      // Blank soft budget is the one gap we still fill: leave a hand-set
-      // ceiling alone, but stamp the derived one when the field was never set.
       const existing = byId.get(candidate.id)
       if (existing === undefined) {
         byId.set(candidate.id, adopt(candidate))
         continue
       }
-      // Keep hand-tuned capacities / display names; still refresh the thinking
-      // menu (same rule as Refresh list) and fill a blank soft-budget ceiling.
-      let next = existing
-      if (
-        numberOf(existing, 'softBudgetMaxTokens') === undefined
-        && candidate.softBudgetMaxTokens !== undefined
-      ) {
-        next = { ...next, softBudgetMaxTokens: candidate.softBudgetMaxTokens }
-      }
-      if (candidate.reasoning !== undefined) {
-        next = { ...next, reasoning: candidate.reasoning }
-      }
-      if (next !== existing) byId.set(candidate.id, next)
+      byId.set(candidate.id, mergeListedModel(existing, candidate))
     }
     onChange([...byId.values()])
     closePicker()
@@ -481,58 +517,79 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
           {expanded.has(index)
             ? (
               <div className={styles['modelAdvanced']}>
-                <label className={styles['modelField']}>
-                  <span className={styles['modelFieldLabel']}>{t('modelContextWindow')}</span>
-                  <input
-                    className={styles['input']}
-                    type="text"
-                    inputMode="numeric"
-                    value={capacityText(model, index, 'contextWindow')}
-                    placeholder={CAPACITY_HINT.contextWindow}
-                    aria-label={`${t('modelContextWindow')} ${index + 1}`}
+                <CapacitySlider
+                  label={t('modelContextWindow')}
+                  ariaLabel={`${t('modelContextWindow')} ${index + 1}`}
+                  text={capacityText(model, index, 'contextWindow')}
+                  placeholder={CAPACITY_HINT.contextWindow}
+                  disabled={disabled}
+                  onTextChange={(text) => { editCapacity(index, 'contextWindow', text) }}
+                />
+                {(() => {
+                  const menu = reasoningMenu(model)
+                  if (menu === undefined) return null
+                  return (
+                    <div className={styles['modelField']}>
+                      <span className={styles['modelFieldLabel']}>{t('modelDefaultEffort')}</span>
+                      <FieldChoiceMenu
+                        ariaLabel={`${t('modelDefaultEffort')} ${index + 1}`}
+                        disabled={disabled}
+                        value={menu.defaultEffort ?? ''}
+                        options={[
+                          { value: '', label: t('modelDefaultEffortUnset') },
+                          ...menu.efforts.map((level) => ({
+                            value: level.id,
+                            label: level.name,
+                          })),
+                        ]}
+                        onChange={(value) => { setModelDefaultEffort(index, value) }}
+                      />
+                      <span className={styles['advancedHint']}>{t('modelDefaultEffortHint')}</span>
+                    </div>
+                  )
+                })()}
+                <CapacitySlider
+                  label={t('modelMaxTokens')}
+                  ariaLabel={`${t('modelMaxTokens')} ${index + 1}`}
+                  text={capacityText(model, index, 'maxTokens')}
+                  placeholder={CAPACITY_HINT.maxTokens}
+                  max={CAPACITY_OUTPUT_MAX}
+                  marks={CAPACITY_OUTPUT_MARKS}
+                  disabled={disabled}
+                  onTextChange={(text) => { editCapacity(index, 'maxTokens', text) }}
+                />
+                <details className={styles['capacitySoftGroup']}>
+                  <summary className={styles['capacitySoftSummary']}>{t('softBudgetGroup')}</summary>
+                  <p className={styles['advancedHint']}>{t('softBudgetGroupHint')}</p>
+                  <CapacitySlider
+                    label={t('softBudgetMaxTokens')}
+                    ariaLabel={`${t('softBudgetMaxTokens')} ${index + 1}`}
+                    text={capacityText(model, index, 'softBudgetMaxTokens')}
+                    placeholder={CAPACITY_HINT.softBudgetMaxTokens}
                     disabled={disabled}
-                    onChange={(event) => { editCapacity(index, 'contextWindow', event.target.value) }}
+                    onTextChange={(text) => { editCapacity(index, 'softBudgetMaxTokens', text) }}
                   />
-                </label>
-                <label className={styles['modelField']}>
-                  <span className={styles['modelFieldLabel']}>{t('modelMaxTokens')}</span>
-                  <input
-                    className={styles['input']}
-                    type="text"
-                    inputMode="numeric"
-                    value={capacityText(model, index, 'maxTokens')}
-                    placeholder={CAPACITY_HINT.maxTokens}
-                    aria-label={`${t('modelMaxTokens')} ${index + 1}`}
+                  <CapacitySlider
+                    label={t('softBudgetKeepTokens')}
+                    ariaLabel={`${t('softBudgetKeepTokens')} ${index + 1}`}
+                    text={capacityText(model, index, 'softBudgetKeepTokens')}
+                    placeholder={CAPACITY_HINT.softBudgetKeepTokens}
+                    max={CAPACITY_SOFT_SMALL_MAX}
+                    marks={CAPACITY_SOFT_SMALL_MARKS}
                     disabled={disabled}
-                    onChange={(event) => { editCapacity(index, 'maxTokens', event.target.value) }}
+                    onTextChange={(text) => { editCapacity(index, 'softBudgetKeepTokens', text) }}
                   />
-                </label>
-                <label className={styles['modelField']}>
-                  <span className={styles['modelFieldLabel']}>{t('softBudgetMaxTokens')}</span>
-                  <input
-                    className={styles['input']}
-                    type="text"
-                    inputMode="numeric"
-                    value={capacityText(model, index, 'softBudgetMaxTokens')}
-                    placeholder={t('softBudgetMaxTokensPlaceholder')}
-                    aria-label={`${t('softBudgetMaxTokens')} ${index + 1}`}
+                  <CapacitySlider
+                    label={t('softBudgetBufferTokens')}
+                    ariaLabel={`${t('softBudgetBufferTokens')} ${index + 1}`}
+                    text={capacityText(model, index, 'softBudgetBufferTokens')}
+                    placeholder={CAPACITY_HINT.softBudgetBufferTokens}
+                    max={CAPACITY_SOFT_SMALL_MAX}
+                    marks={CAPACITY_SOFT_SMALL_MARKS}
                     disabled={disabled}
-                    onChange={(event) => { editCapacity(index, 'softBudgetMaxTokens', event.target.value) }}
+                    onTextChange={(text) => { editCapacity(index, 'softBudgetBufferTokens', text) }}
                   />
-                </label>
-                <label className={styles['modelField']}>
-                  <span className={styles['modelFieldLabel']}>{t('softBudgetKeepTokens')}</span>
-                  <input
-                    className={styles['input']}
-                    type="text"
-                    inputMode="numeric"
-                    value={capacityText(model, index, 'softBudgetKeepTokens')}
-                    placeholder={t('softBudgetKeepTokensPlaceholder')}
-                    aria-label={`${t('softBudgetKeepTokens')} ${index + 1}`}
-                    disabled={disabled}
-                    onChange={(event) => { editCapacity(index, 'softBudgetKeepTokens', event.target.value) }}
-                  />
-                </label>
+                </details>
                 <label className={styles['modelField']}>
                   <span className={styles['modelFieldLabel']}>{t('maxConcurrentSessions')}</span>
                   <input
@@ -556,19 +613,6 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
                         maxConcurrentSessions: Number.isInteger(parsed) ? parsed : Number.NaN,
                       })
                     }}
-                  />
-                </label>
-                <label className={styles['modelField']}>
-                  <span className={styles['modelFieldLabel']}>{t('softBudgetBufferTokens')}</span>
-                  <input
-                    className={styles['input']}
-                    type="text"
-                    inputMode="numeric"
-                    value={capacityText(model, index, 'softBudgetBufferTokens')}
-                    placeholder={t('softBudgetBufferTokensPlaceholder')}
-                    aria-label={`${t('softBudgetBufferTokens')} ${index + 1}`}
-                    disabled={disabled}
-                    onChange={(event) => { editCapacity(index, 'softBudgetBufferTokens', event.target.value) }}
                   />
                 </label>
                 <label className={styles['modelField']}>

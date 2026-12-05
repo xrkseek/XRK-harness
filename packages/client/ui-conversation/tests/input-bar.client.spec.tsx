@@ -2039,12 +2039,12 @@ describe('dictation seat', () => {
     expect(view.queryByRole('button', { name: /语音/ })).toBeNull()
   })
 
-  it('appears on a fine pointer when ASR is on', () => {
+  it('appears when ASR is on', () => {
     const { view } = bench({ dictation: true })
     expect(view.getByRole('button', { name: /语音/ })).toBeTruthy()
   })
 
-  it('never appears on a coarse-pointer device, ASR or not', () => {
+  it('still appears on a coarse-pointer phone when ASR is on', () => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
       value: (query: string) => ({
@@ -2059,6 +2059,6 @@ describe('dictation seat', () => {
       }),
     })
     const { view } = bench({ dictation: true })
-    expect(view.queryByRole('button', { name: /语音/ })).toBeNull()
+    expect(view.getByRole('button', { name: /语音/ })).toBeTruthy()
   })
 })

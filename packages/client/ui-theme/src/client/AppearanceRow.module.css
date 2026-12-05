@@ -1,46 +1,52 @@
-/* Appearance row (figma 'Frame 2117131228': title + cube row, column gap 8,
- * pad 16/0, hairline separator; the section column strips it when last). */
+/* ZCode SettingsRow: left label · right compact preference chips flush end. */
 
 .group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: stretch;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
 .title {
+  min-width: 0;
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
 
 .cubeRow {
-  display: flex;
+  display: inline-flex;
   align-items: stretch;
-  gap: 8px;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: 100%;
+  justify-self: end;
 }
 
-/* Appearance cube: squared card inside Settings dialog (ZCode: dialog shell
- * does not count; first content container steps from xl — we keep product
- * 10px instrument radius, not pill-soft 16). */
+/* Same visual weight as selector pills (h36), not tall cards. */
 .themeCube {
   box-sizing: border-box;
-  flex: 1 1 180px;
-  display: flex;
-  flex-direction: column;
+  flex: 0 0 auto;
+  display: inline-flex;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  padding: 20px 32px;
+  height: 36px;
+  padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
   background: transparent;
   font: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   touch-action: manipulation;
@@ -63,8 +69,6 @@
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
 }
 
-/* Selected cube: #F5F6F7 fill + #ADB2B8 border (static token — the bluish-400
- * step has no alias-layer name). */
 .selected {
   background: var(--dsw-alias-bg-module-platform);
   border-color: var(--dsw-static-neutral-bluish-400);
@@ -80,16 +84,14 @@
   }
 }
 
-@media (max-width: 767px) {
-  .cubeRow {
-    gap: 6px;
-    flex-wrap: nowrap;
+@media (max-width: 520px) {
+  .group {
+    gap: 8px;
   }
 
   .themeCube {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 64px;
-    padding: 12px 6px;
+    height: 40px;
+    font-size: 11px;
+    padding: 0 8px;
   }
 }

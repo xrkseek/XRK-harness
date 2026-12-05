@@ -129,6 +129,11 @@
   margin: 6px 0 0;
   padding: 8px 10px;
   overflow: auto;
+  /* Sheet also paints elevated bubble / file-card surfaces; rebind so the
+     dark-palette thumb matches l2 wherever this pre scrolls (scrollbar.css
+     elevation contract). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   border-radius: 10px;
   background: color-mix(in srgb, var(--dsw-alias-label-caption) 8%, transparent);
   color: var(--dsw-alias-label-secondary);

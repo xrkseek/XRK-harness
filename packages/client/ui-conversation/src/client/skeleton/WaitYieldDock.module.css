@@ -30,7 +30,7 @@
   background:
     linear-gradient(
       165deg,
-      color-mix(in srgb, var(--dsw-specific-tip) 86%, var(--dsw-alias-state-business-primary) 10%) 0%,
+      color-mix(in srgb, var(--dsw-specific-tip) 86%, var(--dsw-alias-accent-primary) 10%) 0%,
       var(--dsw-specific-tip) 62%
     );
   box-shadow:
@@ -47,7 +47,7 @@
   left: 0;
   width: 3px;
   border-radius: 0 2px 2px 0;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 82%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 82%, transparent);
 }
 
 @keyframes waitEnter {
@@ -83,8 +83,8 @@
   width: 22px;
   height: 22px;
   border-radius: var(--dsw-radius-control, 8px);
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-accent-primary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
 }
 
 .pulse {
@@ -100,14 +100,14 @@
   position: absolute;
   inset: -3px;
   border-radius: 50%;
-  border: 1.5px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, transparent);
   opacity: 0.7;
   animation: waitRing 1.6s cubic-bezier(0.2, 0, 0, 1) infinite;
 }
 
 .pulse[data-busy]::after {
   animation-duration: 0.85s;
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 70%, transparent);
 }
 
 .pulseIcon {
@@ -182,7 +182,7 @@
   justify-content: center;
   min-height: 28px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l1));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 28%, var(--dsw-alias-border-l1));
   border-radius: 10px;
   background: color-mix(in srgb, var(--dsw-specific-tip) 55%, var(--dsw-alias-bg-base));
   color: var(--dsw-alias-label-primary);
@@ -199,8 +199,8 @@
 
 .detach:hover:not(:disabled),
 .detach:focus-visible:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-base));
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 48%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 10%, var(--dsw-alias-bg-base));
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 48%, var(--dsw-alias-border-l1));
 }
 
 .detach:active:not(:disabled) {
@@ -208,7 +208,7 @@
 }
 
 .detach:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 50%, transparent);
   outline-offset: 1px;
 }
 

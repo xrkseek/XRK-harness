@@ -36,7 +36,9 @@ type FeedRow = {
   running?: boolean
   blank?: boolean
   agentPreset?: string
+  title?: string
   mainline?: string
+  mainlineId?: string
   sideline?: string
 }
 
@@ -48,7 +50,9 @@ async function feedList(b: Bench, rows: FeedRow[]): Promise<void> {
       ...(r.parentId !== undefined ? { parentSessionId: sid(r.parentId) } : {}),
       ...(r.origin !== undefined ? { origin: r.origin } : {}),
       ...(r.agentPreset !== undefined ? { agentPreset: r.agentPreset } : {}),
+      ...(r.title !== undefined ? { title: r.title } : {}),
       ...(r.mainline !== undefined ? { mainline: r.mainline } : {}),
+      ...(r.mainlineId !== undefined ? { mainlineId: r.mainlineId } : {}),
       ...(r.sideline !== undefined ? { sideline: r.sideline } : {}),
     })),
   }) as never)
@@ -137,6 +141,76 @@ describe('list store projection', () => {
     expect(after?.displayTitle).toBe('设置主线我爱你')
     expect(after?.mainline).toBeUndefined()
     expect(after?.mainlineId).toBeUndefined()
+  })
+
+  it('ignores placeholder mainline「会话」and clears sticky mainline without wiping sideline', async () => {
+    const b = bench()
+    b.svc.handleMuxEnvelope({
+      rpcId: 'title' as never,
+      payload: {
+        type: 'session/projection',
+        sessionId: sid('sess_mwz33enl_oqi9j4'),
+        key: 'title',
+        value: '深潜 debug',
+        seq: 2,
+      } as never,
+    })
+    await feedList(b, [{ id: 'sess_mwz33enl_oqi9j4', mainline: '会话', sideline: '随时待命' }])
+    // Stale Host may still ship the auto-mint glyph — chrome must not adopt it.
+    expect(b.svc.list.getSnapshot().byId[sid('sess_mwz33enl_oqi9j4')]).toMatchObject({
+      displayTitle: '深潜 debug',
+      sideline: '随时待命',
+    })
+
+    b.svc.handleHostEnvelope({
+      rpcId: 'th-real' as never,
+      payload: {
+        type: 'host/session-thread',
+        sessionId: sid('sess_mwz33enl_oqi9j4'),
+        bound: true,
+        mainline: '发版切片',
+        mainlineId: 'th_real',
+        sideline: '随时待命',
+      } as never,
+    })
+    await Promise.resolve()
+    expect(b.svc.list.getSnapshot().byId[sid('sess_mwz33enl_oqi9j4')]?.displayTitle)
+      .toBe('发版切片')
+
+    // Placeholder republish: omit mainline, keep bind + sideline.
+    b.svc.handleHostEnvelope({
+      rpcId: 'th-ph' as never,
+      payload: {
+        type: 'host/session-thread',
+        sessionId: sid('sess_mwz33enl_oqi9j4'),
+        bound: true,
+        mainlineId: 'th_ph',
+        sideline: '随时待命',
+      } as never,
+    })
+    await Promise.resolve()
+    const row = b.svc.list.getSnapshot().byId[sid('sess_mwz33enl_oqi9j4')]
+    expect(row?.mainline).toBeUndefined()
+    expect(row?.mainlineId).toBe('th_ph')
+    expect(row?.sideline).toBe('随时待命')
+    expect(row?.displayTitle).toBe('深潜 debug')
+
+    // Sideline omitted on a later frame must not wipe the caption.
+    b.svc.handleHostEnvelope({
+      rpcId: 'th-keep-side' as never,
+      payload: {
+        type: 'host/session-thread',
+        sessionId: sid('sess_mwz33enl_oqi9j4'),
+        bound: true,
+        mainline: '真主线',
+        mainlineId: 'th_keep',
+      } as never,
+    })
+    await Promise.resolve()
+    expect(b.svc.list.getSnapshot().byId[sid('sess_mwz33enl_oqi9j4')]).toMatchObject({
+      displayTitle: '真主线',
+      sideline: '随时待命',
+    })
   })
 
   it('reprojects a blank session whose composition switched and nothing else moved', async () => {
@@ -981,6 +1055,19 @@ describe('coverage tails (branch duals)', () => {
     expect(byId[sid('no-base')]?.title).toBeUndefined()
     // Bare product session ids collapse to a short readable tail.
     expect(byId[sid('sess_mwz33enl_oqi9j4')]?.displayTitle).toBe('会话 · oqi9j4')
+  })
+
+  it('displayTitleOf ignores presence auto-mint placeholder mainline「会话」', async () => {
+    const b = bench()
+    await feedList(b, [
+      { id: 'sess_mwz33enl_oqi9j4', mainline: '会话', mainlineId: 'th_placeholder' },
+      { id: 'sess_named', title: '发版', mainline: '会话', mainlineId: 'th_p2' },
+      { id: 'sess_real', mainline: '深潜 debug', mainlineId: 'th_real' },
+    ])
+    const { byId } = b.svc.list.getSnapshot()
+    expect(byId[sid('sess_mwz33enl_oqi9j4')]?.displayTitle).toBe('会话 · oqi9j4')
+    expect(byId[sid('sess_named')]?.displayTitle).toBe('发版')
+    expect(byId[sid('sess_real')]?.displayTitle).toBe('深潜 debug')
   })
 
   it('binding for an unknown session returns undefined and leaves the staged scope intact', async () => {

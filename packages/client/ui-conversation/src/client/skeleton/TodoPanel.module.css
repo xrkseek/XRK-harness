@@ -62,7 +62,7 @@
 }
 
 .header:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, transparent);
   outline-offset: 1px;
 }
 
@@ -141,7 +141,7 @@
 
 .item[data-status='in_progress'] {
   color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 7%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 9%, transparent);
 }
 
 .item[data-status='completed'] .content {
@@ -166,7 +166,7 @@
 }
 
 .glyphProgress {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   animation: todo-progress-spin 1s linear infinite;
 }
 

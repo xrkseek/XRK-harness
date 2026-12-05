@@ -2,12 +2,12 @@
  * Plan control plugin, browser half: occupies the composer's named
  * `conversation.input.plan` seat with an active-state status chip, a session
  * header Status toggle (`conversation.session.header.actions`), compact
- * PresenceBall dock in `conversation.session.header.utilities` while Overview
- * is closed, and the details column with session Status (subagents · jobs ·
- * timeline · cost · channels; Face `session.status` ≡ `/status`) plus todos /
- * plan / Office tabs. Session tools (export log · open workspace in app)
- * contribute to `details.status.utilities` inside Overview — not the
- * conversation header.
+ * PresenceBall dock on `conversation.input.dock` (right, on the composer card
+ * top edge) while Overview is closed, and the details column with session
+ * Status (subagents · jobs · timeline · cost · channels; Face `session.status`
+ * ≡ `/status`) plus todos / plan / Office tabs. Session tools (export log ·
+ * open workspace in app) contribute to `details.status.utilities` inside
+ * Overview — not the conversation header.
  * Plan mode is entered through the command source; while the projection's
  * effective target is plan mode the chip renders and executes /plan off through
  * `command.execute`, otherwise the seat stays empty. Status loads via Face
@@ -170,14 +170,15 @@ export function apply(ctx: ClientContext): void {
     'ui-plan: status header toggle',
   )
 
-  // Compact emotion ball on the main header while Overview is closed; the
-  // details rail takes over when the column opens (single WebGL instance).
+  // Emotion ball on the composer floor (input top edge, right) for empty and
+  // active chats while Overview is closed; the details rail takes over when open.
   ctx.slots.inject(
-    'conversation.session.header.utilities',
+    'conversation.input.dock',
     () => ctx.slots.register({
-      name: 'conversation.session.header.utilities',
+      name: 'conversation.input.dock',
       id: 'presence',
-      order: 10,
+      // After todo / jobs / goal cards — absolute floor chip, zero layout height.
+      order: 90,
       locale: NS,
       inject: (sessionId: SessionId) => {
         const soft = createOverviewSessionSoftFaces(

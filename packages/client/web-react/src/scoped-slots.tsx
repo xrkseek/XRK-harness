@@ -1043,6 +1043,10 @@ function renderOutletContent(
   }
   let list = [...rows].sort((a, b) => a.order - b.order)
   if (opts?.only !== undefined) list = list.filter(item => item.id === opts.only)
+  if (opts?.except !== undefined && opts.except.length > 0) {
+    const drop = new Set(opts.except)
+    list = list.filter(item => item.id === undefined || !drop.has(item.id))
+  }
   if (list.length === 0) return <>{opts?.fallback ?? null}</>
   // Winner rows key by entry identity (see entryKeyOf); dry-cell rows key by
   // id — the disjoint prefixes keep the two namespaces from colliding.

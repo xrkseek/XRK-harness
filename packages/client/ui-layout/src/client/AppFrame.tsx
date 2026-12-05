@@ -914,11 +914,8 @@ export function AppFrame({
           >
             <span className={css.phoneMenuIcon} aria-hidden />
           </button>
-          {/* PresenceDock portals an icon ball here (bounce on tap). */}
-          {detailsSession !== undefined && (
-            <span className={css.phonePresenceSlot} data-phone-presence-slot="" />
-          )}
-          {/* Overview sheet — only this control opens 概况 on phone. */}
+          {/* Overview sheet — only this control opens 概况 on phone.
+              Presence ball lives on the composer floor (not phone chrome). */}
           {detailsSession !== undefined && (
             <button
               type="button"

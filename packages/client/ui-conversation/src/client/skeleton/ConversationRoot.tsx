@@ -473,8 +473,9 @@ export function ConversationRoot({
   const composerBar = (
     <div className={clsx(css.composerStack, heroChrome && css.composerHero)}>
       {heroChrome && <HeroGlow className={css.heroGlow} />}
-      {heroChrome && <HeroShell t={t} renderSlot={renderSlot} />}
-      {heroChrome && heroWorkspaceRow}
+      {heroChrome && (
+        <HeroShell t={t} renderSlot={renderSlot} workspace={heroWorkspaceRow} />
+      )}
       {zone !== undefined && renderSlot('conversation.input.dock', zone)}
       {inputBar}
     </div>

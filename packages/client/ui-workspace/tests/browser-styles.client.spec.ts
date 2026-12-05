@@ -20,9 +20,12 @@ const rowsCss = readFileSync(path.join(HERE, '../src/client/rows/Rows.module.css
  * @returns the rule's declarations, or undefined when no such rule exists.
  */
 function declarationsFrom(source: string, selector: string): Map<string, string> | undefined {
+  // Strip comments and @media blocks so phone overrides do not clobber desktop
+  // base heights (e.g. .projectRow 34px vs max-width 767px 44px).
   const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const withoutMedia = withoutComments.replace(/@media[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g, ' ')
   const found = new Map<string, string>()
-  for (const [, selectorList = '', body = ''] of withoutComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+  for (const [, selectorList = '', body = ''] of withoutMedia.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     if (!selectorList.split(',').map(value => value.trim()).includes(selector)) continue
     for (const part of body.split(';')) {
       const colon = part.indexOf(':')
@@ -72,6 +75,15 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(list!.get('scrollbar-gutter')).toBe('stable')
   })
 
+  it('drops the reserved gutter on phone so the hairline bar takes no width', () => {
+    expect(css).toMatch(
+      /@media \(max-width:\s*767px\)[\s\S]*?--dsh-session-list-scrollbar-width:\s*0px/,
+    )
+    expect(css).toMatch(
+      /@media \(max-width:\s*767px\)[\s\S]*?\.list\s*\{[^}]*scrollbar-gutter:\s*auto/,
+    )
+  })
+
   it('keeps 2px between rows and 4px between workspace groups', () => {
     expect(declarations('.flatList > * + *')?.get('margin-top')).toBe('2px')
     expect(declarations(".searchTree > [role='treeitem'] + [role='treeitem']")?.get('margin-top')).toBe('2px')
@@ -108,7 +120,7 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(rowDeclarations('.flatSessionRowWithoutStatus .title')?.get('margin-left')).toBe('0')
     expect(rowDeclarations('.searchResultRow')?.get('min-height')).toBe('48px')
     expect(rowDeclarations('.sessionRow.selected')?.get('background'))
-      .toBe('var(--dsw-alias-interactive-bg-hover)')
+      .toBe('var(--dsw-specific-sidebar-nav-item-active)')
   })
 
   it('pins both rail controls to the shared left anchor during the column slide', () => {
@@ -127,5 +139,9 @@ describe('WorkspaceBrowser.module.css list', () => {
     expect(hint?.get('overflow-wrap')).toBe('anywhere')
     // Wide header: three 28px actions + gaps fit under overflow:hidden.
     expect(declarations('.root:not(.rail) .headerActions')?.get('max-width')).toBe('120px')
+    // Search icon is a fixed seat — must not flex-shrink away when the sidebar narrows.
+    expect(declarations('.searchSlot')?.get('flex')).toBe('none')
+    expect(declarations('.searchSlot')?.get('min-width')).toBe('28px')
+    expect(declarations('.headerActions')?.get('flex-shrink')).toBe('0')
   })
 })

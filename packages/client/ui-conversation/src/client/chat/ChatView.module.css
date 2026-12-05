@@ -106,9 +106,7 @@
 /* Selection still sets data-selected for details linkage; no outline —
    tool rows match Think chrome (no selected ring). */
 
-/* Turn activity: pale brand-blue sweep. Base fill is solid so a failed
-   `background-clip: text` cannot leave an empty waiting label; clip engines
-   upgrade to the shimmer. Same contract as process live titles. */
+/* Turn activity: sunflower accent sweep (shell brand), not DeepSeek blue. */
 .turnStatus {
   align-self: flex-start;
   flex: none;
@@ -117,18 +115,18 @@
   height: 26px;
   font: var(--dsw-font-s-strong-14);
   white-space: nowrap;
-  color: var(--dsw-static-deepseek-500);
+  color: var(--dsw-alias-accent-primary, var(--dsw-static-sunflower-500));
 }
 
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .turnStatus {
     background: linear-gradient(
       90deg,
-      var(--dsw-static-deepseek-500) 0%,
-      var(--dsw-static-deepseek-500) 40%,
-      var(--dsw-static-deepseek-200) 50%,
-      var(--dsw-static-deepseek-500) 60%,
-      var(--dsw-static-deepseek-500) 100%
+      var(--dsw-static-sunflower-500) 0%,
+      var(--dsw-static-sunflower-500) 40%,
+      var(--dsw-static-sunflower-200) 50%,
+      var(--dsw-static-sunflower-500) 60%,
+      var(--dsw-static-sunflower-500) 100%
     );
     background-position: 100% 0;
     background-size: 250% 100%;
@@ -168,8 +166,8 @@
   .turnStatus {
     animation: none;
     background: none;
-    color: var(--dsw-static-deepseek-500);
-    -webkit-text-fill-color: var(--dsw-static-deepseek-500);
+    color: var(--dsw-alias-accent-primary, var(--dsw-static-sunflower-500));
+    -webkit-text-fill-color: var(--dsw-alias-accent-primary, var(--dsw-static-sunflower-500));
   }
 }
 
@@ -371,11 +369,11 @@
   :global([data-process-group]) .processGroupTitleLive {
     background: linear-gradient(
       90deg,
-      var(--dsw-static-deepseek-500) 0%,
-      var(--dsw-static-deepseek-500) 40%,
-      var(--dsw-static-deepseek-200) 50%,
-      var(--dsw-static-deepseek-500) 60%,
-      var(--dsw-static-deepseek-500) 100%
+      var(--dsw-static-sunflower-500) 0%,
+      var(--dsw-static-sunflower-500) 40%,
+      var(--dsw-static-sunflower-200) 50%,
+      var(--dsw-static-sunflower-500) 60%,
+      var(--dsw-static-sunflower-500) 100%
     );
     background-position: 100% 0;
     background-size: 250% 100%;

@@ -4,14 +4,44 @@
 // ConversationRoot so the textarea survives the hero → composer flip); CSS
 // positions it over this shell's glow area during the hero phase.
 
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import {
   BrandMark, IconChevronDownOutlineRegular, IconFolderCloseRegular, IconFolderOpenRegular,
 } from '@xrkseek/client-ui-primitives'
 import { workspaceTitleOf } from '@xrkseek/client-runtime/client'
 import type { ConversationSlotProps } from '../contract/slots.ts'
+import { armBrandCursorEgg } from './brand-cursor-egg.ts'
+import { HeroCalendar } from './HeroCalendar.tsx'
+import { HeroHitokoto } from './HeroHitokoto.tsx'
 import css from './HeroShell.module.css'
+
+/**
+ * Brand hover → spin once + arm global petal cursor for 60s (re-hover resets).
+ * Unmount does not clear the egg — the timer is process-global for the shell.
+ */
+function useBrandCursorEgg(hitboxRef: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const el = hitboxRef.current
+    if (el === null) return
+    const onEnter = (): void => {
+      armBrandCursorEgg()
+      el.classList.remove(css.brandEggSpin)
+      // Force reflow so a second hover restarts the spin animation.
+      void el.offsetWidth
+      el.classList.add(css.brandEggSpin)
+    }
+    const onAnimEnd = (): void => {
+      el.classList.remove(css.brandEggSpin)
+    }
+    el.addEventListener('pointerenter', onEnter)
+    el.addEventListener('animationend', onAnimEnd)
+    return () => {
+      el.removeEventListener('pointerenter', onEnter)
+      el.removeEventListener('animationend', onAnimEnd)
+    }
+  }, [hitboxRef])
+}
 
 /** The owner's locale seat type, passed to hero chrome as a plain prop. */
 type HeroTranslate = ConversationSlotProps['t']
@@ -92,51 +122,51 @@ export function HeroGlow({ className }: { className?: string | undefined }) {
         >
           <feFlood floodOpacity="0" result="BackgroundImageFix" />
           <feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape" />
-          <feGaussianBlur stdDeviation="50" result="effect1_foregroundBlur" />
+          <feGaussianBlur stdDeviation="52" result="effect1_foregroundBlur" />
         </filter>
       </defs>
-      <g filter={`url(#${glowFilterId})`}>
-        <ellipse cx="525.5" cy="234" rx="425.5" ry="134" fill="#6187D8" fillOpacity="0.08" />
+      <g filter={`url(#${glowFilterId})`} className={css.glowPaint}>
+        {/* Baseline; HeroShell .glowPaint sets theme opacities (dark 0.08 / light 0.055). */}
+        <ellipse cx="525.5" cy="234" rx="425" ry="134" fill="currentColor" fillOpacity="0.08" />
       </g>
     </svg>
   )
 }
 
-/** Hero chrome props. The workspace row rides the InputBar accessory hole, not here. */
+/** Hero chrome props. Workspace chip sits under the slogan, above 一言 + calendar. */
 export interface HeroShellProps {
   /** The owner's locale seat, passed down as a plain prop. */
   t: HeroTranslate
   /** Authorized renderer for the hero brand-mark slot. */
   renderSlot: ConversationSlotProps['renderSlot']
+  /** Workspace chip + access hint (owned by ConversationRoot for picker state). */
+  workspace?: ReactNode
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
 
 /**
- * Render the hero chrome (headline only; no glow, no composer, no workspace
- * row — the glow is the owner's {@link HeroGlow}).
+ * Hero stack: logo+slogan → workspace → 一言 → month calendar. Glow stays on the owner.
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, workspace, children }: HeroShellProps) {
+  const brandHitboxRef = useRef<HTMLSpanElement>(null)
+  useBrandCursorEgg(brandHitboxRef)
   return (
     <div className={css.root}>
       <div className={css.stack}>
         <div className={css.headline}>
-          {/* Brand mark leading the headline. */}
-          <span className={css.brandHitbox}>
-            {renderSlot('conversation.hero.brand.mark', { size: 28, className: css.brandMark }, {
-              fallback: <BrandMark size={28} className={css.brandMark} />,
+          <span ref={brandHitboxRef} className={css.brandHitbox}>
+            {renderSlot('conversation.hero.brand.mark', { size: 26, className: css.brandMark }, {
+              fallback: <BrandMark size={26} className={css.brandMark} />,
             })}
           </span>
           <h1 className={css.headlineText}>{t('hero.headline')}</h1>
         </div>
-        <div className={css.body}>
-          {/* The resident composer (ConversationRoot's root-owned scrollport;
-              the workspace row rides the stack above the card) is CSS-centered
-              in that scroll body during hero — see
-              ConversationRoot.module.css [data-phase='hero']. */}
-        </div>
+        {workspace}
+        <HeroHitokoto t={t} />
+        <HeroCalendar t={t} />
       </div>
       {children}
     </div>

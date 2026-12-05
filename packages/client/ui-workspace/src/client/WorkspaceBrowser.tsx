@@ -931,6 +931,7 @@ function SearchResults({
   query,
   remote,
   resultLimit,
+  scopeSessionIds,
   t,
 }: Pick<SessionTreeProps, 'useSessions' | 'open' | 't'> & {
   workspaces: readonly WorkspaceView[]
@@ -939,6 +940,8 @@ function SearchResults({
   query: string
   remote: RemoteSearchState
   resultLimit: number
+  /** When set (agent pane), only sessions in this set / those workspaces appear. */
+  scopeSessionIds?: ReadonlySet<SessionId>
 }) {
   const list = useSessionListFacts(useSessions)
   const currentRemote = remote.query === query
@@ -947,8 +950,9 @@ function SearchResults({
   const results = useMemo(
     () => deriveSearchResults(
       list, workspaces, query, archivedSessionIds, currentRemote, resultLimit, archiveMode,
+      scopeSessionIds === undefined ? undefined : { scopeSessionIds },
     ),
-    [list, workspaces, query, archivedSessionIds, currentRemote, resultLimit, archiveMode],
+    [list, workspaces, query, archivedSessionIds, currentRemote, resultLimit, archiveMode, scopeSessionIds],
   )
   const pending = currentRemote.status === 'loading'
   const failed = currentRemote.status === 'error'
@@ -1102,14 +1106,6 @@ export function WorkspaceBrowser({
     )
     return () => { cancelled = true }
   }, [listTeam, currentSessionId, agentWorkspacesAll])
-  const agentWorkspaces = useMemo(() => {
-    if (normalizedAgentQuery === '') return agentWorkspacesAll
-    return agentWorkspacesAll.filter((row) => {
-      const title = row.title.toLowerCase()
-      const member = (row.boundMemberId ?? '').toLowerCase()
-      return title.includes(normalizedAgentQuery) || member.includes(normalizedAgentQuery)
-    })
-  }, [agentWorkspacesAll, normalizedAgentQuery])
   const agentSessionIds = useMemo(() => {
     const ids = new Set<SessionId>()
     for (const row of agentWorkspacesAll) {
@@ -1134,6 +1130,12 @@ export function WorkspaceBrowser({
     }
     return ids
   }, [sessionListFacts])
+  /** Agent-pane session search: home members + roster-bound (未分组) rows. */
+  const agentSearchScopeIds = useMemo(() => {
+    const ids = new Set<SessionId>(agentSessionIds)
+    for (const id of agentIdentitySessionIds) ids.add(id)
+    return ids
+  }, [agentSessionIds, agentIdentitySessionIds])
   /** Project pane must not claim agent-home / identity orphans. */
   const projectExcludeFromUngrouped = useMemo(() => {
     const ids = new Set<SessionId>(agentSessionIds)
@@ -1161,6 +1163,12 @@ export function WorkspaceBrowser({
     ])
   }, [actions.retainAccountKeys, workspacePhase, workspaces])
   const [remoteSearch, setRemoteSearch] = useState<RemoteSearchState>({
+    query: '',
+    status: 'idle',
+    items: [],
+    hasMore: false,
+  })
+  const [agentRemoteSearch, setAgentRemoteSearch] = useState<RemoteSearchState>({
     query: '',
     status: 'idle',
     items: [],
@@ -1257,6 +1265,44 @@ export function WorkspaceBrowser({
       controller.abort()
     }
   }, [normalizedQuery, searchSessions])
+
+  // Agent pane uses the same Host content search, scoped to agent sessions in derive.
+  useEffect(() => {
+    if (normalizedAgentQuery === '') {
+      setAgentRemoteSearch({ query: '', status: 'idle', items: [], hasMore: false })
+      return
+    }
+    const controller = new AbortController()
+    setAgentRemoteSearch({
+      query: normalizedAgentQuery,
+      status: 'loading',
+      items: [],
+      hasMore: false,
+    })
+    const timer = window.setTimeout(() => {
+      searchSessions(normalizedAgentQuery, controller.signal).then((result) => {
+        if (controller.signal.aborted) return
+        setAgentRemoteSearch({
+          query: normalizedAgentQuery,
+          status: 'ready',
+          items: result.items,
+          hasMore: result.hasMore,
+        })
+      }).catch(() => {
+        if (controller.signal.aborted) return
+        setAgentRemoteSearch({
+          query: normalizedAgentQuery,
+          status: 'error',
+          items: [],
+          hasMore: false,
+        })
+      })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [normalizedAgentQuery, searchSessions])
 
   // Rename dialog (browser-owned so it outlives row unmounts during collapse).
   const [renameTarget, setRenameTarget] = useState<{ workspaceId: WorkspaceId; currentTitle: string } | null>(null)
@@ -1592,14 +1638,23 @@ export function WorkspaceBrowser({
   // Empty / no-match must sit inside `.list` — same trailing inset as rows.
   // Rendering beside an empty SessionTree put the copy in bare `.listArea`,
   // which bleeds into the shell padding and gets clipped by `.splitPane`.
+  // Agent search is session search (parity with the project pane), scoped to
+  // agent-home + roster-bound sessions — not a workspace-name filter.
   const agentList = wide && (
-    normalizedAgentQuery !== '' && agentWorkspaces.length === 0
+    normalizedAgentQuery !== ''
       ? (
-        <div className={clsx(css.treeBody, css.wide)}>
-          <div className={css.list}>
-            <div className={css.agentEmpty}>{t('search.noMatches')}</div>
-          </div>
-        </div>
+        <SearchResults
+          useSessions={useSessions}
+          open={open}
+          workspaces={agentWorkspacesAll}
+          archivedSessionIds={archivedSessionIds}
+          archiveMode={archiveMode}
+          query={normalizedAgentQuery}
+          remote={agentRemoteSearch}
+          resultLimit={searchResultLimit}
+          scopeSessionIds={agentSearchScopeIds}
+          t={t}
+        />
       )
       : agentWorkspacesAll.length === 0
         ? (
@@ -1628,7 +1683,7 @@ export function WorkspaceBrowser({
             onSessionUnarchive={onSessionUnarchive}
             onSessionPinToggle={onSessionPinToggle}
             forkSession={runFork}
-            workspaces={agentWorkspaces}
+            workspaces={agentWorkspacesAll}
             groupExpansion={groupExpansion}
             setGroupExpanded={actions.setGroupExpanded}
             sessionOrderByAccount={sessionOrderByAccount}
@@ -1886,7 +1941,7 @@ export function WorkspaceBrowser({
                     <button
                       type="button"
                       className={css.searchButton}
-                      aria-label={t('search.agents.aria', { agent: seatTitles.agent })}
+                      aria-label={t('search.sessions.aria')}
                       aria-expanded={agentSearchExpanded}
                       onClick={() => { setAgentSearchExpanded(true) }}
                     >
@@ -1897,7 +1952,7 @@ export function WorkspaceBrowser({
                     ref={agentSearchInput}
                     className={css.searchInput}
                     type="text"
-                    placeholder={t('search.agents.placeholder', { agent: seatTitles.agent })}
+                    placeholder={t('search.placeholder')}
                     maxLength={SEARCH_QUERY_MAX_CODE_UNITS}
                     value={agentQuery}
                     tabIndex={agentSearchExpanded ? 0 : -1}

@@ -586,10 +586,10 @@
       return this;
     },
 
-    /* 注视目标：横向 ±24、纵向 ±15（viewBox 坐标），幅度克制以保持含蓄 */
+    /* 注视目标：横向 ±36、纵向 ±22（viewBox）— readable pupil travel on 48–72px stage */
     setGaze: function (nx, ny) {
-      this._gaze.tx = clamp(nx, -1, 1) * 24;
-      this._gaze.ty = clamp(ny, -1, 1) * 15;
+      this._gaze.tx = clamp(nx, -1, 1) * 36;
+      this._gaze.ty = clamp(ny, -1, 1) * 22;
       return this;
     },
     clearGaze: function () {
@@ -631,9 +631,9 @@
       if (this.ball.setLite) this.ball.setLite(next);
       return this;
     },
-    /* 弹跳（4 段递减抛物线） */
+    /* 弹跳（4 段递减抛物线）。每次调用都重开——连点不应被 in-flight 吞掉。 */
     bounce: function () {
-      if (this._bounceAt < 0) this._bounceAt = performance.now();
+      this._bounceAt = performance.now();
       return this;
     },
 

@@ -37,7 +37,7 @@ function CompletedGlyph() {
   )
 }
 
-/** In-progress: business-blue ring fading out; CSS spins the svg. */
+/** In-progress: sunflower accent ring fading out; CSS spins the svg. */
 function ProgressGlyph() {
   const gradientId = useId()
   return (

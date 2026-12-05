@@ -9,6 +9,11 @@ import {
 } from '../src/presence-settings.ts'
 import {
   PRESENCE_TOOL_TTL_MS,
+  composerFloorBubbleFingerprint,
+  composerFloorBubbleText,
+  composerFloorBubbleTone,
+  composerFloorBubbleVisible,
+  reconcileFloorBubbleArm,
   derivePresenceEmotion,
   playPresenceAccent,
   resolvePresenceTipLine,
@@ -31,9 +36,25 @@ describe('derivePresenceEmotion', () => {
     })
   })
 
-  it('expires sticky tool presence after TTL', () => {
+  it('keeps tipful sticky mood past TTL (支线 companion)', () => {
     expect(derivePresenceEmotion({
       presence: { emotionId: '10', tips: 'yay', source: 'tool', updatedAt: 1_000 },
+      turnActive: false,
+      runningJobs: 0,
+      runningSubs: 0,
+      fleetHealth: 'ok',
+      nowMs: 1_000 + PRESENCE_TOOL_TTL_MS + 1,
+      phase: 0,
+    })).toEqual({
+      emotionId: '10',
+      tips: 'yay',
+      source: 'tool',
+    })
+  })
+
+  it('expires tipsless sticky mood after TTL', () => {
+    expect(derivePresenceEmotion({
+      presence: { emotionId: '10', source: 'tool', updatedAt: 1_000 },
       turnActive: false,
       runningJobs: 0,
       runningSubs: 0,
@@ -368,50 +389,68 @@ describe('playPresenceAccent', () => {
 
   it('bounces on session tipKey edges, not quiet phase rotation', () => {
     const ball = fakeBall()
-    playPresenceAccent(
+    expect(playPresenceAccent(
       ball,
       { emotionId: '30', tipKey: 'turn', source: 'auto' },
       { emotionId: '02', tipKey: 'ambient', source: 'auto' },
-    )
+    )).toEqual({ heavy: false, bounced: true })
     expect(ball.bounce).toHaveBeenCalledOnce()
 
     ball.bounce.mockClear()
-    playPresenceAccent(
+    expect(playPresenceAccent(
       ball,
       { emotionId: '32', tipKey: 'turn', source: 'auto' },
       { emotionId: '30', tipKey: 'turn', source: 'auto' },
-    )
+    )).toEqual({ heavy: false, bounced: false })
     expect(ball.bounce).not.toHaveBeenCalled()
   })
 
   it('celebrates when work settles back to ambient', () => {
     const ball = fakeBall()
-    playPresenceAccent(
+    expect(playPresenceAccent(
       ball,
       { emotionId: '02', tipKey: 'ambient', source: 'auto' },
       { emotionId: '30', tipKey: 'turn', source: 'auto' },
-    )
+    )).toEqual({ heavy: true, bounced: true })
     expect(ball.burst).toHaveBeenCalled()
     expect(ball.bounce).toHaveBeenCalled()
   })
 
   it('bursts on celebrate sticky ids', () => {
     const ball = fakeBall()
-    playPresenceAccent(
+    expect(playPresenceAccent(
       ball,
       { emotionId: '33', source: 'tool' },
       null,
-    )
+    )).toEqual({ heavy: true, bounced: true })
     expect(ball.burst).toHaveBeenCalled()
     expect(ball.bounce).toHaveBeenCalled()
+  })
+
+  it('skipBounce keeps spin but skips a second floor-tap bounce', () => {
+    const ball = fakeBall()
+    expect(playPresenceAccent(
+      ball,
+      { emotionId: '08', tipKey: 'local', source: 'local' },
+      null,
+      { skipBounce: true },
+    )).toEqual({ heavy: true, bounced: false })
+    expect(ball.bounce).not.toHaveBeenCalled()
+    expect(ball.spin).toHaveBeenCalledOnce()
   })
 })
 
 describe('resolvePresenceTipLine', () => {
-  it('prefers sideline most idle phases and flashes status every fourth', () => {
+  it('prefers sideline on first paint and most idle phases; flashes status 1/4', () => {
     expect(resolvePresenceTipLine({
       tip: '待机中',
       tipKey: 'standby',
+      captionHint: '写发行说明',
+      phase: 0,
+    })).toBe('写发行说明')
+    expect(resolvePresenceTipLine({
+      tip: '待机中',
+      tipKey: 'ambient',
       captionHint: '写发行说明',
       phase: 1,
     })).toBe('写发行说明')
@@ -419,7 +458,7 @@ describe('resolvePresenceTipLine', () => {
       tip: '待机中',
       tipKey: 'ambient',
       captionHint: '写发行说明',
-      phase: 4,
+      phase: 3,
     })).toBe('待机中')
   })
 
@@ -442,5 +481,74 @@ describe('resolvePresenceTipLine', () => {
       tipKey: 'standby',
       phase: 0,
     })).toBe('待机中')
+  })
+})
+
+describe('composerFloorBubbleVisible / tone', () => {
+  it('hides idle ambient and empty lines', () => {
+    expect(composerFloorBubbleVisible('sleep', '休眠')).toBe(false)
+    expect(composerFloorBubbleVisible('standby', '待机中')).toBe(false)
+    expect(composerFloorBubbleVisible('ambient', '在线')).toBe(false)
+    expect(composerFloorBubbleVisible('toolError', '')).toBe(false)
+  })
+
+  it('does not pin a forever bubble for durable 支线 while idle', () => {
+    // 支线 stays in tip-line rotation / sidebar — floor bubble is episodic only.
+    expect(composerFloorBubbleVisible('ambient', '写发行说明', '写发行说明')).toBe(false)
+    expect(composerFloorBubbleVisible('sleep', '写发行说明', '写发行说明')).toBe(false)
+    expect(composerFloorBubbleTone('ambient', '写发行说明', '写发行说明')).toBeUndefined()
+    expect(composerFloorBubbleVisible('ambient', '待机巡演', '写发行说明')).toBe(false)
+  })
+
+  it('shows hot status, click pulse, and live presence_set tips', () => {
+    expect(composerFloorBubbleVisible('toolError', 'bash failed')).toBe(true)
+    expect(composerFloorBubbleTone('toolError')).toBe('danger')
+    expect(composerFloorBubbleTone('critical')).toBe('danger')
+    expect(composerFloorBubbleTone('warn')).toBe('warn')
+    expect(composerFloorBubbleTone('turn', '回合中')).toBe('info')
+    expect(composerFloorBubbleTone('sleep')).toBeUndefined()
+    expect(composerFloorBubbleVisible('local', '你点了它')).toBe(true)
+    // Fresh tipful plaque — episodic, not forever.
+    expect(composerFloorBubbleVisible(undefined, '开会中')).toBe(true)
+    expect(composerFloorBubbleTone(undefined, '开会中')).toBe('info')
+    expect(composerFloorBubbleVisible(undefined, '开会中', undefined, 2_999)).toBe(true)
+    expect(composerFloorBubbleVisible(undefined, '开会中', undefined, 3_001)).toBe(false)
+    expect(composerFloorBubbleVisible(undefined, '开会中', undefined, 20_000)).toBe(false)
+    expect(composerFloorBubbleVisible(undefined, '')).toBe(false)
+  })
+
+  it('puts emotion name and tip on two lines for the floor bubble', () => {
+    expect(composerFloorBubbleText('得意', '你点了它')).toBe('得意\n你点了它')
+    expect(composerFloorBubbleText('等待输入', '陪伴老板深潜 debug · 随时待命'))
+      .toBe('等待输入\n陪伴老板深潜 debug · 随时待命')
+    expect(composerFloorBubbleText('得意', '得意')).toBe('得意')
+    expect(composerFloorBubbleText('得意', '得意 · 你点了它')).toBe('得意\n你点了它')
+  })
+
+  it('reconciles arm state only when the tip fingerprint changes', () => {
+    const fp = composerFloorBubbleFingerprint('local', '10', 'local', '你点了它')
+    const armed = reconcileFloorBubbleArm(
+      { fp: '', at: 0 },
+      fp,
+      'local',
+      '你点了它',
+      undefined,
+      1_000,
+    )
+    expect(armed).toEqual({ fp, at: 1_000 })
+    expect(reconcileFloorBubbleArm(armed!, fp, 'local', '你点了它', undefined, 2_000)).toBeNull()
+
+    const idle = reconcileFloorBubbleArm(
+      armed!,
+      composerFloorBubbleFingerprint('auto', '35', 'ambient', '在线'),
+      'ambient',
+      '在线',
+      undefined,
+      3_000,
+    )
+    expect(idle).toEqual({
+      fp: composerFloorBubbleFingerprint('auto', '35', 'ambient', '在线'),
+      at: 0,
+    })
   })
 })

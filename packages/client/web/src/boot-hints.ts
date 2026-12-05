@@ -187,6 +187,9 @@ function pickHostTip(
   return pool[tipBucket(elapsedMs) % pool.length]!
 }
 
+/** Survives hard refresh so splash copy matches last product language. */
+export const BOOT_LANG_STAMP_KEY = 'xrk.boot.lang.v1'
+
 /** Map a locale id / BCP-47 tag onto splash zh|en|ja. */
 export function bootLangFromTag(tag: string | undefined): BootLang | undefined {
   if (tag === undefined) return undefined
@@ -197,19 +200,43 @@ export function bootLangFromTag(tag: string | undefined): BootLang | undefined {
   return undefined
 }
 
+/** Persist splash language once product/Desktop locale is known. */
+export function rememberBootLang(lang: BootLang): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    localStorage.setItem(BOOT_LANG_STAMP_KEY, lang)
+  } catch {
+    /* private mode / quota — splash still falls through to navigator */
+  }
+}
+
+/** Read the last stamped splash language (sync, before locale plugin). */
+export function readRememberedBootLang(): BootLang | undefined {
+  try {
+    if (typeof localStorage === 'undefined') return undefined
+    return bootLangFromTag(localStorage.getItem(BOOT_LANG_STAMP_KEY) ?? undefined)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Resolve splash language without the locale plugin.
- * Precedence: product Settings id → Desktop shell id → navigator → en.
+ * Precedence: product Settings → Desktop shell → remembered stamp → navigator → en.
  */
 export function resolveBootLang(input: {
   readonly productLocaleId?: string
   readonly desktopLocaleId?: string
+  readonly rememberedLocaleId?: string
   readonly navigatorLanguages?: readonly string[]
 } = {}): BootLang {
   const fromProduct = bootLangFromTag(input.productLocaleId)
   if (fromProduct !== undefined) return fromProduct
   const fromDesktop = bootLangFromTag(input.desktopLocaleId)
   if (fromDesktop !== undefined) return fromDesktop
+  const fromStamp = bootLangFromTag(input.rememberedLocaleId)
+    ?? (input.rememberedLocaleId === undefined ? readRememberedBootLang() : undefined)
+  if (fromStamp !== undefined) return fromStamp
   const tags = input.navigatorLanguages
     ?? (typeof navigator !== 'undefined'
       ? [...(navigator.languages ?? []), navigator.language]

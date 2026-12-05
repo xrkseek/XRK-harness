@@ -353,8 +353,8 @@ export class WorkspaceManager {
   }
 
   /**
-   * Pin one session optimistically (newest-first; clears archive membership),
-   * then reconcile from the unary echo / Host frame.
+   * Pin one session optimistically (append after existing pins; clears archive
+   * membership), then reconcile from the unary echo / Host frame.
    * @param sessionId - session to pin.
    */
   async pinSession(sessionId: SessionId): Promise<RpcResult<{
@@ -367,7 +367,7 @@ export class WorkspaceManager {
     const archiveFrameGeneration = this.archiveFrameGeneration
     const prevPinned = this.pinnedSessionIds
     const prevArchived = this.archivedSessionIds
-    this.installPinned([sessionId, ...prevPinned.filter((id) => id !== sessionId)])
+    this.installPinned([...prevPinned.filter((id) => id !== sessionId), sessionId])
     if (prevArchived.includes(sessionId)) {
       this.installArchived(prevArchived.filter((id) => id !== sessionId))
     }
@@ -442,8 +442,9 @@ export class WorkspaceManager {
   }
 
   /**
-   * Pin one workspace optimistically (newest-first pin set); order settles
-   * from the unary / host frames so we do not invent displayOrder client-side.
+   * Pin one workspace optimistically (append after existing pins); order
+   * settles from the unary / host frames so we do not invent displayOrder
+   * client-side.
    * @param workspaceId - workspace to pin.
    */
   async pinWorkspace(workspaceId: WorkspaceId): Promise<RpcResult<{
@@ -457,8 +458,8 @@ export class WorkspaceManager {
     const prevPinned = this.pinnedWorkspaceIds
     const prevOrder = this.committedOrder
     this.installPinnedWorkspaces([
-      workspaceId,
       ...prevPinned.filter((id) => id !== workspaceId),
+      workspaceId,
     ])
     let result: RpcResult<{
       pinnedWorkspaceIds: WorkspaceId[]
@@ -644,7 +645,7 @@ export class WorkspaceManager {
       this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
     }
     if (wasPinned && !this.pinnedSessionIds.includes(sessionId)) {
-      this.installPinned([sessionId, ...this.pinnedSessionIds])
+      this.installPinned([...this.pinnedSessionIds, sessionId])
     }
   }
 

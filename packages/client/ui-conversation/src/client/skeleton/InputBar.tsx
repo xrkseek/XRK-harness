@@ -64,19 +64,6 @@ export type InputBarProps = ComposerBarProps
  */
 const ABSENT_DICTATION = <S,>(_selector: (state: boolean) => S): S => false as S
 
-/**
- * Whether this device never gets the dictation seat.
- *
- * A phone already owns voice input in the OS keyboard, and a thumb-sized mic
- * crowds the trailing row — so the Host's ASR switch governs desktops only.
- * Read per render (not cached) so a test can stub `matchMedia`; the pointer
- * class itself never changes while the page is open.
- */
-function coarsePointerDevice(): boolean {
-  if (typeof matchMedia !== 'function') return false
-  return matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches
-}
-
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addImages, removeImage, draftImages, retryFile,
   toggleCommandMenu, stop, command, bindCommandComposerFocus, t,
@@ -91,13 +78,13 @@ export const InputBar = memo(function InputBar({
   const notice = useNotices(s => s)
   const busyEnter = useBusyEnter(s => s)
   // Host-owned opt-in (`asr.enabled`, default off): the seat stays out of the
-  // row until the ASR card turns it on, and appears live when it does.
+  // row until the ASR card turns it on, and appears live when it does —
+  // desktop and phone alike (capture still needs a secure context).
   // A surface that binds no hook reads as off — the hook identity is resolved
   // once per render so the call order never depends on props arriving.
   const dictationHook = useDictation ?? ABSENT_DICTATION
   const dictation = dictationHook(s => s)
-  // Phones never show the mic, whatever the Host switch says.
-  const showDictation = dictation && !coarsePointerDevice()
+  const showDictation = dictation
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
   const fileUploads = useFileUploads(s => s)
   const commandMenuOpen = useMenuLauncher(source => source === 'command')

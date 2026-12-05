@@ -7,6 +7,7 @@
  */
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -47,31 +48,59 @@ import {
   type PresenceTitleSchemeId,
 } from '../presence-settings.ts'
 import { PresenceKitMark } from './PresenceKitMark.tsx'
+import { loadEmotionBallSdk } from '@xrkseek/client-ui-primitives'
 import {
+  PRESENCE_FLOOR_BUBBLE_MS,
+  PRESENCE_FLOOR_BUBBLE_STICKY_MS,
   PRESENCE_TOOL_TTL_MS,
+  composerFloorBubbleFingerprint,
+  composerFloorBubbleText,
+  composerFloorBubbleTone,
+  composerFloorBubbleVisible,
   derivePresenceEmotion,
   playPresenceAccent,
   presenceDisplay,
+  reconcileFloorBubbleArm,
   resolvePresenceTipLine,
   sessionBallPersona,
+  type FloorBubbleArmState,
   type PresenceAutoTip,
   type PresenceEmotion,
   type SessionBallPersona,
 } from './presence-emotion.ts'
+import {
+  presenceGazeFromPointer,
+  presenceGazeReachPx,
+} from './presence-gaze.ts'
 import type { PresenceLookSnapshot } from './presence-look.ts'
 import type { PresenceSettingsRuntime } from './presence-settings-runtime.ts'
+import {
+  FLOOR_BUBBLE_CROWN_GAP_PX,
+  crownInsetCssForShape,
+} from './presence-floor-align.ts'
+import {
+  bindBounceToFloorBubbleLift,
+  createFloorBubbleLiftHandle,
+} from './presence-floor-bubble-lift.ts'
 import { resolvePresenceStageSize } from './presence-stage-size.ts'
 import css from './PresenceBall.module.css'
 
 export {
+  PRESENCE_FLOOR_BUBBLE_MS,
+  PRESENCE_FLOOR_BUBBLE_STICKY_MS,
   PRESENCE_TOOL_TTL_MS,
+  composerFloorBubbleFingerprint,
+  composerFloorBubbleText,
+  composerFloorBubbleTone,
+  composerFloorBubbleVisible,
   derivePresenceEmotion,
   playPresenceAccent,
   presenceDisplay,
+  reconcileFloorBubbleArm,
   resolvePresenceTipLine,
   sessionBallPersona,
 }
-export type { PresenceAutoTip, PresenceEmotion, SessionBallPersona }
+export type { FloorBubbleArmState, PresenceAutoTip, PresenceEmotion, SessionBallPersona }
 
 /** Set by ui-plan apply when Host settingsScope is available. */
 let presenceSettingsRuntime: PresenceSettingsRuntime | undefined
@@ -416,12 +445,6 @@ function useChromeDark(): boolean {
   return useSyncExternalStore(subscribeChromeDark, chromeDarkSnapshot, chromeDarkServerSnapshot)
 }
 
-const SCRIPT_BASE = '/presence/emotion-ball'
-/** Worker host first; SVG stack loads via EmotionBall.loadLegacySvg when needed. */
-const SCRIPT_ORDER = ['presence-worker-host.js'] as const
-/** Bump when worker / canvas render path changes so cached scripts reload. */
-const PRESENCE_BALL_REV = '46'
-
 /** User click pulse — playful set, then hand back to auto. */
 const CLICK_IDS = ['10', '13', '03', '33', '14', '11', '19', '07'] as const
 
@@ -491,59 +514,29 @@ declare global {
   }
 }
 
-let scriptsPromise: Promise<void> | undefined
-
-function loadScript(name: string): Promise<void> {
-  const src = `${SCRIPT_BASE}/${name}?v=${PRESENCE_BALL_REV}`
-  document.querySelector(`script[data-xrk-presence="${name}"]`)?.remove()
-  return new Promise<void>((resolve, reject) => {
-    const el = document.createElement('script')
-    el.src = src
-    el.async = false
-    el.dataset.xrkPresence = name
-    el.onload = () => { resolve() }
-    el.onerror = () => { reject(new Error(`failed to load ${src}`)) }
-    document.head.appendChild(el)
-  })
-}
-
-function loadEmotionBallScripts(): Promise<void> {
-  if (typeof window === 'undefined') return Promise.resolve()
-  if (
-    window.EmotionBall?.create
-    && document.documentElement.dataset.xrkPresenceRev === PRESENCE_BALL_REV
-  ) {
-    return Promise.resolve()
-  }
-  if (scriptsPromise) return scriptsPromise
-  scriptsPromise = (async () => {
-    // Worker host owns EmotionBall.create (Offscreen). SVG stack is lazy.
-    for (const name of SCRIPT_ORDER) {
-      await loadScript(name)
-    }
-    const sdk = window.EmotionBall
-    if (!sdk?.create) {
-      throw new Error('EmotionBall SDK missing after script load')
-    }
-    if (sdk.canOffscreen?.() !== true) {
-      if (typeof sdk.loadLegacySvg !== 'function') {
-        throw new Error('EmotionBall.loadLegacySvg missing')
-      }
-      await sdk.loadLegacySvg()
-    }
-    document.documentElement.dataset.xrkPresenceRev = PRESENCE_BALL_REV
-  })().catch((err) => {
-    scriptsPromise = undefined
-    throw err
-  })
-  return scriptsPromise
-}
+const EMPTY_FLOOR_BUBBLE_ARM: FloorBubbleArmState = { fp: '', at: 0 }
 
 function pickRotated(ids: readonly string[], phase: number): string {
   const len = ids.length
   if (len === 0) return '02'
   const i = ((phase % len) + len) % len
   return ids[i]!
+}
+
+/** Composer floor: ball-size + shape crown inset for status-plaque pin. */
+function composerFloorRootStyle(
+  stageSize: number,
+  shape: string,
+  composerFloor: boolean,
+): CSSProperties | undefined {
+  if (!composerFloor && stageSize === 1) return undefined
+  const style: CSSProperties & Record<string, string> = {}
+  if (stageSize !== 1) style['--ball-size'] = String(stageSize)
+  if (composerFloor) {
+    style['--dsh-presence-crown-inset'] = crownInsetCssForShape(shape)
+    style['--dsh-presence-bubble-gap'] = `${FLOOR_BUBBLE_CROWN_GAP_PX}px`
+  }
+  return style
 }
 
 export const PresenceBall = memo(function PresenceBall({
@@ -601,10 +594,10 @@ export const PresenceBall = memo(function PresenceBall({
    */
   readonly compact?: boolean
   /**
-   * Compact density: `rail` (Overview) vs `header` (session title row — taller
-   * chip is out-of-flow so Overview open/close does not reflow chrome).
+   * Compact density: `rail` (Overview) · `header` (legacy title-row chip) ·
+   * `composer` (borderless ball+status on the input top edge).
    */
-  readonly density?: 'rail' | 'header'
+  readonly density?: 'rail' | 'header' | 'composer'
   /**
    * When false, keep the reserved stage (spinner) but do not load / create
    * EmotionBall. Overview uses this so expand can paint the slot first, then
@@ -641,6 +634,8 @@ export const PresenceBall = memo(function PresenceBall({
    * engine mount scales. See resolvePresenceStageSize (member ≠ boss size). */
   const stageSize = resolvePresenceStageSize({
     compact: Boolean(compact),
+    // Composer floor: 干员团队 size slider must still scale the home ball.
+    honorSize: density === 'composer',
     memberLook,
     bossSize: look.size,
     pairSeat,
@@ -700,6 +695,7 @@ export const PresenceBall = memo(function PresenceBall({
   const prevEmotionRef = useRef<PresenceEmotion | null>(null)
   const perfLiteRef = useRef(false)
   const accentLiteTimerRef = useRef<number | undefined>(undefined)
+  const floorBubbleLiftRef = useRef(createFloorBubbleLiftHandle())
   const clickIndexRef = useRef(0)
   const [renderGen, setRenderGen] = useState(0)
   const [ready, setReady] = useState(false)
@@ -708,6 +704,21 @@ export const PresenceBall = memo(function PresenceBall({
   const [local, setLocal] = useState<{ emotionId: string; tips?: string } | undefined>(undefined)
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [lastActivityAt, setLastActivityAt] = useState(() => Math.max(Date.now(), activityAt))
+  /** Composer-floor plaque: armed when tip fingerprint changes; hides after {@link PRESENCE_FLOOR_BUBBLE_MS}. */
+  const [floorBubbleArm, setFloorBubbleArm] = useState<FloorBubbleArmState>(EMPTY_FLOOR_BUBBLE_ARM)
+  const composerFloor = density === 'composer' && compact
+
+  /*
+   * Stable callback ref — a fresh function each render makes React call
+   * attach(null) → attach(node) on every setLocal, wiping data-lift mid-bounce.
+   */
+  const floorBubbleNodeRef = useCallback((node: HTMLParagraphElement | null) => {
+    floorBubbleLiftRef.current.attach(composerFloor ? node : null)
+  }, [composerFloor])
+
+  useEffect(() => () => {
+    floorBubbleLiftRef.current.dispose()
+  }, [])
 
   // Host/fleet work — drives FX budget. Click pulse is NOT work: it must keep
   // full ribbons for spin, while still zeroing idleMs via sessionBusy below.
@@ -755,6 +766,50 @@ export const PresenceBall = memo(function PresenceBall({
     ...(captionHint !== undefined ? { captionHint } : {}),
     phase,
   })
+  const floorBubbleFp = composerFloor
+    ? composerFloorBubbleFingerprint(
+      emotion.source,
+      emotion.emotionId,
+      emotion.tipKey,
+      tipLine,
+    )
+    : ''
+  // Adjust state during render when the tip fingerprint changes (React pattern).
+  // Use the reconciled arm for *this* paint so the first frame after a click
+  // does not flash "hidden" before the state commit lands.
+  let floorBubbleArmNow = floorBubbleArm
+  if (!composerFloor && floorBubbleArm.fp !== '') {
+    setFloorBubbleArm(EMPTY_FLOOR_BUBBLE_ARM)
+    floorBubbleArmNow = EMPTY_FLOOR_BUBBLE_ARM
+  } else if (composerFloor) {
+    const nextArm = reconcileFloorBubbleArm(
+      floorBubbleArm,
+      floorBubbleFp,
+      emotion.tipKey,
+      tipLine,
+      captionHint,
+      Date.now(),
+    )
+    if (nextArm) {
+      setFloorBubbleArm(nextArm)
+      if (nextArm.at > 0) setNowMs(nextArm.at)
+      floorBubbleArmNow = nextArm
+    }
+  }
+  const floorBubbleAgeMs = floorBubbleArmNow.at > 0
+    ? Math.max(0, nowMs - floorBubbleArmNow.at)
+    : PRESENCE_FLOOR_BUBBLE_MS + 1
+  const floorBubble = composerFloor
+    && composerFloorBubbleVisible(emotion.tipKey, tipLine, captionHint, floorBubbleAgeMs)
+  const floorBubbleTone = floorBubble
+    ? composerFloorBubbleTone(emotion.tipKey, tipLine, captionHint)
+    : undefined
+  const floorBubbleLine = floorBubble && tipLine
+    ? composerFloorBubbleText(display.name, tipLine)
+    : undefined
+  const floorBubbleRows = floorBubbleLine
+    ? floorBubbleLine.split('\n').map((row) => row.trim()).filter(Boolean).slice(0, 2)
+    : undefined
   const resting = emotion.tipKey === 'sleep' || emotion.tipKey === 'standby'
   // Stream isolation budget: lite only for real work. Idle ambient / sleep keep full FX.
   const perfLite = workBusy
@@ -777,11 +832,36 @@ export const PresenceBall = memo(function PresenceBall({
     return () => { window.clearTimeout(id) }
   }, [local])
 
+  // Tipsless tool mood still expires on {@link PRESENCE_TOOL_TTL_MS}.
+  useEffect(() => {
+    if (density !== 'composer' || !compact) return
+    if (emotion.source !== 'tool' || emotion.tipKey !== undefined) return
+    if (emotion.tips?.trim()) return
+    if (typeof presence?.updatedAt !== 'number') return
+    const left = presence.updatedAt + PRESENCE_TOOL_TTL_MS - Date.now()
+    if (left <= 0) return
+    const id = window.setTimeout(() => { setNowMs(Date.now()) }, left + 16)
+    return () => { window.clearTimeout(id) }
+  }, [compact, density, emotion.source, emotion.tipKey, emotion.tips, presence?.updatedAt])
+
+  // Floor plaque hide timer — tick nowMs once past PRESENCE_FLOOR_BUBBLE_MS.
+  useEffect(() => {
+    if (!composerFloor || floorBubbleArm.at <= 0) return
+    if (!composerFloorBubbleVisible(emotion.tipKey, tipLine, captionHint, 0)) return
+    const left = floorBubbleArm.at + PRESENCE_FLOOR_BUBBLE_MS - Date.now()
+    if (left <= 0) {
+      setNowMs(Date.now())
+      return
+    }
+    const id = window.setTimeout(() => { setNowMs(Date.now()) }, left + 16)
+    return () => { window.clearTimeout(id) }
+  }, [composerFloor, floorBubbleArm.at, emotion.tipKey, tipLine, captionHint])
+
   useEffect(() => {
     const el = mountRef.current
     if (!el || !engineActive) return
     let cancelled = false
-    void loadEmotionBallScripts()
+    void loadEmotionBallSdk()
       .then(async () => {
         if (cancelled || !mountRef.current || !window.EmotionBall?.create) return
         const opts = {
@@ -817,6 +897,10 @@ export const PresenceBall = memo(function PresenceBall({
           }
         }
         const ball = await open()
+        // Every main-thread bounce() lifts the floor plaque (imperative, not React state).
+        if (density === 'composer' && compact) {
+          bindBounceToFloorBubbleLift(ball, floorBubbleLiftRef.current)
+        }
         ball.on?.('fatal', () => {
           if (cancelled) return
           const remount = (): void => {
@@ -893,12 +977,16 @@ export const PresenceBall = memo(function PresenceBall({
       // Drop lite only when work budget is on, so spin/burst ribbons can paint.
       const wasLite = perfLiteRef.current
       if (wasLite) ball.setLite?.(false)
-      const heavy = playPresenceAccent(ball, emotion, prev)
+      // bounce() is wrapped → plaque lift. Floor taps already bounced in
+      // onStageActivate — skip a second bounce for local (spin still runs).
+      const accent = playPresenceAccent(ball, emotion, prev, {
+        skipBounce: composerFloor && emotion.source === 'local',
+      })
       if (accentLiteTimerRef.current !== undefined) {
         window.clearTimeout(accentLiteTimerRef.current)
         accentLiteTimerRef.current = undefined
       }
-      if (heavy && wasLite) {
+      if (accent.heavy && wasLite) {
         accentLiteTimerRef.current = window.setTimeout(() => {
           accentLiteTimerRef.current = undefined
           ballRef.current?.setLite?.(perfLiteRef.current)
@@ -920,9 +1008,8 @@ export const PresenceBall = memo(function PresenceBall({
     resting,
   ])
 
-  // Gaze: coalesce pointer samples to one setGaze per animation frame.
-  // Keep tracking during a turn — parking gaze at origin froze the face
-  // exactly while the model was working.
+  // Gaze: RAF-coalesced pointer → viewport-reach normals. Keep tracking during
+  // a turn — parking gaze at origin froze the face while the model worked.
   useEffect(() => {
     if (!ready) return
     let raf = 0
@@ -937,12 +1024,9 @@ export const PresenceBall = memo(function PresenceBall({
       if (rect.width <= 0 || rect.height <= 0) return
       const cx = rect.left + rect.width / 2
       const cy = rect.top + rect.height / 2
-      const nx = (pendingX - cx) / (rect.width / 2)
-      const ny = (pendingY - cy) / (rect.height / 2)
-      ball.setGaze(
-        Math.max(-1, Math.min(1, nx)),
-        Math.max(-1, Math.min(1, ny)),
-      )
+      const reach = presenceGazeReachPx(window.innerWidth, window.innerHeight)
+      const { nx, ny } = presenceGazeFromPointer(pendingX, pendingY, cx, cy, reach)
+      ball.setGaze(nx, ny)
     }
     const onPointerMove = (event: PointerEvent): void => {
       pendingX = event.clientX
@@ -963,10 +1047,12 @@ export const PresenceBall = memo(function PresenceBall({
   }, [ready])
 
   const onStageActivate = (): void => {
-    // Bounce first so the click always shows motion even if emotion is unchanged.
-    const ball = ballRef.current
-    ball?.bounce?.()
-    ball?.resetIdle?.()
+    ballRef.current?.resetIdle?.()
+    /*
+     * One bounce path only (wrap → plaque pulse). A second pulse() here used to
+     * cancel the just-started WAAPI before paint under rapid taps.
+     */
+    if (composerFloor) ballRef.current?.bounce?.()
     if (onStageClick) {
       onStageClick()
       return
@@ -983,12 +1069,13 @@ export const PresenceBall = memo(function PresenceBall({
     <div
       className={css.root}
       data-overview-presence=""
+      data-presence-shape={shape}
       data-source={emotion.source}
       data-compact={compact ? '' : undefined}
       data-density={compact ? density : undefined}
       data-pair={pairSeat ? '' : undefined}
       data-seat={seat}
-      style={stageSize === 1 ? undefined : ({ '--ball-size': String(stageSize) } as CSSProperties)}
+      style={composerFloorRootStyle(stageSize, shape, density === 'composer' && compact)}
     >
       <button
         type="button"
@@ -1016,6 +1103,25 @@ export const PresenceBall = memo(function PresenceBall({
         </div>
         {error ? <div className={css.error}>{errorLabel}: {error}</div> : null}
       </button>
+      {floorBubble && floorBubbleLine && floorBubbleRows
+        ? (
+          <p
+            ref={floorBubbleNodeRef}
+            className={css.floorBubble}
+            data-tone={floorBubbleTone}
+            data-presence-floor-bubble=""
+            data-rows={floorBubbleRows.length > 1 ? '2' : '1'}
+            role="status"
+            title={floorBubbleLine.replace(/\n/g, ' · ')}
+          >
+            <span className={css.floorBubbleText}>
+              {floorBubbleRows.map((row, index) => (
+                <span key={`${index}:${row}`} className={css.floorBubbleRow}>{row}</span>
+              ))}
+            </span>
+          </p>
+        )
+        : null}
       <div className={css.meta} data-presence-meta="">
         {roleLabel
           ? <span className={css.role}>{roleLabel}</span>

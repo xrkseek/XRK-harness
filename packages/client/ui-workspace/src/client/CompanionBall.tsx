@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from 'react'
+import { loadEmotionBallSdk } from '@xrkseek/client-ui-primitives'
 import css from './CompanionBall.module.css'
 import { SHAPE_GLYPHS } from './shape-glyphs.ts'
 import { BRAND_BADGES } from './brand-badges.ts'
@@ -42,11 +43,6 @@ export {
   isCompanionShape,
 }
 export type { CompanionColor, CompanionHeld, CompanionKit, CompanionShape }
-
-const SCRIPT_BASE = '/presence/emotion-ball'
-const SCRIPT_ORDER = ['rings.js', 'emotions.js', 'ball.js', 'engine.js'] as const
-/** Bump when rings.js gains shapes so cached engine scripts reload. */
-const PRESENCE_BALL_REV = '46'
 
 /** Free-form override guard — the picker yields exactly `#rrggbb`. */
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
@@ -105,40 +101,6 @@ declare global {
     EmotionBall?: EmotionBallNs
   }
 }
-
-let scriptsPromise: Promise<void> | undefined
-
-function loadEmotionBallScripts(): Promise<void> {
-  if (typeof window === 'undefined') return Promise.resolve()
-  if (
-    window.EmotionBall?.create
-    && document.documentElement.dataset.xrkPresenceRev === PRESENCE_BALL_REV
-  ) {
-    return Promise.resolve()
-  }
-  if (scriptsPromise) return scriptsPromise
-  scriptsPromise = (async () => {
-    const names = SCRIPT_ORDER
-    for (const name of names) {
-      document.querySelector(`script[data-xrk-presence="${name}"]`)?.remove()
-      await new Promise<void>((resolve, reject) => {
-        const el = document.createElement('script')
-        el.src = `${SCRIPT_BASE}/${name}?v=${PRESENCE_BALL_REV}`
-        el.async = false
-        el.dataset.xrkPresence = name
-        el.onload = () => { resolve() }
-        el.onerror = () => { reject(new Error(`failed to load ${name}`)) }
-        document.head.appendChild(el)
-      })
-    }
-    document.documentElement.dataset.xrkPresenceRev = PRESENCE_BALL_REV
-  })().catch((err) => {
-    scriptsPromise = undefined
-    throw err
-  })
-  return scriptsPromise
-}
-
 
 /**
  * Compact silhouette for the shape picker. The path comes straight from
@@ -653,7 +615,7 @@ export function CompanionBall({
     const el = mountRef.current
     if (!el || empty) return
     let cancelled = false
-    void loadEmotionBallScripts().then(
+    void loadEmotionBallSdk().then(
       () => {
         if (cancelled || !mountRef.current || !window.EmotionBall?.create) return
         mountRef.current.replaceChildren()

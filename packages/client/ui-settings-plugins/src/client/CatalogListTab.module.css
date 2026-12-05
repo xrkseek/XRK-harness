@@ -82,7 +82,7 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
   line-height: 18px;
@@ -90,6 +90,7 @@
 }
 
 .refresh:hover {
+  color: var(--dsw-alias-label-primary);
   text-decoration: underline;
 }
 
@@ -164,15 +165,16 @@
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
 
+/* Active chip = ink wash (same quiet language as Inject groups), not a filled brand slab. */
 .filterChip[data-active='true'] {
   border-color: transparent;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-  font-weight: 550;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 
 .filterChip:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
   outline-offset: 1px;
 }
 
@@ -193,33 +195,18 @@
   background: transparent;
 }
 
-/* This-turn Host fragments — left rail only, no filled slab. */
+/* This-turn Host fragments — one quiet accent rail (matches Inject). */
 .group[data-layer='session'] {
   border-color: color-mix(in srgb, var(--dsw-alias-border-l2) 70%, transparent);
   background: transparent;
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
   padding-left: 10px;
 }
 
-/* Runtime surface accents — quiet left rail so groups scan without rainbow. */
-.group[data-surface='filesystem'],
-.group[data-surface='shell'] {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dsw-alias-label-secondary) 45%, transparent);
-}
-
-.group[data-surface='mcp'] {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dsw-alias-state-warn-primary) 55%, transparent);
-}
-
-.group[data-surface='agent'],
-.group[data-surface='workspace'] {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
-}
-
-.group[data-surface='media'],
-.group[data-surface='browser'],
-.group[data-surface='web'] {
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--dsw-alias-state-success-primary) 45%, transparent);
+/* Runtime surfaces share one hairline rail — no rainbow taxonomy. */
+.group[data-surface] {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);
+  padding-left: 10px;
 }
 
 .groupHeader {
@@ -243,7 +230,7 @@
 }
 
 .groupHeader:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
   outline-offset: 1px;
 }
 
@@ -273,7 +260,7 @@
   margin: 0;
   font-size: 12px;
   line-height: 18px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -324,12 +311,12 @@
 }
 
 .row[data-kind='session-lanes'] {
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, transparent);
 }
 
 .name[data-kind='document'] {
   font-family: inherit;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .docPath {
@@ -359,11 +346,11 @@
 }
 
 .row[data-open='true'] .rowButton {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
 
 .rowButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
   outline-offset: 1px;
 }
 
@@ -416,8 +403,8 @@
 }
 
 .badge {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
+  color: color-mix(in srgb, var(--dsw-alias-accent-primary) 72%, var(--dsw-alias-label-primary));
 }
 
 .badgeMuted {

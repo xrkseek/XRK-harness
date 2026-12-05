@@ -177,3 +177,8 @@ export { MessageText } from './markdown/MessageText.tsx'
 export { extractMarkdownPlainText } from './markdown/plain-text.ts'
 export type { MarkdownPlainTextMode, MarkdownPlainTextOptions } from './markdown/plain-text.ts'
 export * from './icons/index.tsx'
+export {
+  EMOTION_BALL_SDK_REV,
+  emotionBallSdkRev,
+  loadEmotionBallSdk,
+} from './emotion-ball-sdk.ts'

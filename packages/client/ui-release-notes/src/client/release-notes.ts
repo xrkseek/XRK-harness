@@ -69,6 +69,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.27',
+    date: '2026-12-05',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '干员侧栏改为「搜索会话」，可按标题、支线与正文查找；空会话悬停向日葵会转圈，并换花瓣鼠标约 60 秒（浅色用深瓣、深色用浅瓣）。',
+        en: 'Agent pane searches sessions by title, sideline, and content; blank-draft sunflower hover spins and swaps a ~60s theme-aware petal cursor.',
+      },
+      {
+        zh: '空会话欢迎页增加日历与一言；表情球停在输入区旁，打开概况后才移到概况栏。',
+        en: 'Blank draft shows calendar + 一言; presence stays by the composer until Overview opens.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.8.27.md。',
+        en: 'Full list: docs/releases/v0.8.27.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.26',
     date: '2026-12-04',
     title: {

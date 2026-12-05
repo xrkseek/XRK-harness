@@ -38,6 +38,7 @@ import {
   publishSessionThreads,
   sessionIdsOnThread,
 } from "../session-thread-publish.js";
+import { isPlaceholderThread } from "../session-thread-store.js";
 import {
   queueItemNotFoundMessage,
   sessionNotFoundMessage,
@@ -599,7 +600,12 @@ export const sessionList: FaceHandler = async (runtime) => {
         agentPreset,
         ...(parentOrigin ?? {}),
         title: snap?.values.title ?? null,
-        ...(thread ? { mainline: thread.title, mainlineId: thread.id } : {}),
+        // Placeholder auto-mint is bind-only — omit mainline so chrome keeps
+        // durable /「会话 · tail」instead of looking renamed.
+        ...(thread ? { mainlineId: thread.id } : {}),
+        ...(thread && !isPlaceholderThread(thread)
+          ? { mainline: thread.title }
+          : {}),
         ...(sideline ? { sideline } : {}),
         // Survives agent-home delete so sidebar 未分组 can stay on the 干员 lane.
         ...(identityMemberId ? { memberId: identityMemberId } : {}),
@@ -679,11 +685,15 @@ export const sessionHistory: FaceHandler = async (runtime, _rpcId, payload) => {
     // Resident eviction drops the in-memory allowlist; durable `path/allowlisted`
     // rows live in the log — refill before any tool path gate runs.
     runtime.pathAllowlist.hydrate(runtime.store, sessionId);
-    // First open may plant a fallback title when unbound. Skip when a 主线
-    // already owns the sidebar name (displayTitle prefers mainline).
+    // First open may plant a fallback title when unbound / placeholder-only.
+    // Skip only when a real 主线 already owns the sidebar name.
     if (beforeSeq === undefined) {
       const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
-      if (!runtime.sessionThreads.bindOf(workspaceId, sessionId)) {
+      const bind = runtime.sessionThreads.bindOf(workspaceId, sessionId);
+      const thread = bind
+        ? runtime.sessionThreads.get(workspaceId, bind.threadId)
+        : undefined;
+      if (!thread || isPlaceholderThread(thread)) {
         runtime.titles.ensureFallbackFromLog(sessionId);
       }
     }
@@ -1597,11 +1607,14 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
     const parentBind = runtime.sessionThreads.bindOf(wsKey, sessionId);
     if (parentBind) {
       runtime.sessionThreads.switchTo(wsKey, child.id, parentBind.threadId);
-      if (parentBind.sideline) {
+      if (parentBind.sideline || parentBind.emotionId) {
         runtime.sessionThreads.setSideline(
           wsKey,
           child.id,
-          parentBind.sideline,
+          parentBind.sideline ?? "",
+          parentBind.emotionId
+            ? { emotionId: parentBind.emotionId }
+            : undefined,
         );
       }
     }

@@ -39,6 +39,10 @@ const kit = {
   useProjection: (() => undefined) as never,
   useInput: (() => { throw new Error('unused') }) as never,
   inputActions: { setDraft: () => { throw new Error('unused') }, submit: () => { throw new Error('unused') } } as never,
+  // Dictation off in unit tests — mic stays hidden.
+  useDictation: (() => false) as never,
+  transcribeVoice: undefined,
+  openVoiceSettings: undefined,
   // The seat's key domain is question ∪ common.
   t: seatOver(zh, commonZh),
 }

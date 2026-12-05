@@ -53,6 +53,26 @@ describe('provider-form-session', () => {
     expect(snap.models).toEqual([{ id: 'm1' }])
   })
 
+  it('seeds starter gateway models on a fresh declare', () => {
+    beginDeclaringProviderForm({ protocol: 'openai-completions' })
+    const snap = getProviderFormSession()
+    expect(snap.kind).toBe('declaring')
+    if (snap.kind !== 'declaring') return
+    expect(snap.models[0]).toEqual({
+      id: 'deepseek/deepseek-v4.1-flash',
+      name: 'DeepSeek V4.1 Flash',
+    })
+    expect(snap.models).toHaveLength(6)
+  })
+
+  it('keeps an explicit empty models list on remount', () => {
+    beginDeclaringProviderForm({ protocol: 'openai-completions', models: [] })
+    const snap = getProviderFormSession()
+    expect(snap.kind).toBe('declaring')
+    if (snap.kind !== 'declaring') return
+    expect(snap.models).toEqual([])
+  })
+
   it('clears on cancel / success', () => {
     beginDeclaringProviderForm({ route: 'x' })
     clearProviderFormSession()

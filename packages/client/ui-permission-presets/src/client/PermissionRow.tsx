@@ -157,16 +157,12 @@ const ExtraWritableRootsInput = memo(function ExtraWritableRootsInput({
  * @param props - composed slot props.
  * @returns the row, or null when the host does not expose permission settings.
  */
-export function PermissionRow({ load, select, saveRoots, usePermission, t }: PermissionRowProps) {
+export function PermissionRow({ load, select, usePermission, t }: PermissionRowProps) {
   const status = usePermission(snapshot => snapshot.status)
   const writable = usePermission(snapshot => snapshot.writable)
   const error = usePermission(snapshot => snapshot.error)
   const currentValue = usePermission(snapshot => snapshot.currentValue)
   const options = usePermission(snapshot => snapshot.options)
-  const extraWritableRoots = usePermission(
-    snapshot => snapshot.extraWritableRoots,
-    sameStringList,
-  )
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [acknowledged, setAcknowledged] = useState(false)
@@ -191,13 +187,25 @@ export function PermissionRow({ load, select, saveRoots, usePermission, t }: Per
   const description: string = error ?? t('description')
   const confirmingAuto = confirming === AUTO_REVIEW_PRESET
 
+  // Boundary detail lives in RiskConfirmation on enable — not a wall under the cell.
+  const boundaryHint = (
+    currentValue === FULL_ACCESS_PRESET || currentValue === AUTO_REVIEW_PRESET
+  )
+    ? t('boundary')
+    : undefined
+
   return (
     <>
       <div className={css.row} aria-busy={busy || undefined}>
         <div className={css.rowText}>
           <div className={css.title}>{t('title')}</div>
-          <div className={css.desc} role={error === null ? undefined : 'alert'}>{description}</div>
-          <div className={css.boundaryNote}>{t('boundary')}</div>
+          <div
+            className={css.desc}
+            title={boundaryHint}
+            role={error === null ? undefined : 'alert'}
+          >
+            {description}
+          </div>
         </div>
         <Menu
           open={open}
@@ -223,6 +231,7 @@ export function PermissionRow({ load, select, saveRoots, usePermission, t }: Per
             <button
               type="button"
               className={css.selector}
+              title={boundaryHint}
               aria-haspopup="menu"
               aria-expanded={open}
               disabled={busy || !writable || options.length === 0}
@@ -234,12 +243,6 @@ export function PermissionRow({ load, select, saveRoots, usePermission, t }: Per
           )}
         />
       </div>
-      <ExtraWritableRootsInput
-        value={extraWritableRoots}
-        disabled={busy || !writable}
-        t={t}
-        save={saveRoots}
-      />
       <RiskConfirmation
         open={confirming !== null}
         title={confirmingAuto ? t('auto.confirm.title') : t('confirm.title')}
@@ -262,6 +265,43 @@ export function PermissionRow({ load, select, saveRoots, usePermission, t }: Per
         }}
       />
     </>
+  )
+}
+
+/**
+ * Power-user allowlist — registered as its own General item so it sorts
+ * under language / appearance / font size instead of crowding the permission
+ * row most people never touch.
+ */
+export function ExtraWritableRootsRow({
+  load, saveRoots, usePermission, t,
+}: PermissionRowProps) {
+  const status = usePermission(snapshot => snapshot.status)
+  const writable = usePermission(snapshot => snapshot.writable)
+  const error = usePermission(snapshot => snapshot.error)
+  const extraWritableRoots = usePermission(
+    snapshot => snapshot.extraWritableRoots,
+    sameStringList,
+  )
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  if (status === 'unavailable') return null
+  const busy = status === 'loading' || status === 'saving'
+  return (
+    <div className={css.rootsBlock}>
+      <ExtraWritableRootsInput
+        value={extraWritableRoots}
+        disabled={busy || !writable}
+        t={t}
+        save={saveRoots}
+      />
+      {error === null
+        ? null
+        : <p role="alert" className={css.rootsError}>{error}</p>}
+    </div>
   )
 }
 

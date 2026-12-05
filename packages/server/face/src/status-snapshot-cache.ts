@@ -33,8 +33,12 @@ export function statusSnapshotRevision(
     .map((job) => `${job.id}:${job.status}`)
     .join(",");
   const presence = runtime.presence.get(sessionId);
-  const tips = presence?.tips ?? "";
-  const emotion = presence?.emotionId ?? "";
+  const wsId = runtime.workspaces.workspaceIdOf(sessionId);
+  const bind = wsId
+    ? runtime.sessionThreads.bindOf(wsId, sessionId)
+    : undefined;
+  const tips = presence?.tips ?? bind?.sideline ?? "";
+  const emotion = presence?.emotionId ?? bind?.emotionId ?? "";
   const team = runtime.agentTeams.view(sessionId);
   const teamFp = `${team.nodes.length}:${team.edges.length}:${team.nodes
     .map((n) => n.id)

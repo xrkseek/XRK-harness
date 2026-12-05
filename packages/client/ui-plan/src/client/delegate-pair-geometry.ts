@@ -11,20 +11,20 @@
  * 4. Arrow↔card gaps stay equal because both seats hug the arrow column.
  */
 
-/** Desktop stage caps by left-stack count (1 = solo lead). */
+/** Desktop stage caps by left-stack count (1 = solo lead). Keep compact vs loud seat cards. */
 export const DELEGATE_STAGE_CAP_PX = Object.freeze({
-  1: 152,
-  2: 130,
-  3: 114,
-  4: 114,
+  1: 120,
+  2: 108,
+  3: 96,
+  4: 96,
 } as const)
 
 /** Phone / narrow caps (match PreviewTabs.module.css media + layout-phone). */
 export const DELEGATE_STAGE_CAP_PHONE_PX = Object.freeze({
-  1: 132,
-  2: 114,
-  3: 98,
-  4: 98,
+  1: 108,
+  2: 96,
+  3: 88,
+  4: 88,
 } as const)
 
 /** Fraction of stage reserved as left pad so peek rims stay inside the cell. */

@@ -66,6 +66,18 @@ describe('syncListedModels', () => {
     expect(merged[0]?.['reasoning']).toBe(menu)
   })
 
+  it('keeps a hand-set defaultEffort when the listing refreshes the menu', () => {
+    const menu = { efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'low' }
+    const merged = syncListedModels(
+      [{ id: 'a', reasoning: { efforts: [{ id: 'stale' }], defaultEffort: 'high' } }],
+      [listed({ id: 'a', reasoning: menu })],
+    )
+    expect(merged[0]?.['reasoning']).toEqual({
+      efforts: [{ id: 'low' }, { id: 'high' }],
+      defaultEffort: 'high',
+    })
+  })
+
   it('copies disclosed arrays instead of aliasing the listing', () => {
     const modalities = ['text', 'image']
     const merged = syncListedModels([{ id: 'a' }], [listed({ id: 'a', inputModalities: modalities })])

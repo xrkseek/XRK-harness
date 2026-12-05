@@ -48,9 +48,9 @@
   border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
   font-weight: 500;
   cursor: pointer;
   /* Clip label when the flex root is squeezed narrower than max-width. */

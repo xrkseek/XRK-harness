@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BOOT_FAILURE_LIST_LIMIT,
   BOOT_HOST_TIP_INTERVAL_MS,
+  BOOT_LANG_STAMP_KEY,
   bootConnectionHint,
   bootFailureRows,
   bootFailedTitle,
   bootHostPhaseHint,
   bootPluginHint,
   bootSessionsHint,
+  rememberBootLang,
   resolveBootLang,
 } from '../src/boot-hints.ts'
 
@@ -35,12 +37,37 @@ describe('resolveBootLang', () => {
     })).toBe('ja')
   })
 
-  it('falls back through Desktop then navigator', () => {
+  it('falls back through Desktop, remembered stamp, then navigator', () => {
     expect(resolveBootLang({ desktopLocaleId: 'zh-CN' })).toBe('zh')
     expect(resolveBootLang({ desktopLocaleId: 'ja-JP' })).toBe('ja')
-    expect(resolveBootLang({ navigatorLanguages: ['zh-Hans-CN', 'en'] })).toBe('zh')
-    expect(resolveBootLang({ navigatorLanguages: ['ja-JP'] })).toBe('ja')
-    expect(resolveBootLang({ navigatorLanguages: ['fr-FR'] })).toBe('en')
+    expect(resolveBootLang({
+      rememberedLocaleId: 'zh',
+      navigatorLanguages: ['en-US'],
+    })).toBe('zh')
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => { store.set(key, value) },
+      removeItem: (key: string) => { store.delete(key) },
+    })
+    rememberBootLang('zh')
+    expect(store.get(BOOT_LANG_STAMP_KEY)).toBe('zh')
+    // Stamp beats Cursor/embedder navigator (often en-US) on hard refresh.
+    expect(resolveBootLang({ navigatorLanguages: ['en-US'] })).toBe('zh')
+    expect(resolveBootLang({ navigatorLanguages: ['ja-JP'] })).toBe('zh')
+    // Explicit empty rememberedLocaleId skips localStorage and falls through.
+    expect(resolveBootLang({
+      rememberedLocaleId: '',
+      navigatorLanguages: ['ja-JP'],
+    })).toBe('ja')
+    expect(resolveBootLang({
+      rememberedLocaleId: '',
+      navigatorLanguages: ['fr-FR'],
+    })).toBe('en')
+    expect(resolveBootLang({
+      rememberedLocaleId: '',
+      navigatorLanguages: ['zh-Hans-CN', 'en'],
+    })).toBe('zh')
   })
 })
 

@@ -1,0 +1,51 @@
+/* One quiet line between workspace chrome and the day emblem. */
+
+.root {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.mark {
+  flex: none;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+  letter-spacing: 0.14em;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.line {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  text-wrap: pretty;
+}
+
+@media (max-width: 767px) {
+  .root {
+    gap: 6px;
+    max-width: 300px;
+  }
+
+  .mark {
+    font-size: 10px;
+  }
+
+  .line {
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+
+:global(html[data-xrk-keyboard]) .root {
+  display: none;
+}

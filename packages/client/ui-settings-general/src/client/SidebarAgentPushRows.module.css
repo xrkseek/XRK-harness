@@ -1,41 +1,46 @@
-/* General preference rows — same card chrome as PluginCard / PresenceShapeRow. */
+/* ZCode SettingsRow: left intro · right switch. */
 
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  justify-items: stretch;
   gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-3);
+  min-height: 56px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   box-sizing: border-box;
 }
 
+.row > :last-child {
+  justify-self: end;
+}
+
 .rowText {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .title {
   font-size: 14px;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
 
 .desc {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 400;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+  text-wrap: pretty;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 520px) {
   .row {
     gap: 10px;
-    min-height: 44px;
+    min-height: 48px;
   }
 }

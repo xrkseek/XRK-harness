@@ -30,6 +30,29 @@
 
 .frame[data-phone] {
   margin-right: 0;
+  /* Phone floating chrome geometry — single source for AppFrame chips and
+     ConversationRoot titleRow clearance (must stay in lockstep). */
+  --xrk-phone-chrome-edge: max(6px, env(safe-area-inset-left, 0px), var(--ds-safe-left, 0px));
+  --xrk-phone-chrome-btn: 36px;
+  --xrk-phone-chrome-gap: 4px;
+  /* Air after the last chrome control before the session title box. Keep
+     tight: crumb already carries a little inline padding for the hit target. */
+  --xrk-phone-title-air: 2px;
+  /* menu only */
+  --xrk-phone-title-inset: calc(
+    var(--xrk-phone-chrome-edge) + var(--xrk-phone-chrome-btn) + var(--xrk-phone-title-air)
+  );
+}
+
+/* menu | 概况 — html stamp from layout-insets when the Status control mounts. */
+:global(html[data-xrk-layout-status]) .frame[data-phone] {
+  --xrk-phone-title-inset: calc(
+    var(--xrk-phone-chrome-edge)
+    + var(--xrk-phone-chrome-btn)
+    + var(--xrk-phone-chrome-gap)
+    + var(--xrk-phone-chrome-btn)
+    + var(--xrk-phone-title-air)
+  );
 }
 
 /* Only a discrete collapse/expand toggle eases the tracks (TSX holds
@@ -378,11 +401,11 @@
   /* Match ConversationRoot phone .header pad-top — prefer Flutter --ds-safe-*
      when env(safe-area) is 0 in Android WebView. */
   top: max(8px, env(safe-area-inset-top, 0px), var(--ds-safe-top, 0px));
-  left: max(6px, env(safe-area-inset-left, 0px), var(--ds-safe-left, 0px));
+  left: var(--xrk-phone-chrome-edge);
   z-index: var(--ds-z-chrome-phone-fab);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--xrk-phone-chrome-gap);
 }
 
 .phoneMenu,
@@ -390,8 +413,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: var(--xrk-phone-chrome-btn);
+  height: var(--xrk-phone-chrome-btn);
+  min-width: var(--xrk-phone-chrome-btn);
   margin: 0;
   padding: 0;
   border: 1px solid var(--dsw-alias-border-l2);
@@ -402,23 +426,6 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-text-primary) 8%, transparent);
-}
-
-/* Icon ball seat between menu and 概况 (PresenceDock portals in). */
-.phonePresenceSlot {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-}
-
-.phoneStatus {
-  /* Match .phoneMenu — square icon control; label lives in aria/title. */
-  width: 36px;
-  min-width: 36px;
-  padding: 0;
 }
 
 .phoneMenu:hover,

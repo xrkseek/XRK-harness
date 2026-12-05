@@ -1,27 +1,30 @@
-/* Font-size row: title + stepper pill, same cell rhythm as the Language and
- * Enter-behavior rows (gap 8, pad 16/0, hairline separator; the section
- * column strips the separator on its last child). */
+/* ZCode SettingsRow: left intro · right control flush end. */
 
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 16px 0;
+  justify-items: stretch;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
+.row > :last-child {
+  justify-self: end;
+}
+
 .rowText {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 48px;
 }
 
 .title {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
@@ -31,6 +34,7 @@
   font-weight: 400;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+  text-wrap: pretty;
 }
 
 /* Stepper pill + unit label. The pill reuses the selector-pill geometry
@@ -39,7 +43,10 @@
 .control {
   display: inline-flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  width: max-content;
+  justify-self: end;
 }
 
 .stepper {

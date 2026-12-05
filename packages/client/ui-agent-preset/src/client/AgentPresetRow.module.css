@@ -1,25 +1,30 @@
-/* Agent-preset row: title/description plus the preset selector pill. */
+/* ZCode SettingsRow: left intro · right control (Menu is fit-content — use auto + end). */
 
 .row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 16px 0;
+  justify-items: stretch;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
+.row > :last-child {
+  justify-self: end;
+}
+
 .rowText {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-right: 48px;
 }
 
 .title {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 500;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
 }
@@ -29,14 +34,19 @@
   font-weight: 400;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+  text-wrap: pretty;
 }
 
 .selector {
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(16rem, 46vw);
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 8px;
   height: 36px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: none;
   border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-alias-bg-module-platform);
@@ -55,24 +65,24 @@
   cursor: default;
 }
 
+.selector > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chevron {
   flex: none;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 520px) {
   .row {
-    flex-direction: column;
-    align-items: stretch;
     gap: 10px;
   }
 
-  .rowText {
-    padding-right: 0;
-  }
-
   .selector {
-    align-self: flex-start;
-    max-width: 100%;
+    max-width: min(13rem, 48vw);
     min-height: 40px;
     height: 40px;
     touch-action: manipulation;

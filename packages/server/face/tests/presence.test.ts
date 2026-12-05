@@ -55,6 +55,73 @@ describe("presence_set tool", () => {
     expect(shared.presence.get("sess-a")).toBeUndefined();
   });
 
+  it("persists tips as durable 支线 even without a prior thread bind", async () => {
+    const shared = createBareFaceRuntime();
+    const tools = createToolRegistry();
+    const sessionId = "sess-side";
+    bindPresenceTools(tools, { runtime: shared, sessionId });
+    const tool = tools.get("presence_set");
+    expect(tool).toBeDefined();
+
+    const setResult = await tool!.execute({
+      emotionId: "35",
+      tips: "陪伴老板深潜 debug · 随时待命",
+    });
+    expect(setResult.isError).toBeFalsy();
+
+    const { canvasWorkspaceIdForSession } = await import("../src/canvas-tools.js");
+    const { sessionThreadFrame } = await import("../src/session-thread-publish.js");
+    const { isPlaceholderThread } = await import("../src/session-thread-store.js");
+    const workspaceId = canvasWorkspaceIdForSession(shared, sessionId);
+    const bind = shared.sessionThreads.bindOf(workspaceId, sessionId);
+    expect(bind?.sideline).toBe("陪伴老板深潜 debug · 随时待命");
+    expect(bind?.emotionId).toBe("35");
+    expect(bind?.threadId).toMatch(/^th_/);
+    const thread = shared.sessionThreads.get(workspaceId, bind!.threadId);
+    expect(isPlaceholderThread(thread)).toBe(true);
+    // Auto-mint must not rename chrome to「会话」— keep bind id, omit mainline.
+    const frame = sessionThreadFrame(shared, workspaceId, sessionId);
+    expect(frame).toMatchObject({
+      sessionId,
+      bound: true,
+      mainlineId: bind!.threadId,
+      sideline: "陪伴老板深潜 debug · 随时待命",
+    });
+    expect(frame.mainline).toBeUndefined();
+    // Process sticky dies on Host restart — durable bind must keep 支线 + mood.
+    shared.presence.clear(sessionId);
+    expect(shared.sessionThreads.bindOf(workspaceId, sessionId)?.sideline)
+      .toBe("陪伴老板深潜 debug · 随时待命");
+    expect(shared.sessionThreads.bindOf(workspaceId, sessionId)?.emotionId)
+      .toBe("35");
+  });
+
+  it("hydrates session.status presence from durable bind after process clear", async () => {
+    const store = createMemorySessionStore();
+    const runtime = createBareFaceRuntime({
+      store,
+      resolveAgent: admittingAgentResolve(store),
+    });
+    const created = await dispatchFaceMethod(runtime, "session.create", "c-hyd", {});
+    if (!created.result.ok) throw new Error("create");
+    const sessionId = (created.result.value as { sessionId: string }).sessionId;
+    const tools = createToolRegistry();
+    bindPresenceTools(tools, { runtime, sessionId });
+    await tools.get("presence_set")!.execute({
+      emotionId: "35",
+      tips: "陪伴老板深潜 debug · 随时待命",
+    });
+    runtime.presence.clear(sessionId);
+    const restored = buildSessionStatusSnapshot(runtime, sessionId);
+    expect(restored.presence).toEqual(
+      expect.objectContaining({
+        emotionId: "35",
+        tips: "陪伴老板深潜 debug · 随时待命",
+        source: "tool",
+      }),
+    );
+  });
+
   it("keeps materialize identity across resolveAgent rebinds", async () => {
     const shared = createBareFaceRuntime();
     const tools = createToolRegistry();

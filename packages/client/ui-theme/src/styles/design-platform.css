@@ -19,19 +19,31 @@ body {
   --dsw-static-blue-800: rgb(30, 64, 175);
   --dsw-static-blue-900: rgb(14, 48, 116);
   --dsw-static-blue-950: rgb(23, 37, 84);
-  /* Product accent (legacy `deepseek-*`): calm sunflower ochre ≈ BrandMark
-     petal `#eab039` — muted, not neon. Warn stays on `--dsw-static-amber-*`. */
-  --dsw-static-deepseek-50: rgb(252, 247, 236);
-  --dsw-static-deepseek-100: rgb(246, 234, 208);
-  --dsw-static-deepseek-200: rgb(236, 214, 168);
-  --dsw-static-deepseek-300: rgb(224, 190, 118);
-  --dsw-static-deepseek-400: rgb(210, 164, 64);
-  --dsw-static-deepseek-450: rgb(200, 152, 52);
-  --dsw-static-deepseek-500: rgb(186, 140, 42);
-  --dsw-static-deepseek-600: rgb(156, 116, 36);
-  --dsw-static-deepseek-700-delete: rgb(120, 88, 30);
-  --dsw-static-deepseek-800: rgb(72, 56, 28);
-  --dsw-static-deepseek-900: rgb(48, 40, 24);
+  /* Semantic blue (legacy `deepseek-*`): charts · chips · focus · runtime.
+     Chrome sunflower lives in `--dsw-static-sunflower-*` — do not conflate. */
+  --dsw-static-deepseek-50: rgb(237, 243, 254);
+  --dsw-static-deepseek-100: rgb(228, 237, 253);
+  --dsw-static-deepseek-200: rgb(211, 226, 255);
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(103, 158, 254);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-deepseek-500: rgb(65, 118, 230);
+  --dsw-static-deepseek-600: rgb(72, 104, 178);
+  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
+  --dsw-static-deepseek-800: rgb(52, 65, 91);
+  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  /* Shell accent only (tabs / send / new): muted ochre ≈ BrandMark `#eab039`,
+     desaturated for light Operate surfaces so fills stay quiet. */
+  --dsw-static-sunflower-50: rgb(252, 247, 236);
+  --dsw-static-sunflower-100: rgb(246, 236, 214);
+  --dsw-static-sunflower-200: rgb(236, 214, 168);
+  --dsw-static-sunflower-300: rgb(214, 178, 108);
+  --dsw-static-sunflower-400: rgb(196, 152, 56);
+  --dsw-static-sunflower-450: rgb(184, 140, 48);
+  --dsw-static-sunflower-500: rgb(168, 126, 42);
+  --dsw-static-sunflower-600: rgb(140, 104, 36);
+  --dsw-static-sunflower-800: rgb(72, 56, 28);
+  --dsw-static-sunflower-900: rgb(48, 40, 24);
   --dsw-static-green-100: rgb(230, 250, 237);
   --dsw-static-green-400: rgb(78, 209, 126);
   --dsw-static-green-500: rgb(34, 197, 94);
@@ -98,19 +110,30 @@ body[data-ds-dark-theme] {
   --dsw-static-blue-800: rgb(30, 64, 175);
   --dsw-static-blue-900: rgb(14, 48, 116);
   --dsw-static-blue-950: rgb(23, 37, 84);
-  /* Product accent (legacy `deepseek-*`): calm sunflower ochre ≈ BrandMark
-     petal `#eab039` — muted, not neon. Warn stays on `--dsw-static-amber-*`. */
-  --dsw-static-deepseek-50: rgb(252, 247, 236);
-  --dsw-static-deepseek-100: rgb(246, 234, 208);
-  --dsw-static-deepseek-200: rgb(236, 214, 168);
-  --dsw-static-deepseek-300: rgb(224, 190, 118);
-  --dsw-static-deepseek-400: rgb(210, 164, 64);
-  --dsw-static-deepseek-450: rgb(200, 152, 52);
-  --dsw-static-deepseek-500: rgb(186, 140, 42);
-  --dsw-static-deepseek-600: rgb(156, 116, 36);
-  --dsw-static-deepseek-700-delete: rgb(120, 88, 30);
-  --dsw-static-deepseek-800: rgb(72, 56, 28);
-  --dsw-static-deepseek-900: rgb(48, 40, 24);
+  /* Semantic blue (legacy `deepseek-*`): charts · chips · focus · runtime.
+     Chrome sunflower lives in `--dsw-static-sunflower-*` — do not conflate. */
+  --dsw-static-deepseek-50: rgb(237, 243, 254);
+  --dsw-static-deepseek-100: rgb(228, 237, 253);
+  --dsw-static-deepseek-200: rgb(211, 226, 255);
+  --dsw-static-deepseek-300: rgb(183, 200, 254);
+  --dsw-static-deepseek-400: rgb(103, 158, 254);
+  --dsw-static-deepseek-450: rgb(86, 134, 254);
+  --dsw-static-deepseek-500: rgb(65, 118, 230);
+  --dsw-static-deepseek-600: rgb(72, 104, 178);
+  --dsw-static-deepseek-700-delete: rgb(47, 76, 143);
+  --dsw-static-deepseek-800: rgb(52, 65, 91);
+  --dsw-static-deepseek-900: rgb(40, 49, 66);
+  /* Shell accent (dark): lift ochre one step so 2px underlines stay legible. */
+  --dsw-static-sunflower-50: rgb(252, 247, 236);
+  --dsw-static-sunflower-100: rgb(246, 236, 214);
+  --dsw-static-sunflower-200: rgb(236, 214, 168);
+  --dsw-static-sunflower-300: rgb(220, 186, 118);
+  --dsw-static-sunflower-400: rgb(210, 168, 72);
+  --dsw-static-sunflower-450: rgb(200, 156, 60);
+  --dsw-static-sunflower-500: rgb(186, 144, 52);
+  --dsw-static-sunflower-600: rgb(156, 120, 40);
+  --dsw-static-sunflower-800: rgb(72, 56, 28);
+  --dsw-static-sunflower-900: rgb(48, 40, 24);
   --dsw-static-green-100: rgb(230, 250, 237);
   --dsw-static-green-400: rgb(78, 209, 126);
   --dsw-static-green-500: rgb(34, 197, 94);
@@ -205,8 +228,12 @@ body {
   --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-500);
   --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-150);
-  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-500);
-  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-400);
+  /* Info / send fill = shell accent (sunflower), not semantic business blue. */
+  --dsw-alias-button-info-fill: var(--dsw-static-sunflower-500);
+  --dsw-alias-button-info-hover: var(--dsw-static-sunflower-450);
+  --dsw-alias-accent-primary: var(--dsw-static-sunflower-500);
+  --dsw-alias-accent-hover: var(--dsw-static-sunflower-450);
+  --dsw-alias-accent-soft: var(--dsw-static-sunflower-100);
   --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-100);
   --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
   --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-750);
@@ -224,8 +251,8 @@ body {
   --dsw-alias-fill-tertiary: var(--dsw-alias-bg-skeleton);
   --dsw-alias-fill-tsp-secondary: var(--dsw-alias-bg-layer-2);
   --dsw-alias-label-caption: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-label-deep-diving: color-mix(in srgb, var(--dsw-static-deepseek-500) 70%, var(--dsw-static-deepseek-900));
-  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-deepseek-500) 30%, var(--dsw-static-deepseek-900));
+  --dsw-alias-label-deep-diving: var(--dsw-static-blue-950);
+  --dsw-alias-label-deep-diving-shimmer: color-mix(in srgb, var(--dsw-static-blue-950) 55%, var(--dsw-static-neutral-bluish-600));
   --dsw-alias-label-dimmed: var(--dsw-static-neutral-bluish-200);
   --dsw-alias-label-error: var(--dsw-alias-state-error-primary);
   --dsw-alias-label-inverse: var(--dsw-alias-label-primary-inverted);
@@ -338,8 +365,11 @@ body[data-ds-dark-theme] {
   --dsw-alias-button-ghost-active-border: var(--dsw-static-neutral-bluish-600);
   --dsw-alias-button-ghost-active-fill: var(--dsw-static-neutral-bluish-750);
   --dsw-alias-button-ghost-active-hover: var(--dsw-static-neutral-bluish-700);
-  --dsw-alias-button-info-fill: var(--dsw-static-deepseek-400);
-  --dsw-alias-button-info-hover: var(--dsw-static-deepseek-500);
+  --dsw-alias-button-info-fill: var(--dsw-static-sunflower-400);
+  --dsw-alias-button-info-hover: var(--dsw-static-sunflower-500);
+  --dsw-alias-accent-primary: var(--dsw-static-sunflower-400);
+  --dsw-alias-accent-hover: var(--dsw-static-sunflower-500);
+  --dsw-alias-accent-soft: color-mix(in srgb, var(--dsw-static-sunflower-500) 22%, transparent);
   --dsw-alias-button-primary-dimmed: var(--dsw-static-neutral-bluish-750);
   --dsw-alias-button-primary-fill: var(--dsw-alias-brand-primary);
   --dsw-alias-button-primary-hover: var(--dsw-static-neutral-bluish-100);

@@ -33,7 +33,7 @@ export type VoiceRemote = ClientRemote['voice']
 
 /** Host-served ASR section. */
 export interface AsrSettings {
-  /** Bind the composer's dictation seat (desktop only). */
+  /** Bind the composer's dictation seat (desktop and phone). */
   readonly enabled?: boolean
   readonly engine?: AsrEngine | string
   /** Optional OpenAI-compatible base URL for `engine: openai`. */

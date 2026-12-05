@@ -1,5 +1,5 @@
 /**
- * PresenceDock: compact ball on the main header while Overview is closed.
+ * PresenceDock: compact ball on the composer floor while Overview is closed.
  */
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -173,11 +173,86 @@ describe('PresenceDock', () => {
       expect(dock).toBeTruthy()
       expect(dock?.hasAttribute('data-icon-only')).toBe(false)
       expect(ball).toBeTruthy()
-      expect(ball?.getAttribute('data-density')).toBe('header')
+      expect(ball?.getAttribute('data-density')).toBe('composer')
     })
   })
 
-  it('collapses to an icon-only frame on mid-width desktop', async () => {
+  it('raises a danger speech bubble above the floor ball on toolError cues', async () => {
+    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 80)
+    const frame = document.createElement('div')
+    frame.setAttribute('data-dsh-frame', '')
+    frame.setAttribute('data-details-collapsed', '')
+    document.body.appendChild(frame)
+
+    // Stable snapshot identity — new object per getSnapshot thrash-loops uSES.
+    const toolErrorCues = { activityAt: 1_000, toolError: { name: 'bash' } } as const
+    render(
+      <PresenceDock
+        sessionId={SID}
+        presenceCues={{
+          getSnapshot: () => toolErrorCues,
+          subscribe: () => () => {},
+        }}
+        useSessions={useSessions as never}
+        t={t as never}
+      />,
+    )
+
+    await waitFor(() => {
+      const bubble = document.querySelector('[data-presence-floor-bubble]')
+      expect(bubble).toBeTruthy()
+      expect(bubble?.getAttribute('data-tone')).toBe('danger')
+      expect(bubble?.textContent).toContain('bash')
+      expect(document.querySelector('[data-overview-presence][data-density="composer"]')).toBeTruthy()
+    })
+  })
+
+  it('keeps durable 支线 off the forever floor bubble while idle', async () => {
+    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 80)
+    const frame = document.createElement('div')
+    frame.setAttribute('data-dsh-frame', '')
+    frame.setAttribute('data-details-collapsed', '')
+    document.body.appendChild(frame)
+
+    function useSessionsWithSideline(select: (s: {
+      byId: Record<string, {
+        id: SessionId
+        running: boolean
+        parentId?: SessionId
+        origin: string
+        sideline?: string
+      }>
+      subagentsByParent: Record<string, unknown>
+      jobsBySession: Record<string, unknown[]>
+    }) => unknown): unknown {
+      return select({
+        byId: {
+          [SID]: { id: SID, running: false, origin: 'user', sideline: '写发行说明' },
+        },
+        subagentsByParent: {},
+        jobsBySession: {},
+      })
+    }
+
+    render(
+      <PresenceDock
+        sessionId={SID}
+        presenceCues={{
+          getSnapshot: () => EMPTY_CUES,
+          subscribe: () => () => {},
+        }}
+        useSessions={useSessionsWithSideline as never}
+        t={t as never}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(document.querySelector('[data-overview-presence][data-density="composer"]')).toBeTruthy()
+    })
+    expect(document.querySelector('[data-presence-floor-bubble]')).toBeNull()
+  })
+
+  it('wide and mid-width share the same composer-floor ball (not icon-only)', async () => {
     vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER - 1)
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
@@ -188,34 +263,15 @@ describe('PresenceDock', () => {
 
     await waitFor(() => {
       const dock = document.querySelector('[data-presence-dock]')
+      const ball = document.querySelector('[data-overview-presence][data-compact]')
       expect(dock).toBeTruthy()
-      expect(dock?.hasAttribute('data-icon-only')).toBe(true)
+      expect(dock?.hasAttribute('data-icon-only')).toBe(false)
       expect(dock?.hasAttribute('data-phone-dock')).toBe(false)
-      expect(document.querySelector('[data-overview-presence][data-compact]')).toBeTruthy()
+      expect(ball?.getAttribute('data-density')).toBe('composer')
     })
   })
 
-  it('collapses to icon-only when the conversation header is squeezed', async () => {
-    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 200)
-    const frame = document.createElement('div')
-    frame.setAttribute('data-dsh-frame', '')
-    frame.setAttribute('data-details-collapsed', '')
-    const header = document.createElement('header')
-    header.setAttribute('data-conversation-header', '')
-    Object.defineProperty(header, 'clientWidth', { configurable: true, value: 480 })
-    frame.appendChild(header)
-    document.body.appendChild(frame)
-
-    renderDock()
-
-    await waitFor(() => {
-      const dock = document.querySelector('[data-presence-dock]')
-      expect(dock).toBeTruthy()
-      expect(dock?.hasAttribute('data-icon-only')).toBe(true)
-    })
-  })
-
-  it('portals an icon ball into the phone chrome seat', async () => {
+  it('keeps the ball on the composer floor even in phone layout (no header portal)', async () => {
     document.documentElement.setAttribute('data-xrk-layout-phone', '')
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
@@ -228,10 +284,12 @@ describe('PresenceDock', () => {
     renderDock()
 
     await waitFor(() => {
-      const dock = slot.querySelector('[data-presence-dock]')
+      const dock = document.querySelector('[data-presence-dock]')
       expect(dock).toBeTruthy()
-      expect(dock?.hasAttribute('data-phone-dock')).toBe(true)
-      expect(slot.querySelector('[data-overview-presence][data-compact]')).toBeTruthy()
+      expect(dock?.hasAttribute('data-composer-floor')).toBe(true)
+      expect(dock?.hasAttribute('data-phone-dock')).toBe(false)
+      expect(slot.querySelector('[data-presence-dock]')).toBeNull()
+      expect(dock?.querySelector('[data-overview-presence][data-compact]')).toBeTruthy()
     })
 
     document.documentElement.removeAttribute('data-xrk-layout-phone')

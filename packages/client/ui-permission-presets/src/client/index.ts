@@ -25,7 +25,7 @@ import type { ClientContext, SessionFace } from '@xrkseek/client-runtime/client'
 import type { CommandUiContract, SelectOption } from '@xrkseek/client-ui-commands/client'
 import type { ClientSessionContext } from '@xrkseek/client-ui-input-trigger/client'
 import type { PermissionSelect } from '@xrkseek/xrk-permission-presets/client'
-import { PermissionRow } from './PermissionRow.tsx'
+import { ExtraWritableRootsRow, PermissionRow } from './PermissionRow.tsx'
 import type { PermissionRowInjected } from './PermissionRow.tsx'
 import {
   accessEn, accessJa, accessZh, en, ja, zh,

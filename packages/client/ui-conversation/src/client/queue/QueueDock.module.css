@@ -62,7 +62,7 @@
 }
 
 .header:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 50%, transparent);
   outline-offset: 1px;
 }
 
@@ -145,7 +145,7 @@
 
 .row[data-status='sending'] {
   color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 7%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 7%, transparent);
 }
 
 .glyph {
@@ -158,7 +158,7 @@
 }
 
 .glyphSending {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   animation: queue-progress-spin 1s linear infinite;
 }
 
@@ -252,7 +252,7 @@
   box-sizing: border-box;
   height: 26px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, var(--dsw-alias-border-l2));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, var(--dsw-alias-border-l2));
   border-radius: var(--dsw-radius-control, 8px);
   outline: none;
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 70%, transparent);
@@ -265,8 +265,8 @@
 
 .editor:focus-visible {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
+  border-color: var(--dsw-alias-accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 28%, transparent);
 }
 
 .actions {
@@ -297,7 +297,7 @@
 }
 
 .action:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 50%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 50%, transparent);
   outline-offset: 0;
 }
 

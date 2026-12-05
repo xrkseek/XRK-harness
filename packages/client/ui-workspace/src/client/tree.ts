@@ -383,8 +383,8 @@ function sessionNode(
  * @param archivedSessionIds - registry-global archive set.
  * @param view - local expansion arrays.
  * @param archiveMode - sidebar archive filter (default `hidden`).
- * @param pinnedSessionIds - registry-global pin order (newest first).
- * @param pinnedWorkspaceIds - registry-global workspace pin order (newest first).
+ * @param pinnedSessionIds - registry-global pin order (earlier pins first; new pins append).
+ * @param pinnedWorkspaceIds - registry-global workspace pin order (earlier pins first; new pins append).
  * @returns group sections in render order.
  */
 export function deriveGroups(
@@ -520,6 +520,58 @@ export interface RelativeTime {
  * @param archiveMode - sidebar archive filter (default `hidden`).
  * @returns bounded deduplicated flat rows and a refine-query hint bit.
  */
+/**
+ * Whitespace-split search tokens (lowercased). Empty / blank query → [].
+ * @param query - raw search box text.
+ */
+export function searchTokens(query: string): string[] {
+  const trimmed = query.trim().toLowerCase()
+  if (trimmed === '') return []
+  return trimmed.split(/\s+/).filter(token => token.length > 0)
+}
+
+/**
+ * Rank a local metadata hit. Higher is better; `null` means no match.
+ * Every token must appear in title, workspace label, or sideline (AND).
+ * Prefers title prefix / title-only hits over workspace or sideline-only.
+ */
+export function localSearchRank(
+  title: string,
+  workspace: string,
+  sideline: string | undefined,
+  tokens: readonly string[],
+): number | null {
+  if (tokens.length === 0) return null
+  const titleL = title.toLowerCase()
+  const workspaceL = workspace.toLowerCase()
+  const sidelineL = (sideline ?? '').toLowerCase()
+  for (const token of tokens) {
+    if (
+      !titleL.includes(token)
+      && !workspaceL.includes(token)
+      && !sidelineL.includes(token)
+    ) {
+      return null
+    }
+  }
+  const joined = tokens.join(' ')
+  let rank = 0
+  if (titleL === joined) rank += 500
+  else if (titleL.startsWith(joined)) rank += 400
+  else if (tokens.every(token => titleL.includes(token))) rank += 300
+  else if (tokens.every(token => workspaceL.includes(token))) rank += 200
+  else rank += 100
+  return rank
+}
+
+/**
+ * Optional search scope: when set, only sessions in the set (or mapped into
+ * the provided workspaces, including archive reattach) may appear.
+ */
+export type DeriveSearchResultsOptions = {
+  scopeSessionIds?: ReadonlySet<SessionId>
+}
+
 export function deriveSearchResults(
   list: SessionListFacts,
   workspaces: readonly WorkspaceView[],
@@ -528,9 +580,11 @@ export function deriveSearchResults(
   content: { items: readonly SessionSearchResultItem[]; hasMore: boolean },
   limit: number,
   archiveMode: ArchiveViewMode = 'hidden',
+  options?: DeriveSearchResultsOptions,
 ): SearchResultSet {
-  const q = query.trim().toLowerCase()
-  if (q === '') return { items: [], hasMore: false }
+  const tokens = searchTokens(query)
+  if (tokens.length === 0) return { items: [], hasMore: false }
+  const scope = options?.scopeSessionIds
   const archived = new Set(archivedSessionIds)
   const descendants = indexSubagentDescendants(list.byId)
 
@@ -551,42 +605,49 @@ export function deriveSearchResults(
       }
     }
   }
+  const inScope = (id: SessionId): boolean => {
+    if (scope === undefined) return true
+    return scope.has(id) || workspaceBySession.has(id)
+  }
   const labelOf = (summary: SessionSummary): string =>
     workspaceBySession.get(summary.id) ?? workspaceLabel(summary.cwd)
   const contentBySession = new Map<SessionId, SessionSearchResultItem>()
   for (const item of content.items) {
+    if (!inScope(item.sessionId)) continue
     if (!contentBySession.has(item.sessionId)) contentBySession.set(item.sessionId, item)
   }
 
-  const local: SessionSummary[] = []
+  const local: { summary: SessionSummary; rank: number }[] = []
   const seenLocal = new Set<SessionId>()
-  for (const id of list.ids) {
-    const summary = list.byId[id]
+  const consider = (summary: SessionSummary): void => {
     // Blank placeholders never match a query (their canonical title displays
     // localized, so matching it would tie search to one language).
-    if (summary === undefined || summary.blank || !sessionVisible(summary, list.current, archived, archiveMode)) continue
-    if (
-      sessionTitle(summary).toLowerCase().includes(q)
-      || labelOf(summary).toLowerCase().includes(q)
-    ) {
-      local.push(summary)
-      seenLocal.add(summary.id)
-    }
+    if (summary.blank || !sessionVisible(summary, list.current, archived, archiveMode)) return
+    if (!inScope(summary.id)) return
+    const rank = localSearchRank(
+      sessionTitle(summary),
+      labelOf(summary),
+      summary.sideline,
+      tokens,
+    )
+    if (rank === null) return
+    local.push({ summary, rank })
+    seenLocal.add(summary.id)
+  }
+  for (const id of list.ids) {
+    const summary = list.byId[id]
+    if (summary === undefined) continue
+    consider(summary)
   }
   if (archiveMode !== 'hidden') {
     for (const id of archivedSessionIds) {
       if (seenLocal.has(id)) continue
       const summary = list.byId[id]
-      if (summary === undefined || summary.blank || !sessionVisible(summary, list.current, archived, archiveMode)) continue
-      if (
-        sessionTitle(summary).toLowerCase().includes(q)
-        || labelOf(summary).toLowerCase().includes(q)
-      ) {
-        local.push(summary)
-      }
+      if (summary === undefined) continue
+      consider(summary)
     }
   }
-  local.sort(byRecency)
+  local.sort((a, b) => b.rank - a.rank || byRecency(a.summary, b.summary))
 
   const ordered: SessionSummary[] = []
   const included = new Set<SessionId>()
@@ -595,10 +656,13 @@ export function deriveSearchResults(
     included.add(summary.id)
     ordered.push(summary)
   }
-  for (const summary of local) include(summary)
+  for (const row of local) include(row.summary)
   for (const item of content.items) {
+    if (!inScope(item.sessionId)) continue
     const summary = list.byId[item.sessionId]
-    if (summary !== undefined && !summary.blank && sessionVisible(summary, list.current, archived, archiveMode)) include(summary)
+    if (summary !== undefined && !summary.blank && sessionVisible(summary, list.current, archived, archiveMode)) {
+      include(summary)
+    }
   }
 
   return {

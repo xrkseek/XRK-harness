@@ -31,16 +31,92 @@ export function numberOf(model: ModelDraft, key: string): number | undefined {
   return typeof value === 'number' ? value : undefined
 }
 
+/** One thinking-intensity level from a model row's disclosed menu. */
+export type ModelEffortLevel = {
+  readonly id: string
+  readonly name: string
+}
+
+/**
+ * Thinking menu on a configured row (from discovery / catalog), when present.
+ * @param model - drafted profile row.
+ * @returns levels + optional defaultEffort, or undefined when the model has none.
+ */
+export function reasoningMenu(model: ModelDraft): {
+  readonly efforts: readonly ModelEffortLevel[]
+  readonly defaultEffort?: string
+} | undefined {
+  const raw = model['reasoning']
+  if (raw === null || typeof raw !== 'object') return undefined
+  const record = raw as { efforts?: unknown; defaultEffort?: unknown }
+  if (!Array.isArray(record.efforts) || record.efforts.length === 0) return undefined
+  const efforts: ModelEffortLevel[] = []
+  for (const entry of record.efforts) {
+    if (entry === null || typeof entry !== 'object') continue
+    const id = typeof (entry as { id?: unknown }).id === 'string'
+      ? (entry as { id: string }).id.trim()
+      : ''
+    if (id.length === 0) continue
+    const name = typeof (entry as { name?: unknown }).name === 'string'
+      ? (entry as { name: string }).name.trim()
+      : id
+    efforts.push({ id, name: name.length > 0 ? name : id })
+  }
+  if (efforts.length === 0) return undefined
+  const defaultEffort = typeof record.defaultEffort === 'string'
+    ? record.defaultEffort.trim()
+    : ''
+  return {
+    efforts,
+    ...(defaultEffort.length > 0 ? { defaultEffort } : {}),
+  }
+}
+
+/** Hand-set defaultEffort on a row, if any. */
+function reasoningDefaultEffort(model: ModelDraft): string | undefined {
+  return reasoningMenu(model)?.defaultEffort
+}
+
 /** Capacities a listing may disclose. Existing numbers stay; blanks fill in. */
 const DISCLOSED_CAPACITIES = ['contextWindow', 'maxTokens', 'softBudgetMaxTokens'] as const
 
 /**
+ * Merge a discovery hit into an already-tuned row.
+ * Hand-set capacities / display names / defaultEffort win; blank fields and the
+ * thinking menu refresh from the listing (same rules for Fetch adopt + Refresh).
+ */
+export function mergeListedModel(
+  existing: ModelDraft,
+  upstream: DiscoveredModelView,
+): ModelDraft {
+  let merged: ModelDraft = existing
+  if (upstream.reasoning !== undefined) {
+    const priorDefault = reasoningDefaultEffort(merged)
+    merged = {
+      ...merged,
+      reasoning: priorDefault === undefined
+        ? upstream.reasoning
+        : { ...upstream.reasoning, defaultEffort: priorDefault },
+    }
+  }
+  for (const field of DISCLOSED_CAPACITIES) {
+    const disclosed = upstream[field]
+    if (numberOf(merged, field) === undefined && typeof disclosed === 'number') {
+      merged = { ...merged, [field]: disclosed }
+    }
+  }
+  // Intake modes behave like the capacities: a hand-set pair is a decision,
+  // a missing one is a blank the listing (or the catalog behind it) may fill.
+  if (merged['inputModalities'] === undefined && upstream.inputModalities !== undefined) {
+    merged = { ...merged, inputModalities: [...upstream.inputModalities] }
+  }
+  return merged
+}
+
+/**
  * Refresh only the rows the user already configured.
  * - Missing from the provider listing → drop.
- * - Still listed → keep id / display name and any capacity already set.
- * - Blank capacity the listing disclosed → fill it.
- * - Blank intake modes the listing disclosed → fill them.
- * - Thinking menu the listing disclosed → replace.
+ * - Still listed → {@link mergeListedModel}.
  * - Blank id → draft still being typed, keep.
  * Never copies upstream `name` onto a hand-edited display name.
  * @param rows - the live rows, not the snapshot a probe was launched with.
@@ -61,22 +137,7 @@ export function syncListedModels(
     }
     const upstream = byId.get(id)
     if (upstream === undefined) continue
-    let merged: ModelDraft = row
-    if (upstream.reasoning !== undefined) {
-      merged = { ...merged, reasoning: upstream.reasoning }
-    }
-    for (const field of DISCLOSED_CAPACITIES) {
-      const disclosed = upstream[field]
-      if (numberOf(merged, field) === undefined && typeof disclosed === 'number') {
-        merged = { ...merged, [field]: disclosed }
-      }
-    }
-    // Intake modes behave like the capacities: a hand-set pair is a decision,
-    // a missing one is a blank the listing (or the catalog behind it) may fill.
-    if (merged['inputModalities'] === undefined && upstream.inputModalities !== undefined) {
-      merged = { ...merged, inputModalities: [...upstream.inputModalities] }
-    }
-    next.push(merged)
+    next.push(mergeListedModel(row, upstream))
   }
   return next
 }

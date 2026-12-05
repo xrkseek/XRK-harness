@@ -31,6 +31,9 @@
   padding: 8px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Tip surface is elevated in dark; thumb must follow l2 (scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-lg, 10px);
   background: var(--dsw-specific-tip);

@@ -2121,6 +2121,11 @@ export function PreviewTabs({
   ))
   const [ready, setReady] = useState(() => readOverviewLoadCache(sessionId)?.status != null)
   const [statusTick, setStatusTick] = useState(0)
+  // Same as PresenceDock: presence_set updates the list 支线 before soft-poll.
+  useEffect(() => {
+    if (!sideline) return
+    setStatusTick((n) => n + 1)
+  }, [sideline, sessionId])
   const [refreshing, setRefreshing] = useState(false)
   const [boundSessionId, setBoundSessionId] = useState(sessionId)
   const [presenceCollapsed, setPresenceCollapsed] = useState(readPresenceCollapsed)

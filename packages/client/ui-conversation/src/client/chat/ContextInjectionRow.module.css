@@ -24,6 +24,10 @@
     var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.03)) 8%
   );
   box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-caption, #000) 4%, transparent);
+  /* Elevated tip surface: the nested .body scroller inherits this pair so the
+     thumb matches the card (see ui-theme styles/scrollbar.css). */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
   /* Browser scroll-anchoring can lift mid-column expands off-screen. */
   overflow-anchor: none;
 }
@@ -147,4 +151,7 @@
   background: var(--dsw-alias-markdown-code-block, color-mix(in srgb, var(--dsw-alias-label-caption) 8%, transparent));
   color: var(--dsw-alias-label-secondary);
   font: 400 12px/18px var(--ds-font-family-code, ui-monospace, monospace);
+  /* Elevated tip card owns this scroller — use the l2 thumb pair. */
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }

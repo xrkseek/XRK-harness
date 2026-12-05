@@ -6,7 +6,8 @@
  * cancelled error encoding, receipt checks — lives HERE, with the package
  * that consumes it.
  */
-import type { PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
+import type { ObservableSnapshot } from '@xrkseek/client-runtime/client'
 // Also pulls ui-conversation's SlotMap merge (the 'conversation.composer'
 // entry) into every program that sees this contract, so PropsRuntime resolves.
 import type {} from '@xrkseek/client-ui-conversation/client'
@@ -133,11 +134,28 @@ export class PendingQuestion {
 }
 
 /**
+ * Host dictation face for the Ask custom-answer mic (same Remote the
+ * composer seat uses). Absent hooks mean ASR is off or the Host has no voice.
+ */
+export interface QuestionComposerInjected {
+  readonly transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
+  readonly openVoiceSettings: (() => void) | undefined
+  /** Registrant hooks: `useDictation` binds from `hooks.dictation`. */
+  readonly hooks: {
+    /** Host `asr.enabled`; off hides the Ask mic. */
+    readonly dictation: ObservableSnapshot<boolean>
+  }
+}
+
+/**
  * Full component props: the framework runtime share (chain currency +
  * session/global standard kit) plus the chain `matched` share — the entry's
  * selector result, already narrowed to the question carrier — plus the
- * standard locale seat; the carrier plus the domain face above carry the
- * whole behavior surface.
+ * standard locale seat and the Host dictation inject; the carrier plus the
+ * domain face above carry the whole behavior surface.
  */
 export type QuestionComposerProps =
-  PropsRuntime<'conversation.composer'> & { matched: QuestionWait } & PropsLocale<'question'>
+  PropsRuntime<'conversation.composer'>
+  & { matched: QuestionWait }
+  & PropsLocale<'question'>
+  & InjectFace<QuestionComposerInjected>

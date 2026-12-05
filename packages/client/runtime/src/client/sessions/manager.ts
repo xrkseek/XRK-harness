@@ -1529,12 +1529,16 @@ function applyMutation(summaries: readonly SessionSummary[], mutation: SessionLi
           else delete next.sideline
           return next
         }
-        return {
-          ...summary,
-          ...(mutation.mainline !== undefined ? { mainline: mutation.mainline } : {}),
-          ...(mutation.mainlineId !== undefined ? { mainlineId: mutation.mainlineId } : {}),
-          ...(mutation.sideline !== undefined ? { sideline: mutation.sideline } : {}),
-        }
+        // Omitted mainline clears sticky chrome (Host dropped a placeholder
+        // auto-mint). Omitted sideline keeps the prior caption — frames only
+        // include sideline when one is present, and empty tips must not wipe it.
+        const next: SessionSummary = { ...summary }
+        if (mutation.mainline !== undefined) next.mainline = mutation.mainline
+        else delete next.mainline
+        if (mutation.mainlineId !== undefined) next.mainlineId = mutation.mainlineId
+        else delete next.mainlineId
+        if (mutation.sideline !== undefined) next.sideline = mutation.sideline
+        return next
       })
     }
   }

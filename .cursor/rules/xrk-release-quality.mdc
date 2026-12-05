@@ -18,12 +18,22 @@ xrk-inject: false
 4. 验收时装 `window` error / `console.error` 捕获（或 `?xrkLog=debug`），确认无 `Maximum update depth`、无 `slot … entry crashed`、无 `conversation failed to render`。
 5. **子代理 / 短回复 / Send / 续写**是高发面：凡动 assembler、Notifier、`beginSubmission`、turn-tail、InputBar——Host 上至少 **打开子代理会话点一次发送**。
 
+## 边改边验（主人要看时）
+
+主人说「开示例 Host / 一边改一边看」时：
+
+1. **先起再改**：`XRK_HOME=%USERPROFILE%\.xrk-smoke` + `node apps/cli/dist/bin.js web --port 17890`（或复用已在跑的同隔离 Host）；用 Cursor 浏览器打开该 URL，**不要**另起临时 Edge/CDP 当「用户浏览器」。
+2. **每刀可见**：改 `packages/client/**`（壳手感、Presence、composer、日历等）→ `pnpm client:bundle`（或相关包）+ `pnpm web:assemble` → **硬刷新**（`?_r=` 换参）→ 截屏/量几何给主人看，再收下一口反馈。
+3. **禁止**攒一堆 diff 再「最后一起验」；视觉/落点类改动以 Host 眼见为准，单测只作回归护栏。
+4. **Presence 座位**：空会话与已有消息会话**同一** `conversation.input.dock` 地板球；禁止再挂回顶栏 / phone chrome；Overview 打开时才把球交给概况栏。
+
 ## 禁止
 
 - 「测绿了应该没问题」就进发版链  
 - 用 Face RPC 代替 UI 发送当唯一验收（RPC 不走 composer / 本地 echo）  
 - 修 A 洞引入 B 洞仍当高质量发版（0.8.x 短回复/子代理连炸的教训）  
-- 主人说「开示例 Host」却继续只改代码不打开浏览器
+- 主人说「开示例 Host」却继续只改代码不打开浏览器  
+- 边改边验却不硬刷新 / 不给主人看当前 Host 页
 
 ## 与其它笔记
 

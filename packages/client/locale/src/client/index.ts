@@ -390,6 +390,15 @@ export class LocaleRuntime {
       locales: this.snapshot.locales,
       revision: this.snapshot.revision + 1,
     })
+    // Keep splash language in sync for the next hard refresh (boot-hints
+    // reads this before the locale plugin is ready). Key matches BOOT_LANG_STAMP_KEY.
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('xrk.boot.lang.v1', active)
+      }
+    } catch {
+      /* private mode / quota */
+    }
     if (changed) this.ctx.emit('locale/change', this.snapshot)
     for (const fn of [...this.listeners]) {
       try {

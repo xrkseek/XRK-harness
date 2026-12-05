@@ -26,8 +26,8 @@
 
 .intro {
   margin: 0;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -287,25 +287,63 @@
 .defaultModelLabel {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  /* Same quiet field label as editor `.fieldLabel` / plugin ChoiceField. */
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-primary);
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
 }
 
-.defaultModelSelect {
+/* Full-width trigger; shared `.input` already carries 13/20 density. */
+.input.defaultModelSelect {
   max-width: none;
   width: 100%;
-  font-size: 13px;
-  line-height: 1.5;
   border-color: var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+}
+
+/* Portaled Menu trigger — same chrome as plugin ChoiceField / General pills. */
+.selectTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  max-width: none;
+  padding-right: 10px;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Belt for Menu compact phone override: keep option type locked to the
+ * closed field (13/20). Touch height still comes from Menu @media. */
+.choiceMenuList :global([role='menuitem']) {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.selectValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .defaultModelHint {
   margin: 0;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+.defaultModel .field {
+  margin-top: 4px;
 }
 
 .linkButton {
@@ -549,7 +587,7 @@
 .modelAdvanced {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 8px;
+  gap: 10px 8px;
   padding: 8px 4px 2px;
 }
 
@@ -588,6 +626,216 @@
   margin: 0;
 }
 
+/* Qoder-like context slider: filled track + ticks + precise text. */
+.capacitySlider {
+  --capacity-pct: 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  grid-column: 1 / -1;
+}
+
+/* Soft-budget trio stays optional — collapse until the reader asks.
+   Do not set `display:flex` on `<details>` itself: that overrides the UA
+   closed-state hide and leaves the children painted while collapsed. */
+.capacitySoftGroup {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.capacitySoftGroup[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.capacitySoftGroup:not([open]) > :not(summary) {
+  display: none;
+}
+
+.capacitySoftSummary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  touch-action: manipulation;
+}
+
+.capacitySoftSummary::-webkit-details-marker {
+  display: none;
+}
+
+.capacitySoftSummary::before {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-right: 6px;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--dsw-alias-label-tertiary);
+  transform: rotate(-90deg);
+  transition: transform 120ms ease;
+  vertical-align: middle;
+}
+
+.capacitySoftGroup[open] > .capacitySoftSummary::before {
+  transform: rotate(0deg);
+}
+
+.capacitySliderHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.capacitySliderValue {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 18px;
+  color: var(--dsw-alias-accent-primary, var(--dsw-alias-label-primary));
+  transition: color 120ms ease;
+}
+
+.capacitySliderValue[data-empty] {
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.capacityRange {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  margin: 2px 0 0;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--dsw-alias-accent-primary) 0%,
+    var(--dsw-alias-accent-primary) var(--capacity-pct),
+    color-mix(in srgb, var(--dsw-alias-border-l2) 88%, var(--dsw-alias-label-tertiary)) var(--capacity-pct),
+    color-mix(in srgb, var(--dsw-alias-border-l2) 88%, var(--dsw-alias-label-tertiary)) 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l3) 70%, transparent);
+  outline: none;
+  cursor: pointer;
+  touch-action: none;
+  transition: filter 120ms ease;
+}
+
+.capacityRange:hover:not(:disabled) {
+  filter: brightness(1.03);
+}
+
+.capacityRange:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--dsw-alias-border-l3) 70%, transparent),
+    0 0 0 3px color-mix(in srgb, var(--dsw-alias-accent-primary) 28%, transparent);
+}
+
+.capacityRange:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.capacityRange::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-accent-primary);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent),
+    0 2px 8px color-mix(in srgb, var(--dsw-alias-accent-primary) 35%, transparent);
+  cursor: grab;
+  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.capacityRange:active:not(:disabled)::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.08);
+}
+
+.capacityRange:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.06);
+}
+
+.capacityRange::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-accent-primary);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent),
+    0 2px 8px color-mix(in srgb, var(--dsw-alias-accent-primary) 35%, transparent);
+  cursor: grab;
+}
+
+.capacityRange::-moz-range-track {
+  height: 8px;
+  border: none;
+  background: transparent;
+}
+
+.capacityMarks {
+  position: relative;
+  height: 18px;
+  margin: 0 1px 2px;
+}
+
+.capacityMark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.capacityMark[data-active] {
+  color: var(--dsw-alias-accent-primary, var(--dsw-alias-label-secondary));
+  font-weight: 600;
+}
+
+.capacityMark:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.capacityMark:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
+  outline-offset: 1px;
+}
+
+.capacityMark:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.capacityExact {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
 .modelEmpty {
   padding: 12px;
   border: 1px dashed var(--dsw-alias-border-l3);
@@ -617,6 +865,8 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* 13/20 matches plugin ChoiceField and Menu triggers — 14px inputs looked
+   louder than the quiet 12px field labels beside them. */
 .input {
   box-sizing: border-box;
   width: 100%;
@@ -625,17 +875,11 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   font: inherit;
-  font-size: 14px;
-  line-height: 22px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-}
-
-/* Enum pickers hold a handful of short options; a field-width dropdown reads
-   as a text field the user is expected to fill. */
-select.input {
-  max-width: 240px;
-  cursor: pointer;
 }
 
 .input:focus:not(:focus-visible) {
@@ -655,20 +899,6 @@ select.input {
 .input:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-/* Select variant of .input: replaces the OS arrow (which sits flush against
-   the right edge) with the shared 12px chevron inset like the composer's
-   .select chips; the right pad reserves its cell. */
-.selectInput {
-  appearance: none;
-  padding-right: 32px;
-  /* Data-URI SVGs cannot resolve CSS variables; #81858C is the caption gray
-     shared by both themes. */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5' stroke='%2381858C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 12px center;
-  background-size: 12px 12px;
 }
 
 .error {
@@ -762,9 +992,11 @@ select.input {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: 40px;
   padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .candidateLabel:hover {
@@ -808,10 +1040,67 @@ select.input {
   text-align: right;
 }
 
-/* iOS Safari zooms the page when focusing inputs under 16px (U-7). */
-@media (max-width: 767px) {
-  .input,
-  .defaultModelSelect {
+/* iOS Safari zooms on focusing real <input> under 16px (U-7).
+   Only bump on phone touch — a narrow desktop / Cursor panel kept the
+   16px rule and looked like elderly-mode type in a 32px field.
+   Menu trigger is a <button> — keep the dense 13px, do not bump to 16. */
+@media (max-width: 767px) and (pointer: coarse) {
+  .input:not(.selectTrigger) {
     font-size: 16px;
+    height: 40px;
+  }
+}
+
+/* Phone / stylus: larger hit targets without changing desktop density. */
+@media (pointer: coarse) {
+  .iconButton {
+    width: 44px;
+    height: 44px;
+    touch-action: manipulation;
+  }
+
+  .addModelButton,
+  .linkButton {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  .capacityRange {
+    height: 12px;
+  }
+
+  .capacityRange::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+  }
+
+  .capacityRange::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+  }
+
+  .capacityMarks {
+    height: 28px;
+  }
+
+  .capacityMark {
+    padding: 4px 6px;
+    font-size: 11px;
+    line-height: 20px;
+  }
+
+  .candidateLabel {
+    min-height: 44px;
+  }
+
+  .modalityCheck {
+    min-height: 44px;
+    padding: 8px 0;
+    touch-action: manipulation;
+  }
+
+  .selectTrigger {
+    min-height: 44px;
+    height: 44px;
   }
 }

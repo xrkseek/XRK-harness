@@ -837,7 +837,7 @@ describe('WorkspaceRuntime', () => {
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual([])
   })
 
-  it('pins newest-first, drops archive, and follows host/pinned-sessions-changed', async () => {
+  it('pins append-after-existing, drops archive, and follows host/pinned-sessions-changed', async () => {
     const ctx = new Context()
     const api = new FakeApiClient()
     const sessions = new SessionRuntime(ctx, api, fakeRemote())
@@ -866,12 +866,13 @@ describe('WorkspaceRuntime', () => {
     expect(api.callsOf('workspace.pinSession')).toEqual([{ sessionId: 's-a' }])
     expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
 
+    // Second pin appends below the earlier pin (does not leap to slot 0).
     api.onWorkspacePinSession = () => Promise.resolve(ok({
       archivedSessionIds: [] as SessionId[],
-      pinnedSessionIds: [sid('s-b'), sid('s-a')],
+      pinnedSessionIds: [sid('s-a'), sid('s-b')],
     }))
     await workspaces.pinSession(sid('s-b'))
-    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-b', 's-a'])
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a', 's-b'])
 
     // Archive of a pinned id clears the pin via the dual unary echo.
     api.onWorkspaceArchiveSession = () => Promise.resolve(ok({
@@ -930,12 +931,13 @@ describe('WorkspaceRuntime', () => {
     expect(api.callsOf('workspace.pinWorkspace')).toEqual([{ workspaceId: 'w-a' }])
     expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-a'])
 
+    // Second workspace pin appends — earlier pin (e.g. 向阳) keeps first.
     api.onWorkspacePinWorkspace = () => Promise.resolve(ok({
-      pinnedWorkspaceIds: [wid('w-b'), wid('w-a')],
-      workspaceIds: [wid('w-b'), wid('w-a')],
+      pinnedWorkspaceIds: [wid('w-a'), wid('w-b')],
+      workspaceIds: [wid('w-a'), wid('w-b')],
     }))
     await workspaces.pinWorkspace(wid('w-b'))
-    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-b', 'w-a'])
+    expect(workspaces.list.getSnapshot().pinnedWorkspaceIds).toEqual(['w-a', 'w-b'])
 
     let resolveUnpin!: (value: ReturnType<typeof ok>) => void
     api.onWorkspaceUnpinWorkspace = () => new Promise((resolve) => {

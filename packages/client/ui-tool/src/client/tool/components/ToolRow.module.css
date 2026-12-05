@@ -15,7 +15,12 @@
   container-type: inline-size;
 }
 
-/* Running: gold rail + warmer sweep so in-flight tools feel alive (not flat grey). */
+/* Running: gold rail + warmer sweep. Pad the row so the leading ico breathes
+   away from the rail (rail stays at the left edge; content shifts right). */
+.root[data-state='running'] .row {
+  padding-left: 8px;
+}
+
 .root[data-state='running'] .row::before {
   content: '';
   position: absolute;
@@ -24,7 +29,7 @@
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: color-mix(in srgb, #eab039 78%, var(--dsw-alias-state-business-primary, #eab039));
+  background: var(--dsw-alias-accent-primary);
   pointer-events: none;
   z-index: 1;
 }

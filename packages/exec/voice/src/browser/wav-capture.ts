@@ -113,31 +113,19 @@ function dom(): WavDom {
 }
 
 /**
- * Whether this browser should show a dictation seat at all.
+ * Whether this browser can offer a dictation seat at all.
  *
- * Two independent reasons to stay quiet, both decided at render time:
+ * Only the capture API gate remains: `getUserMedia` exists in a secure
+ * context (https / localhost / app WebView). A phone on plain `http://<lan-ip>`
+ * still hides the seat rather than failing on every press. Touch-only devices
+ * are allowed — mobile Host and the Ask card both need the mic.
  *
- * - **No capture API**. `navigator.mediaDevices.getUserMedia` exists only in a
- *   secure context, so a phone reaching the Host over plain `http://<lan-ip>`
- *   would render a button whose every press fails. Deciding this at render
- *   time is why the seat never appears on that device.
- * - **Touch-only device**. Phones and tablets are where the transcript cost is
- *   highest and where this path has not been exercised; the seat stays off
- *   there until that case is designed for, rather than shipped half-tested.
- *
- * Deliberately not memoised: `matchMedia` is a synchronous property read, and
- * a module-level cache would leak one test's environment into the next.
+ * Deliberately not memoised: a module-level cache would leak one test's
+ * environment into the next.
  */
 export function dictationAvailable(): boolean {
   const env = dom()
-  if (typeof env.navigator?.mediaDevices?.getUserMedia !== "function") return false
-  if (typeof env.matchMedia === "function") {
-    const coarse = env.matchMedia("(pointer: coarse)").matches
-    const fine = env.matchMedia("(pointer: fine)").matches
-    // A touchscreen laptop reports both; only a touch-*only* device is blocked.
-    if (coarse && !fine) return false
-  }
-  return true
+  return typeof env.navigator?.mediaDevices?.getUserMedia === "function"
 }
 
 /**

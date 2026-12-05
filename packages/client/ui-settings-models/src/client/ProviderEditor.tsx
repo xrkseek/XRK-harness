@@ -11,12 +11,12 @@
  * display name and wire protocol of a pi-ai route the adapter does not ship —
  * the two fields the create card asked that route for, editable here for the
  * same reason).
- * Reasoning effort is deliberately absent: it is a per-MODEL capability, and
- * the models under one provider disagree about it, so a provider-scoped
- * control can only be set to a value some of them reject. The composer's
- * model picker offers each model its own levels; `settings.yaml` keeps the
- * profile field for a deployment that knows its route. Everything else stays
- * owned by `settings.yaml`. Profile edits land as minimal `settings.mutate`
+ * Provider-scoped reasoning effort is deliberately absent: models under one
+ * provider disagree about it. Each model row that discloses a thinking menu
+ * sets its own `reasoning.defaultEffort` in the list editor; the fleet
+ * Default model card can still override intensity for that one route.
+ * Everything else stays owned by `settings.yaml`. Profile edits land as
+ * minimal `settings.mutate`
  * path ops against the stored section — the card names only the fields it can
  * see instead of rebuilding the whole subtree from a partial descriptor.
  */
@@ -32,6 +32,7 @@ import {
 } from './DeepSeekModelsEditor.tsx'
 import { apiKeyFailure, isApiKeyProbeAuthFailure } from './apiKey.ts'
 import { EditorFooter } from './EditorFooter.tsx'
+import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
 import { ModelListEditor } from './ModelListEditor.tsx'
 import type { AddingDraftPersist } from './provider-form-session.ts'
 import { deriveKeyRef, messageOf, protocolChoices } from './store.ts'
@@ -207,6 +208,16 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
     lastPersistedRef.current = fingerprint
     onPersistDraft(next)
   }, [draft, keyDraft, onPersistDraft])
+
+  /*
+   * Start the 自定义设置 fold open for catalog *add* (hideTitle) and for
+   * hand-declared routes — both look "done" with only a key if the fold is
+   * closed. Row Edit of a shipped brand stays collapsed. Users can still
+   * collapse; React must track toggle or `open={true}` would fight them.
+   */
+  const [customizedOpen, setCustomizedOpen] = useState(
+    () => props.hideTitle === true || props.declared === true,
+  )
 
   useEffect(() => {
     if (layout === 'sunflower-free') {
@@ -472,7 +483,14 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
           />
           {shownKeyFailure === undefined ? null : <p className={styles['error']}>{t(shownKeyFailure)}</p>}
         </div>
-        {props.credentialOnly === true ? null : <details className={styles['customized']}>
+        {/* Catalog add + hand-declared start open (see customizedOpen). */}
+        {props.credentialOnly === true ? null : <details
+          className={styles['customized']}
+          open={customizedOpen}
+          onToggle={(event) => {
+            setCustomizedOpen(event.currentTarget.open)
+          }}
+        >
           <summary className={styles['customizedSummary']}>{t('customized')}</summary>
           <div className={styles['customizedBody']}>
             {/* The name and the protocol are the create card's two remaining
@@ -539,22 +557,24 @@ export function ProviderEditor(props: ProviderEditorProps): ReactNode {
               ? (
                 <div className={styles['field']}>
                   <span className={styles['fieldLabel']}>{t('customApi')}</span>
-                  <select
-                    className={`${styles['input']} ${styles['selectInput']}`}
+                  <FieldChoiceMenu
+                    ariaLabel={t('customApi')}
                     value={probeApi ?? ''}
-                    aria-label={t('customApi')}
                     disabled={disabled}
-                    onChange={(event) => { setField('api', event.target.value) }}
-                  >
-                    {/* A profile naming no protocol — hand-written into
-                        settings.yaml with no model to need one — selects
-                        nothing rather than reading as if it had picked the
-                        first choice. The option is named because a screen
-                        reader announces it either way, and an empty one is
-                        announced as a choice with no identity. */}
-                    {probeApi === undefined ? <option value="">{t('customApiUnset')}</option> : null}
-                    {protocols.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-                  </select>
+                    options={[
+                      // A profile naming no protocol — hand-written into
+                      // settings.yaml with no model to need one — selects
+                      // nothing rather than reading as if it had picked the
+                      // first choice. The option is named because a screen
+                      // reader announces it either way, and an empty one is
+                      // announced as a choice with no identity.
+                      ...(probeApi === undefined
+                        ? [{ value: '', label: t('customApiUnset') }]
+                        : []),
+                      ...protocols.map((choice) => ({ value: choice, label: choice })),
+                    ]}
+                    onChange={(value) => { setField('api', value) }}
+                  />
                 </div>
               )
               : null}

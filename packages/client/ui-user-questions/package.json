@@ -30,7 +30,9 @@
     "client": {
       "inject": [
         "@xrkseek/client-locale",
-        "@xrkseek/client-ui-conversation"
+        "@xrkseek/client-ui-conversation",
+        "@xrkseek/client-ui-settings",
+        "@xrkseek/xrk-api-remotes"
       ],
       "platform": "web"
     }
@@ -46,6 +48,7 @@
     "@xrkseek/client-ui-conversation": "workspace:^",
     "@xrkseek/client-ui-primitives": "workspace:^",
     "@xrkseek/client-ui-slots": "workspace:^",
+    "@xrkseek/exec-voice": "workspace:^",
     "clsx": "^2.0.0",
     "react": "^18.2.0"
   },
@@ -53,12 +56,14 @@
     "@xrkseek/cordis": "workspace:^",
     "@xrkseek/xrk-api-remotes": "workspace:^",
     "@xrkseek/client-locale": "workspace:^",
+    "@xrkseek/client-ui-settings": "workspace:^",
     "@xrkseek/xrk-invariants": "workspace:^"
   },
   "devDependencies": {
     "@testing-library/react": "^16.1.0",
     "@types/react": "~18.3.1",
     "@xrkseek/client-locale": "workspace:^",
+    "@xrkseek/client-ui-settings": "workspace:^",
     "@xrkseek/cordis": "workspace:^",
     "@xrkseek/xrk-agent": "workspace:^",
     "@xrkseek/xrk-api-remotes": "workspace:^",

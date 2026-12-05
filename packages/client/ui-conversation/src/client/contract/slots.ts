@@ -751,8 +751,8 @@ export interface ComposerBarInjected {
     /**
      * Whether the composer shows its dictation seat. Host-owned
      * (`asr.enabled`, off by default) so one switch governs every device
-     * pointed at this Host, and a mic that cannot work yet is not the first
-     * control a new composer leads with.
+     * pointed at this Host (desktop and phone). A mic that cannot work yet
+     * is not the first control a new composer leads with.
      *
      * Optional because "no hook bound" and "switched off" mean the same thing
      * here: a hostless surface (tests, previews) reads as off rather than

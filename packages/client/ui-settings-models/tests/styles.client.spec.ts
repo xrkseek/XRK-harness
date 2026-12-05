@@ -62,27 +62,27 @@ describe('ModelsSection theme styles', () => {
     expect(block('.rowCard')).not.toMatch(/\bbackground\s*:/)
   })
 
-  it('gives every dropdown the shared chevron instead of the OS arrow', () => {
-    // `select.input` caps the control at 240px, and the OS arrow is painted
-    // flush inside that shrunk right edge — visibly tighter than every other
-    // control on the page. `.selectInput` is what removes it, reserves the
-    // right pad, and paints the shared chevron; a `<select>` that takes
-    // `.input` alone silently keeps the OS one.
+  it('uses portaled FieldChoiceMenu instead of native selects', () => {
+    // OS <select> popups ignore theme density (often 16px+) and look louder
+    // than the rest of Settings. Every choice control goes through Menu.
     const sources = readdirSync(fileURLToPath(new URL('../src/client/', import.meta.url)))
       .filter(name => name.endsWith('.tsx'))
       .map(name => ({
         name,
         text: readFileSync(fileURLToPath(new URL(`../src/client/${name}`, import.meta.url)), 'utf8'),
       }))
-    const bare = sources.flatMap(({ name, text }) => text
-      .split('<select')
-      .slice(1)
-      // The element's own attributes end at the first `>`; a child `<option>`
-      // carries no className of its own and must not answer for the select.
-      .map(rest => rest.slice(0, rest.indexOf('>')))
-      .filter(attributes => !attributes.includes('selectInput'))
-      .map(() => name))
-    expect(bare).toEqual([])
+    const natives = sources
+      .filter(({ text }) => /<select[\s>]/.test(text))
+      .map(({ name }) => name)
+    expect(natives).toEqual([])
+  })
+
+  it('locks FieldChoiceMenu option type to the closed field (13/20)', () => {
+    // Menu compact phone media used to re-inflate items to 14px; settings
+    // passes choiceMenuList so option type stays matched to `.input`.
+    expect(css).toMatch(
+      /\.choiceMenuList\s+:global\(\[role=['"]menuitem['"]\]\)\s*\{[^}]*font-size:\s*13px/,
+    )
   })
 
   it('never falls back to a literal colour', () => {

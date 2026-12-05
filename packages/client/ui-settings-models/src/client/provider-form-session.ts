@@ -5,6 +5,7 @@
  * Cleared on Cancel, successful create/apply, or explicit reset in tests.
  */
 
+import { cloneDefaultCustomProviderModels } from './custom-provider-default-models.ts'
 import type { ModelDraft } from './model-list-sync.ts'
 
 /** Target for the catalog "添加提供方" card. */
@@ -149,7 +150,11 @@ export function beginDeclaringProviderForm(
     proxy: seed?.proxy ?? '',
     protocol: seed?.protocol ?? '',
     keyDraft: seed?.keyDraft ?? '',
-    models: seed?.models !== undefined ? cloneModels(seed.models) : [],
+    // Fresh declare gets starter gateway models; an explicit `models` (incl.
+    // `[]` after the user cleared the list) is respected on remount.
+    models: seed?.models !== undefined
+      ? cloneModels(seed.models)
+      : cloneDefaultCustomProviderModels(),
   })
 }
 

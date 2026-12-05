@@ -10,6 +10,13 @@ import type { ReactNode } from 'react'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular,
 } from '@xrkseek/client-ui-primitives'
+import {
+  CAPACITY_OUTPUT_MARKS,
+  CAPACITY_OUTPUT_MAX,
+  CAPACITY_SOFT_SMALL_MARKS,
+  CAPACITY_SOFT_SMALL_MAX,
+  CapacitySlider,
+} from './CapacitySlider.tsx'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -313,28 +320,36 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
     index: number,
     field: CapacityField,
     fallback: number | undefined,
-  ): ReactNode => (
-    <label className={styles['modelField']}>
-      <span className={styles['modelFieldLabel']}>{props.t(capacityLabel(field))}</span>
-      <input
-        className={styles['input']}
-        type="text"
-        inputMode="numeric"
-        value={capacityText(model, index, field)}
-        placeholder={fallback === undefined
-          ? props.t(capacityPlaceholder(field))
-          : formatCapacity(fallback)}
-        aria-label={`${props.t(capacityLabel(field))} ${String(index + 1)}`}
+  ): ReactNode => {
+    const label = props.t(capacityLabel(field))
+    const ariaLabel = `${label} ${String(index + 1)}`
+    const text = capacityText(model, index, field)
+    const placeholder = fallback === undefined
+      ? props.t(capacityPlaceholder(field))
+      : formatCapacity(fallback)
+    const scale = field === 'maxTokens'
+      ? { max: CAPACITY_OUTPUT_MAX, marks: CAPACITY_OUTPUT_MARKS }
+      : field === 'softBudgetKeepTokens' || field === 'softBudgetBufferTokens'
+        ? { max: CAPACITY_SOFT_SMALL_MAX, marks: CAPACITY_SOFT_SMALL_MARKS }
+        : {}
+    return (
+      <CapacitySlider
+        label={label}
+        ariaLabel={ariaLabel}
+        text={text}
+        placeholder={placeholder}
         disabled={props.disabled}
-        onChange={(event) => {
-          const text = event.target.value
-          setEditing(current => new Map(current).set(`${String(index)}:${field}`, text))
-          update(index, field, parseCapacity(text))
+        {...scale}
+        onTextChange={(next) => {
+          // Keep keystrokes verbatim until blur (typing `1000` must not
+          // snap to `1K` mid-word). Slider ticks already send finished spellings.
+          setEditing(current => new Map(current).set(`${String(index)}:${field}`, next))
+          update(index, field, parseCapacity(next))
         }}
-        onBlur={() => { settleCapacity(index, field) }}
+        onTextBlur={() => { settleCapacity(index, field) }}
       />
-    </label>
-  )
+    )
+  }
 
   return (
     <section className={styles['modelCatalog']} aria-label={props.t('models')}>
@@ -417,9 +432,15 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
                     <div className={styles['modelAdvanced']}>
                       {capacityField(model, index, 'contextWindow', props.defaultContextWindow)}
                       {capacityField(model, index, 'maxTokens', props.defaultMaxTokens)}
-                      {capacityField(model, index, 'softBudgetMaxTokens', undefined)}
-                      {capacityField(model, index, 'softBudgetKeepTokens', undefined)}
-                      {capacityField(model, index, 'softBudgetBufferTokens', undefined)}
+                      <details className={styles['capacitySoftGroup']}>
+                        <summary className={styles['capacitySoftSummary']}>
+                          {props.t('softBudgetGroup')}
+                        </summary>
+                        <p className={styles['advancedHint']}>{props.t('softBudgetGroupHint')}</p>
+                        {capacityField(model, index, 'softBudgetMaxTokens', undefined)}
+                        {capacityField(model, index, 'softBudgetKeepTokens', undefined)}
+                        {capacityField(model, index, 'softBudgetBufferTokens', undefined)}
+                      </details>
                       <label className={styles['modelField']}>
                         <span className={styles['modelFieldLabel']}>{props.t('modelProxy')}</span>
                         <input

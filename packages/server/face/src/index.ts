@@ -179,6 +179,9 @@ export {
 export {
   FaceSessionThreadStore,
   threadsRoot,
+  PLACEHOLDER_THREAD_TITLE,
+  isPlaceholderThread,
+  isPlaceholderThreadTitle,
   type SessionThreadBind,
   type WorkspaceThread,
 } from "./session-thread-store.js";

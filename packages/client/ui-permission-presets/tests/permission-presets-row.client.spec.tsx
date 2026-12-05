@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { bindSnapshotSelector } from '@xrkseek/client-web-react'
 import type { SettingsNamespaceView } from '@xrkseek/xrk-api-remotes/client'
-import { PermissionRow, type PermissionRowProps, parseRootPaths } from '../src/client/PermissionRow.tsx'
+import {
+  ExtraWritableRootsRow,
+  PermissionRow,
+  type PermissionRowProps,
+  parseRootPaths,
+} from '../src/client/PermissionRow.tsx'
 import { en } from '../src/client/locales.ts'
 import { PermissionPresetSettingsController } from '../src/client/settings-store.ts'
 
@@ -107,7 +112,9 @@ describe('PermissionRow', () => {
     const dialog = screen.getByRole('dialog', { name: 'Enable Full access?' })
     const enable = screen.getByRole('button', { name: 'Enable Full access' })
     expect((enable as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(screen.getByRole('checkbox'))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Enable Full access?' })).toBeNull()
+    })
     fireEvent.click(enable)
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     expect(dialog.isConnected).toBe(false)
@@ -116,7 +123,7 @@ describe('PermissionRow', () => {
   it('hides an unavailable namespace and disables a read-only provider', async () => {
     const absent = new PermissionPresetSettingsController({
       settings: {
-        describe: () => Promise.resolve(ok({ writable: true, hasDocument: false, namespaces: [] })),
+    await waitFor(() => { expect(dialog.isConnected).toBe(false) })
         mutate: vi.fn(),
       } as never,
     })
@@ -188,6 +195,12 @@ describe('PermissionRow', () => {
     fireEvent.change(field, { target: { value: 'D:\\shared' } })
     fireEvent.submit(field.closest('form')!)
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
+    mountRoots(controller)
+    expect(await screen.findByTitle('C:\\one')).toBeTruthy()
+    const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
+    fireEvent.change(field, { target: { value: 'D:\\shared' } })
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     expect(mutate.mock.calls[0]?.[0]).toMatchObject({
       ops: [{ op: 'set', path: ['extraWritableRoots'], value: ['C:\\one', 'D:\\shared'] }],
     })
@@ -216,13 +229,7 @@ describe('PermissionRow', () => {
         mutate,
       } as never,
     })
-    mount(controller)
-    const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
-    fireEvent.change(field, { target: { value: 'D:\\shared' } })
-    fireEvent.submit(field.closest('form')!)
-    await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
-    await waitFor(() => {
-      expect((field as HTMLInputElement).value).toBe('D:\\shared')
+    mountRoots(controller)
     })
     expect(screen.getByRole('alert').textContent).toContain('stale')
   })

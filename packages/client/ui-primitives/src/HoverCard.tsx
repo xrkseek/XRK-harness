@@ -1,12 +1,11 @@
 // HoverCard: delayed hover-preview card portaled to document.body.
-// Same portal mechanics as Menu: the wrapper span supplies the anchor rect,
-// the card is fixed-positioned at its right edge and repositions on
-// scroll/resize while open. The card is reachable: it takes pointer events,
-// and leaving the anchor only arms a grace-delayed close, so the pointer can
-// cross the 8px gap and settle on the card to read a clipped path or title.
-// The portaled card is a React child of the wrapper, so React's enter/leave
-// traversal already treats it as inside — one pair of wrapper handlers covers
-// anchor and card alike.
+// Same portal mechanics as Menu: the wrapper span supplies the anchor rect.
+// Prefer the right of the anchor; if that overflows the viewport, flip left
+// or drop below so the card does not hang into the main pane. Phone / coarse
+// pointers never open — hover previews are a fine-pointer affordance.
+// The card is reachable: it takes pointer events, and leaving the anchor only
+// arms a grace-delayed close. The portaled card is a React child of the
+// wrapper, so one pair of wrapper handlers covers anchor and card alike.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -51,6 +50,14 @@ export function HoverCard({
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
   const [copied, setCopied] = useState(false)
+
+  /** Fine-pointer hover only — phone / touch never get the floating preview. */
+  const hoverCapable = (): boolean => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false
+    if (document.documentElement.hasAttribute('data-xrk-layout-phone')) return false
+    if (typeof window.matchMedia !== 'function') return true
+    return window.matchMedia('(hover: hover) and (pointer: fine)').matches
+  }
 
   const clearCopied = useCallback(() => {
     if (copyTimerRef.current !== null) {
@@ -106,9 +113,34 @@ export function HoverCard({
       /* v8 ignore next -- the ref is attached before the layout effect runs and the listeners die with it. */
       if (wrapper === null) return
       const r = wrapper.getBoundingClientRect()
+      const gap = 8
+      const margin = 8
+      const cardW = cardRef.current?.offsetWidth
+        ?? Math.min(244, window.innerWidth - 24)
       const h = cardRef.current?.offsetHeight ?? 0
-      const top = r.top + h > window.innerHeight - 8 ? window.innerHeight - h - 8 : r.top
-      setPos({ left: r.right + 8, top })
+      const spaceRight = window.innerWidth - margin - (r.right + gap)
+      const spaceLeft = r.left - gap - margin
+      let left: number
+      let top: number
+      if (spaceRight >= cardW) {
+        left = r.right + gap
+        top = r.top
+      } else if (spaceLeft >= cardW) {
+        left = r.left - cardW - gap
+        top = r.top
+      } else {
+        // Not enough side room (narrow sidebar / phone drawer): sit under the row.
+        left = Math.min(
+          Math.max(margin, r.left),
+          window.innerWidth - cardW - margin,
+        )
+        top = r.bottom + gap
+      }
+      if (h > 0 && top + h > window.innerHeight - margin) {
+        top = Math.max(margin, window.innerHeight - h - margin)
+      }
+      if (left < margin) left = margin
+      setPos({ left, top })
     }
     place()
     window.addEventListener('scroll', place, true)
@@ -119,23 +151,50 @@ export function HoverCard({
     }
   }, [open])
 
-  // The first placement ran before the card mounted (height read 0): once the
-  // card's real height is measurable, correct the bottom-edge clamp. The
-  // correction converges — a clamped top satisfies the guard, so it runs once.
+  // The first placement ran before the card mounted (height/width read 0):
+  // once measurable, re-run the same placer so side-flip / bottom clamp settle.
   useLayoutEffect(() => {
     if (!open || pos === null) return
     /* v8 ignore next -- the card is mounted whenever pos is set, so the ref is attached here. */
-    const h = cardRef.current?.offsetHeight ?? 0
-    if (pos.top + h > window.innerHeight - 8) {
-      setPos({ left: pos.left, top: window.innerHeight - h - 8 })
+    const card = cardRef.current
+    if (card === null) return
+    const h = card.offsetHeight
+    const w = card.offsetWidth
+    if (h <= 0 && w <= 0) return
+    const wrapper = rootRef.current
+    if (wrapper === null) return
+    const r = wrapper.getBoundingClientRect()
+    const gap = 8
+    const margin = 8
+    const cardW = w > 0 ? w : Math.min(244, window.innerWidth - 24)
+    const spaceRight = window.innerWidth - margin - (r.right + gap)
+    const spaceLeft = r.left - gap - margin
+    let left: number
+    let top: number
+    if (spaceRight >= cardW) {
+      left = r.right + gap
+      top = r.top
+    } else if (spaceLeft >= cardW) {
+      left = r.left - cardW - gap
+      top = r.top
+    } else {
+      left = Math.min(Math.max(margin, r.left), window.innerWidth - cardW - margin)
+      top = r.bottom + gap
     }
+    if (h > 0 && top + h > window.innerHeight - margin) {
+      top = Math.max(margin, window.innerHeight - h - margin)
+    }
+    if (left < margin) left = margin
+    if (left !== pos.left || top !== pos.top) setPos({ left, top })
   }, [open, pos])
 
   const copy = async (text: string): Promise<void> => {
     if (copied || copyingRef.current) return
+    const payload = text.trim() === '' ? '' : text
+    if (payload.trim() === '') return
     copyingRef.current = true
     const copyEpoch = copyEpochRef.current
-    const accepted = await writeClipboard(text)
+    const accepted = await writeClipboard(payload)
     copyingRef.current = false
     const card = cardRef.current
     if (!accepted || !mountedRef.current || copyEpoch !== copyEpochRef.current || card === null) return
@@ -145,7 +204,7 @@ export function HoverCard({
     copyTimerRef.current = setTimeout(clearCopied, 1000)
   }
 
-  const copyable = copyText !== undefined
+  const copyable = typeof copyText === 'string' && copyText.trim() !== ''
   const card = open && pos !== null && (
     <div
       ref={cardRef}
@@ -182,7 +241,7 @@ export function HoverCard({
       ref={rootRef}
       className={css.root}
       onPointerEnter={() => {
-        if (disabled) return
+        if (disabled || !hoverCapable()) return
         // Coming back inside during the grace (the gap, or the card itself)
         // keeps the current card rather than restarting the dwell.
         cancelClose()

@@ -387,12 +387,13 @@ export class FaceWorkspaceRegistry {
   }
 
   /**
-   * Pin one session to the front of the registry-global pin order (newest
-   * first). Unarchives first when needed so pin and archive stay exclusive.
+   * Pin one session after existing pins (append). Keeps earlier pins — e.g.
+   * 向阳 — in front instead of leaping the new pin to slot 0. Unarchives
+   * first when needed so pin and archive stay exclusive.
    */
   pinSession(sessionId: string): { archivedSessionIds: string[]; pinnedSessionIds: string[] } {
     this.archived.delete(sessionId);
-    this.pinned = [sessionId, ...this.pinned.filter((id) => id !== sessionId)];
+    this.pinned = [...this.pinned.filter((id) => id !== sessionId), sessionId];
     return { archivedSessionIds: [...this.archived], pinnedSessionIds: [...this.pinned] };
   }
 
@@ -433,14 +434,15 @@ export class FaceWorkspaceRegistry {
   }
 
   /**
-   * Pin one workspace to the front of the registry-global workspace pin order
-   * (newest first). Unknown ids leave the set unchanged.
+   * Pin one workspace after existing pins (append). Earlier pins keep their
+   * lead slot so a fresh pin cannot bump 向阳 (or any prior pin) off first.
+   * Unknown ids leave the set unchanged.
    */
   pinWorkspace(workspaceId: string): string[] | undefined {
     if (!this.workspaces.has(workspaceId)) return undefined;
     this.pinnedWorkspaces = [
-      workspaceId,
       ...this.pinnedWorkspaces.filter((id) => id !== workspaceId),
+      workspaceId,
     ];
     return [...this.pinnedWorkspaces];
   }
