@@ -34,7 +34,7 @@
 }
 
 .trigger:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary, var(--dsw-alias-brand-primary)) 55%, transparent);
   outline-offset: -2px;
 }
 

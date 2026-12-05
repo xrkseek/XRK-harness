@@ -14,8 +14,8 @@
     {
       "target": "android-arm64",
       "available": true,
-      "version": "0.8.27",
-      "filename": "xrk-harness-0.8.27-arm64.apk",
+      "version": "0.8.28",
+      "filename": "xrk-harness-0.8.28-arm64.apk",
       "githubRepo": "xrkseek/XRK-harness-mobile",
       "download": ""
     },

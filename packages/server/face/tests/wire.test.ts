@@ -14,6 +14,8 @@ describe("face wire paths", () => {
     expect(faceMethodFromPath("/api/canvas/get")).toBe("canvas/get");
     expect(faceMethodFromPath("/api/threads/list")).toBe("threads/list");
     expect(faceMethodFromPath("/api/team/list")).toBe("team/list");
+    expect(faceMethodFromPath("/api/voice/access")).toBe("voice/access");
+    expect(faceMethodFromPath("/api/voice/inspect")).toBe("voice/inspect");
     expect(isFaceRespondPath("/api/respond")).toBe(true);
     expect(isFaceRespondPath("/api/session.prompt")).toBe(false);
   });

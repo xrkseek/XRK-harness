@@ -1,24 +1,14 @@
-/* One quiet line between workspace chrome and the day emblem. */
+/* Quiet English line between workspace chrome and the month plate. */
 
 .root {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
   width: 100%;
-  max-width: 420px;
+  max-width: 320px;
   margin: 0 auto;
-  padding: 0 8px;
+  padding: 0 12px;
   text-align: center;
-}
-
-.mark {
-  flex: none;
-  font-size: 10px;
-  font-weight: 500;
-  line-height: 14px;
-  letter-spacing: 0.14em;
-  color: var(--dsw-alias-label-tertiary);
 }
 
 .line {
@@ -26,26 +16,59 @@
   font-size: 12px;
   font-weight: 400;
   line-height: 18px;
+  letter-spacing: 0.02em;
+  font-style: italic;
   color: var(--dsw-alias-label-tertiary);
   text-wrap: pretty;
 }
 
 @media (max-width: 767px) {
   .root {
-    gap: 6px;
-    max-width: 300px;
-  }
-
-  .mark {
-    font-size: 10px;
-  }
-
-  .line {
-    font-size: 12px;
-    line-height: 18px;
+    max-width: 280px;
   }
 }
 
 :global(html[data-xrk-keyboard]) .root {
   display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .root {
+    animation: hero-hitokoto-in 480ms cubic-bezier(0.16, 1, 0.3, 1) 80ms both;
+  }
+
+  .line {
+    animation: hero-hitokoto-soft 7.2s ease-in-out 560ms infinite;
+  }
+}
+
+@keyframes hero-hitokoto-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Soft breath — presence without glitter. */
+@keyframes hero-hitokoto-soft {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root,
+  .line {
+    animation: none;
+  }
 }

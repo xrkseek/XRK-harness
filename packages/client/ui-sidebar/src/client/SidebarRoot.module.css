@@ -181,7 +181,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* New Session: sunflower wash — XRK shell accent, not semantic business blue.
+/* New Session: neutral shell control (border-l2 + interactive hover).
    Collapsed → rail icon control. */
 .newSession {
   flex: none;
@@ -193,9 +193,9 @@
   padding: 0 12px;
   margin: 0 2px 6px;
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 42%, transparent);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-control, 8px);
-  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 14%, transparent);
+  background: transparent;
   color: var(--dsw-alias-label-primary);
   font-size: 13px;
   font-weight: 500;
@@ -206,8 +206,8 @@
 
 .newSession:hover,
 .newSession:focus-visible {
-  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
-  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 58%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-color: var(--dsw-alias-border-l2);
 }
 
 .collapsed .newSession {

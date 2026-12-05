@@ -69,6 +69,32 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.28',
+    date: '2026-12-05',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '手机本机听写：原生麦克风录音，SenseVoice 模型进 guest 正确目录并由 sherpa 转写；「试一句」与输入框麦克风同一条链路。',
+        en: 'Phone local dictation: native mic capture, SenseVoice weights in the guest home, sherpa STT; Try-a-sentence shares the composer mic path.',
+      },
+      {
+        zh: '修复 WebView「Could not start audio source」与「模型已就位但缺 sherpa」；guest 运行时硬装 sherpa。',
+        en: 'Fixed WebView mic start failures and ready-without-sherpa; guest runtime hard-installs sherpa.',
+      },
+      {
+        zh: '设置球恢复「语音输入」，直达 ASR；占麦时 toast 提示。',
+        en: 'Settings ball Voice input restored (opens ASR); toast when the mic is busy.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.8.28.md。',
+        en: 'Full list: docs/releases/v0.8.28.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.27',
     date: '2026-12-05',
     title: {

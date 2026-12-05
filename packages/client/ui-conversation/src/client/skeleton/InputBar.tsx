@@ -67,7 +67,7 @@ const ABSENT_DICTATION = <S,>(_selector: (state: boolean) => S): S => false as S
 export const InputBar = memo(function InputBar({
   useSession, useInput, inputActions, keyboard, addImages, removeImage, draftImages, retryFile,
   toggleCommandMenu, stop, command, bindCommandComposerFocus, t,
-  transcribeVoice, openVoiceSettings,
+  transcribeVoice, probeVoiceAccess, openVoiceSettings,
   renderSlot, useBusyEnter, useNotices, useLexicon, useMenuLauncher, useFileUploads,
   useDictation,
   useProjection, useConnectionState, sessionId, variant, disabled: inert = false, blocked,
@@ -872,8 +872,10 @@ export const InputBar = memo(function InputBar({
                   locked={modelSeatLocked}
                   lockedHint={modelSeatLocked ? lockHint : undefined}
                   transcribeVoice={transcribeVoice}
+                  probeVoiceAccess={probeVoiceAccess}
                   openVoiceSettings={openVoiceSettings}
                   paste={text => { keyboard?.paste(text) }}
+                  showToast={showToast}
                   keepFocus={keepFocus}
                   t={t}
                 />

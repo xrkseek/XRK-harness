@@ -19,6 +19,10 @@
  * no DOM at all.
  */
 
+import { isMicOccupiedMessage, micError } from "./env.js"
+
+export { isMicOccupiedMessage } from "./env.js"
+
 /** Bounded take; the recorder stops itself and transcribes what it has. */
 export const MAX_RECORDING_MS = 120_000
 
@@ -184,7 +188,13 @@ export async function startVoiceCapture(): Promise<VoiceCapture> {
   //     worked, and all seven takes arrived silent.
   // Forcing `echoCancellation` / `noiseSuppression` / `autoGainControl` is a
   // third way to be handed silence by a driver, so none of them is requested.
-  const probe = await media.getUserMedia({ audio: true })
+  // Normalize DOM / native-bridge failures so UI can toast「占用」vs「权限」.
+  let probe: StreamLike
+  try {
+    probe = await media.getUserMedia({ audio: true })
+  } catch (err: unknown) {
+    throw micError(err)
+  }
   const currentLabel = probe.getAudioTracks?.()[0]?.label ?? ""
   let pin: string | undefined
   if (currentLabel === "" || VIRTUAL_INPUT.test(currentLabel)) {
@@ -197,7 +207,11 @@ export async function startVoiceCapture(): Promise<VoiceCapture> {
   let stream = probe
   if (pin !== undefined) {
     for (const track of probe.getTracks()) track.stop()
-    stream = await media.getUserMedia({ audio: { deviceId: { exact: pin } } })
+    try {
+      stream = await media.getUserMedia({ audio: { deviceId: { exact: pin } } })
+    } catch (err: unknown) {
+      throw micError(err)
+    }
   }
   const recorder = new env.MediaRecorder(stream)
   const chunks: Blob[] = []

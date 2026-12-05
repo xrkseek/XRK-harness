@@ -78,16 +78,21 @@ type PanelProps = {
 /**
  * Map a location hash to a Settings open request. `#/settings` opens the
  * default rail page; `#/models` / `#/settings/models` (and bare aliases)
- * select that section. Unrelated hashes return null.
+ * select that section. `#/plugins/asr` also focuses a plugin card.
+ * Unrelated hashes return null.
  */
-function settingsHashTarget(hash: string): { section?: string } | null {
+function settingsHashTarget(hash: string): { section?: string; card?: string } | null {
   let path = hash.trim()
   if (path.startsWith('#')) path = path.slice(1)
   // Tolerate `#//settings` and `/settings` probe forms from deep-link audits.
   const parts = path.split('/').filter(part => part.length > 0)
   if (parts.length === 0) return null
   if (parts[0] === 'settings') {
-    return parts[1] === undefined ? {} : { section: parts[1] }
+    if (parts[1] === undefined) return {}
+    return {
+      section: parts[1],
+      ...(parts[2] !== undefined ? { card: parts[2] } : {}),
+    }
   }
   if (
     parts[0] === 'models'
@@ -95,7 +100,10 @@ function settingsHashTarget(hash: string): { section?: string } | null {
     || parts[0] === 'general'
     || parts[0] === 'agent-presets'
   ) {
-    return { section: parts[0] }
+    return {
+      section: parts[0],
+      ...(parts[1] !== undefined ? { card: parts[1] } : {}),
+    }
   }
   return null
 }
@@ -303,7 +311,9 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
 
   useEffect(() => bindOpenSection(openSection), [bindOpenSection, openSection])
 
-  // Deep links: `#/settings`, `#/models`, `#/settings/models`, …
+  // Deep links: `#/settings`, `#/models`, `#/plugins/asr`, …
+  // Prefer window.__xrkOpenSettings (same pending+retry as Flutter FAB) —
+  // value-importing ui-settings would break client bundle purity.
   useEffect(() => {
     const applyHash = (): void => {
       const target = settingsHashTarget(window.location.hash)
@@ -311,6 +321,11 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
       if (target.section === undefined) {
         setActiveId(undefined)
         setOpen(true)
+        return
+      }
+      const bridge = window.__xrkOpenSettings
+      if (typeof bridge === 'function') {
+        bridge(target.section, target.card)
         return
       }
       openSection(target.section)

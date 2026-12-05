@@ -78,11 +78,12 @@ description: >-
 | 步骤 | 命令 / 落点 |
 |------|-------------|
 | 1. 本机打 tgz | `pwsh -File .agents/skills/xrk-mobile-apk/scripts/pack-local-engine.ps1` → `.release/mobile-engine/xrkseek-harness-cli-<ver>.tgz` |
-| 2–3. 上传 + AGT 编 | `python .agents/skills/xrk-mobile-apk/scripts/agt-rebuild-runtime.py`（读 `.agt-password`；stdout 必有 **`STATUS=DONE_OK`** 才算完；`--status-only` 只查） |
+| 1b. sherpa 预打包（本机 ASR） | `npm pack sherpa-onnx-node@2.0.1 sherpa-onnx-linux-arm64@2.0.1` → `.release/sherpa-packs/`（官方 registry；不通配 Clash）。详见 `xrk-mobile-voice` |
+| 2–3. 上传 + AGT 编 | `python .agents/skills/xrk-mobile-apk/scripts/agt-rebuild-runtime.py`（读 `.agt-password`；stdout 必有 **`STATUS=DONE_OK`** 且 **`SHERPA_OK`**；`--status-only` 只查） |
 | 4. 拉回 | `python .agents/skills/xrk-mobile-apk/scripts/agt-pull-runtime.py` → 手机仓 `runtime/out/arm64-v8a/`（**`STATUS=DONE_OK`**） |
 | 5. 打 APK | `scripts/build-install-mumu.ps1`（默认只出包；真机再 `adb install -r`） |
 
-终态约定：AGT / 拉回脚本只认一行 **`STATUS=DONE_OK`**（失败 `DONE_FAIL` / 超时 `TIMEOUT`）。旧 `.release/agt-start-runtime-build.py` 会因 `pgrep` 自匹配卡在 `ALIVE`——**不要再用**。
+终态约定：AGT / 拉回脚本只认一行 **`STATUS=DONE_OK`**（失败 `DONE_FAIL` / 超时 `TIMEOUT`）；含本机语音时还要 **`SHERPA_OK`**。旧 `.release/agt-start-runtime-build.py` 会因 `pgrep` 自匹配卡在 `ALIVE`——**不要再用**。
 
 **壳-only**（只动 Flutter / l10n / BrandMark）：跳过 1–4，直接步骤 5（须已有完整 `runtime/out/arm64-v8a`）。
 
@@ -162,6 +163,8 @@ pwsh -File "C:\Users\xrkseek\Desktop\主仓库\XRK-harness\.agents\skills\xrk-mo
 | 「本仓改了 Host 但手机还是旧的」 | runtime 仍 `npm install @xrkseek/harness-cli@已发版` | 走 **ENGINE_TGZ**；不必先 commit/publish |
 | 本机 APK 有了但官网/应用内仍旧 | 没上 `XRK-harness-mobile` GH Release / 没改 `releases.json` 安卓行 | 走「发行版」五步；`out/*.apk` ≠ 发行 |
 | `release_assets.py` 卡很久无输出 | 默认 `--delta-from 3` 拉旧 APK 做补丁 | 急发可 `--delta-from 0`；Windows 需 PATH 含 `aapt2` |
+| 「模型已就位，但 Host 缺 sherpa」 | rootfs 未硬装 `sherpa-onnx-linux-arm64`（旧软 WARN / AGT npm pack 失败） | 本机 `.release/sherpa-packs/` + `agt-rebuild` 须 **`SHERPA_OK`**；见 `xrk-mobile-voice` |
+| 「试一句」`Could not start audio source` | WebView Chromium `getUserMedia` | LocalHostShell 注入 `XrkVoiceCapture`→`WavRecorder`；**不要**只加 permission grant |
 
 ## 相关
 

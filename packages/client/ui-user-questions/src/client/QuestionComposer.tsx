@@ -81,6 +81,7 @@ export function QuestionComposer(props: QuestionComposerProps) {
         t={props.t}
         dictationOn={dictationOn}
         transcribeVoice={props.transcribeVoice}
+        probeVoiceAccess={props.probeVoiceAccess}
         openVoiceSettings={props.openVoiceSettings}
       />
     )
@@ -122,12 +123,14 @@ function QuestionFlow({
   t,
   dictationOn,
   transcribeVoice,
+  probeVoiceAccess,
   openVoiceSettings,
 }: {
   pending: PendingQuestion
   deadlineAt?: number
   dictationOn: boolean
   transcribeVoice: QuestionComposerProps['transcribeVoice']
+  probeVoiceAccess: QuestionComposerProps['probeVoiceAccess']
   openVoiceSettings: QuestionComposerProps['openVoiceSettings']
 } & Pick<QuestionComposerProps, 't'>) {
   const questions = pending.questions
@@ -376,6 +379,7 @@ function QuestionFlow({
                         locked={busy !== null}
                         dictationOn={dictationOn}
                         transcribeVoice={transcribeVoice}
+                        probeVoiceAccess={probeVoiceAccess}
                         openVoiceSettings={openVoiceSettings}
                         paste={(text) => {
                           updateDraft(current => ({
@@ -407,6 +411,7 @@ function QuestionFlow({
                           locked={busy !== null}
                           dictationOn={dictationOn}
                           transcribeVoice={transcribeVoice}
+                          probeVoiceAccess={probeVoiceAccess}
                           openVoiceSettings={openVoiceSettings}
                           paste={(text) => {
                             updateDraft(current => ({

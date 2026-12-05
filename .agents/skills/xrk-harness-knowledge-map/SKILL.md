@@ -39,6 +39,7 @@ description: >-
 | 本机产物落点 · ≤5 版 · subst 仅 X: · 测试隔离 home | rule/skill `xrk-local-artifacts` · `docs/publishing.md` · `pnpm prune:local` |
 | **三生态总控**（CLI · Desktop · Mobile；前台打包；隔离 home；禁试错） | `.agents/skills/xrk-dev-surfaces` · rule `xrk-dev-surfaces` |
 | **手机 APK · 真机**（ASCII `C:\xrk-mobile`、**arm64 + runtime/out 门禁**、**ENGINE_TGZ**、**禁 MuMu**、禁 subst、壳≠xrkh） | `.agents/skills/xrk-mobile-apk` · rule `xrk-mobile-apk` · `pack-local-engine.ps1` · `build-install-mumu.ps1`（默认只出包）· 总控 `xrk-dev-surfaces` 面 C |
+| **手机本机 ASR**（WavRecorder 录音 · guest SenseVoice · sherpa 硬装 · 模型目录） | `.agents/skills/xrk-mobile-voice` · rule `xrk-mobile-voice` · `docs/voice.md` |
 | **手机独属技能 / phone_***（源 `seeds/mobile/`；runtime **硬门禁** merge；不改 establish） | `apps/cli/seeds/mobile/README.md` · `xrk-inject-layer`「Mobile-only」· mobile `docs/HANDOFF.md` · `build-runtime.sh` `merge_mobile_skill_seeds` · stage/pack 缺 `xrk-phone` 即失败 |
 | **Settings 添加供应商表**（硬编码，对照 pi-ai 手工同步，非运行时引用） | `packages/llm/registry/src/brands-openai-chat.ts` · `docs/llm-provider-presets.md` |
 | GitHub API / npm 网络探测（直连 vs Clash 7897、**先探再选**、大上传判流量；**打包禁淘宝源**） | `.agents/skills/xrk-github-npm-net/SKILL.md` |

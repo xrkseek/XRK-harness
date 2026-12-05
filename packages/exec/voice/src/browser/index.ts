@@ -34,7 +34,13 @@ export {
   type DictationResult,
   type StartDictationOptions,
 } from "./dictation.js";
-export { encodeBase64, micCapabilities, releaseStream } from "./env.js";
+export {
+  encodeBase64,
+  isMicOccupiedMessage,
+  micCapabilities,
+  micError,
+  releaseStream,
+} from "./env.js";
 export {
   dictationAvailable,
   encodeWav,
@@ -45,6 +51,7 @@ export {
   type CapturedClip,
   type VoiceCapture,
 } from "./wav-capture.js";
+// capture subpath also re-exports isMicOccupiedMessage (see wav-capture.ts).
 export {
   startVoiceSession,
   type StartVoiceSessionOptions,

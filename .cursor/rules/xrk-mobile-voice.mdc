@@ -1,0 +1,22 @@
+---
+description: 手机本机 ASR 红线（原生录音 · guest 转写 · sherpa 硬装 · 模型进 XRK_HOME；Desktop/浏览器勿注入原生桥）
+alwaysApply: false
+xrk-inject: false
+---
+
+# 手机本机语音（SenseVoice）
+
+操作真源：`.agents/skills/xrk-mobile-voice` · 打包 `xrk-mobile-apk`。教科书：[docs/voice.md](../../docs/voice.md)。
+
+## 何时读
+
+改「试一句」、Composer 麦、SenseVoice 准备、sherpa 进 rootfs、或用户报 `Could not start audio source` / 「Host 缺 sherpa」。
+
+## 硬规则
+
+1. **录音 ≠ 转写**：手机壳只开麦（`WavRecorder` / `xrk/voice`）；STT 在 guest Host（`voice.transcribe` + sherpa）。
+2. **LocalHostShell Face**：必须注入 `XrkVoiceCapture` 把 Web 的 `getUserMedia`/`MediaRecorder` 接到原生；禁止再把 Chromium 麦当产品主路径。
+3. **Desktop / 浏览器**：继续真 DOM 录音；**禁止**注入或依赖 `window.XrkVoiceCapture`。
+4. **模型**：只进 guest `{XRK_HOME}/voice/sensevoice/`（机内常见 `/root/.xrk/voice/sensevoice`）；禁止下到工作区冒充就绪。
+5. **sherpa**：runtime 构建硬装 `sherpa-onnx-node` + `sherpa-onnx-linux-arm64`；缺则失败，禁止软 WARN 出包。AGT 不通 registry → 本机 pack 到 `.release/sherpa-packs/` + `SHERPA_PACK_DIR`；验收须 `SHERPA_OK`。
+6. **禁止**在 guest 对已装 ENGINE_TGZ 再跑整树 `npm install` 装 sherpa（`workspace:*` 会炸）。

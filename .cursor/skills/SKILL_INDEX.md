@@ -32,6 +32,7 @@ Coding Agent / 克隆本仓改**内核**：根 [`AGENTS.md`](../../AGENTS.md) ·
 | **本机产物落点 · ≤5 版备份 · 测试隔离 home** | rule **`xrk-local-artifacts`** · skill **`xrk-local-artifacts`** · [publishing](../../docs/publishing.md) · [testing](../../docs/testing.md) |
 | **三生态总控**（CLI · Desktop · Mobile 打包/隔离验收；前台命令） | `.agents/skills/xrk-dev-surfaces` · rule `xrk-dev-surfaces` |
 | **手机 APK / 真机**（ASCII 拷贝、arm64+runtime 门禁、**ENGINE_TGZ**、**禁 MuMu**、壳≠机内 xrkh） | `.agents/skills/xrk-mobile-apk` · rule `xrk-mobile-apk` · `pack-local-engine.ps1` · 总控 `xrk-dev-surfaces` |
+| **手机本机 ASR**（原生录音 · guest SenseVoice · sherpa 硬装 · 模型 `{XRK_HOME}/voice/sensevoice`） | `.agents/skills/xrk-mobile-voice` · rule `xrk-mobile-voice` · [docs/voice.md](../../docs/voice.md) |
 | **安卓发行版**（同号必做：`release_assets.py` → `gh release` @ mobile · **本机 out APK ≠ 发行**） | `xrk-mobile-apk`「发行版」· `xrk-release-flow` 步骤 6–7 · mobile `docs/release.md` |
 | 写 / 改文档 | `xrk-docs-audience` |
 | 发行说明 | `xrk-release-notes` |

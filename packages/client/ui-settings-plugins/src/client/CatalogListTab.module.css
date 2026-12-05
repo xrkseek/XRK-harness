@@ -120,8 +120,8 @@
 }
 
 .search input:focus-visible {
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+  border-color: var(--dsw-alias-accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 @media (max-width: 767px) {
@@ -203,9 +203,9 @@
   padding-left: 10px;
 }
 
-/* Runtime surfaces share one hairline rail — no rainbow taxonomy. */
+/* Runtime surfaces: same quiet accent rail as Inject (not label-tertiary white). */
 .group[data-surface] {
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
   padding-left: 10px;
 }
 
@@ -448,7 +448,7 @@
   border: 0;
   padding: 0;
   background: transparent;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   font: inherit;
   font-size: 13px;
   line-height: 20px;

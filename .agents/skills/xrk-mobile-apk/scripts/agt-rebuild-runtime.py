@@ -32,6 +32,7 @@ PORT = 46184
 USER = "root"
 REMOTE_ROOT = "/root/xrk-mobile"
 REMOTE_ENGINE_DIR = f"{REMOTE_ROOT}/engine"
+REMOTE_SHERPA_DIR = f"{REMOTE_ENGINE_DIR}/sherpa-packs"
 REMOTE_OUT = f"{REMOTE_ROOT}/out/arm64-v8a"
 REMOTE_ROOTFS = f"{REMOTE_OUT}/assets/runtime/rootfs-arm64-v8a.tar.xz"
 REMOTE_MANIFEST = f"{REMOTE_OUT}/assets/runtime/manifest.json"
@@ -39,6 +40,11 @@ REMOTE_SH = f"{REMOTE_ROOT}/_rebuild_arm64.sh"
 REMOTE_LOG = f"{REMOTE_ROOT}/build-arm64.log"
 REMOTE_PID = f"{REMOTE_ROOT}/build-arm64.pid"
 REMOTE_STATUS = f"{REMOTE_ROOT}/build-arm64.status"
+SHERPA_VER = "2.0.1"
+SHERPA_PACK_NAMES = (
+    f"sherpa-onnx-node-{SHERPA_VER}.tgz",
+    f"sherpa-onnx-linux-arm64-{SHERPA_VER}.tgz",
+)
 
 
 def harness_root() -> Path:
@@ -113,6 +119,7 @@ def sftp_put(pw: str, local: Path, remote: str) -> None:
 
 def build_remote_script(engine_remote: str, engine_version: str) -> str:
     # Write STATUS file so pollers never need fuzzy pgrep.
+    # SHERPA_PACK_DIR: pre-packed linux-arm64 bindings (AGT often cannot npm pack).
     return f"""#!/bin/bash
 set -euo pipefail
 cd {REMOTE_ROOT}
@@ -122,9 +129,13 @@ echo RUNNING > {REMOTE_STATUS}
 echo "[rebuild] start $(date -Is)"
 test -f {engine_remote}
 test -f runtime/build-runtime.sh
+test -d {REMOTE_SHERPA_DIR}
+test -f {REMOTE_SHERPA_DIR}/sherpa-onnx-node-{SHERPA_VER}.tgz
+test -f {REMOTE_SHERPA_DIR}/sherpa-onnx-linux-arm64-{SHERPA_VER}.tgz
 rm -f {REMOTE_ROOTFS} {REMOTE_MANIFEST}
 export ENGINE_TGZ={engine_remote}
 export ENGINE_VERSION={engine_version}
+export SHERPA_PACK_DIR={REMOTE_SHERPA_DIR}
 export RUNTIME_OUT={REMOTE_ROOT}/out
 set +e
 bash runtime/build-runtime.sh arm64-v8a
@@ -188,13 +199,16 @@ size = rootfs.stat().st_size
 match = h == m.get("rootfsSha256") and size == int(m.get("rootfsBytes", -1))
 log_text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
 merged = "merged mobile skill seed" in log_text and "xrk-phone" in log_text
+# Soft WARN used to ship without sherpa; require the hard-install success line.
+sherpa = "ready for local ASR" in log_text and "sherpa-onnx.node present in rootfs" in log_text
 print("runtimeVersion", m.get("runtimeVersion"))
 print("engineVersion", m.get("engineVersion"))
 print("bytes", size)
 print("sha", h)
 print("MATCH" if match else "MISMATCH")
 print("MERGED_XRK_PHONE" if merged else "NO_MERGE_LINE")
-sys.exit(0 if match and merged else 1)
+print("SHERPA_OK" if sherpa else "NO_SHERPA")
+sys.exit(0 if match and merged and sherpa else 1)
 PY
 """,
         timeout=180,
@@ -246,6 +260,15 @@ def main() -> int:
             status(f"STATUS=DONE_FAIL reason=missing_build_runtime path={br}")
             return 2
         sftp_put(pw, br, f"{REMOTE_ROOT}/runtime/build-runtime.sh")
+    # Always upload sherpa packs when present locally — AGT npm pack is flaky;
+    # guest ASR must not soft-fail. Prefer .release/sherpa-packs/.
+    sherpa_local = root / ".release" / "sherpa-packs"
+    for name in SHERPA_PACK_NAMES:
+        local_pack = sherpa_local / name
+        if not local_pack.is_file():
+            status(f"STATUS=DONE_FAIL reason=missing_sherpa_pack path={local_pack}")
+            return 2
+        sftp_put(pw, local_pack, f"{REMOTE_SHERPA_DIR}/{name}")
 
     # Upload launcher script
     script = build_remote_script(engine_remote, ver)

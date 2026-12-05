@@ -15,13 +15,20 @@
  * Settings entry: the first press opens the Voice card and clears the state,
  * the next press records again, so a fixed configuration takes effect without
  * a reload. Backend failures stay as a tooltip and retry in place.
+ *
+ * On mount the seat probes Face `voice.access` so a Host that lacks sherpa /
+ * weights never looks ready. Coarse pointers never focus the composer on press
+ * (that would open the soft keyboard instead of recording / setup).
  */
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import clsx from "clsx";
 import { Tooltip } from "@xrkseek/client-ui-primitives";
-// The WAV capture lives on the voice package's browser entry so the Settings
-// card's 「试一句」 and this button record through one implementation.
-import { dictationAvailable, startVoiceCapture, type VoiceCapture } from "@xrkseek/exec-voice/capture";
+import {
+  dictationAvailable,
+  isMicOccupiedMessage,
+  startVoiceCapture,
+  type VoiceCapture,
+} from "@xrkseek/exec-voice/capture";
 import type { ConversationKey } from "../locales.ts";
 import css from "./InputBar.module.css";
 
@@ -52,6 +59,19 @@ function codeOf(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/**
+ * LocalHostShell already toasts native WavRecorder open failures; skip a second
+ * WebView banner there. Desktop / plain browsers still toast from this seat.
+ */
+function shellOwnsCaptureToast(): boolean {
+  return typeof window !== "undefined"
+    && (window as Window & { __xrkNativeVoiceCapture?: boolean }).__xrkNativeVoiceCapture === true;
+}
+
+function coarsePointer(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+}
+
 export interface VoiceInputButtonProps {
   /** Session-removed lock (the bar's chrome disable state). */
   readonly locked: boolean
@@ -59,17 +79,28 @@ export interface VoiceInputButtonProps {
   readonly lockedHint?: string
   /** Host dictation callback; absent with the session. */
   readonly transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
+  /**
+   * Cheap Host readiness probe (Face `voice.access`). Absent on older Hosts —
+   * the seat then learns only after the first failed take.
+   */
+  readonly probeVoiceAccess?: () => Promise<{
+    readonly ready: boolean
+    readonly code?: string | null
+    readonly message?: string | null
+  }>
   /** Settings trip for an unconfigured Host; absent without the Settings shell. */
   readonly openVoiceSettings: (() => void) | undefined
   /** Insert the transcript at the caret (reference-placeholder-sanitized). */
   readonly paste: (text: string) => void
+  /** Transient banner (mic busy / capture fail) — phone tooltips alone are invisible. */
+  readonly showToast?: (text: string) => void
   /** The bar's own "keep the editor focused on mouse press" handler. */
   readonly keepFocus: (event: MouseEvent<HTMLButtonElement>) => void
   readonly t: (key: ConversationKey) => string
 }
 
 export function VoiceInputButton({
-  locked, lockedHint, transcribeVoice, openVoiceSettings, paste, keepFocus, t,
+  locked, lockedHint, transcribeVoice, probeVoiceAccess, openVoiceSettings, paste, showToast, keepFocus, t,
 }: VoiceInputButtonProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
@@ -82,13 +113,50 @@ export function VoiceInputButton({
     captureRef.current = null;
   }, []);
 
-  const settle = (message: string | undefined, code?: string): void => {
+  // Learn Host readiness before the first press — sherpa / weights / key gaps
+  // must paint as setup, not as a fake ready mic that opens the keyboard.
+  // Re-probe when the tab becomes visible again (user may have fixed Settings).
+  useEffect(() => {
+    if (probeVoiceAccess === undefined || locked) return;
+    let cancelled = false;
+    const run = (): void => {
+      void probeVoiceAccess().then((access) => {
+        if (cancelled || !mountedRef.current) return;
+        if (access.ready) {
+          setRefusal(undefined);
+          return;
+        }
+        const message = access.message?.trim() || t("input.voice.setup");
+        const actionable =
+          (access.code === VOICE_UNAVAILABLE || access.code === "voice-disabled" || access.code == null)
+          && openVoiceSettings !== undefined;
+        setRefusal({ text: message, actionable });
+      }).catch(() => {
+        // Older Host / transport blip: keep the seat; first take still reports.
+      });
+    };
+    run();
+    const onVis = (): void => {
+      if (document.visibilityState === "visible") run();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [probeVoiceAccess, locked, openVoiceSettings, t]);
+
+  const settle = (message: string | undefined, code?: string, toast?: boolean): void => {
     if (!mountedRef.current) return;
     // Only offer the Settings trip when there is a Settings shell to open;
     // otherwise the reason stays a tooltip rather than a dead button.
-    const actionable = code === VOICE_UNAVAILABLE && openVoiceSettings !== undefined;
+    const actionable = (code === VOICE_UNAVAILABLE || code === "voice-disabled")
+      && openVoiceSettings !== undefined;
     setRefusal(message === undefined ? undefined : { text: message, actionable });
     setPhase("idle");
+    if (toast === true && message !== undefined && message.trim() !== "") {
+      showToast?.(message);
+    }
   };
 
   const begin = async (): Promise<void> => {
@@ -99,7 +167,13 @@ export function VoiceInputButton({
     try {
       capture = await startVoiceCapture();
     } catch (error: unknown) {
-      settle(messageOf(error), codeOf(error));
+      const raw = messageOf(error);
+      const busy = isMicOccupiedMessage(raw);
+      settle(
+        busy ? t("input.voice.busy") : raw,
+        codeOf(error),
+        !shellOwnsCaptureToast(),
+      );
       return;
     }
     if (!mountedRef.current) {
@@ -130,7 +204,10 @@ export function VoiceInputButton({
       paste(text);
       settle(undefined);
     } catch (error: unknown) {
-      settle(messageOf(error), codeOf(error));
+      const raw = messageOf(error);
+      const busy = isMicOccupiedMessage(raw);
+      // Stop/transcribe failures are Host-side — shell does not toast them.
+      settle(busy ? t("input.voice.busy") : raw, codeOf(error), true);
     }
   };
 
@@ -147,6 +224,15 @@ export function VoiceInputButton({
       return;
     }
     void begin();
+  };
+
+  const onPointerDown = (event: MouseEvent<HTMLButtonElement>): void => {
+    // Setup trip / phone: never steal focus into the textarea (soft keyboard).
+    if (refusal?.actionable === true || coarsePointer()) {
+      event.preventDefault();
+      return;
+    }
+    keepFocus(event);
   };
 
   const usable = transcribeVoice !== undefined && !locked;
@@ -200,7 +286,7 @@ export function VoiceInputButton({
       aria-busy={busy}
       aria-haspopup={needsSetup ? "dialog" : undefined}
       disabled={off}
-      onMouseDown={keepFocus}
+      onMouseDown={onPointerDown}
       onClick={press}
     >
       {icon}

@@ -26,9 +26,20 @@ Host 语音缝：`@xrkseek/exec-voice`。麦克风 / 扬声器 / WebRTC **留在
 
 **Edge TTS**：走 Edge 浏览器「大声朗读」同一个 WSS 端点，握手带 `Sec-MS-GEC` / `Sec-MS-GEC-Version` 与 Edge 自己的 `Origin` · `User-Agent`（缺头直接 403）。这两个常量随 Edge 升级走，过期时表现为连接被拒而不是音质问题。合成结果是 MP3，`text_to_speech` 把它写成会话附件（`kind: "file"`），客户端按 `session.attachment` 取回 Blob 后由行内播放条播放——**服务端不播放音频**。
 
-**本机资源准备（一键）**：Settings → Plugins → Voice 选 `local` 后，卡片读 `voice.inspect` 报告缺哪些文件，点「下载并准备」由 Host 取三个资产（`hf-mirror.com` 优先、`huggingface.co` 兜底）：边下边算 SHA-256、`.part` 原子落盘、可取消、可重试。资产不入仓（约 230 MB），revision / sha256 / 字节数钉死在 `packages/exec/voice/src/sensevoice-assets.ts`。
+**本机资源准备（一键）**：Settings → Plugins → Voice 选 `local` 后，卡片读 `voice.inspect` 报告缺哪些文件，点「下载并准备」由 Host 取三个资产（`hf-mirror.com` 优先、`huggingface.co` 兜底）：边下边算 SHA-256、`.part` 原子落盘、可取消、可重试。资产落在 **`{XRK_HOME}/voice/sensevoice/`**（手机 guest 常见 `/root/.xrk/voice/sensevoice`），不入仓（约 230 MB）；revision / sha256 / 字节数钉死在 `packages/exec/voice/src/sensevoice-assets.ts`。转写还需要 Host 进程能加载 `sherpa-onnx-node`（Desktop 安装包随包；手机 guest runtime 构建时硬装 `sherpa-onnx-linux-arm64`）。
 
 **下载代理（可选）**：上游 302 落到 `cas-bridge.xethub.hf.co`，在部分过滤网络上这层 CDN 不响应 Node 的 TLS 握手（同机 `curl` 却能通）。卡片里的「下载代理」填 `http://127.0.0.1:7897`（Clash / mihomo 的 HTTP 端口）即走 CONNECT 隧道；留空直连；代理本身不通时回落到直连，而不是让整次下载失败。每个源只等 12 秒响应头，之后换下一个源——正文传输不受这个时限约束。
+
+## 客户端录音表面
+
+听写入口统一是 `@xrkseek/exec-voice/capture`（`startVoiceCapture` → WAV → `voice.transcribe`）。各表面如何开麦：
+
+| 表面 | 开麦 | 说明 |
+|------|------|------|
+| Desktop · 浏览器 | `getUserMedia` + `MediaRecorder` | 需 https / localhost / 应用 WebView 安全上下文 |
+| 手机 App（LocalHostShell Face） | 原生 `WavRecorder`（壳注入桥接，仍走同一 capture API） | Chromium WebView 麦不可靠；识别仍在 guest Host |
+
+「试一句」与输入框麦克风同一条录音链路；模型与 sherpa 就绪后，短按录音 → 停 → 出字。
 
 | Face remote             | 作用                                                                 |
 | ----------------------- | -------------------------------------------------------------------- |
@@ -90,9 +101,20 @@ Host voice seam: `@xrkseek/exec-voice`. Mic / speaker / WebRTC stay **on the cli
 
 **Edge TTS**: the same WSS endpoint Edge's own Read Aloud uses. The handshake carries `Sec-MS-GEC` / `Sec-MS-GEC-Version` plus Edge's `Origin` · `User-Agent` (a missing header is an immediate 403). Both constants move with Edge releases, so a stale pair shows up as a refused connection rather than bad audio. Synthesis returns MP3; `text_to_speech` persists it as a session attachment (`kind: "file"`), the client fetches the Blob through `session.attachment`, and the in-row play bar drives it — **the Host never plays audio**.
 
-**Local asset preparation (one press)**: after the Voice card is set to `local`, it reads `voice.inspect`, lists what is missing, and 「Download and prepare」 makes the Host fetch three assets (`hf-mirror.com` first, `huggingface.co` as fallback): SHA-256 computed while streaming, `.part` written atomically, cancellable and retryable. Assets stay out of the repo (~230 MB); revision / sha256 / byte counts are pinned in `packages/exec/voice/src/sensevoice-assets.ts`.
+**Local asset preparation (one press)**: after the Voice card is set to `local`, it reads `voice.inspect`, lists what is missing, and 「Download and prepare」 makes the Host fetch three assets (`hf-mirror.com` first, `huggingface.co` as fallback): SHA-256 computed while streaming, `.part` written atomically, cancellable and retryable. Assets land under **`{XRK_HOME}/voice/sensevoice/`** (phone guest often `/root/.xrk/voice/sensevoice`), stay out of the repo (~230 MB); revision / sha256 / byte counts are pinned in `packages/exec/voice/src/sensevoice-assets.ts`. Transcription also needs `sherpa-onnx-node` loadable in the Host process (Desktop installer ships it; phone guest runtime builds hard-install `sherpa-onnx-linux-arm64`).
 
 **Download proxy (optional)**: the upstream 302 lands on `cas-bridge.xethub.hf.co`, and on some filtered networks that CDN never completes a TLS handshake from Node — while `curl` on the same machine succeeds. Put `http://127.0.0.1:7897` (the Clash / mihomo HTTP port) in the card's 「Download proxy」 field to tunnel through it; leave it empty for a direct connection, and a proxy that cannot carry the hop falls back to direct instead of failing the transfer. Each origin gets 12 s to answer with headers before the next one is tried; the body transfer is not bound by that deadline.
+
+## Client capture surfaces
+
+Dictation always goes through `@xrkseek/exec-voice/capture` (`startVoiceCapture` → WAV → `voice.transcribe`). How the mic opens:
+
+| Surface | Mic | Notes |
+|---------|-----|-------|
+| Desktop · browser | `getUserMedia` + `MediaRecorder` | Needs https / localhost / app WebView secure context |
+| Phone app (LocalHostShell Face) | Native `WavRecorder` (shell bridge; same capture API) | Chromium WebView mic is unreliable; STT still runs in the guest Host |
+
+「Try a sentence」 and the composer mic share that capture path; once weights and sherpa are ready, short record → stop → text.
 
 | Face remote             | Role                                                                  |
 | ----------------------- | --------------------------------------------------------------------- |

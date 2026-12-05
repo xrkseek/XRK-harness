@@ -148,7 +148,6 @@ export function AppRoot(props: AppRootProps) {
             <div className={css.card}>
               <div className={css.wordmark} aria-label="XRK">
                 <BrandMark size={22} className={css.wordmarkMark} />
-                <span className={css.wordmarkText}>XRK</span>
               </div>
               {!loud
                 ? (

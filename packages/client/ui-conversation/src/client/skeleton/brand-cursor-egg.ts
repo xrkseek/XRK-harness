@@ -3,6 +3,10 @@
  * Re-hover resets the timer. Tone follows the active theme (light UI → dark
  * petals, dark UI → light petals) so a theme flip mid-egg stays visible.
  * Cursor assets are transparent petals only — no plate / background.
+ *
+ * Phone / coarse-pointer: never arm. Custom `cursor: url(...)` on `html *`
+ * forces a full-tree style recalc in Android WebView and flashes a blue
+ * tap-highlight / blank frame — the cursor is invisible on touch anyway.
  */
 
 export type BrandCursorTone = 'light' | 'dark'
@@ -17,6 +21,15 @@ let eggTimer: number | undefined
 let eggStyle: HTMLStyleElement | undefined
 let themeObserver: MutationObserver | undefined
 let schemeMedia: MediaQueryList | undefined
+
+/**
+ * True only when a real hover cursor exists (desktop / trackpad).
+ * Touch / stylus-primary phones must not inject global cursor CSS.
+ */
+export function brandCursorEggSupported(): boolean {
+  if (typeof window.matchMedia !== 'function') return true
+  return window.matchMedia('(hover: hover) and (pointer: fine)').matches
+}
 
 /**
  * Resolve petal tone from the Host theme paint (`color-scheme`) so light mode
@@ -95,8 +108,10 @@ export function clearBrandCursorEgg(): void {
 /**
  * Arm (or re-arm) the global petal cursor for {@link BRAND_CURSOR_EGG_MS}.
  * Safe to call on every brand hover — each call resets the countdown.
+ * No-op on coarse / no-hover pointers (phone WebView).
  */
 export function armBrandCursorEgg(): void {
+  if (!brandCursorEggSupported()) return
   applyEggCursor()
   watchThemeWhileArmed()
   if (eggTimer !== undefined) window.clearTimeout(eggTimer)
@@ -106,4 +121,38 @@ export function armBrandCursorEgg(): void {
 /** Test/debug: whether the egg style tag is currently injected. */
 export function isBrandCursorEggArmed(): boolean {
   return eggStyle !== undefined && eggStyle.isConnected
+}
+
+/**
+ * Bind brand hitbox: hover/tap spins once; fine pointers also arm the petal cursor.
+ * Pass the CSS-module spin class from the hero shell (keeps this module CSS-free).
+ */
+export function bindBrandMarkEgg(
+  el: HTMLElement,
+  spinClassName: string,
+): () => void {
+  const spin = (): void => {
+    el.classList.remove(spinClassName)
+    void el.offsetWidth
+    el.classList.add(spinClassName)
+  }
+  const onEnter = (): void => {
+    armBrandCursorEgg()
+    spin()
+  }
+  const onPointerUp = (e: PointerEvent): void => {
+    if (e.pointerType === 'mouse') return
+    spin()
+  }
+  const onAnimEnd = (): void => {
+    el.classList.remove(spinClassName)
+  }
+  el.addEventListener('pointerenter', onEnter)
+  el.addEventListener('pointerup', onPointerUp)
+  el.addEventListener('animationend', onAnimEnd)
+  return () => {
+    el.removeEventListener('pointerenter', onEnter)
+    el.removeEventListener('pointerup', onPointerUp)
+    el.removeEventListener('animationend', onAnimEnd)
+  }
 }

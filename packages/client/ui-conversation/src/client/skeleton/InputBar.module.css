@@ -37,14 +37,14 @@
 .hero {
   /* No bottom pad in the centered hero, but the side clearance must survive:
      the hero wrapper is full-width on narrow viewports, so this padding is
-     the only thing keeping the card off the edges there. Sits above the
-     calendar's last week (--dsh-hero-cal-overlap). */
+     the only thing keeping the card off the edges there. Stack gap keeps the
+     card fully below the month calendar. */
   position: relative;
   z-index: 2;
   padding: 0 var(--dsh-composer-side-clearance);
 }
 
-/* Card sits over the dissolving calendar week; keep fill opaque, glow elsewhere. */
+/* Opaque card fill; glow paints behind via HeroGlow, not through the card. */
 .hero .card {
   isolation: isolate;
   background: var(--dsw-specific-input-major);

@@ -494,6 +494,7 @@ export function apply(ctx: Context): void {
           command: undefined,
           bindCommandComposerFocus: undefined,
           transcribeVoice: undefined,
+          probeVoiceAccess: undefined,
           openVoiceSettings: undefined,
           hooks: {
             busyEnter: submissionPolicy.busyEnter,
@@ -560,9 +561,40 @@ export function apply(ctx: Context): void {
           }
           return result.value.text
         },
+        probeVoiceAccess: async () => {
+          const gateway = ctx.get('remote') as object | undefined
+          const voice = gateway === undefined
+            ? undefined
+            : Object.getOwnPropertyDescriptor(gateway, 'voice')?.value as typeof ctx.remote.voice | undefined
+          if (voice === undefined) {
+            return {
+              ready: false,
+              code: 'voice-unavailable',
+              message: 'this Host exposes no voice interface',
+            }
+          }
+          // Older Hosts only have `transcribe` — do not paint false "needs setup".
+          // The first failed take still reports `voice-unavailable` as before.
+          if (typeof voice.access !== 'function') {
+            return { ready: true, code: null, message: null }
+          }
+          const result = await voice.access()
+          if (!result.ok) {
+            return {
+              ready: false,
+              code: result.error.code,
+              message: result.error.message,
+            }
+          }
+          return {
+            ready: result.value.ready,
+            code: result.value.code,
+            message: result.value.message,
+          }
+        },
         openVoiceSettings: settingsNav === undefined
           ? undefined
-          : () => { settingsNav.openSection('plugins') },
+          : () => { settingsNav.openSection('plugins', 'asr') },
         bindCommandComposerFocus: commandUi === undefined
           ? undefined
           : (focus) => commandUi.bindComposerFocus(sessionId, focus),

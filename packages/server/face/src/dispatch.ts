@@ -103,6 +103,7 @@ import { worktreeCreate, worktreeMerge, worktreeReconcile } from "./handlers/wor
 import { jobBackground, jobKill } from "./handlers/job.js";
 import { sessionPressBand } from "./handlers/band.js";
 import {
+  voiceAccess,
   voiceInspect,
   voicePrepare,
   voicePrepareCancel,
@@ -110,6 +111,13 @@ import {
   voiceTranscribe,
   voiceVoices,
 } from "./handlers/voice.js";
+import {
+  speechCancelPreparation,
+  speechCatalog,
+  speechConfigure,
+  speechPrepare,
+  speechTranscribe,
+} from "./handlers/speech-compat.js";
 import {
   commandsExecute,
   commandsList,
@@ -326,9 +334,18 @@ const HANDLERS: Record<string, FaceHandler> = {
   "team.export": teamExport,
   "team/importPack": teamImportPack,
   "team.importPack": teamImportPack,
+  // Mobile Flutter composer (native WavRecorder) → same Host STT as voice.*.
+  "speech/catalog": speechCatalog,
+  "speech/prepare": speechPrepare,
+  "speech/cancelPreparation": speechCancelPreparation,
+  "speech/configure": speechConfigure,
+  "speech/transcribe": speechTranscribe,
   // Composer dictation: browser-captured clip in, plain text out.
   "voice/transcribe": voiceTranscribe,
   "voice.transcribe": voiceTranscribe,
+  // Composer mic readiness (no clip) — Settings card still uses inspect/prepare.
+  "voice/access": voiceAccess,
+  "voice.access": voiceAccess,
   // Settings card: local engine readiness + the one-press download lifecycle.
   "voice/inspect": voiceInspect,
   "voice.inspect": voiceInspect,

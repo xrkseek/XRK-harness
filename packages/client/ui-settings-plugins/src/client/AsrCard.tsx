@@ -36,6 +36,7 @@ export function AsrCard(props: AsrCardProps) {
       titleKey="asrTitle"
       descriptionKey="asrDescription"
       state={state}
+      focusId="asr"
       masterSwitch={booleanMasterSwitch(enabled, (value) => { props.edit('enabled', value) })}
       onSave={props.save}
       onDiscard={props.discard}

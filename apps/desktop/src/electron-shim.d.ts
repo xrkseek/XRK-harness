@@ -169,6 +169,33 @@ declare module "electron" {
     buildFromTemplate(template: unknown[]): unknown;
   };
 
+  export interface Session {
+    setPermissionRequestHandler(
+      handler:
+        | ((
+            webContents: unknown,
+            permission: string,
+            callback: (granted: boolean) => void,
+            details?: { requestingUrl?: string },
+          ) => void)
+        | null,
+    ): void;
+    setPermissionCheckHandler(
+      handler:
+        | ((
+            webContents: unknown | null,
+            permission: string,
+            requestingOrigin: string,
+            details?: unknown,
+          ) => boolean)
+        | null,
+    ): void;
+  }
+
+  export const session: {
+    readonly defaultSession: Session;
+  };
+
   export const app: App;
 }
 

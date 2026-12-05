@@ -132,6 +132,7 @@ const FACE_REMOTES: FaceRemoteSpec = {
   // microphone both crashes and hides the SenseVoice download entry.
   voice: {
     transcribe: 'args',
+    access: 'args',
     inspect: 'args',
     prepare: 'args',
     prepareStatus: 'args',

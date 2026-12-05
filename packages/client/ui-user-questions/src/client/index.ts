@@ -84,11 +84,22 @@ export function apply(ctx: ClientContext): void {
             const voice = gateway === undefined
               ? undefined
               : Object.getOwnPropertyDescriptor(gateway, 'voice')?.value as
-                | { transcribe(req: { audio: string; mimeType: string }): Promise<{
-                  ok: boolean
-                  value?: { text: string }
-                  error?: { message: string; code: string }
-                }> }
+                | {
+                  transcribe(req: { audio: string; mimeType: string }): Promise<{
+                    ok: boolean
+                    value?: { text: string }
+                    error?: { message: string; code: string }
+                  }>
+                  access?: () => Promise<{
+                    ok: boolean
+                    value?: {
+                      ready: boolean
+                      code: string | null
+                      message: string | null
+                    }
+                    error?: { message: string; code: string }
+                  }>
+                }
                 | undefined
             if (voice === undefined) {
               throw Object.assign(
@@ -104,9 +115,50 @@ export function apply(ctx: ClientContext): void {
             }
             return result.value.text
           },
+          probeVoiceAccess: async () => {
+            const gateway = ctx.get('remote') as object | undefined
+            const voice = gateway === undefined
+              ? undefined
+              : Object.getOwnPropertyDescriptor(gateway, 'voice')?.value as
+                | {
+                  access?: () => Promise<{
+                    ok: boolean
+                    value?: {
+                      ready: boolean
+                      code: string | null
+                      message: string | null
+                    }
+                    error?: { message: string; code: string }
+                  }>
+                }
+                | undefined
+            if (voice === undefined) {
+              return {
+                ready: false,
+                code: 'voice-unavailable',
+                message: 'this Host exposes no voice interface',
+              }
+            }
+            if (typeof voice.access !== 'function') {
+              return { ready: true, code: null, message: null }
+            }
+            const result = await voice.access()
+            if (!result.ok) {
+              return {
+                ready: false,
+                code: result.error.code,
+                message: result.error.message,
+              }
+            }
+            return {
+              ready: result.value.ready,
+              code: result.value.code,
+              message: result.value.message,
+            }
+          },
           openVoiceSettings: settingsNav === undefined
             ? undefined
-            : () => { settingsNav.openSection('plugins') },
+            : () => { settingsNav.openSection('plugins', 'asr') },
         }
       },
     },

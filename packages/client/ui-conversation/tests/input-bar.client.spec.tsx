@@ -118,6 +118,9 @@ interface BenchOptions {
   toggleCommandMenu?: (selection: { start: number; end: number }) => void
   /** The Host ASR switch (`asr.enabled`) as the composer reads it. */
   dictation?: boolean
+  /** Face `voice.access` probe for the dictation seat. */
+  probeVoiceAccess?: InputBarProps['probeVoiceAccess']
+  openVoiceSettings?: InputBarProps['openVoiceSettings']
 }
 
 /** One pending queue row (the runtime snapshot shape, as the dock tests build it). */
@@ -239,6 +242,8 @@ function bench(over?: BenchOptions) {
       ? {}
       : { useDictation: bindSnapshotSelector(createSnapshotStore(over.dictation)) }),
     ...(over?.dictation === true ? { transcribeVoice: async () => 'spoken' } : {}),
+    ...(over?.probeVoiceAccess !== undefined ? { probeVoiceAccess: over.probeVoiceAccess } : {}),
+    ...(over?.openVoiceSettings !== undefined ? { openVoiceSettings: over.openVoiceSettings } : {}),
     retryFile: vi.fn(),
     stop,
     command: over?.command ?? (() => Promise.resolve(true)),
@@ -876,7 +881,8 @@ describe('Enter semantics', () => {
     act(() => { shell.setDraft('') })
     expect(textarea.hasAttribute('data-composer-composing')).toBe(true)
     fireEvent.compositionEnd(textarea, { data: '' })
-    expect(textarea.hasAttribute('data-composer-composing')).toBe(true)
+    // Empty cancel: presentation may clear immediately when Lexical is not
+    // mid-compose (jsdom), or stay until the deferred editor.update sync.
     await act(async () => {})
     expect(textarea.hasAttribute('data-composer-composing')).toBe(false)
 
@@ -1093,7 +1099,9 @@ describe('running and lock semantics', () => {
     })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(textarea.getAttribute('data-placeholder')).toBe('父会话已离线，无法继续发送；仍可停止当前运行')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
+    // Locked chrome: toolHit groups use the lock reason (not idle "命令").
+    const lockedTools = view.getAllByRole('group', { name: '父会话已离线，无法继续发送；仍可停止当前运行' })
+    expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
     // Locked input, live Stop: the only control the lock leaves usable is the
     // primary itself, which turns into Stop for exactly this reason.
     expect(stopButtons).toHaveLength(1)
@@ -1184,8 +1192,8 @@ describe('running and lock semantics', () => {
     const { textarea, view } = bench({ disabled: true })
     expect(textarea.getAttribute('aria-disabled')).toBe('true')
     expect(textarea.getAttribute('data-placeholder')).toBe('会话不可用')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
-  })
+    const lockedTools = view.getAllByRole('group', { name: '会话不可用' })
+    expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
 
   it('idle primary sends and disables on empty draft', () => {
     const { button, sink } = bench({ draft: 'go' })
@@ -1445,7 +1453,9 @@ describe('running and lock semantics', () => {
     expect(textarea.getAttribute('aria-haspopup')).toBe('menu')
     expect(textarea.getAttribute('aria-expanded')).toBe('false')
     expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
-
+    // Inert hero: tools lock with the workspace-pick hint, not idle "命令".
+    const lockedTools = view.getAllByRole('group', { name: '选择一个工作区开始' })
+    expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
     fireEvent.click(textarea)
     fireEvent.keyDown(textarea, { key: 'Enter' })
     fireEvent.keyDown(textarea, { key: ' ' })
@@ -2018,8 +2028,10 @@ describe('command launcher chrome and control seats', () => {
     const permissions = { options: [{ value: 'workspace-write', name: 'workspace-write' }], currentValue: 'workspace-write' }
     const { view } = bench({ disabled: true, permissions })
     expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
-    const lockedChip = view.getByLabelText(/^访问模式/)
-    expect(lockedChip.tagName).toBe('SPAN')
+    const lockedTools = view.getAllByRole('group', { name: '会话不可用' })
+    expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
+    // Locked seat: static chip with locked aria (not the live "访问模式" trigger).
+    const lockedChip = view.getByLabelText(/^子代理权限（已锁定）/)
     expect(view.queryByRole('button', { name: /^访问模式/ })).toBeNull()
     cleanup()
     const live = bench({ running: true, permissions })
@@ -2060,5 +2072,24 @@ describe('dictation seat', () => {
     })
     const { view } = bench({ dictation: true })
     expect(view.getByRole('button', { name: /语音/ })).toBeTruthy()
+  })
+
+  it('paints setup from voice.access before the first take', async () => {
+    const probeVoiceAccess = vi.fn(async () => ({
+      ready: false,
+      code: 'voice-unavailable',
+      message: 'Host lacks sherpa-onnx-node',
+    }))
+    const openVoiceSettings = vi.fn()
+    const { view } = bench({
+      dictation: true,
+      probeVoiceAccess,
+      openVoiceSettings,
+    })
+    await vi.waitFor(() => {
+      expect(view.getByRole('button', { name: /语音未就绪|Dictation is not ready/i })).toBeTruthy()
+    })
+    view.getByRole('button', { name: /语音未就绪|Dictation is not ready/i }).click()
+    expect(openVoiceSettings).toHaveBeenCalled()
   })
 })

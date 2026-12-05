@@ -6,7 +6,7 @@
  * card title unless overridden; callers do not ship per-switch locales.
  */
 
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconChevronDownOutlineRegular, Switch } from '@xrkseek/client-ui-primitives'
 import type { CardShell } from './card-form.ts'
@@ -78,7 +78,33 @@ export function PluginCard(props: PluginCardProps) {
   const title = props.t(props.titleKey)
   const blocked = !state.dirty || state.invalid || state.saving
   const switchOnly = props.switchOnly === true
-  const infoOnly = props.readOnly === true
+  const rootRef = useRef<HTMLLIElement | null>(null)
+  const { state } = props
+  const focusId = props.focusId?.trim()
+  useEffect(() => {
+    if (focusId === undefined || focusId === '') return
+    const applyFocus = (): void => {
+      setOpen(true)
+      window.requestAnimationFrame(() => {
+        rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      })
+    }
+    // Late mount: consume the one-shot pending id set by openSettingsSection.
+    if (window.__xrkPendingSettingsCard === focusId) {
+      delete window.__xrkPendingSettingsCard
+      applyFocus()
+    }
+    const onFocus = (event: Event): void => {
+      const detail = (event as CustomEvent<{ section?: string; card?: string }>).detail
+      if (detail?.card !== focusId) return
+      if (window.__xrkPendingSettingsCard === focusId) {
+        delete window.__xrkPendingSettingsCard
+      }
+      applyFocus()
+    }
+    window.addEventListener('xrk-settings-focus', onFocus)
+    return () => { window.removeEventListener('xrk-settings-focus', onFocus) }
+  }, [focusId])
   const documentLocked = !state.writable
   const master = props.masterSwitch
   // Info-only cards keep a working disclose; switch-only keeps a working switch.
@@ -119,7 +145,11 @@ export function PluginCard(props: PluginCardProps) {
         ? (
           <div className={css.headerRow}>
             <button
-              type="button"
+    <li
+      ref={rootRef}
+      data-plugin-card={focusId || undefined}
+      className={clsx(css.card, props.embedded && css.embedded, open && css.cardOpen)}
+    >
               className={css.headerMain}
               aria-expanded={switchOnly ? undefined : open}
               aria-label={

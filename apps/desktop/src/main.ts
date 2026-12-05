@@ -21,8 +21,13 @@ import {
   nativeTheme,
   powerSaveBlocker,
   protocol,
+  session,
   shell,
 } from "electron";
+import {
+  desktopMediaPermissionCheckHandler,
+  desktopMediaPermissionRequestHandler,
+} from "./media-permissions.js";
 import { DESKTOP_BUILDER_CONFIG } from "./package-targets.js";
 import { registerDesktopIpcHandlers } from "./desktop-ipc.js";
 import {
@@ -525,6 +530,26 @@ const ownsDesktopInstance = startDesktopMain(app, {
       desktopAppRoot: DESKTOP_APP_ROOT,
     });
     const overlayRoot = path.join(xrkHome, "plugins", "web");
+    // Host ASR (composer mic + Settings 「试一句」) needs media capture on
+    // `xrk-app://` / loopback. Without handlers Chromium denies silently.
+    session.defaultSession.setPermissionRequestHandler(
+      (webContents, permission, callback, details) => {
+        desktopMediaPermissionRequestHandler(
+          webContents,
+          permission,
+          callback,
+          details as { requestingUrl?: string } | undefined,
+        );
+      },
+    );
+    session.defaultSession.setPermissionCheckHandler(
+      (webContents, permission, requestingOrigin) =>
+        desktopMediaPermissionCheckHandler(
+          webContents,
+          permission,
+          requestingOrigin,
+        ),
+    );
     protocol.handle(DESKTOP_PROTOCOL_SCHEME, (request) =>
       handleDesktopProtocolRequest(request, {
         webRoot,

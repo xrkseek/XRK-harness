@@ -12,7 +12,12 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { dictationAvailable, startVoiceCapture, type VoiceCapture } from '@xrkseek/exec-voice/capture'
+import {
+  dictationAvailable,
+  isMicOccupiedMessage,
+  startVoiceCapture,
+  type VoiceCapture,
+} from '@xrkseek/exec-voice/capture'
 import type { AsrCardFace, VoiceLocalState } from './asr-card-controller.ts'
 import type { PluginsSettingsLocaleKey } from './locales.ts'
 import css from './VoiceLocalBlock.module.css'
@@ -78,7 +83,14 @@ export function VoiceLocalBlock({
 
   const fail = (error: unknown): void => {
     if (!mountedRef.current) return
-    setTrialError(error instanceof Error ? error.message : String(error))
+    const raw = error instanceof Error ? error.message : String(error)
+    setTrialError(
+      /permission denied|microphone permission was denied|NotAllowedError|SecurityError/i.test(raw)
+        ? t('voiceLocalTrialPermission')
+        : isMicOccupiedMessage(raw)
+          ? t('voiceLocalTrialBusy')
+          : raw,
+    )
     setTrial('idle')
   }
 

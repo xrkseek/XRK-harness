@@ -654,9 +654,8 @@
 .composerHero {
   position: relative; /* .heroGlow positioning context */
   align-self: center;
-  /* Light tuck under the softly faded last week (31 still readable). */
-  --dsh-hero-cal-overlap: 28px;
-  gap: 0;
+  /* Calendar stays fully above the input card (no overlap tuck). */
+  gap: 10px;
   padding-bottom: 14px;
   /* Card cap + both clearances: the hero input card lands at exactly the same
      width as the docked composer at every viewport. */
@@ -734,9 +733,8 @@
   }
 
   .composerHero {
-    --dsh-hero-cal-overlap: 26px;
     padding-bottom: 10px;
-    gap: 0;
+    gap: 8px;
   }
 
   .widthHandle {

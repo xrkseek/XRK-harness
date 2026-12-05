@@ -11,6 +11,13 @@
      scrollers — keep the thumb on the l2 pair (scrollbar.css). */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  /* Live status: warm olive — success green nudged toward shell ochre so
+     dots don't fight sunflower chrome (accent stays for tabs/send only). */
+  --inventory-live: color-mix(
+    in srgb,
+    var(--dsw-alias-state-success-primary) 58%,
+    var(--dsw-alias-accent-primary) 42%
+  );
 }
 
 .catalogHeading h3,
@@ -151,8 +158,8 @@
 
 .registryCustomField input:focus-visible {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+  border-color: var(--dsw-alias-accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .installField {
@@ -180,8 +187,8 @@
 
 .installField input:focus-visible {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+  border-color: var(--dsw-alias-accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .installButton {
@@ -203,7 +210,7 @@
 }
 
 .installButton:not(:disabled):hover {
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-accent-primary);
 }
 
 .installHint {
@@ -320,7 +327,7 @@
 }
 
 .guideFill:hover {
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-accent-primary);
 }
 
 .guideSafety {
@@ -449,8 +456,8 @@
 
 .search input:focus-visible {
   outline: none;
-  border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+  border-color: var(--dsw-alias-accent-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .filterRow {
@@ -471,10 +478,12 @@
   cursor: pointer;
 }
 
+/* Active chip = ink wash (Plugins catalog / Inject), not a filled accent slab. */
 .filterChip[data-active='true'] {
-  border-color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 
 .catalogHeading {
@@ -566,7 +575,7 @@
 }
 
 .clientSyncRetry:hover {
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-accent-primary);
 }
 
 .scopeGroup {
@@ -718,16 +727,17 @@
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   font: inherit;
   font-size: inherit;
   cursor: pointer;
   text-decoration: underline;
 }
 
+/* Kind glyphs stay on the quiet ink tile — sunflower is accent-only. */
 .artwork[data-kind='composition'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-3));
+  color: var(--dsw-alias-label-primary);
 }
 
 .cardContent[data-static='true'] {
@@ -925,18 +935,11 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.artwork[data-kind='client'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
-}
-
-.artwork[data-kind='process'] {
-  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 14%, transparent);
-}
-
+.artwork[data-kind='client'],
+.artwork[data-kind='process'],
 .artwork[data-kind='both'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);
-  color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-3));
+  color: var(--dsw-alias-label-primary);
 }
 
 .cardContent {
@@ -965,7 +968,7 @@
 }
 
 .cardContent:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline: 2px solid var(--dsw-alias-accent-primary);
   outline-offset: -2px;
 }
 
@@ -1068,8 +1071,8 @@
 
 .updateAvailableTag {
   max-width: 6.5rem;
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #2f9b63) 14%, transparent);
-  color: var(--dsw-alias-state-success-primary, #2f9b63);
+  background: color-mix(in srgb, var(--inventory-live) 14%, transparent);
+  color: var(--inventory-live);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1150,7 +1153,7 @@
 }
 
 .statusDot[data-phase='active'] {
-  background: var(--dsw-alias-state-success-primary);
+  background: var(--inventory-live);
 }
 
 .statusDot[data-phase='failed'] {
@@ -1158,7 +1161,7 @@
 }
 
 .statusDot[data-phase='loading'] {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
 }
 
 .configTag {
@@ -1175,8 +1178,8 @@
 }
 
 .configTag[data-enabled='true'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent);
-  color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in srgb, var(--inventory-live) 12%, transparent);
+  color: var(--inventory-live);
 }
 
 .chevron {
@@ -1248,8 +1251,8 @@
   border-radius: var(--dsw-radius-md, 6px);
   padding: 0 5px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
+  color: var(--dsw-alias-accent-primary);
   font-size: 10px;
   line-height: 16px;
   white-space: nowrap;
@@ -1257,8 +1260,8 @@
 }
 
 .card[data-managed='true'] .artwork {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-3));
+  color: var(--dsw-alias-label-primary);
 }
 
 .builtinHint,

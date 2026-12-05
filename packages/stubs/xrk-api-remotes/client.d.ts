@@ -246,6 +246,16 @@ declare module '@xrkseek/xrk-typert-protocol' {
         /** True when the backend heard nothing usable (silence / noise). */
         noSpeech?: boolean
       }>>
+      /**
+       * Composer mic readiness for the current ASR Settings (no clip).
+       * Local needs weights + sherpa; cloud needs a key.
+       */
+      access: () => Promise<RemoteResult<{
+        readonly ready: boolean
+        readonly code: string | null
+        readonly message: string | null
+        readonly engine: string
+      }>>
       /** Local-engine readiness for Settings → Plugins → Voice. */
       inspect: () => Promise<RemoteResult<VoiceLocalInspect>>
       /**

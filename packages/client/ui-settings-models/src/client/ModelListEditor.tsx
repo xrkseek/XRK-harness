@@ -19,14 +19,13 @@ import type { ReactNode } from 'react'
 import type { DiscoveredModelView, IApiClient } from '@xrkseek/xrk-api-remotes/client'
 import { Button, Modal } from '@xrkseek/client-ui-primitives'
 import {
-  CAPACITY_OUTPUT_MARKS,
-  CAPACITY_OUTPUT_MAX,
   CAPACITY_SOFT_SMALL_MARKS,
   CAPACITY_SOFT_SMALL_MAX,
   CapacitySlider,
+  capacityOutputScale,
 } from './CapacitySlider.tsx'
 import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
-import { formatCapacity, parseCapacity } from './DeepSeekModelsEditor.tsx'
+import { formatCapacity, parseCapacity } from './capacity-format.ts'
 import { isApiKeyProbeAuthFailure } from './apiKey.ts'
 import {
   adopt,
@@ -553,8 +552,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
                   ariaLabel={`${t('modelMaxTokens')} ${index + 1}`}
                   text={capacityText(model, index, 'maxTokens')}
                   placeholder={CAPACITY_HINT.maxTokens}
-                  max={CAPACITY_OUTPUT_MAX}
-                  marks={CAPACITY_OUTPUT_MARKS}
+                  {...capacityOutputScale()}
                   disabled={disabled}
                   onTextChange={(text) => { editCapacity(index, 'maxTokens', text) }}
                 />

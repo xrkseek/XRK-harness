@@ -11,35 +11,18 @@ import {
 } from '@xrkseek/client-ui-primitives'
 import { workspaceTitleOf } from '@xrkseek/client-runtime/client'
 import type { ConversationSlotProps } from '../contract/slots.ts'
-import { armBrandCursorEgg } from './brand-cursor-egg.ts'
+import { bindBrandMarkEgg } from './brand-cursor-egg.ts'
 import { HeroCalendar } from './HeroCalendar.tsx'
 import { HeroHitokoto } from './HeroHitokoto.tsx'
+import { useHeroDay } from './use-hero-day.ts'
 import css from './HeroShell.module.css'
 
-/**
- * Brand hover → spin once + arm global petal cursor for 60s (re-hover resets).
- * Unmount does not clear the egg — the timer is process-global for the shell.
- */
-function useBrandCursorEgg(hitboxRef: RefObject<HTMLElement | null>): void {
+/** Brand hover/tap → spin; fine pointers also arm the global petal cursor. */
+function useBrandMarkEgg(hitboxRef: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = hitboxRef.current
     if (el === null) return
-    const onEnter = (): void => {
-      armBrandCursorEgg()
-      el.classList.remove(css.brandEggSpin)
-      // Force reflow so a second hover restarts the spin animation.
-      void el.offsetWidth
-      el.classList.add(css.brandEggSpin)
-    }
-    const onAnimEnd = (): void => {
-      el.classList.remove(css.brandEggSpin)
-    }
-    el.addEventListener('pointerenter', onEnter)
-    el.addEventListener('animationend', onAnimEnd)
-    return () => {
-      el.removeEventListener('pointerenter', onEnter)
-      el.removeEventListener('animationend', onAnimEnd)
-    }
+    return bindBrandMarkEgg(el, css.brandEggSpin)
   }, [hitboxRef])
 }
 
@@ -99,7 +82,7 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 }
 
 /**
- * The soft blue backdrop ellipse (figma 313:14109). Rendered by the hero
+ * Soft sunflower wash ellipse behind the hero input. Rendered by the hero
  * owner (ConversationRoot), not HeroShell, so it can center on the input
  * card; the owner's className supplies all positioning.
  * @param props.className - positioning class from the owner.
@@ -146,13 +129,16 @@ export interface HeroShellProps {
 }
 
 /**
- * Hero stack: logo+slogan → workspace → 一言 → month calendar. Glow stays on the owner.
+ * Hero stack: logo+slogan → workspace → 一言 → month calendar.
+ * Glow stays on the owner.
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
 export function HeroShell({ t, renderSlot, workspace, children }: HeroShellProps) {
   const brandHitboxRef = useRef<HTMLSpanElement>(null)
-  useBrandCursorEgg(brandHitboxRef)
+  useBrandMarkEgg(brandHitboxRef)
+  // One clock for 一言 + calendar so midnight / ?xrkHeroDay= stay aligned.
+  const heroDay = useHeroDay()
   return (
     <div className={css.root}>
       <div className={css.stack}>
@@ -165,8 +151,8 @@ export function HeroShell({ t, renderSlot, workspace, children }: HeroShellProps
           <h1 className={css.headlineText}>{t('hero.headline')}</h1>
         </div>
         {workspace}
-        <HeroHitokoto t={t} />
-        <HeroCalendar t={t} />
+        <HeroHitokoto t={t} now={heroDay} />
+        <HeroCalendar t={t} now={heroDay} />
       </div>
       {children}
     </div>

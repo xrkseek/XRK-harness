@@ -8,10 +8,10 @@
  * - TTS uses the in-process memory stub (local speak); live session unsupported.
  */
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createMemoryVoiceProvider } from "./memory.js";
+import { tryLoadSherpa } from "./sherpa-load.js";
 import {
   VoiceError,
   type VoiceLiveCreateRequest,
@@ -110,42 +110,6 @@ export function inspectSenseVoiceAssets(
   return { ready: missing.length === 0, dataRoot, missing, paths };
 }
 
-interface SherpaRecognizer {
-  createStream(): {
-    acceptWaveform(audio: { samples: Float32Array; sampleRate: number }): void;
-  };
-  setConfig(config: object): void;
-  decode(stream: {
-    acceptWaveform(audio: { samples: Float32Array; sampleRate: number }): void;
-  }): void;
-  getResult(stream: {
-    acceptWaveform(audio: { samples: Float32Array; sampleRate: number }): void;
-  }): { text: string };
-}
-
-function tryLoadSherpa():
-  | { ok: true; OfflineRecognizer: new (config: object) => SherpaRecognizer }
-  | { ok: false; reason: string } {
-  try {
-    const req = createRequire(import.meta.url);
-    const sherpa = req("sherpa-onnx-node") as {
-      OfflineRecognizer: new (config: object) => SherpaRecognizer;
-    };
-    if (typeof sherpa?.OfflineRecognizer !== "function") {
-      return { ok: false, reason: "sherpa-onnx-node OfflineRecognizer missing" };
-    }
-    return { ok: true, OfflineRecognizer: sherpa.OfflineRecognizer };
-  } catch (err) {
-    return {
-      ok: false,
-      reason:
-        err instanceof Error
-          ? err.message
-          : "sherpa-onnx-node is not installed",
-    };
-  }
-}
-
 /**
  * Host-side readiness probe for the Settings card: platform, native binding,
  * assets. It never loads a model — a probe that allocated 228 MB to answer
@@ -209,7 +173,7 @@ export function probeSenseVoiceEngine(
       reason: `Local speech has no build for ${platform}.`,
     }
   }
-  const sherpa = tryLoadSherpa()
+  const sherpa = tryLoadSherpa(env)
   return sherpa.ok
     ? { supported: true, platform, engine: true }
     : { supported: true, platform, engine: false, reason: sherpa.reason }
@@ -288,11 +252,10 @@ export function createSenseVoiceLocalProvider(
           "VOICE_BAD_ARGS",
         );
       }
-      const sherpa = tryLoadSherpa();
+      const sherpa = tryLoadSherpa(env);
       if (!sherpa.ok) {
         throw new VoiceError(
-          `SenseVoice assets are ready but sherpa-onnx-node is unavailable (${sherpa.reason}). ` +
-            "Install sherpa-onnx-node in the Host runtime to enable local STT.",
+          `SenseVoice assets are ready but sherpa-onnx-node is unavailable (${sherpa.reason}).`,
           "VOICE_UNAVAILABLE",
         );
       }
@@ -328,10 +291,8 @@ export function createSenseVoiceLocalProvider(
         };
       } catch (err) {
         if (err instanceof VoiceError) throw err;
-        throw new VoiceError(
-          err instanceof Error ? err.message : String(err),
-          "VOICE_BACKEND",
-        );
+        const detail = err instanceof Error ? err.message : String(err);
+        throw new VoiceError(detail, "VOICE_BACKEND");
       }
     },
     async createLiveSession(
@@ -344,7 +305,7 @@ export function createSenseVoiceLocalProvider(
     },
     liveStatus(): VoiceLiveStatus {
       const assets = inspect();
-      const sherpa = tryLoadSherpa();
+      const sherpa = tryLoadSherpa(env);
       return {
         available: false,
         mode: "none",

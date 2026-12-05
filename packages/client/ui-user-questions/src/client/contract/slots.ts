@@ -139,6 +139,15 @@ export class PendingQuestion {
  */
 export interface QuestionComposerInjected {
   readonly transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
+  /**
+   * Face `voice.access` probe (same as composer mic). Absent / legacy Hosts
+   * skip the early setup paint.
+   */
+  readonly probeVoiceAccess?: () => Promise<{
+    readonly ready: boolean
+    readonly code?: string | null
+    readonly message?: string | null
+  }>
   readonly openVoiceSettings: (() => void) | undefined
   /** Registrant hooks: `useDictation` binds from `hooks.dictation`. */
   readonly hooks: {

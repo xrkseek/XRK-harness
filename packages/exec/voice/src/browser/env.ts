@@ -98,6 +98,15 @@ function errorName(err: unknown): string {
   return "";
 }
 
+/**
+ * True when the failure text means another app / driver holds the mic
+ * (Desktop NotReadableError, Android WavRecorder busy, native bridge copy).
+ */
+export function isMicOccupiedMessage(text: string): boolean {
+  return /already in use|could not be opened|Could not start audio source|NotReadableError|unreadable/i
+    .test(text);
+}
+
 /** Map a `getUserMedia` rejection to a coded `VoiceError` with an actionable hint. */
 export function micError(err: unknown): VoiceError {
   if (err instanceof VoiceError) return err;
@@ -122,6 +131,20 @@ export function micError(err: unknown): VoiceError {
       );
     default: {
       const detail = err instanceof Error ? err.message : String(err);
+      // Android WebView often returns a bare "Permission denied" with no name
+      // when the shell never granted Chromium's mic request.
+      if (/permission denied/i.test(detail)) {
+        return new VoiceError(
+          "microphone permission was denied; grant mic access to continue",
+          "VOICE_BACKEND",
+        );
+      }
+      if (isMicOccupiedMessage(detail)) {
+        return new VoiceError(
+          `microphone is already in use or unreadable${name ? ` (${name})` : ""}`,
+          "VOICE_BACKEND",
+        );
+      }
       return new VoiceError(
         `getUserMedia failed${name ? ` (${name})` : ""}: ${detail}`,
         "VOICE_BACKEND",

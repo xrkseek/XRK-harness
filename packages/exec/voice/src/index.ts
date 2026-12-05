@@ -80,6 +80,12 @@ export {
   type SenseVoiceLocalOptions,
 } from "./sensevoice-local.js";
 export {
+  sherpaPlatformArch,
+  sherpaSearchRoots,
+  tryLoadSherpa,
+  type SherpaLoadResult,
+} from "./sherpa-load.js";
+export {
   createSystemVoiceProvider,
   listSystemVoices,
   type SystemVoice,

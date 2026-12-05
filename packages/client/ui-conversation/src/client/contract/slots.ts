@@ -737,6 +737,16 @@ export interface ComposerBarInjected {
    */
   transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
   /**
+   * Face `voice.access` — whether the Host can dictation-run for current ASR
+   * Settings (no clip). Absent on older Hosts; the mic then learns after the
+   * first failed take.
+   */
+  probeVoiceAccess: (() => Promise<{
+    readonly ready: boolean
+    readonly code?: string | null
+    readonly message?: string | null
+  }>) | undefined
+  /**
    * Open the Settings surface that configures dictation (the Voice card).
    * Absent when the Settings shell is not mounted, in which case the button
    * only reports the Host's reason and cannot send the user anywhere.

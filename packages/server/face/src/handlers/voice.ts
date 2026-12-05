@@ -17,6 +17,7 @@ import {
   SENSEVOICE_TOTAL_BYTES,
   createVoiceAccess,
   inspectSenseVoiceAssets,
+  isVoiceError,
   listEdgeVoices,
   listSystemVoices,
   parseProxy,
@@ -109,10 +110,19 @@ export const voiceTranscribe: FaceHandler = async (runtime, _rpcId, payload) => 
       },
     };
   } catch (err) {
+    const voiceCode =
+      (isVoiceError(err) ? err.code : undefined) ??
+      (typeof err === "object" &&
+      err !== null &&
+      typeof (err as { code?: unknown }).code === "string"
+        ? (err as { code: string }).code
+        : undefined);
+    const code =
+      voiceCode === "VOICE_UNAVAILABLE" ? "voice-unavailable" : "voice-backend";
     return {
       ok: false,
       error: {
-        code: "voice-backend",
+        code,
         message: err instanceof Error ? err.message : String(err),
       },
     };
@@ -129,6 +139,82 @@ export const voiceTranscribe: FaceHandler = async (runtime, _rpcId, payload) => 
 function preparer(): SenseVoicePreparer {
   return senseVoicePreparer({ dataRoot: senseVoiceDataRoot(process.env) });
 }
+
+/**
+ * Face `voice.access` — whether composer dictation can run for the current ASR
+ * Settings (no clip). Local needs weights + sherpa; cloud needs a key.
+ * The mic probes this on mount so a broken Host never looks ready.
+ */
+export const voiceAccess: FaceHandler = async (runtime) => {
+  const ns = runtime.settingsNamespaces.view("asr").value as Record<string, unknown>;
+  if (ns.enabled !== true) {
+    return {
+      ok: true,
+      value: {
+        ready: false,
+        code: "voice-disabled",
+        message: "Speech input is off — turn on Settings → Plugins → ASR.",
+        engine: "off",
+      },
+    };
+  }
+  const baseUrl = trimmed(ns.baseUrl);
+  const key =
+    runtime.credentials.peek("voice.openai")?.trim() ||
+    process.env.XRK_VOICE_OPENAI_KEY?.trim() ||
+    "";
+  const env =
+    key === "" ? undefined : { ...process.env, XRK_VOICE_OPENAI_KEY: key };
+  const access = createVoiceAccess({
+    direction: "asr",
+    engine: trimmed(ns.engine),
+    ...(baseUrl === "" ? {} : { baseUrl }),
+    ...(env === undefined ? {} : { env }),
+  });
+  if (access.service === undefined) {
+    return {
+      ok: true,
+      value: {
+        ready: false,
+        code: "voice-unavailable",
+        message: access.unavailableMessage,
+        engine: access.engine,
+      },
+    };
+  }
+  // Local SenseVoice constructs a Provider before sherpa/weights exist; those
+  // fail only at transcribe. Mirror inspect so the mic learns early.
+  if (access.engine === "local") {
+    const assets = inspectSenseVoiceAssets({ env: process.env });
+    const engine = probeSenseVoiceEngine(process.env);
+    if (!(assets.ready && engine.supported && engine.engine)) {
+      const message = !engine.supported
+        ? (engine.reason ?? "Local speech has no build for this Host.")
+        : !assets.ready
+          ? `SenseVoice local STT is not prepared. Missing [${assets.missing.join(", ")}] under ${assets.dataRoot}.`
+          : (engine.reason
+            ?? "SenseVoice assets are ready but sherpa-onnx-node is unavailable.");
+      return {
+        ok: true,
+        value: {
+          ready: false,
+          code: "voice-unavailable",
+          message,
+          engine: access.engine,
+        },
+      };
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      ready: true,
+      code: null,
+      message: null,
+      engine: access.engine,
+    },
+  };
+};
 
 /**
  * Face `voice.inspect` — what the local engine needs, and what it already has.

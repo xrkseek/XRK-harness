@@ -150,7 +150,7 @@
 }
 
 .badge {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)) 14%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary, var(--dsw-alias-brand-primary)) 14%, transparent);
   color: var(--dsw-alias-label-secondary);
 }
 

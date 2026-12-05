@@ -8,7 +8,7 @@
  * result after a render; these functions answer for themselves.
  */
 import type { DiscoveredModelView } from '@xrkseek/xrk-api-remotes/client'
-import { formatCapacity } from './DeepSeekModelsEditor.tsx'
+import { formatCapacity } from './capacity-format.ts'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
 
 /**

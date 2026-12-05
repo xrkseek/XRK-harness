@@ -2,10 +2,15 @@
  * Mic for the Ask custom answer field — same push-to-talk loop as the
  * composer seat, but pastes into the question draft instead of the editor.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Tooltip } from '@xrkseek/client-ui-primitives'
-import { dictationAvailable, startVoiceCapture, type VoiceCapture } from '@xrkseek/exec-voice/capture'
+import {
+  dictationAvailable,
+  isMicOccupiedMessage,
+  startVoiceCapture,
+  type VoiceCapture,
+} from '@xrkseek/exec-voice/capture'
 import type { QuestionKey } from './locales.ts'
 import css from './QuestionComposer.module.css'
 
@@ -29,10 +34,19 @@ function codeOf(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+function coarsePointer(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+}
+
 export interface AskDictationButtonProps {
   readonly locked: boolean
   readonly dictationOn: boolean
   readonly transcribeVoice: ((audio: string, mimeType: string) => Promise<string>) | undefined
+  readonly probeVoiceAccess?: () => Promise<{
+    readonly ready: boolean
+    readonly code?: string | null
+    readonly message?: string | null
+  }>
   readonly openVoiceSettings: (() => void) | undefined
   readonly paste: (text: string) => void
   readonly t: (key: QuestionKey) => string
@@ -43,7 +57,9 @@ export interface AskDictationButtonProps {
  * @returns mic control, or null when capture / Host ASR cannot run.
  */
 export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
-  const { locked, dictationOn, transcribeVoice, openVoiceSettings, paste, t } = props
+  const {
+    locked, dictationOn, transcribeVoice, probeVoiceAccess, openVoiceSettings, paste, t,
+  } = props
   const [phase, setPhase] = useState<Phase>('idle')
   const [refusal, setRefusal] = useState<Refusal | undefined>(undefined)
   const captureRef = useRef<VoiceCapture | null>(null)
@@ -55,11 +71,30 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
     captureRef.current = null
   }, [])
 
+  useEffect(() => {
+    if (!dictationOn || probeVoiceAccess === undefined || locked) return
+    let cancelled = false
+    void probeVoiceAccess().then((access) => {
+      if (cancelled || !mountedRef.current) return
+      if (access.ready) {
+        setRefusal(undefined)
+        return
+      }
+      const message = access.message?.trim() || t('voice.setup')
+      const actionable =
+        (access.code === VOICE_UNAVAILABLE || access.code === 'voice-disabled' || access.code == null)
+        && openVoiceSettings !== undefined
+      setRefusal({ text: message, actionable })
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [dictationOn, probeVoiceAccess, locked, openVoiceSettings, t])
+
   if (!dictationOn || transcribeVoice === undefined || !dictationAvailable()) return null
 
   const settle = (message: string | undefined, code?: string): void => {
     if (!mountedRef.current) return
-    const actionable = code === VOICE_UNAVAILABLE && openVoiceSettings !== undefined
+    const actionable = (code === VOICE_UNAVAILABLE || code === 'voice-disabled')
+      && openVoiceSettings !== undefined
     setRefusal(message === undefined ? undefined : { text: message, actionable })
     setPhase('idle')
   }
@@ -72,7 +107,7 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
       capture = await startVoiceCapture()
     } catch (error: unknown) {
       settle(messageOf(error), codeOf(error))
-      return
+      settle(isMicOccupiedMessage(raw) ? t('voice.busy') : raw, codeOf(error))
     }
     if (!mountedRef.current) {
       capture.cancel()
@@ -103,7 +138,8 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
       settle(undefined)
     } catch (error: unknown) {
       settle(messageOf(error), codeOf(error))
-    }
+      const raw = messageOf(error)
+      settle(isMicOccupiedMessage(raw) ? t('voice.busy') : raw, codeOf(error))
   }
 
   const press = (): void => {
@@ -117,6 +153,12 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
       return
     }
     void begin()
+  }
+
+  const onMouseDown = (event: MouseEvent<HTMLButtonElement>): void => {
+    if (refusal?.actionable === true || coarsePointer()) {
+      event.preventDefault()
+    }
   }
 
   const usable = !locked
@@ -158,6 +200,7 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
       aria-busy={busy}
       aria-haspopup={needsSetup ? 'dialog' : undefined}
       disabled={off}
+      onMouseDown={onMouseDown}
       onClick={press}
     >
       {icon}
