@@ -1,4 +1,4 @@
-/** Settings → Plugins card for workspace_list / peer / sibling discovery. */
+/** Plugins card for workspace_list / peer / sibling discovery. */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { ChoiceField, ValueField } from './fields.tsx'

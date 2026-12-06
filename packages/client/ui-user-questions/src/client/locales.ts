@@ -16,7 +16,7 @@ export const zh = {
   'voice.transcribing': '正在转写…',
   'voice.empty': '没听到内容，请再说一次',
   'voice.busy': '麦克风正被其他应用占用，请关掉后再试',
-  'voice.setup': '语音未就绪 —— 点开设置准备',
+  'voice.setup': '语音未就绪 —— 打开「插件 → 语音输入」',
   'action.skip': '跳过本题',
   'action.next': '下一题',
   'plan.header': '计划待审',

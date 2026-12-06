@@ -18,7 +18,7 @@ export const CURATED_MEMORY_PROMPT_TEXT =
   + "Tool: `action` add|replace|remove|list or non-empty `operations`; `target` memory|user. "
   + "Writes hit disk immediately; when the files change this turn, a live "
   + "`<external_curated_memory>` fragment refreshes the window (prefer it over the freeze). "
-  + "Present only while Settings → Plugins → Curated memory is on (not Mnemon, not AGENTS.md).";
+  + "Present only while Plugins → Curated memory is on (not Mnemon, not AGENTS.md).";
 
 const ACTIONS = ["add", "replace", "remove", "list"] as const;
 

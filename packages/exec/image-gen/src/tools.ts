@@ -47,7 +47,7 @@ export function imageGenUnavailableMessage(
         : "";
   if (!flag) {
     return (
-      "Error: image generation is not enabled. Use Settings → Plugins → Image gen " +
+      "Error: image generation is not enabled. Use Plugins → Image gen " +
       "(openai / fal / xai / openrouter / deepinfra / krea / meta-ai), or set XRK_IMAGE_GEN=memory (CI/demo) " +
       "/=1|openai|fal|xai|openrouter|deepinfra|krea|meta-ai with the matching key. See docs/image-gen.md."
     );

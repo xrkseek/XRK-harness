@@ -22,7 +22,7 @@ export function videoAnalyzeUnavailableMessage(
         : "";
   if (!flag) {
     return (
-      "Error: video analysis is not enabled. Use Settings → Plugins → Video analyze, or set " +
+      "Error: video analysis is not enabled. Use Plugins → Video analyze, or set " +
       "XRK_VIDEO_ANALYZE=memory (CI/demo) / XRK_VIDEO_ANALYZE=1 with OPENAI_API_KEY / " +
       "XRK_VIDEO_ANALYZE_OPENAI_KEY. Needs a video-capable multimodal model (e.g. Gemini). " +
       "See docs/video-analyze.md. Not for browser pages — use browser_vision."

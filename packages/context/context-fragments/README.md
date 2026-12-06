@@ -10,7 +10,7 @@ Pluggable context-fragment pipeline (Codex-shaped). Layered **apart** from durab
 
 Default providers are pluggable (`createStaticAdditionalContextProvider`,
 `createRecapFragment`). Chat UI hides durable `additional_context` rows.
-Tool pre-review lives on **auto-review** (Settings → Plugins → Advanced):
+Tool pre-review lives on **auto-review** (Plugins → Advanced):
 classifier tiers heuristic | http | session-llm; session **Auto** = no sandbox +
 per-call review — not chat fragment spam.
 

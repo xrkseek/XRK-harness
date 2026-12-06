@@ -104,7 +104,7 @@ This directory is the XRK **first-party** Host-side community adapter (`@xrkseek
 
 ### 插件面板 Face / Plugin panel Face
 
-真源 / Source：`packages/server/face/src/handlers/cordis-stub.ts`（产品壳 Settings → Plugins 面板）。
+真源 / Source：`packages/server/face/src/handlers/cordis-stub.ts`（产品壳 Plugins 面板）。
 
 | Face 方法 / Method | dsh-compat 落点 / Landing |
 |------|----------|

@@ -4,8 +4,7 @@
  * Overview rail can own the ball — same Face / look cache as 概况.
  *
  * Empty hero and active chats share one seat: always the composer floor
- * (never a title-row / phone-chrome header ball). Wide and narrow are
- * ball-only (no status chip); click bounces.
+ * (never top-bar / phone-chrome). Ball-only (no status chip); click bounces.
  */
 import {
   useEffect,
@@ -42,15 +41,6 @@ import css from './PresenceDock.module.css'
 
 const NOOP_SUBSCRIBE = (_listener: () => void): (() => void) => () => {}
 
-/** @deprecated Composer floor no longer collapses by viewport; kept for tests. */
-export const PRESENCE_ICON_ONLY_ENTER = 960
-/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
-export const PRESENCE_ICON_ONLY_EXPAND = 1008
-/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
-export const PRESENCE_HEADER_ICON_ONLY_ENTER = 720
-/** @deprecated See {@link PRESENCE_ICON_ONLY_ENTER}. */
-export const PRESENCE_HEADER_ICON_ONLY_EXPAND = 780
-
 export { PRESENCE_DOCK_ENTER_MS, PRESENCE_DOCK_EXIT_MS } from './presence-handoff.ts'
 
 /** Injected by ui-plan: session presence cues from the conversation timeline. */
@@ -59,11 +49,6 @@ export interface PresenceDockInjected {
     getSnapshot: () => PresenceSessionCues
     subscribe: (listener: () => void) => () => void
   }
-  /**
-   * @deprecated Header ball no longer opens Overview (bounce only). Kept so
-   * older inject faces stay type-compatible.
-   */
-  openPreview?: () => void
 }
 
 export type PresenceDockProps =

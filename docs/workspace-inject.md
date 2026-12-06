@@ -82,7 +82,7 @@ Digest last-wins：未变 → 不新开行；已变 → **再追加**一行（ca
 
 Face 聊天将非 `user` source 渲染为折叠的**上下文注入**行；Trajectory 按 producer 列出。
 
-预算：字符上限（默认 32k，**设置 → 插件 → 插件配置 → 工作区注入** 的 `injectMaxChars`，或 Settings `workspace-inject.injectMaxChars`）→ durable inject 上的 `source.budgetTruncations[]`（会话可见）。
+预算：字符上限（默认 32k，**侧栏「插件」 → 插件配置 → 工作区注入** 的 `injectMaxChars`，或 Settings `workspace-inject.injectMaxChars`）→ durable inject 上的 `source.budgetTruncations[]`（会话可见）。
 
 `workspace.previewInject` 仍返回 markdown `blocks`（含 skill 卡片）仅供 UI 预览 — **不**拷进 system。
 
@@ -256,7 +256,7 @@ Tool figures are synthetic schema sizes for typical deferred surfaces, not a liv
 
 Face chat renders non-`user` sources as folded **context inject** rows; Trajectory lists them by producer.
 
-Budget: character cap (default 32k; **Settings → Plugins → Plugin configuration → Workspace inject** `injectMaxChars`, or Settings `workspace-inject.injectMaxChars`) → `source.budgetTruncations[]` on the durable inject (session-visible).
+Budget: character cap (default 32k; **Plugins → Plugin configuration → Workspace inject** `injectMaxChars`, or Settings `workspace-inject.injectMaxChars`) → `source.budgetTruncations[]` on the durable inject (session-visible).
 
 `workspace.previewInject` still returns markdown `blocks` (including skill cards) for UI preview only — **not** copied into system.
 

@@ -32,7 +32,7 @@
 }
 ```
 
-Settings → 插件列表会提示同进程全权。细节见 [security-checklist.md](./security-checklist.md)。
+Plugins列表会提示同进程全权。细节见 [security-checklist.md](./security-checklist.md)。
 
 本仓只 discover **`kind: cordis` 进程包**、不自动 `apply`（写它请放 extensions/）。装 **社区 client / `host.mjs` 包**见 [community-plugins.md](./community-plugins.md) · [plugin-loader.md](./plugin-loader.md)。
 
@@ -105,7 +105,7 @@ xrkh plugin add ./extensions/example-tools
 | 类别 | 落点 | 是否进主仓 git / pnpm workspace |
 |------|------|--------------------------------|
 | **金样 / 内置适配** | `extensions/example-tools` · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat` | **是**（`.gitignore` / `pnpm-workspace` 白名单） |
-| **第一方原生产品插件** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | 源码可在 `extensions/`；经 **设置 → 插件** / `xrkh plugin add` 装到 `~/.xrk/plugins`；清单见 [client-plugin-development.md](./client-plugin-development.md) |
+| **第一方原生产品插件** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | 源码可在 `extensions/`；经 **侧栏「插件」** / `xrkh plugin add` 装到 `~/.xrk/plugins`；清单见 [client-plugin-development.md](./client-plugin-development.md) |
 | **第三方 / 本地工作树** | `extensions/<plugin-id>/`（对标 AGT 本地 Core） | **默认忽略**；联调产物不提交进主仓 |
 | **用户全局安装** | `~/.xrk/plugins`（`xrkh plugin add`） | 不在源码仓内 |
 
@@ -280,7 +280,7 @@ Full Host reload still uses **`restart`** (pid lock). `--force` only stops recog
 | Kind | Location | In main-repo git / pnpm workspace? |
 |------|----------|-------------------------------------|
 | **Samples / built-in adapter** | `extensions/example-tools` · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat` | **Yes** (`.gitignore` / `pnpm-workspace` whitelist) |
-| **First-party native product plugins** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | Source may live under `extensions/`; install via **Settings → Plugins** / `xrkh plugin add` into `~/.xrk/plugins`; inventory in [client-plugin-development.md](./client-plugin-development.md) |
+| **First-party native product plugins** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | Source may live under `extensions/`; install via **Plugins** / `xrkh plugin add` into `~/.xrk/plugins`; inventory in [client-plugin-development.md](./client-plugin-development.md) |
 | **Third-party / local working tree** | `extensions/<plugin-id>/` (AGT-style local Core) | **Ignored by default**; OK for local smoke tests, do not commit into the main repo |
 | **User global install** | `~/.xrk/plugins` (`xrkh plugin add`) | Outside the monorepo |
 

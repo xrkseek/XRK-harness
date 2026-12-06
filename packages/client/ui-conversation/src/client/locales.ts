@@ -36,7 +36,7 @@ export const zh = {
   'input.voice.transcribing': '正在转写…',
   'input.voice.empty': '没听到内容，请再说一次',
   'input.voice.busy': '麦克风正被其他应用占用，请关掉后再试',
-  'input.voice.setup': '语音未就绪 —— 点开设置准备',
+  'input.voice.setup': '语音未就绪 —— 打开「插件 → 语音输入」',
   'input.send': '发送消息',
   'input.send.queue': '排队（本轮后）',
   'input.send.steer': '插队（当前工具步后）',

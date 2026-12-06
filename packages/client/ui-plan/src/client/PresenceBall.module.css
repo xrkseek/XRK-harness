@@ -201,7 +201,7 @@
   }
 }
 
-/* Collapsed Overview / header dock chip: glanceable ball + mood. */
+/* Collapsed Overview Status chip: glanceable ball + mood. */
 .root[data-compact] {
   box-sizing: border-box;
   flex-direction: row;
@@ -299,32 +299,6 @@
   width: 14px;
   height: 14px;
   border-width: 1.5px;
-}
-
-/* Session header dock: taller chip (bounce runway); ball stage stays 34px.
- * Parent seat is out-of-flow so titleRow neighbors keep their own height. */
-.root[data-compact][data-density='header'] {
-  height: 48px;
-  gap: 8px;
-  padding: 4px 12px 4px 4px;
-  border-radius: var(--dsw-radius-lg, 10px);
-}
-
-.root[data-compact][data-density='header'] .stage {
-  width: 34px;
-  height: 34px;
-  border-radius: var(--dsw-radius-control, 8px);
-  /* Give the SVG a little air so bounce does not clip the chip edge. */
-  overflow: visible;
-}
-
-.root[data-compact][data-density='header'] .mount {
-  width: calc(96% * var(--ball-size, 1));
-  height: calc(96% * var(--ball-size, 1));
-}
-
-.root[data-compact][data-density='header'] .meta {
-  gap: 1px;
 }
 
 /*
@@ -564,27 +538,6 @@
   }
 }
 
-.root[data-compact][data-density='header'] .emotion {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.root[data-compact][data-density='header'] .tips {
-  font-size: 10px;
-  line-height: 1.25;
-}
-
-.root[data-compact][data-density='header'] .error {
-  font-size: 9px;
-  padding: 2px;
-}
-
-.root[data-compact][data-density='header'] .spinner {
-  width: 12px;
-  height: 12px;
-}
-
 .role {
   font-size: 11px;
   font-weight: 600;
@@ -670,42 +623,6 @@
   /* Collapsed chip: round stage so it still reads as the presence ball. */
   .root[data-compact] .stage {
     border-radius: 50%;
-  }
-
-  /* Header dock on phone: contact chip — ball + mood (+ tip/sideline). */
-  .root[data-compact][data-density='header'] {
-    width: 100%;
-    height: 40px;
-    gap: 6px;
-    padding: 2px 8px 2px 2px;
-    border-radius: var(--dsw-radius-lg, 10px);
-    justify-content: flex-start;
-  }
-
-  .root[data-compact][data-density='header'] .stage {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    overflow: hidden;
-    flex: none;
-  }
-
-  .root[data-compact][data-density='header'] .meta {
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 0;
-  }
-
-  .root[data-compact][data-density='header'] .emotion {
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1.15;
-  }
-
-  .root[data-compact][data-density='header'] .tips {
-    font-size: 9px;
-    line-height: 1.2;
   }
 }
 

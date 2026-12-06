@@ -447,7 +447,7 @@ export interface HarnessCompositionOptions {
   /**
    * Register `memory` (curated MEMORY.md / USER.md). Default: on.
    * `false` skips. Pass a `CuratedMemoryStore` to inject (tests).
-   * Host Settings → Plugins → Curated memory (or `XRK_CURATED_MEMORY=0`)
+   * Host Plugins → Curated memory (or `XRK_CURATED_MEMORY=0`)
    * can disable. The system-prompt block is frozen when this composition is created.
    * Tool writes update disk only. Not the Mnemon document library.
    */

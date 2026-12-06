@@ -6,7 +6,7 @@ export const zh = {
   lead: '本工作区的定时 Agent 任务。触发时会在本区「定时任务」主线下开新会话（不会掉进未分组）。创建用会话里的 cronjob；总开关在插件配置 · Cron。',
   loading: '正在读取任务…',
   error: '暂时无法读取任务。',
-  errorHint: '任务目录只在 Host 运行 Cron ticker 时可用（Settings → Plugins → Cron 总开关）。',
+  errorHint: '任务目录只在 Host 运行 Cron ticker 时可用（侧栏「插件」→ Cron 总开关）。',
   retry: '重试',
   refresh: '刷新',
   empty: '暂无定时任务。可在会话里用 cronjob 工具创建。',

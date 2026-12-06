@@ -34,7 +34,7 @@ export interface ScheduleSettingsTabInjected {
 }
 
 /**
- * Props for Settings Plugins tab or conversation.view — locale + inject only.
+ * Props for Plugins tab or conversation.view — locale + inject only.
  * Slot runtime kit is unused by this presentational directory.
  */
 export type ScheduleSettingsTabProps =

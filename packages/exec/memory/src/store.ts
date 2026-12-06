@@ -144,7 +144,7 @@ export interface CreateCuratedMemoryStoreOptions {
   /** Override the memories directory (tests). Default `{XRK_HOME}/memories`. */
   readonly dir?: string;
   readonly env?: NodeJS.ProcessEnv;
-  /** Per-file char caps (Settings → Plugins → Curated memory). */
+  /** Per-file char caps (Plugins → Curated memory). */
   readonly limits?: CuratedMemoryLimits;
 }
 

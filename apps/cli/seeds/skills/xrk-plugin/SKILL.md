@@ -15,7 +15,7 @@ description: >-
 
 ## 一、先选形态
 
-给模型一个新**外部能力**，默认走 **设置 → 插件 → MCP**（见 `xrk-capability-attach`）。进程插件只在「必须落在本机目录、不值得起 MCP 进程」时才用。
+给模型一个新**外部能力**，默认走 **侧栏「插件」→ MCP**（见 `xrk-capability-attach`）。进程插件只在「必须落在本机目录、不值得起 MCP 进程」时才用。
 
 | 用户要什么 | 选 | 去哪 |
 |---|---|---|
@@ -25,7 +25,7 @@ description: >-
 | 斜杠命令 | `kind: commands` 或用户 recipes | 本文 §二 · 金样 `example-commands` |
 | 策略 / 钩子 / LLM brand / 通道 | `policy` · `hooks` · `llm` · `channel` | 金样 `example-policy` 等；教科书插件开发表 |
 | **改壳 UI / 输入框 / 主题** | **原生 `xrk.client`**（**不是** tools） | 教科书 **Client 插件开发** · 金样 `example-composer-action` / `example-theme-tokens` |
-| 装第一方原生（侧栏 / 手机桥 / 向日葵） | **设置 → 插件** 或 `xrkh plugin add` | Client 插件开发「第一方原生产品插件」 |
+| 装第一方原生（侧栏 / 手机桥 / 向日葵） | **侧栏「插件」** 或 `xrkh plugin add` | Client 插件开发「第一方原生产品插件」 |
 | 装别人写好的社区壳包 | `xrkh plugin add <npm>` | 社区插件文档（可选兼容器；非写插件前置） |
 
 三条判据，命中即定：

@@ -8,7 +8,7 @@
 xrkh plugin add ./extensions/example-shell-pet
 ```
 
-Settings → 插件 → **重载**。
+Plugins → **重载**。
 
 ---
 
@@ -22,4 +22,4 @@ Registers a demo chip on `conversation.session.header.utilities`. The host lifts
 xrkh plugin add ./extensions/example-shell-pet
 ```
 
-Settings → Plugins → **Reload**.
+Plugins → **Reload**.

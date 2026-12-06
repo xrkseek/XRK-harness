@@ -14,7 +14,7 @@
 | API 密钥 | **设置 → 凭据**（日常使用经设置页配置；无需先 export env） |
 | 默认权限档 | **设置 → 权限**；会话 Access 芯片 / `/permission` |
 | Git 共同作者 · 命令行 xrkh | **设置 → 通用**（`git-attribution` 热生效；xrkh PATH 默认关）；远程工作区请挂 MCP |
-| MCP · 网页搜索 · 终端 · Agent 循环 · 工作区注入 | **设置 → 插件 → 插件配置** |
+| MCP · 网页搜索 · 终端 · Agent 循环 · 工作区注入 | **侧栏「插件」 → 插件配置** |
 | 打开 yaml | 设置页「打开配置文件」→ `{XRK_HOME}/settings.yaml`（常用 `~/.xrk/settings.yaml`） |
 
 Agent 循环卡：软请求预算 · keep/buffer · **压缩策略** · 自动续写 · 工具结果 spill。终端卡：超时 · 单流输出上限。工作区注入卡：rules/skills 字符预算。
@@ -52,7 +52,7 @@ Agent 循环卡：软请求预算 · keep/buffer · **压缩策略** · 自动�
 | `~/.xrk/workspaces.json` | 侧栏工作区列表 | 否 |
 | `~/.xrk/host-settings.json` | Face MCP desired；文件真源时可热挂载（须无 BOM UTF-8 JSON） | 否 |
 | `~/.xrk/session-models.json` | 会话级 `/model` 选择；Host 重启回灌 | 否 |
-| `~/.xrk/cron/jobs.json` | Cron 任务目录（Settings → Plugins → Cron 总开关） | 否 |
+| `~/.xrk/cron/jobs.json` | Cron 任务目录（Plugins → Cron 总开关） | 否 |
 | `~/.xrk/cron/executions.jsonl` | Cron 跑史账本（≤1000；`cronjob` action=`runs`） | 否 |
 | `~/.xrk/mcp-tokens/<server>.json` | `xrkh mcp login` / Settings MCP 卡 OAuth 的设备码令牌（access/refresh/到期）；尽量 0600 | 否（明文，仅本机权限保护） |
 | `{workspace}/.xrk/skills/` · `recipes/` | 可选项目 inject；skills 也从 `.claude` / `.cursor` 等导入 | 否 |
@@ -96,7 +96,7 @@ Path jail：`exec-fs` `resolveWithinRoot`（[security-checklist.md](./security-c
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`：手机 guest 单写者捷径——短等后强制清一次残留锁。Desktop / 多 Host **勿开** | 手机壳注入 |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`：包装 SessionStore，挂 core-session / core-agent-loop 包自有 invariant 伴侣；关系违规抛 `InvariantError` 并阻止 append | 默认关（可选诊断） |
 | `XRK_A2A_AGENTS` | A2A 对等体 JSON：`{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`；亦可 `{XRK_HOME}/a2a_agents.json` | 出站 `extensions/a2a` |
-| `XRK_A2A_INBOUND` | `1` / `true`：启用入站 Agent Card + `POST /a2a` `message/send`（Face 会话注入）。非空为 CI 旁路（`0` 强制关）。产品路径：Settings → Plugins → **A2A 入站**（`a2a-inbound`） | 默认关 |
+| `XRK_A2A_INBOUND` | `1` / `true`：启用入站 Agent Card + `POST /a2a` `message/send`（Face 会话注入）。非空为 CI 旁路（`0` 强制关）。产品路径：Plugins → **A2A 入站**（`a2a-inbound`） | 默认关 |
 | `XRK_A2A_INBOUND_SESSION` | 入站钉死到该 Face `sessionId`；未设则读 Settings `a2a-inbound.sessionId`，再否则 `a2a-<contextId>` | 可选 |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | 等待助手正文上限（默认 120000，最小 1000，硬顶 600000）；Settings `a2a-inbound.timeoutMs`（`0`=默认） | 可选 |
 | `XRK_A2A_MAX_PINGPONG_TURNS` | 每 `context_id` 环路上限（默认 5，硬顶 20） | 防乒乓 |
@@ -189,7 +189,7 @@ Preset 选型：[profiles.md](./profiles.md)。
 | 变量 | 含义 |
 |------|------|
 | `XRK_POLICY_FILE` | policy ruleset（JSON / YAML / TOML；tool / provider / mcp …） |
-| `XRK_MCP_SERVERS` | 可选；非空则赢过文件（CI）。产品路径用 Settings → Plugins → MCP |
+| `XRK_MCP_SERVERS` | 可选；非空则赢过文件（CI）。产品路径用 Plugins → MCP |
 | `XRK_MCP_ALLOW` | 可选；强制 allow（CI/无头）。产品路径用 MCP 卡片头总开关 |
 | `XRK_MCP_OAUTH_URL` · `XRK_MCP_OAUTH_CLIENT_ID` | `xrkh mcp login` 的目标 URL 与 OAuth client id（`--url` / `--client-id` 优先） |
 | `XRK_MCP_OAUTH_DEVICE_AUTHORIZATION_URL` · `XRK_MCP_OAUTH_TOKEN_URL` | 显式设备码端点；**两者齐备**才跳过发现 |
@@ -201,7 +201,7 @@ Preset 选型：[profiles.md](./profiles.md)。
 
 - `mcp.connect` 默认 deny；产品路径下 MCP 卡片头总开关（`allowConnect`）默认开（可关），或 `XRK_MCP_ALLOW`；`servers[].enabled === false` 跳过该台
 - env/config **空**时读 `~/.xrk/host-settings.json`（`servers` + `allowConnect`），Face mutate 后 **热挂载**；单台开关亦可经插件列表 / `setFaceMcpServerEnabled`
-- HTTP MCP 的 `Authorization` 只来自 `xrkh mcp login` 或 Settings → Plugins → MCP 经 Face `mcp.oauth.*` 写入 `<token-dir>/<server>.json` 的令牌（tmp+rename 原子写 · 尽量 0600 · 到期前 60s 自动 refresh）；未登录则匿名连接，包内不猜端点
+- HTTP MCP 的 `Authorization` 只来自 `xrkh mcp login` 或 Plugins → MCP 经 Face `mcp.oauth.*` 写入 `<token-dir>/<server>.json` 的令牌（tmp+rename 原子写 · 尽量 0600 · 到期前 60s 自动 refresh）；未登录则匿名连接，包内不猜端点
 - 端点未知时按 RFC 9728（`/.well-known/oauth-protected-resource`）→ RFC 8414 / OIDC authorization-server metadata 发现；显式 flag / env **永远**赢过发现，`--no-discovery` 可关闭
 - 令牌是明文本机密钥：不进 `mcp.servers.env`、不进 session log、不入库
 
@@ -213,13 +213,13 @@ Preset 选型：[profiles.md](./profiles.md)。
 |------|------|
 | `XRK_TAVILY_API_KEY` / `XRK_BRAVE_SEARCH_API_KEY` | 可选 env；产品路径用 Credentials |
 | `XRK_PARALLEL_FREE_MCP_URL` | 可选 Parallel 免费 MCP URL（默认 `https://search.parallel.ai/mcp`） |
-| `XRK_WEB_SEARCH_PROVIDER` | 可选钉死提供方；产品路径用 Settings → Plugins → Web search |
-| `XRK_BROWSER_CDP_URL` | CI 旁路 Settings：Chrome DevTools 地址（`http://host:9222` 或 `ws://…/devtools/browser/…`）— 产品路径用 Settings → Plugins → Browser；默认 `agent-browser`；HTTP 快照为可选 |
+| `XRK_WEB_SEARCH_PROVIDER` | 可选钉死提供方；产品路径用 Plugins → Web search |
+| `XRK_BROWSER_CDP_URL` | CI 旁路 Settings：Chrome DevTools 地址（`http://host:9222` 或 `ws://…/devtools/browser/…`）— 产品路径用 Plugins → Browser；默认 `agent-browser`；HTTP 快照为可选 |
 | `XRK_AGENT_BROWSER` | 覆盖 `agent-browser` 可执行文件路径（Desktop 默认用 Host `node_modules`） |
 | `XRK_AGENT_DESKTOP` | 覆盖 `agent-desktop` 可执行文件路径（Desktop 默认用 Host `node_modules`） |
 | `XRK_WEB_SEARCH_REGION` | 可选 DuckDuckGo `kl`；产品路径用 Web search → region |
 | `XRK_LSP_COMMAND` / `XRK_LSP_ARGS` | `lsp` stdio 语言服务器 |
-| `XRK_SANDBOX_BACKEND` | CI 旁路 Settings：`workspace`（默认）· `docker` · `bwrap` · `windows` — 产品路径用 Settings → Plugins → Sandbox；见 [sandbox.md](./sandbox.md) |
+| `XRK_SANDBOX_BACKEND` | CI 旁路 Settings：`workspace`（默认）· `docker` · `bwrap` · `windows` — 产品路径用 Plugins → Sandbox；见 [sandbox.md](./sandbox.md) |
 | `XRK_SANDBOX_BWRAP_BIN` | bubblewrap 二进制（默认 `bwrap`） |
 | `XRK_SANDBOX_BWRAP_MODE` | `workspace-write`（默认）· `read-only` |
 | `XRK_SANDBOX_BWRAP_NETWORK` | `none`（默认，禁网）· `bridge` / `on` |
@@ -229,34 +229,34 @@ Preset 选型：[profiles.md](./profiles.md)。
 | `XRK_WEB_FETCH_ALLOWLIST` | 可选 `web_fetch` 出站主机 allowlist（逗号分隔；空=开放仍拦私网）；审计环见 [web-tools](./web-tools.md) |
 | `XRK_SANDBOX_WINDOWS_MODE` | `workspace-write`（默认）· `read-only` · `danger-full-access` |
 | `XRK_SANDBOX_WINDOWS_NETWORK` | `none`（默认）或 `bridge` / `on` |
-| `XRK_COMPUTER_USE` | CI 旁路 Settings：`agent-desktop` · `uia` · `memory` · `background` · `off`；裸 `1`/`true`/`on` 仅软开启（有 Settings 模式则跟 Settings）。**产品路径用 Settings → Plugins → Computer use**，不要写进用户环境变量；见 [computer-use.md](./computer-use.md) |
+| `XRK_COMPUTER_USE` | CI 旁路 Settings：`agent-desktop` · `uia` · `memory` · `background` · `off`；裸 `1`/`true`/`on` 仅软开启（有 Settings 模式则跟 Settings）。**产品路径用 Plugins → Computer use**，不要写进用户环境变量；见 [computer-use.md](./computer-use.md) |
 | `XRK_COMPUTER_USE_BACKGROUND` | Background 助手路径（也可用 Credentials 槽；`mode=background` 时需要） |
-| `XRK_CURATED_MEMORY` | CI 旁路 Settings：`0` 强制关 · 非空其它强制开 — 产品路径用 Settings → Plugins → 策展记忆；见 [curated-memory.md](./curated-memory.md) |
+| `XRK_CURATED_MEMORY` | CI 旁路 Settings：`0` 强制关 · 非空其它强制开 — 产品路径用 Plugins → 策展记忆；见 [curated-memory.md](./curated-memory.md) |
 | `XRK_CURATED_MEMORY_PHASE2` | CI 旁路：`1` / `true` 强制开 Phase2 LLM 巩固（产品路径用 Settings `curated-memory.phase2Llm`） |
-| `XRK_CRON` | CI 旁路 Settings：`0` 强制关 · 非空其它强制开 — 产品路径用 Settings → Plugins → Cron；见 [cron.md](./cron.md) |
-| `XRK_ACP_AGENT` | CI 旁路 Settings：`subagent.runtime=acp` spawn 命令（如 `xrkh acp`）— 产品路径用 Settings → Plugins → 外部 Agent；见 [external-agent.md](./external-agent.md) |
+| `XRK_CRON` | CI 旁路 Settings：`0` 强制关 · 非空其它强制开 — 产品路径用 Plugins → Cron；见 [cron.md](./cron.md) |
+| `XRK_ACP_AGENT` | CI 旁路 Settings：`subagent.runtime=acp` spawn 命令（如 `xrkh acp`）— 产品路径用 Plugins → 外部 Agent；见 [external-agent.md](./external-agent.md) |
 | `XRK_CODEX_APP_SERVER` | CI 旁路 Settings：`runtime=app-server` 命令；默认 `codex app-server` |
 | `XRK_CLAUDE_CODE` | CI 旁路 Settings：`runtime=claude-code` 命令；默认 `claude`（加 `-p`） |
-| `XRK_VOICE` | CI 旁路 Settings：`memory` 或 `1`（+ OpenAI key）— 产品路径用 Settings → Plugins → Voice；见 [voice.md](./voice.md) |
+| `XRK_VOICE` | CI 旁路 Settings：`memory` 或 `1`（+ OpenAI key）— 产品路径用 Plugins → Voice；见 [voice.md](./voice.md) |
 | `XRK_VOICE_OPENAI_KEY` / `OPENAI_API_KEY` | Voice openai 模式密钥（也可用 Credentials 槽） |
 | `XRK_VOICE_BASE_URL` | 可选兼容端点（也可用 Settings `baseUrl`；默认 `https://api.openai.com/v1`） |
-| `XRK_IMAGE_GEN` | CI 旁路 Settings：`memory` 或 `1`/`openai`/`fal`/`xai`（+ 对应密钥）— 产品路径用 Settings → Plugins → Image gen；见 [image-gen.md](./image-gen.md) |
+| `XRK_IMAGE_GEN` | CI 旁路 Settings：`memory` 或 `1`/`openai`/`fal`/`xai`（+ 对应密钥）— 产品路径用 Plugins → Image gen；见 [image-gen.md](./image-gen.md) |
 | `XRK_IMAGE_GEN_OPENAI_KEY` / `OPENAI_API_KEY` | Image-gen openai 模式密钥（也可用 Credentials 槽） |
 | `XRK_IMAGE_GEN_FAL_KEY` / `FAL_KEY` | Image-gen fal 模式密钥 |
 | `XRK_IMAGE_GEN_XAI_KEY` / `XAI_API_KEY` | Image-gen xai 模式密钥 |
 | `XRK_IMAGE_GEN_BASE_URL` | 可选兼容端点（也可用 Settings） |
 | `XRK_IMAGE_GEN_MODEL` | 可选模型（也可用 Settings；默认按模式：`dall-e-3` / FAL endpoint / `grok-imagine-image`） |
-| `XRK_VIDEO_GEN` | CI 旁路 Settings：`memory` 或 `1`/`openai`/`fal`/`xai`（+ 对应密钥）— 产品路径用 Settings → Plugins → Video gen；见 [video-gen.md](./video-gen.md) |
+| `XRK_VIDEO_GEN` | CI 旁路 Settings：`memory` 或 `1`/`openai`/`fal`/`xai`（+ 对应密钥）— 产品路径用 Plugins → Video gen；见 [video-gen.md](./video-gen.md) |
 | `XRK_VIDEO_GEN_OPENAI_KEY` / `OPENAI_API_KEY` | Video-gen openai 模式密钥（也可用 Credentials 槽） |
 | `XRK_VIDEO_GEN_FAL_KEY` / `FAL_KEY` | Video-gen fal 模式密钥 |
 | `XRK_VIDEO_GEN_XAI_KEY` / `XAI_API_KEY` | Video-gen xai 模式密钥 |
 | `XRK_VIDEO_GEN_BASE_URL` | 可选兼容端点（也可用 Settings） |
 | `XRK_VIDEO_GEN_MODEL` | 可选模型 / FAL family（也可用 Settings；默认 `sora-2` / `pixverse-v6` / `grok-imagine-video`） |
-| `XRK_VIDEO_ANALYZE` | CI 旁路 Settings：`memory` 或 `1`（+ OpenAI key）— 产品路径用 Settings → Plugins → Video analyze；见 [video-analyze.md](./video-analyze.md) |
+| `XRK_VIDEO_ANALYZE` | CI 旁路 Settings：`memory` 或 `1`（+ OpenAI key）— 产品路径用 Plugins → Video analyze；见 [video-analyze.md](./video-analyze.md) |
 | `XRK_VIDEO_ANALYZE_OPENAI_KEY` / `OPENAI_API_KEY` | Video-analyze openai 模式密钥（也可用 Credentials 槽） |
 | `XRK_VIDEO_ANALYZE_BASE_URL` | 可选兼容 chat 端点（须接受 `video_url`；也可用 Settings） |
 | `XRK_VIDEO_ANALYZE_MODEL` | 可选视频能力模型（也可用 Settings；默认 `gemini-2.0-flash`） |
-| `XRK_TELEMETRY` | CI 旁路 Settings：`0` 关闭 · `memory` · `1`/`otlp`（需 endpoint）— 产品路径用 Settings → Plugins → Session telemetry；见 [session-telemetry.md](./session-telemetry.md) |
+| `XRK_TELEMETRY` | CI 旁路 Settings：`0` 关闭 · `memory` · `1`/`otlp`（需 endpoint）— 产品路径用 Plugins → Session telemetry；见 [session-telemetry.md](./session-telemetry.md) |
 | `XRK_TELEMETRY_OTLP_ENDPOINT` | OTLP logs URL（优先于标准 OTEL_*） |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | 标准 OTel 端点；可单独作 opt-in |
 | `OTEL_EXPORTER_OTLP_HEADERS` | 可选 `k=v,k2=v2` |
@@ -269,11 +269,11 @@ Preset 选型：[profiles.md](./profiles.md)。
 
 ## Plugins 设置（端到端）
 
-壳内路径：**设置 → 插件 → 插件配置**（不是「会话导入」）。展开 **MCP 服务器** · **网页搜索** · **Browser**（`browser`）· **Voice** · **图像生成**（`image-gen`，文生 + 图生/参考编辑）· **视频生成**（`video-gen`，文生/图生/catalog）· **视频理解**（`video-analyze`，整段多模态；与 `browser_vision` 分界）· **策展记忆**（`curated-memory`）· **外部 Agent**（`external-agent`）· **终端**（`bash`）· **Agent 循环**（`agent-loop`）· **工作区注入**（`workspace-inject`）· **沙箱**（`sandbox`）· **Computer use**（`computer-use`）· **Cron**（`cron`）· **会话遥测**（`session-telemetry`）。「高级」含 Auto-review classifier。亦可点「打开配置文件」编辑 `~/.xrk/settings.yaml`。
+壳内路径：**侧栏「插件」 → 插件配置**（不是「会话导入」）。展开 **MCP 服务器** · **网页搜索** · **Browser**（`browser`）· **Voice** · **图像生成**（`image-gen`，文生 + 图生/参考编辑）· **视频生成**（`video-gen`，文生/图生/catalog）· **视频理解**（`video-analyze`，整段多模态；与 `browser_vision` 分界）· **策展记忆**（`curated-memory`）· **外部 Agent**（`external-agent`）· **终端**（`bash`）· **Agent 循环**（`agent-loop`）· **工作区注入**（`workspace-inject`）· **沙箱**（`sandbox`）· **Computer use**（`computer-use`）· **Cron**（`cron`）· **会话遥测**（`session-telemetry`）。「高级」含 Auto-review classifier。亦可点「打开配置文件」编辑 `~/.xrk/settings.yaml`。
 
 用户主目录种子（skills / standing / recipes → `~/.xrk`）见 [skills-layers.md](./skills-layers.md)；与 Settings Face `base` 默认值无关——多模态默认仍关（`image-gen` / `video-gen` / `video-analyze` mode=off），由 Settings 或 env 旁路打开。
 
-Settings → Plugins 里会动到运行时的命名空间：
+Plugins 里会动到运行时的命名空间：
 
 | Face ns | 字段 | 生效 |
 |---------|------|------|
@@ -311,7 +311,7 @@ Tavily / Brave / DeepSeek Search 密钥：Plugins → Web search 卡或 Settings
 
 ## 社区插件 Host（可选 env）
 
-联调 [community-plugins.md](./community-plugins.md) 社区 client 时；Host 核心不嵌入 sidecar / 厂商 SDK。日常仍优先 **Settings → Plugins**；下列供 CI / 无头。
+联调 [community-plugins.md](./community-plugins.md) 社区 client 时；Host 核心不嵌入 sidecar / 厂商 SDK。日常仍优先 **Plugins**；下列供 CI / 无头。
 
 | 变量 | 含义 |
 |------|------|
@@ -320,10 +320,10 @@ Tavily / Brave / DeepSeek Search 密钥：Plugins → Web search 卡或 Settings
 | `XRK_IM_GATEWAY_TOKEN` | relay / local WS / public IM ingress Bearer；非回环必设 |
 | `XRK_IM_WEBHOOK_TOKEN` | 可选；与 gateway token 等价，闸 `/api/im/*/webhook|send|stream` |
 | `XRK_MEMORY_EMBED_URL` | 外接向量库 HTTP（如 Qdrant）；非空即旁路 Settings「高级」；未设且无产品 URL 则用 embedded host |
-| `XRK_MEMORY_EMBED_TOKEN` | 向量库 API key（可选；亦可经 Settings → Plugins → 高级 / Credentials 落盘） |
+| `XRK_MEMORY_EMBED_TOKEN` | 向量库 API key（可选；亦可经 Plugins → 高级 / Credentials 落盘） |
 | `XRK_MEMORY_EMBED_COLLECTION` | 集合名（可选；亦可 Settings `memory-embed.collection`） |
 | `XRK_AUTO_REVIEW_CLASSIFIER_URL` | 外接 auto-review **http** 档（POST JSON，回 `verdict` 或 `decision`）；非空即旁路 Settings「高级」；未设时 Host 可走 **会话 LLM**，再否则 **启发式** |
-| `XRK_AUTO_REVIEW_CLASSIFIER_TOKEN` | classifier Bearer（可选；亦可经 Settings → Plugins → 高级 / Credentials 落盘） |
+| `XRK_AUTO_REVIEW_CLASSIFIER_TOKEN` | classifier Bearer（可选；亦可经 Plugins → 高级 / Credentials 落盘） |
 | `XRK_GENUI_NPM_ALLOWLIST` | 逗号分隔 npm 包，合并进 GenUI component registry |
 | `XRK_TONGFLOW_PYTHON` | 用户 Python 解释器（`/tongflow/scan` · `kind:python` 节点） |
 | `XRK_TONGFLOW_PYTHON_SCAN` | 自定义 scan 脚本路径 |
@@ -365,7 +365,7 @@ After `xrkh web`:
 | API keys | **Settings → Credentials** (do not `export` env for routine use) |
 | Default permission preset | **Settings → Permissions**; session Access chip / `/permission` |
 | Git co-author · command-line xrkh | **Settings → General** (`git-attribution` is live; xrkh PATH off by default); remote workspaces → attach MCP |
-| MCP · web search · browser · voice · image-gen · video-gen · video-analyze · curated-memory · external-agent · shell · agent loop · workspace inject · sandbox · computer use · cron · session telemetry · auto-review · memory-embed (Advanced) | **Settings → Plugins** |
+| MCP · web search · browser · voice · image-gen · video-gen · video-analyze · curated-memory · external-agent · shell · agent loop · workspace inject · sandbox · computer use · cron · session telemetry · auto-review · memory-embed (Advanced) | **Plugins** |
 | Open yaml | Settings “Open configuration file” → `{XRK_HOME}/settings.yaml` (usually `~/.xrk/settings.yaml`) |
 
 Agent loop card: soft request budget · keep/buffer · **compaction strategy** · auto-continue · tool-result spill. Shell card: timeout · per-stream output cap. Workspace inject card: rules/skills character budget.
@@ -403,7 +403,7 @@ From-scratch install: [getting-started.md](./getting-started.md).
 | `~/.xrk/workspaces.json` | Sidebar workspace list | No |
 | `~/.xrk/host-settings.json` | Face MCP desired; hot-mount when file-backed (UTF-8 JSON without BOM) | No |
 | `~/.xrk/session-models.json` | Per-session `/model` selection; rehydrated on Host restart | No |
-| `~/.xrk/cron/jobs.json` | Cron job catalog (Settings → Plugins → Cron master switch) | No |
+| `~/.xrk/cron/jobs.json` | Cron job catalog (Plugins → Cron master switch) | No |
 | `~/.xrk/cron/executions.jsonl` | Cron run ledger (≤1000; `cronjob` action=`runs`) | No |
 | `~/.xrk/mcp-tokens/<server>.json` | Device-code token written by `xrkh mcp login` or Settings MCP OAuth (access/refresh/expiry); best-effort 0600 | No (plaintext; protected by file permissions only) |
 | `{workspace}/.xrk/skills/` · `recipes/` | Optional project inject; skills also import from `.claude` / `.cursor` peers | No |
@@ -447,7 +447,7 @@ Path jail: `exec-fs` `resolveWithinRoot` ([security-checklist.md](./security-che
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`: phone-guest single-writer shortcut — short wait then one forced clear of a leftover lock. **Do not** enable on Desktop / multi-Host | Injected by the phone shell |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`: wrap SessionStore with core-session / core-agent-loop package-owned invariant companions; relational violations throw `InvariantError` and block append | Off by default (opt-in diagnostics) |
 | `XRK_A2A_AGENTS` | A2A peers JSON: `{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`; or `{XRK_HOME}/a2a_agents.json` | Outbound `extensions/a2a` |
-| `XRK_A2A_INBOUND` | `1` / `true`: enable inbound Agent Card + `POST /a2a` `message/send` (Face session inject). Non-empty is CI bypass (`0` force off). Product path: Settings → Plugins → **A2A inbound** (`a2a-inbound`) | Off by default |
+| `XRK_A2A_INBOUND` | `1` / `true`: enable inbound Agent Card + `POST /a2a` `message/send` (Face session inject). Non-empty is CI bypass (`0` force off). Product path: Plugins → **A2A inbound** (`a2a-inbound`) | Off by default |
 | `XRK_A2A_INBOUND_SESSION` | Pin inbound to this Face `sessionId`; else Settings `a2a-inbound.sessionId`; else `a2a-<contextId>` | Optional |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | Wait for assistant body (default 120000, min 1000, hard max 600000); Settings `a2a-inbound.timeoutMs` (`0` = default) | Optional |
 | `XRK_A2A_MAX_PINGPONG_TURNS` | Per-`context_id` anti-loop turn cap (default 5, hard max 20) | Ping-pong guard |
@@ -540,7 +540,7 @@ Details: [extensions/xrk-sunflower-free/README.md](../extensions/xrk-sunflower-f
 | Variable | Meaning |
 |------|------|
 | `XRK_POLICY_FILE` | policy ruleset (JSON / YAML / TOML; tool / provider / mcp …) |
-| `XRK_MCP_SERVERS` | Optional; when non-empty wins over file (CI). Product path: Settings → Plugins → MCP |
+| `XRK_MCP_SERVERS` | Optional; when non-empty wins over file (CI). Product path: Plugins → MCP |
 | `XRK_MCP_ALLOW` | Optional; force allow (CI/headless). Product path: MCP card-header master switch |
 | `XRK_MCP_OAUTH_URL` · `XRK_MCP_OAUTH_CLIENT_ID` | Target URL and OAuth client id for `xrkh mcp login` (`--url` / `--client-id` win) |
 | `XRK_MCP_OAUTH_DEVICE_AUTHORIZATION_URL` · `XRK_MCP_OAUTH_TOKEN_URL` | Explicit device-code endpoints; discovery is skipped only when **both** are set |
@@ -552,7 +552,7 @@ Behavior notes:
 
 - `mcp.connect` defaults to deny; product path MCP card-header master switch (`allowConnect`) defaults on (can turn off), or `XRK_MCP_ALLOW`; `servers[].enabled === false` skips that server
 - When env/config is **empty**, read `~/.xrk/host-settings.json` (`servers` + `allowConnect`) and **hot-mount** after Face mutate; per-server toggles also via Plugin list / `setFaceMcpServerEnabled`
-- HTTP MCP `Authorization` comes only from the token `xrkh mcp login` or Settings → Plugins → MCP (`mcp.oauth.*`) writes to `<token-dir>/<server>.json` (atomic tmp+rename · best-effort 0600 · refreshed 60s before expiry); with no token the client connects anonymously and the package never guesses endpoints
+- HTTP MCP `Authorization` comes only from the token `xrkh mcp login` or Plugins → MCP (`mcp.oauth.*`) writes to `<token-dir>/<server>.json` (atomic tmp+rename · best-effort 0600 · refreshed 60s before expiry); with no token the client connects anonymously and the package never guesses endpoints
 - When endpoints are unknown, discover via RFC 9728 (`/.well-known/oauth-protected-resource`) → RFC 8414 / OIDC authorization-server metadata; explicit flags / env **always** win over discovery, `--no-discovery` disables it
 - Tokens are plaintext local secrets: never in `mcp.servers.env`, never in session logs, never committed
 
@@ -564,13 +564,13 @@ Behavior notes:
 |------|------|
 | `XRK_TAVILY_API_KEY` / `XRK_BRAVE_SEARCH_API_KEY` | Optional env; product path uses Credentials |
 | `XRK_PARALLEL_FREE_MCP_URL` | Optional Parallel free MCP URL (default `https://search.parallel.ai/mcp`) |
-| `XRK_WEB_SEARCH_PROVIDER` | Optional pinned provider; product path: Settings → Plugins → Web search |
-| `XRK_BROWSER_CDP_URL` | CI bypass over Settings: Chrome DevTools URL (`http://host:9222` or `ws://…/devtools/browser/…`) — product path: Settings → Plugins → Browser; default is `agent-browser`; HTTP snapshot is optional |
+| `XRK_WEB_SEARCH_PROVIDER` | Optional pinned provider; product path: Plugins → Web search |
+| `XRK_BROWSER_CDP_URL` | CI bypass over Settings: Chrome DevTools URL (`http://host:9222` or `ws://…/devtools/browser/…`) — product path: Plugins → Browser; default is `agent-browser`; HTTP snapshot is optional |
 | `XRK_AGENT_BROWSER` | Override `agent-browser` binary path (Desktop defaults to Host `node_modules`) |
 | `XRK_AGENT_DESKTOP` | Override `agent-desktop` binary path (Desktop defaults to Host `node_modules`) |
 | `XRK_WEB_SEARCH_REGION` | Optional DuckDuckGo `kl`; product path: Web search → region |
 | `XRK_LSP_COMMAND` / `XRK_LSP_ARGS` | `lsp` stdio language server |
-| `XRK_SANDBOX_BACKEND` | CI bypass over Settings: `workspace` (default) · `docker` · `bwrap` · `windows` — product path: Settings → Plugins → Sandbox; see [sandbox.md](./sandbox.md) |
+| `XRK_SANDBOX_BACKEND` | CI bypass over Settings: `workspace` (default) · `docker` · `bwrap` · `windows` — product path: Plugins → Sandbox; see [sandbox.md](./sandbox.md) |
 | `XRK_SANDBOX_BWRAP_BIN` | bubblewrap binary (default `bwrap`) |
 | `XRK_SANDBOX_BWRAP_MODE` | `workspace-write` (default) · `read-only` |
 | `XRK_SANDBOX_BWRAP_NETWORK` | `none` (default, no net) · `bridge` / `on` |
@@ -580,34 +580,34 @@ Behavior notes:
 | `XRK_WEB_FETCH_ALLOWLIST` | Optional `web_fetch` outbound host allowlist (comma-separated; empty = open, private still blocked); audit ring — see [web-tools](./web-tools.md) |
 | `XRK_SANDBOX_WINDOWS_MODE` | `workspace-write` (default) · `read-only` · `danger-full-access` |
 | `XRK_SANDBOX_WINDOWS_NETWORK` | `none` (default) or `bridge` / `on` |
-| `XRK_COMPUTER_USE` | CI bypass over Settings: `agent-desktop` · `uia` · `memory` · `background` · `off`; bare `1`/`true`/`on` soft-enables (follows Settings when set). **Product path: Settings → Plugins → Computer use** — do not put this in the user environment; see [computer-use.md](./computer-use.md) |
+| `XRK_COMPUTER_USE` | CI bypass over Settings: `agent-desktop` · `uia` · `memory` · `background` · `off`; bare `1`/`true`/`on` soft-enables (follows Settings when set). **Product path: Plugins → Computer use** — do not put this in the user environment; see [computer-use.md](./computer-use.md) |
 | `XRK_COMPUTER_USE_BACKGROUND` | Background helper path (also via Credentials; required when `mode=background`) |
-| `XRK_CURATED_MEMORY` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Settings → Plugins → Curated memory; see [curated-memory.md](./curated-memory.md) |
+| `XRK_CURATED_MEMORY` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Plugins → Curated memory; see [curated-memory.md](./curated-memory.md) |
 | `XRK_CURATED_MEMORY_PHASE2` | CI bypass: `1` / `true` force Phase2 LLM consolidation (product path: Settings `curated-memory.phase2Llm`) |
-| `XRK_CRON` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Settings → Plugins → Cron; see [cron.md](./cron.md) |
-| `XRK_ACP_AGENT` | CI bypass over Settings: spawn command when `subagent.runtime=acp` (e.g. `xrkh acp`) — product path: Settings → Plugins → External agents; see [external-agent.md](./external-agent.md) |
+| `XRK_CRON` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Plugins → Cron; see [cron.md](./cron.md) |
+| `XRK_ACP_AGENT` | CI bypass over Settings: spawn command when `subagent.runtime=acp` (e.g. `xrkh acp`) — product path: Plugins → External agents; see [external-agent.md](./external-agent.md) |
 | `XRK_CODEX_APP_SERVER` | CI bypass over Settings: command for `runtime=app-server`; default `codex app-server` |
 | `XRK_CLAUDE_CODE` | CI bypass over Settings: command for `runtime=claude-code`; default `claude` (plus `-p`) |
-| `XRK_VOICE` | CI bypass over Settings: `memory` or `1` (+ OpenAI key) — product path: Settings → Plugins → Voice; see [voice.md](./voice.md) |
+| `XRK_VOICE` | CI bypass over Settings: `memory` or `1` (+ OpenAI key) — product path: Plugins → Voice; see [voice.md](./voice.md) |
 | `XRK_VOICE_OPENAI_KEY` / `OPENAI_API_KEY` | Voice openai-mode key (also via Credentials) |
 | `XRK_VOICE_BASE_URL` | Optional compatible endpoint (also Settings `baseUrl`; default `https://api.openai.com/v1`) |
-| `XRK_IMAGE_GEN` | CI bypass over Settings: `memory` or `1`/`openai`/`fal`/`xai` (+ matching key) — product path: Settings → Plugins → Image generation; see [image-gen.md](./image-gen.md) |
+| `XRK_IMAGE_GEN` | CI bypass over Settings: `memory` or `1`/`openai`/`fal`/`xai` (+ matching key) — product path: Plugins → Image generation; see [image-gen.md](./image-gen.md) |
 | `XRK_IMAGE_GEN_OPENAI_KEY` / `OPENAI_API_KEY` | Image-gen openai-mode key (also via Credentials) |
 | `XRK_IMAGE_GEN_FAL_KEY` / `FAL_KEY` | Image-gen fal-mode key |
 | `XRK_IMAGE_GEN_XAI_KEY` / `XAI_API_KEY` | Image-gen xai-mode key |
 | `XRK_IMAGE_GEN_BASE_URL` | Optional compatible endpoint (also Settings) |
 | `XRK_IMAGE_GEN_MODEL` | Optional model (also Settings; defaults by mode) |
-| `XRK_VIDEO_GEN` | CI bypass over Settings: `memory` or `1`/`openai`/`fal`/`xai` (+ matching key) — product path: Settings → Plugins → Video generation; see [video-gen.md](./video-gen.md) |
+| `XRK_VIDEO_GEN` | CI bypass over Settings: `memory` or `1`/`openai`/`fal`/`xai` (+ matching key) — product path: Plugins → Video generation; see [video-gen.md](./video-gen.md) |
 | `XRK_VIDEO_GEN_OPENAI_KEY` / `OPENAI_API_KEY` | Video-gen openai-mode key (also via Credentials) |
 | `XRK_VIDEO_GEN_FAL_KEY` / `FAL_KEY` | Video-gen fal-mode key |
 | `XRK_VIDEO_GEN_XAI_KEY` / `XAI_API_KEY` | Video-gen xai-mode key |
 | `XRK_VIDEO_GEN_BASE_URL` | Optional compatible endpoint (also Settings) |
 | `XRK_VIDEO_GEN_MODEL` | Optional model / FAL family (also Settings) |
-| `XRK_VIDEO_ANALYZE` | CI bypass over Settings: `memory` or `1` (+ OpenAI key) — product path: Settings → Plugins → Video analyze; see [video-analyze.md](./video-analyze.md) |
+| `XRK_VIDEO_ANALYZE` | CI bypass over Settings: `memory` or `1` (+ OpenAI key) — product path: Plugins → Video analyze; see [video-analyze.md](./video-analyze.md) |
 | `XRK_VIDEO_ANALYZE_OPENAI_KEY` / `OPENAI_API_KEY` | Video-analyze openai-mode key (also via Credentials) |
 | `XRK_VIDEO_ANALYZE_BASE_URL` | Optional compatible chat endpoint that accepts `video_url` (also Settings) |
 | `XRK_VIDEO_ANALYZE_MODEL` | Optional video-capable model (also Settings; default `gemini-2.0-flash`) |
-| `XRK_TELEMETRY` | CI bypass over Settings: `0` off · `memory` · `1`/`otlp` (needs endpoint) — product path: Settings → Plugins → Session telemetry; see [session-telemetry.md](./session-telemetry.md) |
+| `XRK_TELEMETRY` | CI bypass over Settings: `0` off · `memory` · `1`/`otlp` (needs endpoint) — product path: Plugins → Session telemetry; see [session-telemetry.md](./session-telemetry.md) |
 | `XRK_TELEMETRY_OTLP_ENDPOINT` | OTLP logs URL (preferred over standard OTEL_*) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` / `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | Standard OTel endpoints; either alone is opt-in |
 | `OTEL_EXPORTER_OTLP_HEADERS` | Optional `k=v,k2=v2` |
@@ -620,11 +620,11 @@ Without Tavily/Brave keys: `web_search` defaults to **parallel-free**, then fall
 
 ## Plugins settings (end-to-end)
 
-In the shell: **Settings → Plugins → Plugin configuration** (not the Session Import tab). Expand **MCP servers**, **Web search**, **Browser** (`browser`), **Voice**, **Image generation** (`image-gen`; text-to-image + image-to-image / reference edit), **Video generation** (`video-gen`; text/image-to-video + catalog), **Video analyze** (`video-analyze`; whole-clip multimodal; distinct from `browser_vision`), **Curated memory** (`curated-memory`), **External agents** (`external-agent`), **Shell** (`bash`), **Agent loop** (`agent-loop`), **Workspace inject** (`workspace-inject`), **Sandbox** (`sandbox`), **Computer use** (`computer-use`), **Cron** (`cron`), and **Session telemetry** (`session-telemetry`). **Advanced** holds the auto-review classifier and memory-embed vector sidecar. Or use **Open configuration file** for `~/.xrk/settings.yaml`.
+In the shell: **Plugins → Plugin configuration** (not the Session Import tab). Expand **MCP servers**, **Web search**, **Browser** (`browser`), **Voice**, **Image generation** (`image-gen`; text-to-image + image-to-image / reference edit), **Video generation** (`video-gen`; text/image-to-video + catalog), **Video analyze** (`video-analyze`; whole-clip multimodal; distinct from `browser_vision`), **Curated memory** (`curated-memory`), **External agents** (`external-agent`), **Shell** (`bash`), **Agent loop** (`agent-loop`), **Workspace inject** (`workspace-inject`), **Sandbox** (`sandbox`), **Computer use** (`computer-use`), **Cron** (`cron`), and **Session telemetry** (`session-telemetry`). **Advanced** holds the auto-review classifier and memory-embed vector sidecar. Or use **Open configuration file** for `~/.xrk/settings.yaml`.
 
 User-home seeds (skills / standing / recipes → `~/.xrk`) are documented in [skills-layers.md](./skills-layers.md). They are unrelated to Face `base` defaults — multimodal stays off (`image-gen` / `video-gen` / `video-analyze` mode=off) until Settings or an env bypass enables them.
 
-Settings → Plugins mutates these runtime namespaces:
+Plugins mutates these runtime namespaces:
 
 | Face ns | Fields | Takes effect |
 |---------|------|------|
@@ -662,7 +662,7 @@ Tavily / Brave / DeepSeek Search keys: Plugins → Web search card or Settings �
 
 ## Community plugin Host (optional env)
 
-For [community-plugins.md](./community-plugins.md) clients; the Host core does not embed sidecars or vendor SDKs. Prefer **Settings → Plugins** for day-to-day use; these are for CI / headless.
+For [community-plugins.md](./community-plugins.md) clients; the Host core does not embed sidecars or vendor SDKs. Prefer **Plugins** for day-to-day use; these are for CI / headless.
 
 | Variable | Meaning |
 |------|------|
@@ -671,10 +671,10 @@ For [community-plugins.md](./community-plugins.md) clients; the Host core does n
 | `XRK_IM_GATEWAY_TOKEN` | Bearer for relay / local WS / public IM ingress; required off-loopback |
 | `XRK_IM_WEBHOOK_TOKEN` | Optional alias of gateway token; gates `/api/im/*/webhook|send|stream` |
 | `XRK_MEMORY_EMBED_URL` | External vector HTTP (e.g. Qdrant); non-empty bypasses Settings Advanced; embedded host when unset and no product URL |
-| `XRK_MEMORY_EMBED_TOKEN` | Vector API key (optional; also via Settings → Plugins → Advanced / Credentials) |
+| `XRK_MEMORY_EMBED_TOKEN` | Vector API key (optional; also via Plugins → Advanced / Credentials) |
 | `XRK_MEMORY_EMBED_COLLECTION` | Collection name (optional; also Settings `memory-embed.collection`) |
 | `XRK_AUTO_REVIEW_CLASSIFIER_URL` | External auto-review **http** tier (POST JSON, `verdict` or `decision`); non-empty bypasses Settings Advanced; else Host may use **session LLM**, else **heuristic** |
-| `XRK_AUTO_REVIEW_CLASSIFIER_TOKEN` | Classifier Bearer (optional; also via Settings → Plugins → Advanced / Credentials) |
+| `XRK_AUTO_REVIEW_CLASSIFIER_TOKEN` | Classifier Bearer (optional; also via Plugins → Advanced / Credentials) |
 | `XRK_GENUI_NPM_ALLOWLIST` | Comma-separated npm packages merged into GenUI registry |
 | `XRK_TONGFLOW_PYTHON` | User Python interpreter (`/tongflow/scan` · `kind:python` nodes) |
 | `XRK_TONGFLOW_PYTHON_SCAN` | Custom scan script path |

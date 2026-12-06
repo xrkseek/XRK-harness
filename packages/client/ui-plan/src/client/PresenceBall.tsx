@@ -304,7 +304,7 @@ function usePresenceLook(): PresenceLook {
   return useSyncExternalStore(subscribePresenceSettings, presenceLookSnapshot, presenceLookServerSnapshot)
 }
 
-/** Master switch from Settings → General; false hides header dock + Overview rail. */
+/** Master switch (Plugins → Presence); false hides composer-floor dock + Overview rail. */
 export function usePresenceEnabled(): boolean {
   return useSyncExternalStore(subscribePresenceSettings, presenceEnabledSnapshot, presenceEnabledServerSnapshot)
 }
@@ -594,14 +594,14 @@ export const PresenceBall = memo(function PresenceBall({
    */
   readonly compact?: boolean
   /**
-   * Compact density: `rail` (Overview) · `header` (legacy title-row chip) ·
-   * `composer` (borderless ball+status on the input top edge).
+   * Compact density: `rail` (Overview Status) ·
+   * `composer` (borderless ball+status on the input-card top edge).
    */
-  readonly density?: 'rail' | 'header' | 'composer'
+  readonly density?: 'rail' | 'composer'
   /**
    * When false, keep the reserved stage (spinner) but do not load / create
    * EmotionBall. Overview uses this so expand can paint the slot first, then
-   * start the engine after the header dock exits.
+   * start the engine after the composer-floor dock exits.
    */
   readonly engineActive?: boolean
   /** Child 干员 look — overrides Settings presence so the home ball stays unique. */

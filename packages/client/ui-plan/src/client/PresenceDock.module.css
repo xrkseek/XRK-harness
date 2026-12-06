@@ -11,13 +11,8 @@
   position: relative;
   box-sizing: border-box;
   flex: none;
-  width: min(220px, var(--dsh-conversation-column-width, 46vw));
-  max-width: 100%;
-  min-width: 36px;
   height: 0;
   z-index: 5;
-  transition: width var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
-    var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)));
 }
 
 /* Full-bleed zero-height row inside input.dock; chip pins to the card right. */
@@ -29,15 +24,6 @@
   align-self: stretch;
   overflow: visible;
   pointer-events: none;
-  transition: none;
-}
-
-.seat[data-phase='exit'],
-.seat[data-phase='gone'] {
-  width: 0;
-  min-width: 0;
-  overflow: hidden;
-  pointer-events: none;
 }
 
 .seat[data-composer-floor][data-phase='exit'],
@@ -48,16 +34,8 @@
 
 .dock {
   position: absolute;
-  inset-inline: 0;
-  top: 50%;
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  width: min(220px, var(--dsh-conversation-column-width, 46vw));
-  max-width: 100%;
-  height: 48px;
-  overflow: hidden;
-  transform: translateY(-50%);
   pointer-events: auto;
 }
 
@@ -88,60 +66,24 @@
   transform: none;
 }
 
-.dock :global([data-overview-presence]) {
-  width: 100%;
-  min-width: 0;
-  height: 100%;
-}
-
 .seat[data-composer-floor] .dock :global([data-overview-presence]) {
   width: auto;
   height: auto;
 }
 
-.seat[data-phase='enter'] .dock {
-  animation: presenceDockIn
+.seat[data-composer-floor][data-phase='enter'] .dock {
+  animation: presenceFloorIn
     var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
     var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)))
     both;
 }
 
-.seat[data-phase='exit'] .dock {
-  animation: presenceDockOut
+.seat[data-composer-floor][data-phase='exit'] .dock {
+  animation: presenceFloorOut
     var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
     var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)))
     both;
   pointer-events: none;
-}
-
-.seat[data-composer-floor][data-phase='enter'] .dock {
-  animation-name: presenceFloorIn;
-}
-
-.seat[data-composer-floor][data-phase='exit'] .dock {
-  animation-name: presenceFloorOut;
-}
-
-@keyframes presenceDockIn {
-  from {
-    opacity: 0;
-    transform: translateY(-50%) translateX(8px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(-50%) translateX(0) scale(1);
-  }
-}
-
-@keyframes presenceDockOut {
-  from {
-    opacity: 1;
-    transform: translateY(-50%) translateX(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-50%) translateX(10px) scale(0.96);
-  }
 }
 
 /* Opacity + slight lift only — left/top from sole-align stay put. */
@@ -167,125 +109,7 @@
   }
 }
 
-/* Icon-only circle: phone chrome seat, or mid-width desktop title-row. */
-.seat[data-icon-only] {
-  width: 36px;
-  height: 36px;
-}
-
-.seat[data-phone-dock] {
-  position: relative;
-  top: auto;
-  left: auto;
-  z-index: 1;
-  transition: none;
-}
-
-.seat[data-icon-only][data-phase='exit'],
-.seat[data-icon-only][data-phase='gone'] {
-  width: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.seat[data-icon-only] .dock {
-  width: 100%;
-  height: 36px;
-  overflow: visible;
-}
-
-.seat[data-phone-dock] .dock {
-  position: static;
-  inset: auto;
-  transform: none;
-}
-
-.seat[data-icon-only]:not([data-phone-dock]) {
-  height: 0;
-}
-
-.seat[data-icon-only]:not([data-phone-dock]):not([data-composer-floor]) .dock {
-  inset-inline: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-
-.seat[data-composer-floor][data-icon-only] {
-  width: 100%;
-}
-
-.seat[data-composer-floor][data-icon-only] .dock {
-  width: auto;
-  height: auto;
-  left: 78%;
-  right: auto;
-  transform: translate(-50%, var(--dsh-composer-stack-gap, 6px));
-}
-
-.seat[data-composer-floor][data-icon-only] .dock[data-floor-placed] {
-  bottom: auto;
-  transform: none;
-}
-
-.seat[data-composer-floor][data-icon-only] .dock :global([data-overview-presence]) {
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
-
-.seat[data-icon-only] .dock :global([data-overview-presence]) {
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  gap: 0;
-  border-radius: 50%;
-  background: var(--dsw-alias-button-floating-fill);
-  border: 1px solid var(--dsw-alias-border-l2);
-  box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-text-primary) 8%, transparent);
-}
-
-.dock :global([data-presence-meta]) {
-  max-width: 160px;
-  overflow: hidden;
-  transition:
-    opacity 160ms var(--ds-ease-out, ease),
-    max-width 220ms var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)));
-}
-
-.seat[data-icon-only] .dock :global([data-presence-meta]) {
-  /* Fade + collapse instead of display:none so icon-only does not hard-cut. */
-  opacity: 0;
-  max-width: 0;
-  margin: 0;
-  padding: 0;
-  pointer-events: none;
-}
-
-.seat[data-icon-only] .dock :global([data-overview-presence] button) {
-  width: 34px;
-  height: 34px;
-}
-
-.seat[data-icon-only][data-phase='enter'] .dock,
-.seat[data-icon-only][data-phase='exit'] .dock {
-  animation: none;
-}
-
 @media (max-width: 767px) {
-  .seat:not([data-phone-dock]):not([data-composer-floor]) {
-    width: min(132px, 38vw);
-  }
-
-  .seat:not([data-phone-dock]):not([data-composer-floor])[data-phase='exit'],
-  .seat:not([data-phone-dock]):not([data-composer-floor])[data-phase='gone'] {
-    width: 0;
-  }
-
-  .seat:not([data-phone-dock]):not([data-composer-floor]) .dock {
-    width: min(132px, 38vw);
-    height: 40px;
-  }
-
   .seat[data-composer-floor] .dock {
     width: auto;
     height: auto;
@@ -295,8 +119,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .seat,
-  .dock,
-  .dock :global([data-presence-meta]) {
+  .dock {
     transition: none;
   }
 

@@ -101,7 +101,7 @@ export const PRESENCE_KITS = [
 /** Settings namespace owned by the ui-plan presence surface. */
 export const PRESENCE_SETTINGS_NAMESPACE = 'ui-presence'
 
-/** Master switch: hide header dock + Overview rail without touching chat. */
+/** Master switch: hide composer-floor dock + Overview rail without touching chat. */
 export const PRESENCE_ENABLED_FIELD = 'enabled'
 export const DEFAULT_PRESENCE_ENABLED = true
 

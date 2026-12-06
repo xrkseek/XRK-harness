@@ -71,7 +71,7 @@ Host 批量接线见 [server-host.md](./server-host.md)（`XRK_MCP_*`；条目�
 
 ## 终端用户如何挂能力
 
-产品壳：**`settings_get` / `settings_mutate`**（与 Settings UI 同路径；`ns=mcp` 本进程 remount）。或 **设置 → 插件 → MCP**：粘贴 Trae/Cursor JSON；卡片头 **总开关**（`allowConnect`，产品默认开；即时保存热挂载/卸载全部），按需改工作区叠加。单台启停：**设置 → 插件 → 插件列表** 的 `mcp:*` 行（或 `servers[].enabled`）。运行时跟 `mcp_mount`。总开关为开则启动后重连；串行挂载时行显示「连接中」。**`/mcp`** 看状态；deny → park。密钥走 Credentials。分层见 [skills-layers.md](../skills-layers.md)。进程插件仍走 `extensions/`（Settings 可装/重载/更新/删；client 半部可能要刷新）。
+产品壳：**`settings_get` / `settings_mutate`**（与 Settings UI 同路径；`ns=mcp` 本进程 remount）。或 **侧栏「插件」 → MCP**：粘贴 Trae/Cursor JSON；卡片头 **总开关**（`allowConnect`，产品默认开；即时保存热挂载/卸载全部），按需改工作区叠加。单台启停：**侧栏「插件」 → 插件列表** 的 `mcp:*` 行（或 `servers[].enabled`）。运行时跟 `mcp_mount`。总开关为开则启动后重连；串行挂载时行显示「连接中」。**`/mcp`** 看状态；deny → park。密钥走 Credentials。分层见 [skills-layers.md](../skills-layers.md)。进程插件仍走 `extensions/`（Settings 可装/重载/更新/删；client 半部可能要刷新）。
 
 ## 不变量（防 bug）
 
@@ -176,7 +176,7 @@ Host batch wiring: [server-host.md](./server-host.md) (`XRK_MCP_*`; entries may 
 
 ## How end users attach capabilities
 
-Product shell: **`settings_get` / `settings_mutate`** (same path as Settings UI; `ns=mcp` remounts in-process). Or **Settings → Plugins → MCP**: paste Trae/Cursor JSON; card-header **master switch** (`allowConnect`, product default on; saves immediately and hot-mounts/unloads all), edit overlays. Per-server on/off: **Settings → Plugins → Plugin list** `mcp:*` rows (or `servers[].enabled`). Runtime follows `mcp_mount`. Master on → reconnect on Host start; rows show Connecting during serial mount. **`/mcp`** for status; deny → park. Secrets → Credentials. Layers: [skills-layers.md](../skills-layers.md). Process plugins still use `extensions/` (Settings install/reload/update/remove; client half may need a reload).
+Product shell: **`settings_get` / `settings_mutate`** (same path as Settings UI; `ns=mcp` remounts in-process). Or **Plugins → MCP**: paste Trae/Cursor JSON; card-header **master switch** (`allowConnect`, product default on; saves immediately and hot-mounts/unloads all), edit overlays. Per-server on/off: **Plugins → Plugin list** `mcp:*` rows (or `servers[].enabled`). Runtime follows `mcp_mount`. Master on → reconnect on Host start; rows show Connecting during serial mount. **`/mcp`** for status; deny → park. Secrets → Credentials. Layers: [skills-layers.md](../skills-layers.md). Process plugins still use `extensions/` (Settings install/reload/update/remove; client half may need a reload).
 
 ## Invariants (bug prevention)
 

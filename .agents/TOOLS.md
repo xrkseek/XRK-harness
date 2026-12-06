@@ -4,7 +4,7 @@
 
 | 优先 | 路径 | 何时 |
 |------|------|------|
-| **1** | **设置 → 插件 → 插件配置 → MCP** | 已有 / 可起 MCP 服务器（stdio `command`+`args` 或 `url`） |
+| **1** | **侧栏「插件」→ 插件配置 → MCP** | 已有 / 可起 MCP 服务器（stdio `command`+`args` 或 `url`） |
 | **2** | `extensions/<id>/` + `kind: tools` | 仓库内简单自有 JS，不值得起 MCP 进程 |
 | **3** | `kind: prompt` · `commands` · `xrk.client` | 追加说明、斜杠、改壳 UI |
 

@@ -12,7 +12,7 @@ export type ExternalAgentKind = "acp" | "app-server" | "claude-code";
 
 export type ExternalSpawn = typeof spawn;
 
-/** Face `external-agent` product (Settings → Plugins). */
+/** Face `external-agent` product (Plugins). */
 export interface ExternalAgentProductConfig {
   readonly acpAgent?: string;
   readonly codexAppServer?: string;

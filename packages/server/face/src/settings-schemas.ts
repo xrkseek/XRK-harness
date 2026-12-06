@@ -242,7 +242,7 @@ const AgentLoopConfig = Schema.object({
   autoContinueMaxRounds: Schema.number().step(1).min(1).max(10).default(10),
   /**
    * DSH toolOrder: tool name list with exactly one `' '` rest marker.
-   * Empty / omit → lexicographic wire order. Editable via Settings → Plugins.
+   * Empty / omit → lexicographic wire order. Editable via Plugins.
    */
   toolOrder: Schema.array(Schema.string()),
   /**

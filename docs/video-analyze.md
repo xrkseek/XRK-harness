@@ -31,11 +31,11 @@
 
 | 通道 | 内容 |
 |------|------|
-| **Settings** | Face ns `video-analyze`：`mode` = 关 / openai · 可选 `baseUrl` · `model`（Settings → Plugins → **视频理解**） |
+| **Settings** | Face ns `video-analyze`：`mode` = 关 / openai · 可选 `baseUrl` · `model`（Plugins → **视频理解**） |
 | **Credentials** | `XRK_VIDEO_ANALYZE_OPENAI_KEY`（槽 `video-analyze.openai`）；运行时也可回落 `OPENAI_API_KEY` |
 | **仅 env** | `XRK_VIDEO_ANALYZE=memory` · `=1` / `openai`（旁路 Settings）· 可选 `XRK_VIDEO_ANALYZE_BASE_URL` / `XRK_VIDEO_ANALYZE_MODEL` |
 
-**热挂载**：Settings → Plugins → **视频分析** + Credentials 填钥 → `video-analyze` / `credentials/updated` → Host `invalidateAgents`，下一轮起挂上。OpenAI 兼容路径发 `chat/completions` + `content[].type=video_url`；网关须支持视频部件（默认模型 `gemini-2.0-flash`）。
+**热挂载**：Plugins → **视频分析** + Credentials 填钥 → `video-analyze` / `credentials/updated` → Host `invalidateAgents`，下一轮起挂上。OpenAI 兼容路径发 `chat/completions` + `content[].type=video_url`；网关须支持视频部件（默认模型 `gemini-2.0-flash`）。
 
 | Settings / env | 行为 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------- |
@@ -78,11 +78,11 @@ Precedence: **Settings (product SoT)** → **Credentials (secrets)** → **env (
 
 | Channel | Content |
 |---------|---------|
-| **Settings** | Face ns `video-analyze`: `mode` = off / openai · optional `baseUrl` · `model` (Settings → Plugins → **Video analyze**) |
+| **Settings** | Face ns `video-analyze`: `mode` = off / openai · optional `baseUrl` · `model` (Plugins → **Video analyze**) |
 | **Credentials** | `XRK_VIDEO_ANALYZE_OPENAI_KEY` (slot `video-analyze.openai`); runtime may also fall back to `OPENAI_API_KEY` |
 | **env only** | `XRK_VIDEO_ANALYZE=memory` · `=1` / `openai` (bypasses Settings) · optional `XRK_VIDEO_ANALYZE_BASE_URL` / `XRK_VIDEO_ANALYZE_MODEL` |
 
-**Hot remount**: Settings → Plugins → **Video analyze** + Credentials → `video-analyze` / `credentials/updated` → Host `invalidateAgents`; next turn mounts the tool. The OpenAI-compatible path posts `chat/completions` with `content[].type=video_url`; the gateway must accept video parts (default model `gemini-2.0-flash`).
+**Hot remount**: Plugins → **Video analyze** + Credentials → `video-analyze` / `credentials/updated` → Host `invalidateAgents`; next turn mounts the tool. The OpenAI-compatible path posts `chat/completions` with `content[].type=video_url`; the gateway must accept video parts (default model `gemini-2.0-flash`).
 
 | Settings / env | Behavior |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------- |

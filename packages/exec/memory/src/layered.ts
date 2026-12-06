@@ -41,7 +41,7 @@ export interface CreateLayeredCuratedMemoryStoreOptions
    */
   readonly agentLabel?: string;
   /**
-   * Per-file char caps. Settings → Plugins → Curated memory owns the values;
+   * Per-file char caps. Plugins → Curated memory owns the values;
    * omitted fields keep the shipped defaults (2200 / 1375).
    */
   readonly limits?: CuratedMemoryLimits;
@@ -281,7 +281,7 @@ export function scopedCuratedMemoryPromptText(agentLabel?: string): string {
     " Independent zones share the same tool: scope=global|workspace|session|agent. " +
     `Use session for this conversation's facts, agent for a ${label}'s private notes, ` +
     "workspace for project-wide facts, global for home-wide preferences. " +
-    "Per-file char caps come from Settings → Plugins → Curated memory " +
+    "Per-file char caps come from Plugins → Curated memory " +
     "(defaults: MEMORY.md 2200, USER.md 1375); when a cap blocks a write the " +
     "tool returns `prune_candidates`."
   );

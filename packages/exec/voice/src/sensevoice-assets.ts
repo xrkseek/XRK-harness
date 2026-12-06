@@ -2,7 +2,7 @@
  * SenseVoice ONNX asset lock — the single place a model URL, size, or hash is written.
  *
  * Assets never live in the repo (≈230 MB): a user opts in by pressing download
- * in Settings → Plugins → Voice. Every entry pins a **commit revision** (never
+ * in Plugins → Voice. Every entry pins a **commit revision** (never
  * `main`) plus a sha256, so a mirror either serves those exact bytes or fails
  * loudly — it cannot silently swap weights.
  *

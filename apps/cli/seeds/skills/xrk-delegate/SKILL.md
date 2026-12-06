@@ -33,7 +33,7 @@ Children: **no** `workspace_*` / TTS·ASR — parent opens peers. Tool map → `
 - [ ] 2. Prefer team_list → member_id; else role
 - [ ] 3. Standalone prompt (paths · acceptance); do not re-paste playbook
 - [ ] 4. Default continuable; one-shot only if user asked to wait
-- [ ] 5. Caps: ≤2 live, depth ≤2 — Settings → Plugins → Agent loop
+- [ ] 5. Caps: ≤2 live, depth ≤2 — Plugins → Agent loop
 ```
 
 ## Roster ecology (manager-kind parents)

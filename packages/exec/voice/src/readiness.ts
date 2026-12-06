@@ -58,9 +58,9 @@ export function describeVoiceAccess(
       kind: "off",
       ready: false,
       message: asr
-        ? "Error: speech input is not enabled. Turn on Settings → Plugins → ASR, or set " +
+        ? "Error: speech input is not enabled. Turn on Plugins → ASR, or set " +
           "XRK_VOICE=local (SenseVoice) / XRK_VOICE=1 with XRK_VOICE_OPENAI_KEY. See docs/voice.md."
-        : "Error: text-to-speech is not enabled. Turn on Settings → Plugins → TTS, or set " +
+        : "Error: text-to-speech is not enabled. Turn on Plugins → TTS, or set " +
           "XRK_VOICE=system / XRK_VOICE=1 with XRK_VOICE_OPENAI_KEY. See docs/voice.md.",
       summary: asr
         ? "ASR off — dictation has no Provider"
@@ -105,7 +105,7 @@ export function describeVoiceAccess(
       message:
         "Error: Edge TTS could not synthesize. It needs network access to " +
         "speech.platform.bing.com, and Microsoft changes the handshake from time to time. " +
-        "Switch Settings → Plugins → TTS engine to `local` (OS voices) for an offline fallback.",
+        "Switch Plugins → TTS engine to `local` (OS voices) for an offline fallback.",
       summary: "edge neural TTS (free, no key, needs network)",
     };
   }

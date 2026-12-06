@@ -1752,7 +1752,7 @@ export function formatMcpInventoryText(
   ];
   if (servers.length === 0) {
     lines.push(
-      "(none) — add servers in Settings → Plugins → Plugin config",
+      "(none) — add servers in Plugins → Plugin config",
     );
   } else {
     for (const s of servers) {

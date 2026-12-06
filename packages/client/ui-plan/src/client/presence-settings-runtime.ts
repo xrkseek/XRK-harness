@@ -101,7 +101,7 @@ export class PresenceSettingsRuntime {
     this.host.subscribe(() => { this.adopt() })
   }
 
-  /** When false, header dock and Overview rail hide the ball. */
+  /** When false, composer-floor dock and Overview rail hide the ball. */
   getEnabled(): boolean {
     return this.enabled
   }

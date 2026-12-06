@@ -16,7 +16,7 @@ Tool: **`presence_set`** — only when it appears in your catalog (Face binds it
 |--------|------|
 | **主线** | Session **title** when bound (`thread_upsert`) — lasting task name. |
 | **`tips` / 支线** | Caption **under** the title in the sidebar. Current work. |
-| **`emotionId`** | Optional Overview emotion ball. Accessory; Settings may hide it. |
+| **`emotionId`** | Optional Overview emotion ball. Accessory; Plugins → Presence may hide the ball. |
 
 **Ball off ≠ 支线 off.** `presence_set` still updates sidebar 支线 when the emotion ball is off. On multi-step work, keep `tips` in sync with the current todo beat — do not wait to be asked. Clear/finish presence when the job ends.
 

@@ -2132,7 +2132,7 @@ export function PreviewTabs({
   const [bossEditorOpen, setBossEditorOpen] = useState(false)
   // Details column stays mounted at width 0. Keep the presence rail in layout
   // so expand does not insert a tall ball and shove Status. Engine waits for
-  // the header PresenceDock to exit (one EmotionBall at a time).
+  // the composer-floor PresenceDock to exit (one EmotionBall at a time).
   const presenceEnabled = usePresenceEnabled()
   const bossMood = useBossMood()
   const seatTitles = useSeatTitles()
@@ -2541,7 +2541,7 @@ export function PreviewTabs({
     () => EMPTY_PRESENCE_SESSION_CUES,
   )
 
-  // Slot is already in layout; wait for header dock exit before starting the engine.
+  // Slot is already in layout; wait for composer-floor dock exit before starting the engine.
   useEffect(() => {
     const wasOpen = overviewWasOpen.current
     overviewWasOpen.current = overviewOpen
@@ -2866,7 +2866,7 @@ export function PreviewTabs({
         {renderSlot('details.status.utilities', {})}
       </div>
       {/* Ambient / delegate emotion balls follow ui-presence master switch.
-          Agent Team roster (ui-workspace) keeps seats with initials when off. */}
+          Agent Team roster (ui-workspace) becomes a dense color-chip list when off. */}
       {presenceEnabled ? (
       <div
         className={css.presenceRail}
@@ -3129,7 +3129,16 @@ export function PreviewTabs({
             )
             : null}
       </div>
-      ) : null}
+      ) : (
+        <p
+          className={css.presenceOffNote}
+          role="status"
+          aria-hidden={!overviewOpen || undefined}
+          {...(!overviewOpen ? { inert: '' } : {})}
+        >
+          {t('preview.status.presenceOff')}
+        </p>
+      )}
       <div
         id={panelId}
         ref={bodyRef}

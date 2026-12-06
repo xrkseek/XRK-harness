@@ -15,7 +15,7 @@
 | **改配色 token** | **`xrk.client` + `ThemeRuntime`** | 本文 · `extensions/example-theme-tokens` |
 | **浮动工作台让位** | **`xrk.client` + `ctx.layout`** | 本文 · `extensions/example-workbench-push` · [sidebar-workbench](./sidebar-workbench.md) |
 | 接外部 MCP 服务器 | Settings → MCP | [modules/mcp.md](./modules/mcp.md) |
-| 装第一方原生（侧栏 / 手机桥 / 向日葵） | **设置 → 插件** 或 `xrkh plugin add <npm>` | 下文「第一方原生产品插件」 |
+| 装第一方原生（侧栏 / 手机桥 / 向日葵） | **侧栏「插件」** 或 `xrkh plugin add <npm>` | 下文「第一方原生产品插件」 |
 | 装社区已有壳包 | `xrkh plugin add <npm>` | [community-plugins](./community-plugins.md) |
 
 **不要**用 `tools` 插件改 UI；**不要**把「读当前模型」做成 Host 私有猜测 API——用会话标准工具包。
@@ -79,14 +79,14 @@ my-composer-action/
 xrkh plugin add ./my-composer-action
 ```
 
-Client 半部写入 `~/.xrk/plugins/web/`（可用 `XRK_HOME` / `XRK_PLUGINS_DIR`）。**不必**为 client 半部先 `xrkh restart`：若 Host 已在跑，Settings → 插件列表 **安装 / 启停 / 更新 / 重载 / 删除** 会 soft remount 或 soft unload 叠加层；CLI `plugin add` 后也可在同页点「重载」或等 Host reconcile 发 `boot-changed`。
+Client 半部写入 `~/.xrk/plugins/web/`（可用 `XRK_HOME` / `XRK_PLUGINS_DIR`）。**不必**为 client 半部先 `xrkh restart`：若 Host 已在跑，Plugins列表 **安装 / 启停 / 更新 / 重载 / 删除** 会 soft remount 或 soft unload 叠加层；CLI `plugin add` 后也可在同页点「重载」或等 Host reconcile 发 `boot-changed`。
 
 ### 作者开发循环（client）
 
 | 步骤 | 做什么 |
 |------|--------|
 | 1 | 改 `lib/client.js`（或本地包） |
-| 2 | Settings → 插件 → 该包 **重载**（或再装同一路径）→ soft remount |
+| 2 | Plugins → 该包 **重载**（或再装同一路径）→ soft remount |
 | 3 | 槽位 / 主题未亮起 → **硬刷新**一次；停用 / 删除通常 soft unload，失败时再硬刷新（产品仍省略完整 HMR） |
 | 4 | 仅进程半部（`tools` / `prompt` / …）改完 → `xrkh restart` 或 Settings 启停触发 Host reconcile |
 
@@ -206,7 +206,7 @@ Owner 份额（父级 `renderSlot` 传入）另有 `InputZone`：`{ session, inp
 
 ## Settings 配置卡（原生）
 
-要在 **设置 → 插件 → 插件配置** 挂一张卡，注册 keyed 槽位 `settings.plugin.item`（`key` = 命名空间；可选 `store` / `locale` / `inject`）。产品会在 Host `describe` 后派发全部已注册键。
+要在 **侧栏「插件」 → 插件配置** 挂一张卡，注册 keyed 槽位 `settings.plugin.item`（`key` = 命名空间；可选 `store` / `locale` / `inject`）。产品会在 Host `describe` 后派发全部已注册键。
 
 ```js
 ctx.slots.inject("settings.plugin.item", () =>
@@ -256,7 +256,7 @@ To add UI, composer controls, or theme tokens on the product shell, use a native
 | **Palette tokens** | **`xrk.client` + `ThemeRuntime`** | This page · `extensions/example-theme-tokens` |
 | **Floating workbench yield** | **`xrk.client` + `ctx.layout`** | This page · `extensions/example-workbench-push` · [sidebar-workbench](./sidebar-workbench.md) |
 | External MCP server | Settings → MCP | [modules/mcp.md](./modules/mcp.md) |
-| Install first-party native (sidebar / phone bridge / sunflower) | **Settings → Plugins** or `xrkh plugin add <npm>` | “First-party native product plugins” below |
+| Install first-party native (sidebar / phone bridge / sunflower) | **Plugins** or `xrkh plugin add <npm>` | “First-party native product plugins” below |
 | Install an existing community shell package | `xrkh plugin add <npm>` | [community-plugins](./community-plugins.md) |
 
 Do **not** use a `tools` plugin to change UI. Do **not** invent a private Host API to read the selected model — use the session standard kit.
@@ -320,14 +320,14 @@ my-composer-action/
 xrkh plugin add ./my-composer-action
 ```
 
-The client half lands under `~/.xrk/plugins/web/` (`XRK_HOME` / `XRK_PLUGINS_DIR` may override). You usually **do not** need `xrkh restart` for the client half: with Host already running, Settings → Plugins **install / enable / disable / update / reload / delete** soft-remounts or soft-unloads the overlay; after CLI `plugin add`, use **Reload** on that row (or wait for Host `boot-changed`).
+The client half lands under `~/.xrk/plugins/web/` (`XRK_HOME` / `XRK_PLUGINS_DIR` may override). You usually **do not** need `xrkh restart` for the client half: with Host already running, Plugins **install / enable / disable / update / reload / delete** soft-remounts or soft-unloads the overlay; after CLI `plugin add`, use **Reload** on that row (or wait for Host `boot-changed`).
 
 ### Author loop (client)
 
 | Step | Action |
 |------|--------|
 | 1 | Edit `lib/client.js` (or your local package) |
-| 2 | Settings → Plugins → **Reload** that package (or re-add the path) → soft remount |
+| 2 | Plugins → **Reload** that package (or re-add the path) → soft remount |
 | 3 | If the slot / theme did not light up → **hard refresh** once; disable / delete usually soft-unload — hard-refresh only on failure (product still omits full HMR) |
 | 4 | Process-half only (`tools` / `prompt` / …) → `xrkh restart` or Settings enable/disable for Host reconcile |
 
@@ -446,7 +446,7 @@ Product theme service: `ctx.theme` (`@xrkseek/client-ui-theme`).
 
 ## Settings config card (native)
 
-To show a card under **Settings → Plugins → Configurable**, register the keyed slot `settings.plugin.item` (`key` = namespace; optional `store` / `locale` / `inject`). The product dispatches every registered key after Host `describe`.
+To show a card under **Plugins → Configurable**, register the keyed slot `settings.plugin.item` (`key` = namespace; optional `store` / `locale` / `inject`). The product dispatches every registered key after Host `describe`.
 
 ```js
 ctx.slots.inject("settings.plugin.item", () =>

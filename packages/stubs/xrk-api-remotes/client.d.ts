@@ -256,7 +256,7 @@ declare module '@xrkseek/xrk-typert-protocol' {
         readonly message: string | null
         readonly engine: string
       }>>
-      /** Local-engine readiness for Settings → Plugins → Voice. */
+      /** Local-engine readiness for Plugins → Voice. */
       inspect: () => Promise<RemoteResult<VoiceLocalInspect>>
       /**
        * Start (or join) the one-press download. Answers immediately with the

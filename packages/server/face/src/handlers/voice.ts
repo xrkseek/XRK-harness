@@ -69,7 +69,7 @@ export const voiceTranscribe: FaceHandler = async (runtime, _rpcId, payload) => 
       ok: false,
       error: {
         code: "voice-disabled",
-        message: "Speech input is off — turn on Settings → Plugins → ASR.",
+        message: "Speech input is off — turn on Plugins → ASR.",
       },
     };
   }
@@ -153,7 +153,7 @@ export const voiceAccess: FaceHandler = async (runtime) => {
       value: {
         ready: false,
         code: "voice-disabled",
-        message: "Speech input is off — turn on Settings → Plugins → ASR.",
+        message: "Speech input is off — turn on Plugins → ASR.",
         engine: "off",
       },
     };

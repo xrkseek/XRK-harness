@@ -32,7 +32,7 @@ export const OPTIONAL_DEFAULTS_SEEDED_FILE = ".xrk-optional-defaults-seeded.json
 
 /**
  * Process plugins discovered under pluginsDir but soft-disabled on first seed
- * (DSH OPTIONAL_BUNDLES Official default-off). Enable via Settings → Plugins.
+ * (DSH OPTIONAL_BUNDLES Official default-off). Enable via Plugins.
  */
 export const OPTIONAL_OFF_BY_DEFAULT_PLUGIN_IDS: readonly string[] = [
   "git-worktrees",

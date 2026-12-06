@@ -1081,6 +1081,13 @@ export function TeamRoster({
         >
           <div className={css.layout}>
             <aside className={css.rail}>
+              {!presenceOn
+                ? (
+                  <p className={css.presenceOffBanner} role="status">
+                    {t('team.presenceOff')}
+                  </p>
+                )
+                : null}
               <section className={css.section}>
                 <h3 className={css.heading}>{t('team.members')}</h3>
                 <p className={css.subhead}>{t('team.seats')}</p>
@@ -1257,7 +1264,7 @@ export function TeamRoster({
               />
               {selectedId === null ? (
                 <div className={css.editorEmpty}>
-                  <p>{t('team.editorEmpty')}</p>
+                  <p>{t(presenceOn ? 'team.editorEmpty' : 'team.editorEmpty.off')}</p>
                   <ol className={css.howTo}>
                     <li>{t('team.howTo.pick')}</li>
                     <li>{t('team.howTo.edit')}</li>
@@ -1267,7 +1274,10 @@ export function TeamRoster({
               ) : bossSelected ? (
                 <div className={css.editor}>
                   <p className={css.fieldHint}>
-                    {t('team.bossHint', { boss: seatTitles.boss })}
+                    {t(
+                      presenceOn ? 'team.bossHint' : 'team.bossHint.off',
+                      { boss: seatTitles.boss },
+                    )}
                   </p>
                   <div className={css.field}>
                     <label className={css.label} htmlFor="team-boss-nickname">
@@ -1292,12 +1302,9 @@ export function TeamRoster({
                     />
                     <p className={css.fieldHint}>{t('team.bossLive')}</p>
                   </div>
+                  {presenceOn ? (
                   <div className={`${css.field} ${css.lookBlock}`}>
                     <span className={css.label}>{t('team.bossLook', { boss: seatTitles.boss })}</span>
-                    {!presenceOn ? (
-                      <p className={css.presenceOff} role="status">{t('team.presenceOff')}</p>
-                    ) : (
-                      <>
                         <div className={css.lookPreview} aria-label={t('team.lookPreview')}>
                           <CompanionBall
                             preview
@@ -1462,19 +1469,21 @@ export function TeamRoster({
                             </div>
                           </div>
                         ))}
-                      </>
-                    )}
                   </div>
+                  ) : null}
                 </div>
               ) : (
                 <div className={css.editor}>
                   {managerSelected ? (
                     <p className={css.fieldHint}>
-                      {t('team.managerHint', {
-                        manager: seatTitles.manager,
-                        boss: seatTitles.boss,
-                        agent: seatTitles.agent,
-                      })}
+                      {t(
+                        presenceOn ? 'team.managerHint' : 'team.managerHint.off',
+                        {
+                          manager: seatTitles.manager,
+                          boss: seatTitles.boss,
+                          agent: seatTitles.agent,
+                        },
+                      )}
                     </p>
                   ) : sunflowerSelected ? (
                     <p className={css.fieldHint}>{t('team.sunflowerHint')}</p>
@@ -1483,7 +1492,10 @@ export function TeamRoster({
                   ) : null}
                   {isDraftMemberId(selectedId) || managerSelected || sunflowerSelected ? null : (
                     <p className={css.fieldHint}>
-                      {t('team.editorHint', { agent: seatTitles.agent })}
+                      {t(
+                        presenceOn ? 'team.editorHint' : 'team.editorHint.off',
+                        { agent: seatTitles.agent },
+                      )}
                     </p>
                   )}
                   <fieldset className={css.editorLock} disabled={busy || fieldsLocked}>
@@ -1517,15 +1529,16 @@ export function TeamRoster({
                     />
                     {sunflowerSelected
                       ? <p className={css.fieldHint}>{t('team.nicknameLocked')}</p>
-                      : <p className={css.fieldHint}>{t('team.nicknameHint')}</p>}
+                      : (
+                        <p className={css.fieldHint}>
+                          {t(presenceOn ? 'team.nicknameHint' : 'team.nicknameHint.off')}
+                        </p>
+                      )}
                   </div>
+                  {presenceOn ? (
                   <fieldset className={css.editorLock} disabled={busy || appearanceLocked}>
                   <div className={`${css.field} ${css.lookBlock}`}>
                     <span className={css.label}>{t('team.look')}</span>
-                    {!presenceOn ? (
-                      <p className={css.presenceOff} role="status">{t('team.presenceOff')}</p>
-                    ) : (
-                    <>
                     <div className={css.lookPreview} aria-label={t('team.lookPreview')}>
                       <CompanionBall
                         preview
@@ -1700,10 +1713,9 @@ export function TeamRoster({
                       </div>
                       )
                     })}
-                    </>
-                    )}
                   </div>
                   </fieldset>
+                  ) : null}
                   <div className={css.advancedBlock}>
                   <p className={css.advancedHead}>{t('team.advancedSection')}</p>
                   <fieldset className={css.editorLock} disabled={busy || fieldsLocked}>
@@ -1962,7 +1974,9 @@ export function TeamRoster({
                         {draftCreateLabel}
                       </Button>
                     ) : (
-                      <p className={css.fieldHint}>{t('team.memberLive')}</p>
+                      <p className={css.fieldHint}>
+                        {t(presenceOn ? 'team.memberLive' : 'team.memberLive.off')}
+                      </p>
                     )}
                     {isDraftMemberId(selectedId) ? (
                       <Button

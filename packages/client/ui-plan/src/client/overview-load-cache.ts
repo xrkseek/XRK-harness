@@ -6,7 +6,7 @@
  * instead of flashing「正在读取概况」and resetting summary numbers to empty.
  *
  * A successful Status that carries `companionBall` also warms
- * `presence-look-cache` so the header ball can re-enter without PENDING flash.
+ * `presence-look-cache` so the composer-floor ball can re-enter without PENDING flash.
  *
  * Soft faces still must not call `session.getSnapshot()` inside getSnapshot
  * (see `xrk-overview-uses`); this map is write-on-fetch only, read for paint.

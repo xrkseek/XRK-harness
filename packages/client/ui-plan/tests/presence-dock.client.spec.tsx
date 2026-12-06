@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@xrkseek/client-runtime/client'
 import {
   PRESENCE_DOCK_EXIT_MS,
-  PRESENCE_ICON_ONLY_ENTER,
   PresenceDock,
 } from '../src/client/PresenceDock.tsx'
 import { bindPresenceSettingsRuntime } from '../src/client/PresenceBall.tsx'
@@ -158,8 +157,7 @@ describe('PresenceDock', () => {
     )
   })
 
-  it('shows a header-density compact ball when Overview is closed', async () => {
-    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 80)
+  it('shows a composer-density compact ball when Overview is closed', async () => {
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
     frame.setAttribute('data-details-collapsed', '')
@@ -171,14 +169,13 @@ describe('PresenceDock', () => {
       const ball = document.querySelector('[data-overview-presence][data-compact]')
       const dock = document.querySelector('[data-presence-dock]')
       expect(dock).toBeTruthy()
-      expect(dock?.hasAttribute('data-icon-only')).toBe(false)
+      expect(dock?.hasAttribute('data-composer-floor')).toBe(true)
       expect(ball).toBeTruthy()
       expect(ball?.getAttribute('data-density')).toBe('composer')
     })
   })
 
   it('raises a danger speech bubble above the floor ball on toolError cues', async () => {
-    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 80)
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
     frame.setAttribute('data-details-collapsed', '')
@@ -208,7 +205,6 @@ describe('PresenceDock', () => {
   })
 
   it('keeps durable 支线 off the forever floor bubble while idle', async () => {
-    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER + 80)
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
     frame.setAttribute('data-details-collapsed', '')
@@ -252,8 +248,7 @@ describe('PresenceDock', () => {
     expect(document.querySelector('[data-presence-floor-bubble]')).toBeNull()
   })
 
-  it('wide and mid-width share the same composer-floor ball (not icon-only)', async () => {
-    vi.stubGlobal('innerWidth', PRESENCE_ICON_ONLY_ENTER - 1)
+  it('keeps a single composer-floor seat (no icon-only / phone-dock variants)', async () => {
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
     frame.setAttribute('data-details-collapsed', '')
@@ -265,6 +260,7 @@ describe('PresenceDock', () => {
       const dock = document.querySelector('[data-presence-dock]')
       const ball = document.querySelector('[data-overview-presence][data-compact]')
       expect(dock).toBeTruthy()
+      expect(dock?.hasAttribute('data-composer-floor')).toBe(true)
       expect(dock?.hasAttribute('data-icon-only')).toBe(false)
       expect(dock?.hasAttribute('data-phone-dock')).toBe(false)
       expect(ball?.getAttribute('data-density')).toBe('composer')

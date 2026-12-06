@@ -1,5 +1,5 @@
 /**
- * Durable plugin CLI mutate UI session for Settings → Plugins → All.
+ * Durable plugin CLI mutate UI session for Plugins → Plugin list.
  * Survives Settings modal unmount so an in-flight TerminalBlock / post-mutate
  * refresh hint is still there when the user comes back.
  * Shared by install and update so both get busy + live log + chase spinner.

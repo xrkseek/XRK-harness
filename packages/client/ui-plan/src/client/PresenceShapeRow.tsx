@@ -119,7 +119,12 @@ export function PresenceShapeRow({
         <div className={css.body}>
           {/* Seat titles are product prefs — not gated by the appearance switch.
               Settings already auto-save; skip a second “no Save button” banner. */}
-          <p className={css.hint}>{t('presenceDress.teamHint', { boss: liveTitles.boss })}</p>
+          <p className={css.hint}>
+            {t(
+              enabled ? 'presenceDress.teamHint' : 'presenceDress.teamHint.off',
+              { boss: liveTitles.boss },
+            )}
+          </p>
           <div className={css.subtitle}>{t('titleScheme.title')}</div>
           <div className={css.cubeRow} role="listbox" aria-label={t('titleScheme.title')}>
             {PRESENCE_TITLE_SCHEMES.map((id) => {
@@ -210,9 +215,7 @@ export function PresenceShapeRow({
                 </button>
               </div>
             </>
-          ) : (
-            <p className={css.hint} role="note">{t('presenceEnabled.offBodyHint')}</p>
-          )}
+          ) : null}
         </div>
       ) : null}
     </li>

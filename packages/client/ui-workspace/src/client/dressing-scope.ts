@@ -27,7 +27,7 @@ import {
 } from './seat-titles.ts'
 
 type PresenceNs = {
-  /** Master switch shared with Settings → Plugins presence card. */
+  /** Master switch shared with Plugins → Presence card. */
   readonly enabled?: boolean
   readonly stickers?: string
   /** Boss seat look — edited in 干员团队, not Plugins. */

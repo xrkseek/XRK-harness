@@ -22,7 +22,7 @@ export const MEMORY_EMBEDDINGS_ENV_MODEL = "XRK_MEMORY_EMBEDDINGS_MODEL";
 export const MEMORY_EMBEDDINGS_ENV_TOKEN = "XRK_MEMORY_EMBEDDINGS_TOKEN";
 export const DEFAULT_MEMORY_EMBEDDINGS_MODEL = "text-embedding-3-small";
 
-/** Face `memory-embed` product (Settings → Plugins → Advanced). */
+/** Face `memory-embed` product (Plugins → Advanced). */
 export type MemoryEmbedProduct = {
   readonly url?: string;
   readonly token?: string;

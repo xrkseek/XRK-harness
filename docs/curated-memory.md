@@ -44,7 +44,7 @@
 
 组合创建时（一次会话一份组合）读这两份文件，渲染进系统提示。本会话之后的 `add` / `replace` / `remove` 只改磁盘，不改已经放进系统提示的那段文字。下一份组合重新从磁盘读取。
 
-条目用 `§` 分隔（前后各一个换行）。`MEMORY.md` 默认上限 2200 字，`USER.md` 默认 1375 字；两个值都能在 **Settings → Plugins → 策展记忆** 改（200–20000，保存后新建的会话才用新值）。超限时单次 `add` 失败（错误可带 `prune_candidates`：最久未触碰条目，便于先删或压缩）；一次 `operations` 批次只按最终结果计字数，失败则整批不写。
+条目用 `§` 分隔（前后各一个换行）。`MEMORY.md` 默认上限 2200 字，`USER.md` 默认 1375 字；两个值都能在 **Plugins → 策展记忆** 改（200–20000，保存后新建的会话才用新值）。超限时单次 `add` 失败（错误可带 `prune_candidates`：最久未触碰条目，便于先删或压缩）；一次 `operations` 批次只按最终结果计字数，失败则整批不写。
 
 文件后端在同目录维护触碰旁路 **`.usage.json`**（条目哈希 → 最近写入时间）；`list` 可附带 `stale_entries`（年龄证据）。Phase1 字数顶满时的软删按触碰年龄而非文件顺序，并追加 **`.trim-log.jsonl`**（尽力而为，失败不阻断巩固）。
 
@@ -60,7 +60,7 @@
 
 `list` 返回目标文件当前磁盘条目（便于 replace/remove 前对齐原文），并可含 `stale_entries`。没有搜索；磁盘上无法按 `§` 往返的内容会被拒绝写入，并留下 `.bak` 副本。
 
-开启状态：策展记忆**默认开启**（Settings → Plugins → **策展记忆**，Face ns `curated-memory`：`enabled` · `phase2Llm`）。保存后下次 agent 重建卸下 `memory` 工具与系统提示冻结段。非空 `XRK_CURATED_MEMORY` 为 CI 旁路（`0` 强制关，其它强制开）。组合选项 `curatedMemory: false` 仍可用。Host 按会话叠四轴 store；`memory` 工具可传 `scope`。缺省写区：解析到人时为 `agent`，否则为 `session`。会话结束 Phase1/2 走**该会话的分层 store**（写入缺省区，不是单独再开一份 home-only `resolveMemoryProvider()`）。
+开启状态：策展记忆**默认开启**（Plugins → **策展记忆**，Face ns `curated-memory`：`enabled` · `phase2Llm`）。保存后下次 agent 重建卸下 `memory` 工具与系统提示冻结段。非空 `XRK_CURATED_MEMORY` 为 CI 旁路（`0` 强制关，其它强制开）。组合选项 `curatedMemory: false` 仍可用。Host 按会话叠四轴 store；`memory` 工具可传 `scope`。缺省写区：解析到人时为 `agent`，否则为 `session`。会话结束 Phase1/2 走**该会话的分层 store**（写入缺省区，不是单独再开一份 home-only `resolveMemoryProvider()`）。
 
 **`phase2Llm` 默认关闭**，且建议保持关闭。Phase1 是正则抽取（零成本、信噪比高）；Phase2 让会话模型把用户原话归纳成「短事实」。默认关的三个理由：
 
@@ -183,7 +183,7 @@ When curated memory is enabled, the system prompt **always** includes a policy s
 
 When a composition is created (one composition per session), both files are read and rendered into the system prompt. Later `add` / `replace` / `remove` calls in that session update the files only. They do not change the block already placed in the system prompt. The next composition reads the files again.
 
-Entries are separated by `§` with a newline on each side. `MEMORY.md` defaults to 2200 characters and `USER.md` to 1375; both caps are editable in **Settings → Plugins → Curated memory** (200–20000; new sessions pick the new value up). A single `add` fails when it would pass the cap (the error may include `prune_candidates` — longest-untouched entries to drop or compress first). An `operations` batch checks the character budget on the final result only; a failure writes nothing.
+Entries are separated by `§` with a newline on each side. `MEMORY.md` defaults to 2200 characters and `USER.md` to 1375; both caps are editable in **Plugins → Curated memory** (200–20000; new sessions pick the new value up). A single `add` fails when it would pass the cap (the error may include `prune_candidates` — longest-untouched entries to drop or compress first). An `operations` batch checks the character budget on the final result only; a failure writes nothing.
 
 The file backend keeps a touch sidecar **`.usage.json`** (entry hash → last write time) beside the curated files; `list` may include `stale_entries`. Phase1 soft-trim ranks by touch age (not file order) and appends **`.trim-log.jsonl`** (best-effort; never fails the consolidate pass).
 
@@ -199,7 +199,7 @@ The file backend keeps a touch sidecar **`.usage.json`** (entry hash → last wr
 
 `list` returns live on-disk entries for the target (use before replace/remove) and may include `stale_entries`. There is no search. Content on disk that would not round-trip through the `§` delimiter is refused, and a `.bak` copy is kept.
 
-Default state: curated memory is **on**. Toggle via Settings → Plugins → **Curated memory** (Face ns `curated-memory`: `enabled` · `phase2Llm`). After save, the next agent rebuild drops the `memory` tool and frozen system-prompt block. Non-empty `XRK_CURATED_MEMORY` is the CI bypass (`0` force off, any other force on). Composition option `curatedMemory: false` still works. Host stacks all four zones per session; the `memory` tool accepts `scope`. Default write zone: `agent` when a person resolves, otherwise `session`. Session-end Phase1/2 uses **that session’s layered store** (writes the default zone — not a separate home-only `resolveMemoryProvider()`).
+Default state: curated memory is **on**. Toggle via Plugins → **Curated memory** (Face ns `curated-memory`: `enabled` · `phase2Llm`). After save, the next agent rebuild drops the `memory` tool and frozen system-prompt block. Non-empty `XRK_CURATED_MEMORY` is the CI bypass (`0` force off, any other force on). Composition option `curatedMemory: false` still works. Host stacks all four zones per session; the `memory` tool accepts `scope`. Default write zone: `agent` when a person resolves, otherwise `session`. Session-end Phase1/2 uses **that session’s layered store** (writes the default zone — not a separate home-only `resolveMemoryProvider()`).
 
 **`phase2Llm` defaults to off and is best left off.** Phase1 is a regex pass (zero cost, high signal). Phase2 asks the session model to summarize user text into “short facts”. Three reasons it stays off:
 

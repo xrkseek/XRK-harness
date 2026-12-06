@@ -47,7 +47,7 @@ XRK-Harness 为自研 TypeScript Agent Harness + Server Kit。设计吸收 Codex
 | **@ 引用** | 输入框 `@file` / `@session` 补全（Face 发现 remotes；跨会话 prepare 见 status） |
 | **附件** | composer 附件栏与消息图片；本地规范化与视觉上传管线 |
 | **社区 client** | `plugin add` 装 npm 社区包；自研 Host 兼容器（见 [community-plugins](./docs/community-plugins.md)） |
-| **MCP** | stdio / streamable-http；在 **设置 → 插件** 配置并热挂载 |
+| **MCP** | stdio / streamable-http；在 **侧栏「插件」** 配置并热挂载 |
 | **压缩与用量** | 长会话可换窗压缩；壳上可看 token / 上下文压力 |
 | **回合文件回退** | 影子 git 快照；`/rollback` · 消息 Restore；与 Branch（fork-cut）分界见 [turn-rewind](./docs/turn-rewind.md) |
 
@@ -145,10 +145,10 @@ docs/ 用法与契约教科书
 发行版 CLI 应自带产品壳。本仓库源码需先完成 `web:build` · `client:bundle` · `web:assemble`。
 
 **MCP 连不上？** 
-默认拒绝连接。在 **设置 → 插件 → MCP** 配置并放行；无头/CI 才用 `XRK_MCP_ALLOW=1`。见 [configuration](./docs/configuration.md) · [MCP](./docs/modules/mcp.md)。
+默认拒绝连接。在 **侧栏「插件」 → MCP** 配置并放行；无头/CI 才用 `XRK_MCP_ALLOW=1`。见 [configuration](./docs/configuration.md) · [MCP](./docs/modules/mcp.md)。
 
 **对话太长、上下文爆了？** 
-可用压缩（Settings → 插件 → Agent 循环，或壳内 `/compact`）。见 [session-compaction](./docs/session-compaction.md)。
+可用压缩（Plugins → Agent 循环，或壳内 `/compact`）。见 [session-compaction](./docs/session-compaction.md)。
 
 **装了社区插件但面板报 incomplete？**
 装完后须 **`xrkh restart`**；`xrkh doctor` 查 staging 与可选 env。主路径见 [community-plugins](./docs/community-plugins.md)；GenUI 浏览器 runtime 由 Host 提供 `/dsh-genui/runtime.js`（community client 可 dynamic import）。
@@ -209,7 +209,7 @@ Personal, coding, and specialist agents in one pioneering stack — not a substi
 | **Mentions** | Composer `@file` / `@session` completion + cross-session prepare (Face `prepare-face`) |
 | **Attachments** | Composer attachment bar and message images; local normalize and vision upload pipeline |
 | **Community clients** | Install npm community packages with `plugin add`; first-party Host adapter ([community-plugins](./docs/community-plugins.md)) |
-| **MCP** | stdio / streamable-http; configure and hot-mount under **Settings → Plugins** |
+| **MCP** | stdio / streamable-http; configure and hot-mount under **Plugins** |
 | **Compaction & usage** | Long sessions can compact; the shell shows token / context pressure |
 
 Use the **CLI** (`xrkh run`, also `xrk-harness`) or the **web shell** (`xrkh web` / `serve`). Capability boundaries: [docs/status.md](./docs/status.md). Day-to-day knobs live in **Web Settings** — you do not need env vars first.
@@ -306,10 +306,10 @@ docs/ Usage and contract docs
 Released CLI builds ship the product shell. From this repository, run `web:build` · `client:bundle` · `web:assemble` first.
 
 **MCP will not connect?** 
-Connections are denied by default. Configure and allow under **Settings → Plugins → MCP**; use `XRK_MCP_ALLOW=1` only for headless/CI. See [configuration](./docs/configuration.md) · [MCP](./docs/modules/mcp.md).
+Connections are denied by default. Configure and allow under **Plugins → MCP**; use `XRK_MCP_ALLOW=1` only for headless/CI. See [configuration](./docs/configuration.md) · [MCP](./docs/modules/mcp.md).
 
 **Context overflow on long chats?** 
-Use compaction (Settings → Plugins → Agent loop, or in-shell `/compact`). See [session-compaction](./docs/session-compaction.md).
+Use compaction (Plugins → Agent loop, or in-shell `/compact`). See [session-compaction](./docs/session-compaction.md).
 
 **Community plugin panel shows incomplete?**
 Run **`xrkh restart`** after install; use `xrkh doctor` for staging and optional env. Main path: [community-plugins](./docs/community-plugins.md); GenUI browser runtime is Host-served at `/dsh-genui/runtime.js` (community clients may dynamic-import it).

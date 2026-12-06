@@ -69,6 +69,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.8.29',
+    date: '2026-12-06',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '表情球固定在输入区旁，打开概况后才到概况栏；关球引导改为侧栏「插件」。',
+        en: 'Presence stays by the composer until Overview opens; off-path copy points to sidebar Plugins.',
+      },
+      {
+        zh: '去掉顶栏 / 手机底栏座位与废弃密度；插件相关文案统一为侧栏入口。',
+        en: 'Dropped top-bar / phone-dock seats and legacy densities; Plugins copy uses the sidebar entry.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.8.29.md。',
+        en: 'Full list: docs/releases/v0.8.29.md.',
+      },
+    ],
+  },
+  {
     version: '0.8.28',
     date: '2026-12-05',
     title: {

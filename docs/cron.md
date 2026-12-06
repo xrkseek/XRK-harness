@@ -6,7 +6,7 @@
 
 ## 启用
 
-**产品路径**：Settings → Plugins → **Cron**（Face ns `cron`：`enabled` 开/关）。保存后 Host 热启停 ticker，并 `invalidateAgents` 以挂/卸 `cronjob` 工具。非空 `XRK_CRON` 为 CI 旁路（`0` 强制关，其它强制开）。
+**产品路径**：Plugins → **Cron**（Face ns `cron`：`enabled` 开/关）。保存后 Host 热启停 ticker，并 `invalidateAgents` 以挂/卸 `cronjob` 工具。非空 `XRK_CRON` 为 CI 旁路（`0` 强制关，其它强制开）。
 
 Host spawn 时默认启动 ticker（`~/.xrk/cron/jobs.json`），除非 Settings 关闭或 env 旁路。
 
@@ -43,7 +43,7 @@ Host spawn 时默认启动 ticker（`~/.xrk/cron/jobs.json`），除非 Settings
 
 | 变量 | 含义 |
 |------|------|
-| `XRK_CRON` | CI 旁路 Settings：`0` 强制关 · 非空其它值强制开 — 产品路径用 Settings → Plugins → Cron |
+| `XRK_CRON` | CI 旁路 Settings：`0` 强制关 · 非空其它值强制开 — 产品路径用 Plugins → Cron |
 | `XRK_TIME_CONTEXT_REFRESH_MS` | Follow-up 时间注入间隔（毫秒）。未设默认 `60000`；`0`=每步；`off`/负数=关闭 |
 
 ---
@@ -56,7 +56,7 @@ Host spawn 时默认启动 ticker（`~/.xrk/cron/jobs.json`），除非 Settings
 
 ## Enable
 
-**Product path**: Settings → Plugins → **Cron** (Face ns `cron`: `enabled` on/off). After save, Host hot-starts/stops the ticker and `invalidateAgents` to mount/unmount the `cronjob` tool. Non-empty `XRK_CRON` is the CI bypass (`0` force off, any other force on).
+**Product path**: Plugins → **Cron** (Face ns `cron`: `enabled` on/off). After save, Host hot-starts/stops the ticker and `invalidateAgents` to mount/unmount the `cronjob` tool. Non-empty `XRK_CRON` is the CI bypass (`0` force off, any other force on).
 
 Host spawn starts the ticker by default (`~/.xrk/cron/jobs.json`) unless Settings disables it or env bypasses.
 
@@ -93,5 +93,5 @@ Session header **Tasks** tab (beside Chat / Trajectory / Inject / Runtime): `GET
 
 | Variable | Meaning |
 |------|------|
-| `XRK_CRON` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Settings → Plugins → Cron |
+| `XRK_CRON` | CI bypass over Settings: `0` force off · any other non-empty force on — product path: Plugins → Cron |
 | `XRK_TIME_CONTEXT_REFRESH_MS` | Follow-up time injection interval (ms). Unset defaults to `60000`; `0` = every step; `off` / negative = off |

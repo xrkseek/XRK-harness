@@ -1,6 +1,6 @@
 /**
  * Compact-strip Plugins entry (with release notes, under New Session).
- * Opens Settings → Plugins without burying the entry only inside the gear menu.
+ * Product path for Host plugins — Settings gear does not list this section.
  */
 import type { ReactNode } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'

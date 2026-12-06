@@ -148,7 +148,7 @@ export function createVoiceTools(
       "the Host itself has no speaker. " +
       "Pass `voice` for a specific provider voice; Edge uses short names like `zh-CN-XiaoxiaoNeural` / `en-US-AriaNeural`. " +
       "`language` defaults to auto, which picks the configured Chinese or English voice from the text. " +
-      "The engine is selected in Settings → Plugins → TTS (edge / local / openai).",
+      "The engine is selected in Plugins → TTS (edge / local / openai).",
     parameters: {
       type: "object",
       properties: {
@@ -287,7 +287,7 @@ export function createVoiceTools(
       "Accepts raw base64 or a `data:audio/…;base64,` URL. " +
       "If the clip is already a session attachment, pass `attachment_id` instead of re-encoding it. " +
       "Returns provider/delivery then the transcript; `no_speech=true` means the clip held no speech. " +
-      "Engine is chosen in Settings → Plugins → ASR (local SenseVoice, or an OpenAI-compatible endpoint).",
+      "Engine is chosen in Plugins → ASR (local SenseVoice, or an OpenAI-compatible endpoint).",
     parameters: {
       type: "object",
       properties: {

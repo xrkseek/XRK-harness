@@ -324,7 +324,7 @@ export function createHttpBrowserSession(options: {
       ]);
       if (graphicalOnly.has(request.action)) {
         throw new WebError(
-          `action=${request.action} needs agent-browser (graphical). Enable Settings → Plugins → Browser.`,
+          `action=${request.action} needs agent-browser (graphical). Enable Plugins → Browser.`,
           "WEB_BROWSER_NO_GRAPHICS",
         );
       }

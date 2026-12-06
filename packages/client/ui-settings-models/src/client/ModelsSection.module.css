@@ -629,11 +629,14 @@
 /* Capacity field — same density as modelField: label, rail+exact, presets. */
 .capacitySlider {
   --capacity-pct: 0%;
-  --capacity-fill: color-mix(in srgb, var(--dsw-alias-label-secondary) 72%, var(--dsw-alias-bg-layer-1));
-  --capacity-track: var(--dsw-alias-border-l2);
+  --capacity-fill: color-mix(in srgb, var(--dsw-alias-label-primary) 55%, var(--dsw-alias-border-l2));
+  --capacity-track: color-mix(in srgb, var(--dsw-alias-border-l2) 88%, var(--dsw-alias-label-tertiary));
+  --capacity-thumb: 14px;
+  --capacity-track-size: 4px;
+  --capacity-hit: 32px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   grid-column: 1 / -1;
   min-width: 0;
 }
@@ -695,42 +698,70 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  width: 100%;
 }
 
+/*
+ * Flex + stretch, not `display:grid; place-items:center`. Chromium gives a
+ * styled `input[type=range]` an intrinsic width of 0, so a centered grid cell
+ * shrink-wraps to that and `width:100%` collapses the whole track (desktop
+ * Settings looked like a floating thumb with no rail; phone WebView often
+ * still painted a non-zero intrinsic size).
+ */
 .capacityRail {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  place-items: center;
-  height: 32px;
+  flex: 1 1 0;
+  min-width: 96px;
+  display: flex;
+  align-items: center;
+  height: var(--capacity-hit);
+  overflow: visible;
 }
 
+/*
+ * Tall hit area + thin centered track. Explicit px height (not %) so the rail
+ * stays paintably wide inside flex. Thumb position uses the 0…1000 unit rail
+ * in CapacitySlider.tsx.
+ */
 .capacityRange {
   -webkit-appearance: none;
   appearance: none;
+  flex: 1 1 auto;
   width: 100%;
-  height: 3px;
+  min-width: 0;
+  height: var(--capacity-hit);
   margin: 0;
-  border-radius: 1px;
-  background: linear-gradient(
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: linear-gradient(
     to right,
     var(--capacity-fill) 0%,
     var(--capacity-fill) var(--capacity-pct),
     var(--capacity-track) var(--capacity-pct),
     var(--capacity-track) 100%
   );
+  background-size: 100% var(--capacity-track-size);
+  background-position: center;
+  background-repeat: no-repeat;
   outline: none;
   cursor: pointer;
   touch-action: none;
+  accent-color: var(--dsw-alias-label-primary);
 }
 
 .capacitySlider:not([data-has-value]) .capacityRange {
-  background: var(--capacity-track);
+  background-image: linear-gradient(
+    to right,
+    var(--capacity-track),
+    var(--capacity-track)
+  );
 }
 
 .capacityRange:focus-visible {
   outline: 2px solid var(--dsw-alias-border-l3);
-  outline-offset: 4px;
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .capacityRange:disabled {
@@ -738,46 +769,64 @@
   cursor: not-allowed;
 }
 
+.capacityRange::-webkit-slider-runnable-track {
+  width: 100%;
+  height: var(--capacity-track-size);
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+}
+
 .capacityRange::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: var(--capacity-thumb);
+  height: var(--capacity-thumb);
+  margin-top: calc((var(--capacity-track-size) - var(--capacity-thumb)) / 2);
   border-radius: 50%;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: none;
+  border: 2px solid var(--dsw-alias-bg-layer-1);
+  background-color: var(--dsw-alias-label-primary);
+  background-image: none;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent),
+    0 1px 2px color-mix(in srgb, var(--dsw-alias-label-primary) 20%, transparent);
   cursor: grab;
 }
 
 .capacityRange:active:not(:disabled)::-webkit-slider-thumb {
   cursor: grabbing;
-  background: var(--dsw-alias-label-primary);
-  border-color: var(--dsw-alias-label-primary);
+  transform: scale(1.06);
+}
+
+.capacityRange::-moz-range-track {
+  height: var(--capacity-track-size);
+  border: none;
+  border-radius: 999px;
+  background: transparent;
 }
 
 .capacityRange::-moz-range-thumb {
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: var(--capacity-thumb);
+  height: var(--capacity-thumb);
+  border: 2px solid var(--dsw-alias-bg-layer-1);
   border-radius: 50%;
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
+  background-color: var(--dsw-alias-label-primary);
+  background-image: none;
   box-shadow: none;
   cursor: grab;
 }
 
-.capacityRange::-moz-range-track {
-  height: 3px;
-  border: none;
-  background: transparent;
-}
-
+/* Width is re-asserted after `.input` — that rule's `width:100%` lands later
+   in this file and would otherwise swallow the rail on desktop Chromium. */
 .capacityExact {
   flex: none;
-  width: 88px;
-  min-width: 88px;
+  box-sizing: border-box;
+  width: 76px;
+  min-width: 76px;
+  max-width: 76px;
+  padding-inline: 8px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   text-align: right;
@@ -827,20 +876,31 @@
 }
 
 @media (max-width: 767px) {
+  .capacitySlider {
+    --capacity-thumb: 18px;
+    --capacity-track-size: 5px;
+    --capacity-hit: 40px;
+  }
+
+  /* Keep rail | exact on one row on phone too — full-width exact ate the track. */
   .capacityRow {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
   }
 
   .capacityRail {
-    flex: 1 1 100%;
-    height: 36px;
+    flex: 1 1 0;
+    width: auto;
+    height: var(--capacity-hit);
   }
 
   .capacityExact {
-    width: 100%;
-    min-width: 0;
-    text-align: left;
+    flex: none;
+    width: 72px;
+    min-width: 72px;
+    max-width: 72px;
+    padding-inline: 6px;
+    text-align: right;
   }
 
   .capacityMark {
@@ -914,6 +974,25 @@
 .input:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Must follow `.input` so width:100% cannot collapse the capacity rail. */
+.capacityRow > .capacityExact {
+  flex: 0 0 76px;
+  width: 76px;
+  min-width: 76px;
+  max-width: 76px;
+  padding-inline: 8px;
+}
+
+@media (max-width: 767px) {
+  .capacityRow > .capacityExact {
+    flex: 0 0 72px;
+    width: 72px;
+    min-width: 72px;
+    max-width: 72px;
+    padding-inline: 6px;
+  }
 }
 
 .error {
@@ -1080,22 +1159,14 @@
     touch-action: manipulation;
   }
 
+  .capacitySlider {
+    --capacity-thumb: 20px;
+    --capacity-track-size: 5px;
+    --capacity-hit: 40px;
+  }
+
   .capacityRail {
-    height: 40px;
-  }
-
-  .capacityRange {
-    height: 4px;
-  }
-
-  .capacityRange::-webkit-slider-thumb {
-    width: 20px;
-    height: 20px;
-  }
-
-  .capacityRange::-moz-range-thumb {
-    width: 20px;
-    height: 20px;
+    height: var(--capacity-hit);
   }
 
   .capacityMark {

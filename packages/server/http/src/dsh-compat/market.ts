@@ -2,7 +2,7 @@
  * DSH `/dsh-market/*` and `/api/dsh-market` → XRK plugin inventory + catalog.
  *
  * Install / update / uninstall call `xrkh plugin add|remove` via `runPluginMutate`
- * (same path as Settings → Plugins). Set `XRK_MARKET_MUTATE_NPM=0` to restrict
+ * (same path as Plugins). Set `XRK_MARKET_MUTATE_NPM=0` to restrict
  * mutations to local/file/link specs only.
  *
  * dshmarket Discover posts `{ url: <github https>, version? }` — never `npm`.

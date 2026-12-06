@@ -40,7 +40,7 @@ export function videoGenUnavailableMessage(
         : "";
   if (!flag) {
     return (
-      "Error: video generation is not enabled. Use Settings → Plugins → Video gen " +
+      "Error: video generation is not enabled. Use Plugins → Video gen " +
       "(openai / fal / xai / openrouter / deepinfra), or set XRK_VIDEO_GEN=memory (CI/demo) " +
       "/=1|openai|fal|xai|openrouter|deepinfra with the matching key. See docs/video-gen.md."
     );

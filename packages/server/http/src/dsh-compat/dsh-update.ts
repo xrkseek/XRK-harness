@@ -96,7 +96,7 @@ function runRefused(): UpdateRunResult {
     output: "",
     errorCode: "link",
     error:
-      "XRK does not run DSH profile `pnpm update`. Update community clients from Settings → Plugins.",
+      "XRK does not run DSH profile `pnpm update`. Update community clients from Plugins.",
     adapter: DSH_COMPAT_ADAPTER,
   };
 }

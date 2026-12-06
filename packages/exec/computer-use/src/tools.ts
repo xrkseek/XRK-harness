@@ -41,12 +41,12 @@ export function computerUseUnavailableMessage(
     product?.mode === "agent-desktop";
   if (envFlag === "" && !productOn) {
     return (
-      "Error: computer_use is off (tool not mounted). Enable Settings → Plugins → Computer use " +
+      "Error: computer_use is off (tool not mounted). Enable Plugins → Computer use " +
       "(agent-desktop / UIA / Background) or set XRK_COMPUTER_USE."
     );
   }
   return (
-    "Error: no computer_use Provider. Enable Settings → Plugins → Computer use " +
+    "Error: no computer_use Provider. Enable Plugins → Computer use " +
     "(agent-desktop recommended) or inject a ComputerUseService " +
     "(CI: XRK_COMPUTER_USE=agent-desktop|uia|memory)."
   );

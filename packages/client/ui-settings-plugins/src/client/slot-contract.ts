@@ -1,11 +1,11 @@
 /**
  * Plugin configuration slots this package declares.
  *
- * - `settings.plugin.item` — Settings → Plugins → Configurable cards, keyed by
+ * - `settings.plugin.item` — Plugins → Configurable cards, keyed by
  *   the settings namespace (or community self-key, e.g. `modlens`).
  * - `plugins.bundle.config` — DSH-shaped keyed seat community clients also
  *   inject into (`@liustack/modlens` dual-registers here). Declared so
- *   `slots.inject` resolves; XRK surfaces the Settings card via
+ *   `slots.inject` resolves; XRK surfaces the card via
  *   `settings.plugin.item` rather than a separate Plugins-manager page.
  *
  * TYPE HOME RATIONALE: the tab declares these slots at runtime; community

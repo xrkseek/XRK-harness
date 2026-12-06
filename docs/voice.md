@@ -14,7 +14,7 @@ Host 语音缝：`@xrkseek/exec-voice`。麦克风 / 扬声器 / WebRTC **留在
 
 ## 启用
 
-**产品路径**：Settings → Plugins → **Voice**（两个 Face namespace：`tts` 管朗读，`asr` 管听写）。`tts.engine` = `edge`（默认）· `local` · `openai`；`tts.voice` / `tts.voiceEn` 按语种挑音色，`tts.language` = `auto` / `zh` / `en` 决定朗读语种。`edge` 与 `local` 都不需要密钥；`openai` 的密钥经 Credentials `XRK_VOICE_OPENAI_KEY`（不进 settings.yaml）。保存后 Host `invalidateAgents` 热切换。非空 `XRK_VOICE` 为 CI 旁路。
+**产品路径**：Plugins → **Voice**（两个 Face namespace：`tts` 管朗读，`asr` 管听写）。`tts.engine` = `edge`（默认）· `local` · `openai`；`tts.voice` / `tts.voiceEn` 按语种挑音色，`tts.language` = `auto` / `zh` / `en` 决定朗读语种。`edge` 与 `local` 都不需要密钥；`openai` 的密钥经 Credentials `XRK_VOICE_OPENAI_KEY`（不进 settings.yaml）。保存后 Host `invalidateAgents` 热切换。非空 `XRK_VOICE` 为 CI 旁路。
 
 | `XRK_VOICE` / Settings | 行为 |
 | ----------- | ------------------------------------------------------------------------ |
@@ -26,7 +26,7 @@ Host 语音缝：`@xrkseek/exec-voice`。麦克风 / 扬声器 / WebRTC **留在
 
 **Edge TTS**：走 Edge 浏览器「大声朗读」同一个 WSS 端点，握手带 `Sec-MS-GEC` / `Sec-MS-GEC-Version` 与 Edge 自己的 `Origin` · `User-Agent`（缺头直接 403）。这两个常量随 Edge 升级走，过期时表现为连接被拒而不是音质问题。合成结果是 MP3，`text_to_speech` 把它写成会话附件（`kind: "file"`），客户端按 `session.attachment` 取回 Blob 后由行内播放条播放——**服务端不播放音频**。
 
-**本机资源准备（一键）**：Settings → Plugins → Voice 选 `local` 后，卡片读 `voice.inspect` 报告缺哪些文件，点「下载并准备」由 Host 取三个资产（`hf-mirror.com` 优先、`huggingface.co` 兜底）：边下边算 SHA-256、`.part` 原子落盘、可取消、可重试。资产落在 **`{XRK_HOME}/voice/sensevoice/`**（手机 guest 常见 `/root/.xrk/voice/sensevoice`），不入仓（约 230 MB）；revision / sha256 / 字节数钉死在 `packages/exec/voice/src/sensevoice-assets.ts`。转写还需要 Host 进程能加载 `sherpa-onnx-node`（Desktop 安装包随包；手机 guest runtime 构建时硬装 `sherpa-onnx-linux-arm64`）。
+**本机资源准备（一键）**：Plugins → Voice 选 `local` 后，卡片读 `voice.inspect` 报告缺哪些文件，点「下载并准备」由 Host 取三个资产（`hf-mirror.com` 优先、`huggingface.co` 兜底）：边下边算 SHA-256、`.part` 原子落盘、可取消、可重试。资产落在 **`{XRK_HOME}/voice/sensevoice/`**（手机 guest 常见 `/root/.xrk/voice/sensevoice`），不入仓（约 230 MB）；revision / sha256 / 字节数钉死在 `packages/exec/voice/src/sensevoice-assets.ts`。转写还需要 Host 进程能加载 `sherpa-onnx-node`（Desktop 安装包随包；手机 guest runtime 构建时硬装 `sherpa-onnx-linux-arm64`）。
 
 **下载代理（可选）**：上游 302 落到 `cas-bridge.xethub.hf.co`，在部分过滤网络上这层 CDN 不响应 Node 的 TLS 握手（同机 `curl` 却能通）。卡片里的「下载代理」填 `http://127.0.0.1:7897`（Clash / mihomo 的 HTTP 端口）即走 CONNECT 隧道；留空直连；代理本身不通时回落到直连，而不是让整次下载失败。每个源只等 12 秒响应头，之后换下一个源——正文传输不受这个时限约束。
 
@@ -89,7 +89,7 @@ Host voice seam: `@xrkseek/exec-voice`. Mic / speaker / WebRTC stay **on the cli
 
 ## Enable
 
-**Product path**: Settings → Plugins → **Voice** (two Face namespaces: `tts` speaks, `asr` listens). `tts.engine` = `edge` (default) · `local` · `openai`; `tts.voice` / `tts.voiceEn` pick the voice per language, `tts.language` = `auto` / `zh` / `en` decides what is spoken. `edge` and `local` need no key; `openai` takes Credentials `XRK_VOICE_OPENAI_KEY` (not settings.yaml). After save, Host `invalidateAgents` hot-swaps. Non-empty `XRK_VOICE` is the CI bypass.
+**Product path**: Plugins → **Voice** (two Face namespaces: `tts` speaks, `asr` listens). `tts.engine` = `edge` (default) · `local` · `openai`; `tts.voice` / `tts.voiceEn` pick the voice per language, `tts.language` = `auto` / `zh` / `en` decides what is spoken. `edge` and `local` need no key; `openai` takes Credentials `XRK_VOICE_OPENAI_KEY` (not settings.yaml). After save, Host `invalidateAgents` hot-swaps. Non-empty `XRK_VOICE` is the CI bypass.
 
 | `XRK_VOICE` / Settings | Behavior |
 | ----------- | ------------------------------------------------------------------------------- |

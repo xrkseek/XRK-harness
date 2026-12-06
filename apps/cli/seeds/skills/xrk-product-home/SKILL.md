@@ -36,7 +36,7 @@ Paths under product home. Prefer the listed tool; do not archaeology SQLite / ha
 | `.credentials.yaml` · `mcp-tokens/` | Secrets | Never into chat; Credentials / product APIs |
 | `workspaces.json` · `session-models.json` | Sidebar / model picks | UI / product tools |
 | `plugins/` | Process plugins | `xrkh plugin` · `xrk-plugin` |
-| `cron/` | Cron jobs + runs | Settings → Plugins → Cron |
+| `cron/` | Cron jobs + runs | Plugins → Cron |
 | `memories/` | Curated memory | `memory` when bound — not cache |
 | `xiangyang-workspace/` | 向阳 manager-kind tree | Orch only; peer coding seats rarely need it |
 

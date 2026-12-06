@@ -363,7 +363,7 @@ export async function executeFaceCommand(
     if (arg !== "" && arg !== "verbose") {
       return appendCommandPair(runtime, sessionId, parsed, {
         kind: "error",
-        text: "Usage: /mcp [verbose]. Attach or edit servers in Settings → Plugins.",
+        text: "Usage: /mcp [verbose]. Attach or edit servers in Plugins.",
       });
     }
     return appendCommandPair(runtime, sessionId, parsed, {

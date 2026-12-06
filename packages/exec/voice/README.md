@@ -9,7 +9,7 @@ Voice Host seam: TTS · dictation (STT) · realtime voice session broker.
 
 Mic/speaker and WebRTC stay on the client. Tools are bound by the switch that owns them (`asr.enabled` → transcription + live session, `tts.enabled` → `text_to_speech`); when a switch is on without a usable credential the tool stays bound and execute fails honestly (`describeVoiceAccess` / `voiceUnavailableMessage` share the same copy with Settings and `xrkh doctor`).
 
-Product path: Settings → Plugins → **ASR** (`engine: local` SenseVoice / `openai`) and **TTS** (`engine: local` OS voices / `openai`), sharing Credentials `XRK_VOICE_OPENAI_KEY`. Env: `XRK_VOICE=memory` | `local` | `system` | `1` + `OPENAI_API_KEY` / `XRK_VOICE_OPENAI_KEY`. Wake word is not shipped.
+Product path: Plugins → **ASR** (`engine: local` SenseVoice / `openai`) and **TTS** (`engine: local` OS voices / `openai`), sharing Credentials `XRK_VOICE_OPENAI_KEY`. Env: `XRK_VOICE=memory` | `local` | `system` | `1` + `OPENAI_API_KEY` / `XRK_VOICE_OPENAI_KEY`. Wake word is not shipped.
 
 ## Browser mic transport
 

@@ -1,5 +1,5 @@
 /**
- * Shared companion-ball paint for PresenceDock (header / phone) seats.
+ * Shared companion-ball paint for PresenceDock (composer-floor seat).
  *
  * Applies the layer stack in `presence-look-cache.ts` and warms the look cache
  * after Team hot edits so re-entering the Session keeps the new costume.

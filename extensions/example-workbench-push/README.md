@@ -8,7 +8,7 @@
 xrkh plugin add ./extensions/example-workbench-push
 ```
 
-Settings → 插件 → **重载**。会话头点 **Yield on** / **Yield off**，确认对话与概况没有被右侧条盖住。
+Plugins → **重载**。会话头点 **Yield on** / **Yield off**，确认对话与概况没有被右侧条盖住。
 
 契约：[open-platform.md](../../docs/open-platform.md) · [sidebar-workbench.md](../../docs/sidebar-workbench.md)。
 
@@ -24,6 +24,6 @@ Shows how a floating workbench yields the shell with **`ctx.layout.reserveSide` 
 xrkh plugin add ./extensions/example-workbench-push
 ```
 
-Settings → Plugins → **Reload**. Toggle **Yield on** / **Yield off** in the session header and confirm chat / Overview are not covered.
+Plugins → **Reload**. Toggle **Yield on** / **Yield off** in the session header and confirm chat / Overview are not covered.
 
 Contract: [open-platform.md](../../docs/open-platform.md) · [sidebar-workbench.md](../../docs/sidebar-workbench.md).

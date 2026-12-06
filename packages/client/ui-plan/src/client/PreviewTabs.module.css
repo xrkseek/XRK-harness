@@ -83,6 +83,25 @@
 /* Persistent presence chrome — outside the tab pane so tab switches never remount.
  * Always in layout (even while the details track is width 0) so expand does not
  * insert the ball height and shove Status. Engine loads separately. */
+.presenceOffNote {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 2px 0 0;
+  padding: 6px 10px 8px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--dsw-alias-label-tertiary);
+  border-bottom: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 55%, transparent);
+  background: transparent;
+}
+
+.presenceOffNote[aria-hidden='true'] {
+  visibility: hidden;
+}
+
 .presenceRail {
   box-sizing: border-box;
   display: flex;
