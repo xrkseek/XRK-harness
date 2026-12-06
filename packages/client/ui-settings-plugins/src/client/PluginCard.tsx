@@ -64,6 +64,11 @@ export interface PluginCardProps {
    * Used by Plugins → Advanced.
    */
   embedded?: boolean
+  /**
+   * Deep-link id (e.g. `asr`). When Settings opens with this card pending,
+   * expand + scroll into view.
+   */
+  focusId?: string
 }
 
 /**
@@ -73,15 +78,11 @@ export interface PluginCardProps {
  */
 export function PluginCard(props: PluginCardProps) {
   const [open, setOpen] = useState(false)
-  const { state } = props
-  if (!state.available) return null
-  const title = props.t(props.titleKey)
-  const blocked = !state.dirty || state.invalid || state.saving
-  const switchOnly = props.switchOnly === true
   const rootRef = useRef<HTMLLIElement | null>(null)
   const { state } = props
   const focusId = props.focusId?.trim()
   useEffect(() => {
+    if (!state.available) return
     if (focusId === undefined || focusId === '') return
     const applyFocus = (): void => {
       setOpen(true)
@@ -104,7 +105,12 @@ export function PluginCard(props: PluginCardProps) {
     }
     window.addEventListener('xrk-settings-focus', onFocus)
     return () => { window.removeEventListener('xrk-settings-focus', onFocus) }
-  }, [focusId])
+  }, [focusId, state.available])
+  if (!state.available) return null
+  const title = props.t(props.titleKey)
+  const blocked = !state.dirty || state.invalid || state.saving
+  const switchOnly = props.switchOnly === true
+  const infoOnly = props.readOnly === true
   const documentLocked = !state.writable
   const master = props.masterSwitch
   // Info-only cards keep a working disclose; switch-only keeps a working switch.
@@ -140,16 +146,16 @@ export function PluginCard(props: PluginCardProps) {
   )
 
   return (
-    <li className={clsx(css.card, props.embedded && css.embedded, open && css.cardOpen)}>
-      {master
-        ? (
-          <div className={css.headerRow}>
-            <button
     <li
       ref={rootRef}
       data-plugin-card={focusId || undefined}
       className={clsx(css.card, props.embedded && css.embedded, open && css.cardOpen)}
     >
+      {master
+        ? (
+          <div className={css.headerRow}>
+            <button
+              type="button"
               className={css.headerMain}
               aria-expanded={switchOnly ? undefined : open}
               aria-label={

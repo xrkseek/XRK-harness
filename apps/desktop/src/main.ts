@@ -538,7 +538,7 @@ const ownsDesktopInstance = startDesktopMain(app, {
           webContents,
           permission,
           callback,
-          details as { requestingUrl?: string } | undefined,
+          details,
         );
       },
     );

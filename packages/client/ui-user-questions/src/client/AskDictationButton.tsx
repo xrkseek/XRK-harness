@@ -106,8 +106,9 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
     try {
       capture = await startVoiceCapture()
     } catch (error: unknown) {
-      settle(messageOf(error), codeOf(error))
+      const raw = messageOf(error)
       settle(isMicOccupiedMessage(raw) ? t('voice.busy') : raw, codeOf(error))
+      return
     }
     if (!mountedRef.current) {
       capture.cancel()
@@ -137,9 +138,9 @@ export function AskDictationButton(props: AskDictationButtonProps): ReactNode {
       paste(text)
       settle(undefined)
     } catch (error: unknown) {
-      settle(messageOf(error), codeOf(error))
       const raw = messageOf(error)
       settle(isMicOccupiedMessage(raw) ? t('voice.busy') : raw, codeOf(error))
+    }
   }
 
   const press = (): void => {

@@ -43,7 +43,7 @@ async function ensureAsrEnabled(
   runtime: Parameters<FaceHandler>[0],
 ): Promise<void> {
   const slot = runtime.settingsNamespaces.ensure("asr");
-  const user = slot.user as Record<string, unknown>;
+  const user = asRecord(slot.user);
   const view = asrView(runtime);
   if (view.enabled === true) return;
   slot.user = {
@@ -194,7 +194,7 @@ export const speechPrepare: FaceHandler = async (runtime, rpcId, payload) => {
     return { ok: true, value: null };
   }
   const slot = runtime.settingsNamespaces.ensure("asr");
-  const user = slot.user as Record<string, unknown>;
+  const user = asRecord(slot.user);
   if (trimmed(user.engine) !== "local" && trimmed(asrView(runtime).engine) !== "local") {
     slot.user = { ...user, engine: "local" };
     await persistSettingsDocument(runtime, runtime.settingsNamespaces);
@@ -218,7 +218,7 @@ export const speechConfigure: FaceHandler = async (runtime, _rpcId, payload) => 
   const providerId = trimmed(patch.providerId);
   if (providerId === "") return { ok: true, value: null };
   const slot = runtime.settingsNamespaces.ensure("asr");
-  const user = slot.user as Record<string, unknown>;
+  const user = asRecord(slot.user);
   const engine = providerId === PROVIDER_CLOUD ? "openai" : "local";
   slot.user = { ...user, enabled: true, engine };
   await persistSettingsDocument(runtime, runtime.settingsNamespaces);

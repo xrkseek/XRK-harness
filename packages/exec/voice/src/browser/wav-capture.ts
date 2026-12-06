@@ -19,7 +19,7 @@
  * no DOM at all.
  */
 
-import { isMicOccupiedMessage, micError } from "./env.js"
+import { micError } from "./env.js"
 
 export { isMicOccupiedMessage } from "./env.js"
 
