@@ -6,8 +6,8 @@
     {
       "target": "win-x64",
       "available": true,
-      "version": "0.8.27",
-      "filename": "xrk-harness-0.8.27-win-x64.exe",
+      "version": "0.8.28",
+      "filename": "xrk-harness-0.8.28-win-x64.exe",
       "githubRepo": "xrkseek/XRK-harness",
       "download": ""
     },
