@@ -1,0 +1,10 @@
+BACKUP_MARK=pre-christmas
+SOURCE_VERSION=0.8.29 (pre Christmas brand swap)
+DATE=2026-12-07
+SOURCE_ARCHIVE=C:\Users\xrkseek\Downloads\christmas.rar
+NOTE=Original brand assets before christmas.rar replacement. Do not delete until the seasonal set is retired.
+CONTENTS=
+- apps/web/public logo/favicon/cursor assets
+- apps/desktop/build icon.png + icon.ico (pre regenerate)
+- apps/site + apps/operators-site logo-mark.svg
+- XRK-harness-mobile default ic_launcher* per mipmap density (frost/ink/night alternates unchanged)

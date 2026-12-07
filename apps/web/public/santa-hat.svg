@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="146" height="104" viewBox="115 -3 146 104" fill="none">
+  <style>
+    .hat-red { fill: #d43c33; }
+    .hat-deep { fill: #a8261f; }
+    .hat-hi { fill: #e6554b; opacity: 0.52; }
+    .hat-gold { fill: #eab039; }
+    .hat-fur { fill: #faf8f2; stroke: rgba(30, 33, 28, 0.16); stroke-width: 1.5; stroke-linejoin: round; }
+    .hat-fur-shade { fill: #e2ddd0; }
+    @media (prefers-color-scheme: dark) {
+      .hat-red { fill: #e24e42; }
+      .hat-deep { fill: #b42f26; }
+      .hat-hi { fill: #f06b60; }
+      .hat-gold { fill: #f0b84d; }
+      .hat-fur { stroke: rgba(255, 255, 255, 0.12); }
+    }
+  </style>
+  <!-- XRK-Harness Transparent Santa Hat (Velvet Cloud + Amber-Gold Accents, tight crop) -->
+  <g transform="translate(175, 45) rotate(18)">
+    <!-- Style #2 Velvet Crown -->
+    <path class="hat-red" fill="#d43c33" d="M -34 -2 C -32 -28, -12 -45, 12 -43 C 35 -41, 51 -24, 59 -2 C 53 0, 47 0, 42 -1 C 36 -13, 27 -20, 14 -20 C 20 -13, 25 -7, 31 -1 Z"/>
+    <path class="hat-deep" fill="#a8261f" d="M 14 -20 C 27 -20, 36 -13, 42 -1 L 31 -1 C 25 -7, 20 -13, 14 -20 Z"/>
+    <path class="hat-hi" fill="#e6554b" opacity="0.52" d="M -24 -11 C -21 -27, -6 -36.5, 11 -36.5 C 19 -36.5, 26 -33.5, 32 -28.5 C 24 -31.5, 16 -32.5, 9 -31.5 C -7 -29.5, -17 -21, -21 -9 Z"/>
+    <!-- Style #3 Amber-Gold Piping Band hugging the cloud brim seam -->
+    <path class="hat-gold" fill="#eab039" d="M -33.2 -5.8 C -11 -10.8, 11 -10.8, 34.2 -5.6 L 34.8 -1.2 C 11 -6.4, -11 -6.4, -34.2 -1.2 Z"/>
+    <!-- Style #2 Fluffy Cloud-Contour Fur Brim -->
+    <path class="hat-fur" fill="#faf8f2" stroke="rgba(30, 33, 28, 0.16)" stroke-width="1.5" stroke-linejoin="round" d="M -38 -3 C -43 -2, -46 2, -44 7 C -42 11, -37 12, -32 10 C -26 11, -20 9, -15 7.5 C -7 8.5, 7 8.5, 15 7.5 C 20 9, 26 11, 32 10 C 37 12, 42 11, 44 7 C 46 2, 43 -2, 38 -3 C 32 -6, 24 -6, 17 -5 C 6 -7.5, -6 -7.5, -17 -5 C -24 -6, -32 -6, -38 -3 Z"/>
+    <path class="hat-fur-shade" fill="#e2ddd0" d="M -42 6 C -38 9.5, -34 9.5, -30 8 C -24 9, -19 7.5, -14 6 C -6 7, 6 7, 14 6 C 19 7.5, 24 9, 30 8 C 34 9.5, 38 9.5, 42 6 C 41 10, 37 11.2, 32 9.8 C 26 11, 20 9, 15 7.5 C 7 8.5, -7 8.5, -15 7.5 C -20 9, -26 11, -32 9.8 C -37 11.2, -41 10, -42 6 Z"/>
+    <!-- Style #2 Fluffy Pom-Pom -->
+    <circle class="hat-fur" cx="58" cy="3" r="12.5" fill="#faf8f2" stroke="rgba(30, 33, 28, 0.16)" stroke-width="1.5"/>
+    <path class="hat-fur-shade" fill="#e2ddd0" d="M 48 8 A 11.5 11.5 0 0 0 68 7 A 12.5 12.5 0 0 1 48 8 Z"/>
+    <!-- Style #3 Delicate 4-Point Brand Gold Star Accent -->
+    <path class="hat-gold" fill="#eab039" opacity="0.95" d="M 8 -32.5 L 10.2 -27 L 15.5 -24.8 L 10.2 -22.6 L 8 -17.1 L 5.8 -22.6 L 0.5 -24.8 L 5.8 -27 Z"/>
+  </g>
+</svg>

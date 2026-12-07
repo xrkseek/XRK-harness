@@ -85,6 +85,10 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
         en: 'A2A outbound tools on by default; external-agent cold follow-up reopens via sidecar; Auto-review enabled gate works.',
       },
       {
+        zh: '圣诞品牌图标（Web / Desktop / 手机默认启动图）；原图已备份。',
+        en: 'Christmas brand icons (Web / Desktop / default Android launchers); originals backed up.',
+      },
+      {
         zh: '完整清单见 docs/releases/v0.8.29.md。',
         en: 'Full list: docs/releases/v0.8.29.md.',
       },
