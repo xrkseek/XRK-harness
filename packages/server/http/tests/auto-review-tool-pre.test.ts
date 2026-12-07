@@ -52,6 +52,23 @@ const autoSession = {
 };
 
 describe("createAutoReviewToolPre", () => {
+  it("no-ops when Plugins master switch is off even on Auto", async () => {
+    let classified = 0;
+    const pre = createAutoReviewToolPre({
+      isEnabled: () => false,
+      resolvePermissionPreset: () => "auto",
+      classifier: () => {
+        classified += 1;
+        return { verdict: "deny", reason: "nope", confidence: 1 };
+      },
+    });
+    expect(await pre(ctx("bash", { command: "rm -rf /" }))).toEqual({
+      action: "continue",
+      args: { command: "rm -rf /" },
+    });
+    expect(classified).toBe(0);
+  });
+
   it("no-ops when session preset is not auto (Auto permission implies review)", async () => {
     let classified = 0;
     const pre = createAutoReviewToolPre({

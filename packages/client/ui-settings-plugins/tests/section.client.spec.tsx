@@ -84,8 +84,10 @@ function renderConfigurable(namespaces: string[], cards: Record<string, string> 
 function renderBash(state: Partial<BashCardState> = {}) {
   const store = createSnapshotStore<BashCardState>({
     ...settled,
+    backend: field('auto'),
     timeoutMs: field('60000'),
     maxOutputBytes: field('64000'),
+    foregroundYieldMs: field('30000'),
     ...state,
   })
   const actions = cardActions()
@@ -318,7 +320,6 @@ describe('AgentLoopCard', () => {
       maxSteps: field('32'),
       autoContinueOnMaxTokens: field('false'),
       autoContinueMaxRounds: field('10'),
-      toolOrder: field(''),
       toolSettle: field('parallel'),
       llmRetryMaxRetries: field('5'),
       compactionStrategy: field('prune-summary'),
@@ -351,7 +352,6 @@ describe('AgentLoopCard', () => {
       maxSteps: field('32'),
       autoContinueOnMaxTokens: field('false'),
       autoContinueMaxRounds: field('10'),
-      toolOrder: field(''),
       toolSettle: field('parallel'),
       llmRetryMaxRetries: field('5'),
       compactionStrategy: field('prune-summary'),

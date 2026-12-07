@@ -64,6 +64,18 @@ describe("mergeCommunityProviderModels", () => {
     });
   });
 
+  it("Codex-clamps a stored soft above the tighter window×90%", () => {
+    const merged = mergeCommunityProviderModels(
+      [{ id: "proxy-chat", contextWindow: 128_000 }],
+      [{ id: "proxy-chat", contextWindow: 1_000_000, softBudgetMaxTokens: 500_000 }],
+    );
+    expect(merged[0]).toMatchObject({
+      id: "proxy-chat",
+      contextWindow: 128_000,
+      softBudgetMaxTokens: 115_200,
+    });
+  });
+
   it("carries reasoning menus from catalog sync into llm-pi-ai rows", () => {
     const merged = mergeCommunityProviderModels(
       [
@@ -131,11 +143,11 @@ describe("mergeCommunityProviderModels", () => {
     expect(defaultSoftBudgetMaxTokens(8_000)).toBe(7_200);
   });
 
-  it("derives Codex 90% of the context window (no 300k soft cap)", () => {
+  it("derives platform default min(window×90%, 350k)", () => {
     expect(defaultSoftBudgetMaxTokens(65_536)).toBe(58_982);
     expect(defaultSoftBudgetMaxTokens(128_000)).toBe(115_200);
     expect(defaultSoftBudgetMaxTokens(200_000)).toBe(180_000);
-    expect(defaultSoftBudgetMaxTokens(1_000_000)).toBe(900_000);
+    expect(defaultSoftBudgetMaxTokens(1_000_000)).toBe(350_000);
     // 256Ki window → 235929 — must stay legal under Models schema (not step 1000).
     expect(defaultSoftBudgetMaxTokens(262_144)).toBe(235_929);
   });

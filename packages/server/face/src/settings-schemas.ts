@@ -58,7 +58,7 @@ export const DEFAULT_DEEPSEEK_MODELS: ReadonlyArray<{
     description: "",
     contextWindow: 1_000_000,
     maxTokens: 384_000,
-    softBudgetMaxTokens: 300_000,
+    softBudgetMaxTokens: 350_000,
     softBudgetKeepTokens: 24_000,
     softBudgetBufferTokens: 4_000,
     inputModalities: ["text", "image"],
@@ -69,7 +69,7 @@ export const DEFAULT_DEEPSEEK_MODELS: ReadonlyArray<{
     description: "",
     contextWindow: 1_000_000,
     maxTokens: 384_000,
-    softBudgetMaxTokens: 300_000,
+    softBudgetMaxTokens: 350_000,
     softBudgetKeepTokens: 24_000,
     softBudgetBufferTokens: 4_000,
     inputModalities: ["text"],
@@ -83,7 +83,8 @@ const DeepSeekCatalogModelSchema = Schema.object({
   contextWindow: Schema.number().step(1).min(1),
   maxTokens: Schema.number().step(1).min(1),
   /**
-   * Soft-budget ceiling; omit → floor(contextWindow × 90%) when window ≥8k.
+   * Soft-budget ceiling; omit → platform default min(window×90%, 350k) when
+   * window ≥8k. Runtime / resolve still Codex-clamps to uncapped window×90%.
    * step(1) — Codex 90% yields values like 235929 / 58982; step(1000) blocked
    * every Models mutate (e.g. create provider) once any catalog row stored one.
    */
@@ -217,7 +218,13 @@ const SunflowerFreeConfig = Schema.object({
 });
 
 const BashConfig = Schema.object({
-  timeoutMs: Schema.number().step(1).min(1),
+  /**
+   * Shell interpreter. `auto` follows the Host OS (Windows → pwsh, else bash).
+   * Explicit `bash` / `cmd` / `pwsh` pins the backend for every command.
+   */
+  backend: Schema.union(["auto", "bash", "cmd", "pwsh"]).default("auto"),
+  /** Hard kill for one foreground command (product default 60s). */
+  timeoutMs: Schema.number().step(1).min(1).default(60_000),
   /** Per-stream capture cap (DSH bash-local default 64_000). */
   maxOutputBytes: Schema.number().step(1).min(1).default(64_000),
   /**
@@ -230,8 +237,8 @@ const BashConfig = Schema.object({
 const AgentLoopConfig = Schema.object({
   /** Cap parallel tool settles in one step. Product default 5. */
   maxParallelToolCalls: Schema.number().step(1).min(1).default(5),
-  /** Max LLM steps per user turn (tool rounds). Harness/server default 200. */
-  maxSteps: Schema.number().step(1).min(1).default(200),
+  /** Max LLM steps per user turn (tool rounds). Product default 1000. */
+  maxSteps: Schema.number().step(1).min(1).default(1000),
   /**
    * Resume automatically when a model stops at its output token cap.
    * Product default on: a truncated mid-task reply should keep going without
@@ -387,7 +394,8 @@ const ComputerUseConfig = Schema.object({
  * Non-empty `XRK_BROWSER_CDP_URL` / `BROWSER_CDP_URL` remains CI bypass for CDP.
  */
 const BrowserConfig = Schema.object({
-  mode: Schema.union(["agent-browser", "http", "cdp"]).default(
+  /** `off` unregisters browser_* on the next agent rebuild (hot unload). */
+  mode: Schema.union(["off", "agent-browser", "http", "cdp"]).default(
     "agent-browser",
   ),
   cdpUrl: Schema.string().default(""),
@@ -624,7 +632,7 @@ const CuratedMemoryConfig = Schema.object({
 /**
  * A2A inbound public routes (Plugins card).
  * Non-empty `XRK_A2A_INBOUND` remains CI bypass (`0` force off).
- * No SSE / tasks CRUD — Agent Card + message/send → Face inject only.
+ * Agent Card + message/send (+ tasks get/list/cancel). No SSE / push / subscribe.
  */
 const A2aInboundConfig = Schema.object({
   /** Enable Agent Card + POST /a2a message/send (Face session inject). */
@@ -641,9 +649,15 @@ const A2aInboundConfig = Schema.object({
  * Non-empty `XRK_AUTO_REVIEW_CLASSIFIER_URL` remains CI bypass.
  */
 const AutoReviewConfig = Schema.object({
-  /** When true, classify each tool call before execute (ask → Face approval). */
+  /**
+   * Process master switch. Tool pre still requires session permission Auto.
+   * Both gates must pass before classify runs.
+   */
   enabled: Schema.boolean().default(false),
-  /** POST endpoint for verdict JSON; empty = heuristic. */
+  /**
+   * POST endpoint for verdict JSON. Empty → session-llm when Host has a model,
+   * else local heuristic. Env `XRK_AUTO_REVIEW_CLASSIFIER_URL` bypasses.
+   */
   classifierUrl: Schema.string().default(""),
 });
 
@@ -883,7 +897,12 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
     {
       ns: "bash",
       schema: schemasteryJson(BashConfig) as FaceSchemaEnvelope,
-      base: { maxOutputBytes: 64_000, foregroundYieldMs: 30_000 },
+      base: {
+        backend: "auto",
+        timeoutMs: 60_000,
+        maxOutputBytes: 64_000,
+        foregroundYieldMs: 30_000,
+      },
       applies: "live",
     },
     {
@@ -891,7 +910,7 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
       schema: schemasteryJson(AgentLoopConfig) as FaceSchemaEnvelope,
       base: {
         maxParallelToolCalls: 5,
-        maxSteps: 200,
+        maxSteps: 1000,
         autoContinueOnMaxTokens: true,
         autoContinueMaxRounds: 10,
         toolSettle: "parallel",

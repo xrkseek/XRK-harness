@@ -16,7 +16,7 @@ import {
 export const BROWSER_NS = 'browser'
 
 /** Modes the card may stage. */
-export type BrowserMode = 'agent-browser' | 'http' | 'cdp'
+export type BrowserMode = 'off' | 'agent-browser' | 'http' | 'cdp'
 
 /** Binary preference when executable path is empty. */
 export type BrowserBinary = 'auto' | 'edge' | 'chrome' | 'bundled'
@@ -58,7 +58,7 @@ export interface BrowserCardFace extends CardActions {
   }
 }
 
-const MODES: readonly BrowserMode[] = ['agent-browser', 'http', 'cdp']
+const MODES: readonly BrowserMode[] = ['off', 'agent-browser', 'http', 'cdp']
 const BINARIES: readonly BrowserBinary[] = ['auto', 'edge', 'chrome', 'bundled']
 
 function modeField(): CardFieldSpec {

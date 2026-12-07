@@ -384,32 +384,47 @@ describe('AgentLoopCardController', () => {
     })
   })
 
-  it('saves toolOrder when edited with a rest slot', async () => {
+  it('renders autoContinueOnMaxTokens as On when the section omits it', () => {
+    const host = stubSettingsScope<AgentLoopSettings>()
+    const controller = new AgentLoopCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {},
+      base: {},
+      user: {},
+    })
+    expect(controller.inject().hooks.agentLoopCard.getSnapshot()).toMatchObject({
+      autoContinueOnMaxTokens: { text: 'true', overridden: false, invalid: false },
+    })
+  })
+
+  it('saves toolSettle when edited', async () => {
     const host = stubSettingsScope<AgentLoopSettings>()
     acceptWrites(host)
     const controller = new AgentLoopCardController(host.scope)
     host.publish({
       status: 'ready',
       writable: true,
-      value: {},
-      base: {},
+      value: { toolSettle: 'parallel' },
+      base: { toolSettle: 'parallel' },
       user: {},
     })
     const face = controller.inject()
 
-    face.edit('toolOrder', 'bash, , read_file')
+    face.edit('toolSettle', 'serial')
     face.save()
     await vi.waitFor(() => {
-      expect(host.set).toHaveBeenCalledWith('toolOrder', ['bash', ' ', 'read_file'])
+      expect(host.set).toHaveBeenCalledWith('toolSettle', 'serial')
     })
 
     expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
       dirty: false,
-      toolOrder: { text: 'bash, , read_file', overridden: true, invalid: false },
+      toolSettle: { text: 'serial', overridden: true, invalid: false },
     })
   })
 
-  it('marks toolOrder invalid without exactly one rest slot', () => {
+  it('marks toolSettle invalid for unknown values', () => {
     const host = stubSettingsScope<AgentLoopSettings>()
     const controller = new AgentLoopCardController(host.scope)
     host.publish({
@@ -421,11 +436,11 @@ describe('AgentLoopCardController', () => {
     })
     const face = controller.inject()
 
-    face.edit('toolOrder', 'bash, read_file')
+    face.edit('toolSettle', 'maybe')
     expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
       dirty: true,
       invalid: true,
-      toolOrder: { invalid: true },
+      toolSettle: { invalid: true },
     })
   })
 

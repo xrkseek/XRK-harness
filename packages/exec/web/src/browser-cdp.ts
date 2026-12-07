@@ -554,8 +554,8 @@ export function browserProductConfigKey(
   });
 }
 
-/** Face `browser` product modes (Settings SoT). */
-export type BrowserProductMode = "agent-browser" | "http" | "cdp";
+/** Face `browser` product modes (Settings SoT). `off` unregisters browser_*. */
+export type BrowserProductMode = "off" | "agent-browser" | "http" | "cdp";
 
 /** Face `browser` product shape. */
 export interface BrowserProductConfig {

@@ -3,6 +3,7 @@
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { SelectField, ValueField } from './fields.tsx'
 import { PluginCard } from './PluginCard.tsx'
+import { modeMasterSwitch } from './plugin-master-switch.ts'
 import type { BrowserCardFace } from './browser-card-controller.ts'
 import type {} from './slot-contract.ts'
 import css from './McpCard.module.css'
@@ -36,6 +37,12 @@ export function BrowserCard(props: BrowserCardProps) {
       titleKey="browserTitle"
       descriptionKey="browserDescription"
       state={state}
+      badge={mode === 'off' ? undefined : (
+        mode === 'http' ? t('browserModeHttp')
+          : mode === 'cdp' ? t('browserModeCdp')
+            : t('browserModeAgentBrowser')
+      )}
+      masterSwitch={modeMasterSwitch(mode, (value) => { props.edit('mode', value) }, 'agent-browser')}
       onSave={props.save}
       onDiscard={props.discard}
     >
@@ -46,6 +53,7 @@ export function BrowserCard(props: BrowserCardProps) {
         disabled={disabled}
         value={mode}
         options={[
+          { value: 'off', label: t('browserModeOff') },
           { value: 'agent-browser', label: t('browserModeAgentBrowser') },
           { value: 'http', label: t('browserModeHttp') },
           { value: 'cdp', label: t('browserModeCdp') },

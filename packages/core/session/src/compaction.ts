@@ -60,7 +60,8 @@ export const SOFT_BUDGET_COMPACT_TRIGGER_RATIO = 0.9;
 
 /**
  * Codex `auto_compact_token_limit` when omitted: 90% of the model context window.
- * Soft budget blank → derive this (never “blank = no proactive compact”).
+ * Soft budget blank → product default still proactive (see
+ * {@link derivePlatformSoftBudgetMaxTokens}).
  */
 export const AUTO_COMPACT_WINDOW_RATIO = 0.9;
 
@@ -68,8 +69,15 @@ export const AUTO_COMPACT_WINDOW_RATIO = 0.9;
 export const AUTO_COMPACT_MIN_CONTEXT_WINDOW = 8_000;
 
 /**
- * Codex-style auto-compact ceiling from a route `contextWindow`.
- * `floor(window × 0.9)`; undefined when the window is missing or too small.
+ * Platform **default fill** ceiling for blank / auto-filled soft budget.
+ * Meter window may be 1M; Fetch / blank soft seeds `min(window×90%, 350k)`.
+ * Hand-tuned soft may exceed 350k (Codex still clamps to window×90% at runtime).
+ */
+export const PLATFORM_SOFT_BUDGET_DEFAULT_CAP_TOKENS = 350_000;
+
+/**
+ * Codex `auto_compact_token_limit` from window alone: `floor(window × 0.9)`.
+ * Used as the runtime earlier-only clamp (`min(userSoft, this)`). No 350k cap.
  */
 export function deriveAutoCompactMaxTokens(
   contextWindow: number | undefined,
@@ -83,6 +91,18 @@ export function deriveAutoCompactMaxTokens(
   }
   const n = Math.floor(contextWindow * AUTO_COMPACT_WINDOW_RATIO);
   return n >= 1 ? n : undefined;
+}
+
+/**
+ * Platform default soft when blank / Fetch / window-follow:
+ * `min(floor(window × 0.9), {@link PLATFORM_SOFT_BUDGET_DEFAULT_CAP_TOKENS})`.
+ */
+export function derivePlatformSoftBudgetMaxTokens(
+  contextWindow: number | undefined,
+): number | undefined {
+  const nineties = deriveAutoCompactMaxTokens(contextWindow);
+  if (nineties === undefined) return undefined;
+  return Math.min(nineties, PLATFORM_SOFT_BUDGET_DEFAULT_CAP_TOKENS);
 }
 
 /**
@@ -274,10 +294,14 @@ export interface ResolvedSoftBudget {
  * Derive keep/buffer defaults from a soft-budget max (old Face 24k/4k @ 100k).
  * Explicit keep/buffer win when provided and valid.
  *
- * When catalog/SDK soft max is omitted, Codex posture: derive
- * `floor(contextWindow × 0.9)` so blank never means “no proactive compact”.
- * With a provider ring, callers should also `min` with
- * {@link deriveAutoCompactMaxTokens} so a too-large soft cannot outrun the window.
+ * When catalog/SDK soft max is omitted, platform default:
+ * {@link derivePlatformSoftBudgetMaxTokens} (`min(window×90%, 350k)`) so blank
+ * never means “no proactive compact”. Hand-tuned soft may exceed 350k.
+ *
+ * Codex `auto_compact_token_limit`: when `contextWindow` is known, always
+ * `min(soft, floor(window × 0.9))` — ceiling earlier-only (with or without a
+ * usage ring). Entering compact still prefers provider projected pressure
+ * when a ring exists (`max(local, projected)` in agent-loop).
  */
 export function resolveSoftBudgetTokens(input: {
   readonly softBudgetMaxTokens?: number;
@@ -288,8 +312,8 @@ export function resolveSoftBudgetTokens(input: {
   readonly keepTokens?: number;
   readonly bufferTokens?: number;
   /**
-   * Route capacity. Seeds soft max when softBudgetMax / maxRequestTokens are
-   * blank (Codex `auto_compact_token_limit` from context_window).
+   * Route capacity. Seeds blank soft (platform default) and Codex-clamps the
+   * effective soft to window×90%.
    */
   readonly contextWindow?: number;
 }): ResolvedSoftBudget | undefined {
@@ -304,10 +328,17 @@ export function resolveSoftBudgetTokens(input: {
     Number.isFinite(catalogMax) &&
     catalogMax >= 8_000
   ) {
+    // Hand-tuned / catalog soft: may exceed 350k; Codex clamp below.
     maxRaw = catalogMax;
   } else {
-    maxRaw = deriveAutoCompactMaxTokens(input.contextWindow);
+    // Blank → platform default fill (1M window → 350k, not 900k).
+    maxRaw = derivePlatformSoftBudgetMaxTokens(input.contextWindow);
     if (maxRaw === undefined) return undefined;
+  }
+  // Codex earlier-only: never delay compact past window×90% when window known.
+  const windowForce = deriveAutoCompactMaxTokens(input.contextWindow);
+  if (windowForce !== undefined && maxRaw > windowForce) {
+    maxRaw = windowForce;
   }
   const maxRequestTokens = Math.floor(maxRaw);
   // SDK keep/buffer (CompactionOptions) accept any non-negative; catalog soft*

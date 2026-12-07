@@ -254,8 +254,32 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
       name: "a2a-inbound",
       ok: true,
       detail: a2aOn
-        ? "on · Agent Card + POST /a2a → Face inject · GET /a2a/health (no SSE/tasks CRUD)"
+        ? "on · Agent Card + POST /a2a → Face inject · tasks get/list/cancel · GET /a2a/health (no SSE/push)"
         : "off (Settings Plugins → A2A inbound or XRK_A2A_INBOUND=1)",
+    });
+  }
+
+  {
+    const ext = peekSettingsYamlSection(xrkHome, "external-agent");
+    const acp =
+      String(process.env.XRK_ACP_AGENT ?? "").trim() ||
+      (typeof ext?.acpAgent === "string" ? ext.acpAgent.trim() : "");
+    const appServer =
+      String(process.env.XRK_CODEX_APP_SERVER ?? "").trim() ||
+      (typeof ext?.codexAppServer === "string"
+        ? ext.codexAppServer.trim()
+        : "") ||
+      "codex app-server (default)";
+    const claude =
+      String(process.env.XRK_CLAUDE_CODE ?? "").trim() ||
+      (typeof ext?.claudeCode === "string" ? ext.claudeCode.trim() : "") ||
+      "claude (default)";
+    checks.push({
+      name: "external-agent",
+      ok: true,
+      detail: acp
+        ? `acp=${acp} · app-server=${appServer} · claude-code=${claude}`
+        : `acp unset (Settings Plugins → External agents or XRK_ACP_AGENT) · app-server=${appServer} · claude-code=${claude}`,
     });
   }
 

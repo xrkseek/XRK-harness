@@ -17,6 +17,10 @@ import {
   capacityOutputScale,
 } from './CapacitySlider.tsx'
 import { formatCapacity, parseCapacity } from './capacity-format.ts'
+import {
+  derivePlatformSoftBudgetMaxTokens,
+  softBudgetAfterContextWindowChange,
+} from './soft-budget-window-link.ts'
 import type { en } from './locales.ts'
 import styles from './ModelsSection.module.css'
 
@@ -179,6 +183,27 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
     const next = props.models.map((model, at) => {
       const copy = { ...model }
       if (at !== index) return copy
+      if (key === 'contextWindow') {
+        const previousWindow = typeof model.contextWindow === 'number'
+          ? model.contextWindow
+          : undefined
+        const previousSoft = typeof model.softBudgetMaxTokens === 'number'
+          ? model.softBudgetMaxTokens
+          : undefined
+        const nextWindow = typeof value === 'number' && Number.isFinite(value)
+          ? value
+          : undefined
+        if (value === undefined) Reflect.deleteProperty(copy, 'contextWindow')
+        else copy.contextWindow = value as number
+        const nextSoft = softBudgetAfterContextWindowChange({
+          previousWindow,
+          nextWindow,
+          softBudgetMaxTokens: previousSoft,
+        })
+        if (nextSoft === undefined) Reflect.deleteProperty(copy, 'softBudgetMaxTokens')
+        else copy.softBudgetMaxTokens = nextSoft
+        return copy
+      }
       if (value === undefined) Reflect.deleteProperty(copy, key)
       else copy[key] = value
       return copy
@@ -285,9 +310,16 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
     const label = props.t(capacityLabel(field))
     const ariaLabel = `${label} ${String(index + 1)}`
     const text = capacityText(model, index, field)
-    const placeholder = fallback === undefined
-      ? props.t(capacityPlaceholder(field))
-      : formatCapacity(fallback)
+    const softDerived = field === 'softBudgetMaxTokens'
+      ? derivePlatformSoftBudgetMaxTokens(
+        typeof model.contextWindow === 'number' ? model.contextWindow : fallback,
+      )
+      : undefined
+    const placeholder = softDerived !== undefined
+      ? formatCapacity(softDerived)
+      : fallback === undefined
+        ? props.t(capacityPlaceholder(field))
+        : formatCapacity(fallback)
     const scale = field === 'maxTokens'
       ? capacityOutputScale(fallback)
       : field === 'softBudgetKeepTokens' || field === 'softBudgetBufferTokens'
@@ -304,8 +336,29 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
         onTextChange={(next) => {
           // Keep keystrokes verbatim until blur (typing `1000` must not
           // snap to `1K` mid-word). Slider ticks already send finished spellings.
-          setEditing(current => new Map(current).set(`${String(index)}:${field}`, next))
-          update(index, field, parseCapacity(next))
+          const parsed = parseCapacity(next)
+          setEditing((current) => {
+            const map = new Map(current).set(`${String(index)}:${field}`, next)
+            if (field !== 'contextWindow') return map
+            const previousSoft = typeof model.softBudgetMaxTokens === 'number'
+              ? model.softBudgetMaxTokens
+              : undefined
+            const nextSoft = softBudgetAfterContextWindowChange({
+              previousWindow: typeof model.contextWindow === 'number'
+                ? model.contextWindow
+                : undefined,
+              nextWindow: typeof parsed === 'number' && !Number.isNaN(parsed)
+                ? parsed
+                : undefined,
+              softBudgetMaxTokens: previousSoft,
+            })
+            const softKey = `${String(index)}:softBudgetMaxTokens`
+            if (nextSoft === previousSoft) return map
+            if (nextSoft === undefined) map.delete(softKey)
+            else map.set(softKey, formatCapacity(nextSoft))
+            return map
+          })
+          update(index, field, parsed)
         }}
         onTextBlur={() => { settleCapacity(index, field) }}
       />

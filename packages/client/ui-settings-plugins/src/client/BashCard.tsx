@@ -1,7 +1,7 @@
 /** The shell plugin's card: the limits every command the agent runs is bound by. */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
-import { ValueField } from './fields.tsx'
+import { SelectField, ValueField } from './fields.tsx'
 import { PluginCard } from './PluginCard.tsx'
 import type { BashCardFace } from './bash-card-controller.ts'
 import type {} from './slot-contract.ts'
@@ -21,6 +21,7 @@ export function BashCard(props: BashCardProps) {
   const { t } = props
   const state = props.useBashCard(snapshot => snapshot)
   const disabled = !state.writable
+  const backend = state.backend.text || 'auto'
   return (
     <PluginCard
       t={t}
@@ -30,6 +31,23 @@ export function BashCard(props: BashCardProps) {
       onSave={props.save}
       onDiscard={props.discard}
     >
+      <SelectField
+        id="plugin-config-bash-backend"
+        label={t('bashBackend')}
+        hint={t('bashBackendHint')}
+        disabled={disabled}
+        value={backend}
+        options={[
+          { value: 'auto', label: t('bashBackendAuto') },
+          { value: 'bash', label: t('bashBackendBash') },
+          { value: 'cmd', label: t('bashBackendCmd') },
+          { value: 'pwsh', label: t('bashBackendPwsh') },
+        ]}
+        onChange={(value) => {
+          props.edit('backend', value)
+          props.save()
+        }}
+      />
       <ValueField
         id="plugin-config-bash-timeout"
         label={t('bashTimeoutMs')}

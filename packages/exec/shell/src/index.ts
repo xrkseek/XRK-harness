@@ -191,6 +191,12 @@ export interface ShellService {
 export interface ShellLocalOptions {
   readonly subprocess: SubprocessService;
   readonly backend?: ShellBackend;
+  /**
+   * Resolve interpreter per job (Face `bash.backend`). When set, overrides
+   * the fixed {@link backend} so Plugins can switch bash/cmd/pwsh live.
+   * Return undefined → fall back to `backend` then OS default.
+   */
+  readonly resolveBackend?: () => ShellBackend | undefined;
   /** Explicit pwsh/powershell path when backend is `pwsh`. */
   readonly pwshPath?: string;
   /**
@@ -346,8 +352,11 @@ function resolveSpawnCwd(
 }
 
 export function createLocalShell(options: ShellLocalOptions): ShellService {
-  const backend = options.backend ?? defaultBackend();
+  const fixedBackend = options.backend;
   const pwshPath = resolvePwshPath(options.pwshPath);
+  function resolveJobBackend(): ShellBackend {
+    return options.resolveBackend?.() ?? fixedBackend ?? defaultBackend();
+  }
   const defaultCwd = options.defaultCwd?.trim() || undefined;
   const spillDir = options.spillDir?.trim() || undefined;
   const spillOpts =
@@ -560,7 +569,11 @@ export function createLocalShell(options: ShellLocalOptions): ShellService {
       // (DSH foreground-timeout: one deadline across prep + native execution).
       const deadline = shellStartDeadline(opts?.signal, opts?.timeoutMs);
       deadline?.throwIfAborted();
-      let argv: readonly string[] = argvFor(backend, command, pwshPath);
+      let argv: readonly string[] = argvFor(
+        resolveJobBackend(),
+        command,
+        pwshPath,
+      );
       if (options.prepareArgv) {
         argv = await options.prepareArgv(argv, spawnCwd, deadline, {
           ...(ownerSessionId !== undefined ? { ownerSessionId } : {}),

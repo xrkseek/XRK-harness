@@ -4,6 +4,8 @@ import {
   contentPartsToText,
   interruptExternalContinuable,
   isChildSessionActive,
+  isExternalAgentAttached,
+  parseExternalAgentProduct,
   promptExternalContinuable,
 } from "../external-agent-runtime.js";
 import { resolveSessionModelSelection } from "../model-catalog.js";
@@ -184,7 +186,7 @@ export const subagentPrompt: FaceHandler = async (runtime, rpcId, payload) => {
   // tool-/orch- rpc = parent seat channel; UUID = human UI through this RPC.
   const mirrorHuman = !isInternalFaceRpc(rpcId);
   const seatChannel: SeatChannel = mirrorHuman ? "human_face" : "parent";
-  if (runtime.externalAgents.has(childSessionId)) {
+  if (isExternalAgentAttached(runtime, childSessionId)) {
     if (!preview) {
       return {
         ok: false,
@@ -211,8 +213,17 @@ export const subagentPrompt: FaceHandler = async (runtime, rpcId, payload) => {
           },
         };
       }
+      let product: ReturnType<typeof parseExternalAgentProduct>;
+      try {
+        product = parseExternalAgentProduct(
+          runtime.settingsNamespaces.view("external-agent").value,
+        );
+      } catch {
+        product = undefined;
+      }
       await promptExternalContinuable(runtime, childSessionId, message, {
         steer: delivery === "steer",
+        ...(product ? { product } : {}),
       });
       runtime.agentTeamTasks.markResumed(childSessionId);
       if (mirrorHuman) {
@@ -291,7 +302,7 @@ export const subagentInterrupt: FaceHandler = async (runtime, rpcId, payload) =>
         ? "parent"
         : "user";
   runtime.notifyOwnedSubagentStopped(childSessionId, stopReason);
-  if (runtime.externalAgents.has(childSessionId)) {
+  if (isExternalAgentAttached(runtime, childSessionId)) {
     await interruptExternalContinuable(runtime, childSessionId, {
       dispose: true,
     });

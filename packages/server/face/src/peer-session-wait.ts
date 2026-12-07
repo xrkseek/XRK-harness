@@ -159,7 +159,7 @@ export async function waitForPeerAssistantReply(
       const merged = mergeWaitSignals(signal, attachment?.signal);
       if (
         runtime.drain.run &&
-        !runtime.externalAgents.has(targetId)
+        !runtime.externalAgents.isAttached(targetId)
       ) {
         try {
           const run = runtime.drain.run.bind(runtime.drain);

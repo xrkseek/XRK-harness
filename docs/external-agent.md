@@ -22,7 +22,7 @@
 - **app-server**：`thread/resume`（Codex）
 - **acp**：`session/load`（失败则诚实失败 / 回落 `session/new`）
 
-硬 interrupt 仍会拆掉 live 进程；sidecar 保留以便 Status 诚实标 cold。
+硬 interrupt 仍会拆掉 live 进程；sidecar 保留以便 Status 诚实标 cold。sidecar 会记下当时的 spawn 命令（`launchCommand`），冷 reopen 不依赖当时 Settings/env 是否仍填着同一条。
 
 ---
 
@@ -50,4 +50,4 @@ Live `acp` / `app-server` handles are written to `{XRK_HOME}/…/external-agent-
 - **app-server**: `thread/resume` (Codex)
 - **acp**: `session/load` (fails honestly / falls back to `session/new`)
 
-Hard interrupt still tears down the live process; the sidecar remains so Status can honestly mark cold.
+Hard interrupt still tears down the live process; the sidecar remains so Status can honestly mark cold. The sidecar stores the spawn command (`launchCommand`) so cold reopen does not depend on Settings/env still holding the same value.

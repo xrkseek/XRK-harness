@@ -26,6 +26,10 @@ import {
 } from './CapacitySlider.tsx'
 import { FieldChoiceMenu } from './FieldChoiceMenu.tsx'
 import { formatCapacity, parseCapacity } from './capacity-format.ts'
+import {
+  derivePlatformSoftBudgetMaxTokens,
+  softBudgetAfterContextWindowChange,
+} from './soft-budget-window-link.ts'
 import { isApiKeyProbeAuthFailure } from './apiKey.ts'
 import {
   adopt,
@@ -135,7 +139,7 @@ type CapacityField =
 const CAPACITY_HINT: Readonly<Record<CapacityField, string>> = {
   contextWindow: '256K',
   maxTokens: '32K',
-  softBudgetMaxTokens: '300K',
+  softBudgetMaxTokens: 'min(90% of context, 350K)',
   softBudgetKeepTokens: '24K',
   softBudgetBufferTokens: '4K',
 }
@@ -220,7 +224,42 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
 
   const editCapacity = (index: number, field: CapacityField, text: string): void => {
     setEditing(current => new Map(current).set(bufferKey(index, field), text))
-    patch(index, { [field]: parseCapacity(text) })
+    const parsed = parseCapacity(text)
+    if (field !== 'contextWindow') {
+      // Soft may exceed 350k when hand-tuned; 350k is only the default fill.
+      patch(index, { [field]: parsed })
+      return
+    }
+    // Codex: window is the primary dial; soft either follows 90% or clamps down.
+    const model = models[index]
+    const previousWindow = numberOf(model, 'contextWindow')
+    const previousSoft = numberOf(model, 'softBudgetMaxTokens')
+    const nextSoft = softBudgetAfterContextWindowChange({
+      previousWindow,
+      nextWindow: typeof parsed === 'number' && !Number.isNaN(parsed) ? parsed : undefined,
+      softBudgetMaxTokens: previousSoft,
+    })
+    const softKey = bufferKey(index, 'softBudgetMaxTokens')
+    if (nextSoft !== previousSoft) {
+      setEditing((current) => {
+        const next = new Map(current)
+        if (nextSoft === undefined) next.delete(softKey)
+        else next.set(softKey, formatCapacity(nextSoft))
+        return next
+      })
+    }
+    patch(index, {
+      contextWindow: parsed,
+      softBudgetMaxTokens: nextSoft,
+    })
+  }
+
+  /** Soft placeholder = platform default fill for the live window. */
+  const softBudgetPlaceholder = (model: ModelDraft): string => {
+    const derived = derivePlatformSoftBudgetMaxTokens(numberOf(model, 'contextWindow'))
+    return derived === undefined
+      ? CAPACITY_HINT.softBudgetMaxTokens
+      : formatCapacity(derived)
   }
 
   /** What a capacity field shows: the buffer while typing, else the stored count. */
@@ -563,7 +602,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
                     label={t('softBudgetMaxTokens')}
                     ariaLabel={`${t('softBudgetMaxTokens')} ${index + 1}`}
                     text={capacityText(model, index, 'softBudgetMaxTokens')}
-                    placeholder={CAPACITY_HINT.softBudgetMaxTokens}
+                    placeholder={softBudgetPlaceholder(model)}
                     disabled={disabled}
                     onTextChange={(text) => { editCapacity(index, 'softBudgetMaxTokens', text) }}
                   />

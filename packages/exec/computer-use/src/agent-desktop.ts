@@ -4,12 +4,14 @@
  *
  * Full CLI surface (session + cursor-overlay + observe/act/windows/wait).
  *
- * Contract notes (1.2.x):
+ * Contract notes (1.4.x):
  * - stdout is always JSON (`ok` / `data` / `error`); do **not** pass `--json`
  * - click/type/scroll refs must be qualified (`@s…:eN`), never bare `@eN`
  * - `list-windows` returns `data` as an array
  * - `screenshot` without a path returns `{ data: { data: <base64>, format, … } }`
  * - Actions are **headless by default** (no pointer move, no focus steal).
+ * - Headless `press` / `clipboard-*` / `focus-window` require `--app` or
+ *   `--window-id` (1.4 POLICY_DENIED otherwise) — always pass last focused app.
  * - coordinate / mouse-click require `--headed` and explicit `headed=true` from the tool.
  * - `session start --cursor` + `--session` on every call enables the presentation overlay.
  */
@@ -395,7 +397,10 @@ export function createAgentDesktopProvider(
   }
 
   async function clipboardSet(text: string): Promise<void> {
-    await runScoped(["clipboard-set", text]);
+    // 1.4.0 headless: clipboard-* needs --app / --window-id or POLICY_DENIED.
+    const args = ["clipboard-set", text];
+    if (lastApp) args.push("--app", lastApp);
+    await runScoped(args);
   }
 
   async function typeViaClipboard(
@@ -866,7 +871,10 @@ export function createAgentDesktopProvider(
           return okAct("clipboard_set", "clipboard-set");
         }
         case "clipboard_get": {
-          const envelope = await runScoped(["clipboard-get"]);
+          // 1.4.0 headless: clipboard-* needs --app / --window-id.
+          const getArgs = ["clipboard-get"];
+          if (app) getArgs.push("--app", app);
+          const envelope = await runScoped(getArgs);
           const data = asRecord(envelope.data);
           const text =
             typeof data?.text === "string"
@@ -877,7 +885,9 @@ export function createAgentDesktopProvider(
           return okAct("clipboard_get", text);
         }
         case "clipboard_clear": {
-          await runScoped(["clipboard-clear"]);
+          const clearArgs = ["clipboard-clear"];
+          if (app) clearArgs.push("--app", app);
+          await runScoped(clearArgs);
           return okAct("clipboard_clear", "clipboard-clear");
         }
         case "overlay": {

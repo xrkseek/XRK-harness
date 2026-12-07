@@ -93,6 +93,16 @@ describe("Codex window-derived soft budget", () => {
     expect(resolved?.maxRequestTokens).toBe(100_000);
   });
 
+  it("Codex-clamps soft above window×90% even without a usage ring", () => {
+    expect(
+      resolveSoftBudgetTokens({
+        softBudgetMaxTokens: 950_000,
+        contextWindow: 1_000_000,
+        bufferTokens: 0,
+      })?.maxRequestTokens,
+    ).toBe(900_000);
+  });
+
   it("window-force soft does not apply trigger percent twice", () => {
     const force = deriveAutoCompactMaxTokens(8_000)!;
     expect(force).toBe(7_200);

@@ -62,15 +62,13 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
         invalidLabel={t('invalidNumber')}
-        value={state.autoContinueOnMaxTokens.text}
-        overridden={state.autoContinueOnMaxTokens.overridden}
-        invalid={state.autoContinueOnMaxTokens.invalid}
         disabled={!state.writable}
         options={[
           { value: 'true', label: t('agentLoopAutoContinueOn') },
           { value: 'false', label: t('agentLoopAutoContinueOff') },
         ]}
-        onChange={(text) => { props.edit('autoContinueOnMaxTokens', text) }}
+        {...state.autoContinueOnMaxTokens}
+        onEdit={(text) => { props.edit('autoContinueOnMaxTokens', text) }}
         onReset={() => { props.resetField('autoContinueOnMaxTokens') }}
       />
       <ValueField
@@ -86,25 +84,18 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
         onEdit={(text) => { props.edit('autoContinueMaxRounds', text) }}
         onReset={() => { props.resetField('autoContinueMaxRounds') }}
       />
-      <ValueField
-        id="plugin-config-agent-loop-tool-order"
-        label={t('agentLoopToolOrder')}
-        hint={t('agentLoopToolOrderHint')}
-        overriddenLabel={t('overridden')}
-        resetLabel={t('reset')}
-        invalidLabel={t('agentLoopToolOrderInvalid')}
-        disabled={!state.writable}
-        {...state.toolOrder}
-        onEdit={(text) => { props.edit('toolOrder', text) }}
-        onReset={() => { props.resetField('toolOrder') }}
-      />
-      <ValueField
+      <ChoiceField
         id="plugin-config-agent-loop-tool-settle"
         label={t('agentLoopToolSettle')}
         hint={t('agentLoopToolSettleHint')}
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
+        invalidLabel={t('agentLoopToolSettleInvalid')}
         disabled={!state.writable}
+        options={[
+          { value: 'parallel', label: t('agentLoopToolSettleParallel') },
+          { value: 'serial', label: t('agentLoopToolSettleSerial') },
+        ]}
         {...state.toolSettle}
         onEdit={(text) => { props.edit('toolSettle', text) }}
         onReset={() => { props.resetField('toolSettle') }}
@@ -129,9 +120,6 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
         invalidLabel={t('agentLoopCompactionStrategyInvalid')}
-        value={state.compactionStrategy.text}
-        overridden={state.compactionStrategy.overridden}
-        invalid={state.compactionStrategy.invalid}
         disabled={!state.writable}
         options={[
           { value: 'prune-summary', label: t('agentLoopCompactionPruneSummary') },
@@ -139,7 +127,8 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
           { value: 'summary-only', label: t('agentLoopCompactionSummaryOnly') },
           { value: 'off', label: t('agentLoopCompactionOff') },
         ]}
-        onChange={(text) => { props.edit('compactionStrategy', text) }}
+        {...state.compactionStrategy}
+        onEdit={(text) => { props.edit('compactionStrategy', text) }}
         onReset={() => { props.resetField('compactionStrategy') }}
       />
       <ValueField

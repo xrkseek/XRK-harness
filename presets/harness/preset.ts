@@ -68,6 +68,7 @@ import {
   voicePromptText,
   type VoiceService,
 } from "@xrkseek/exec-voice";
+import { createA2aTools } from "@xrkseek/a2a";
 import {
   IMAGE_GEN_PROMPT_TEXT,
   createDefaultImageGenAccess,
@@ -424,6 +425,13 @@ export interface HarnessCompositionOptions {
    * at all. `text_to_speech` is bound separately from `tts.enabled`.
    */
   readonly voiceTools?: boolean | VoiceService;
+  /**
+   * Register A2A outbound tools (`a2a_discover` · `a2a_call` · `a2a_list` ·
+   * `a2a_history`). Default: on. `false` skips.
+   * Peers from `XRK_A2A_AGENTS` / `{XRK_HOME}/a2a_agents.json`; empty peers
+   * still register (list/discover stay honest).
+   */
+  readonly a2aTools?: boolean;
   /**
    * Register `image_generate` (text-to-image). Default: on.
    * `false` skips. Pass an `ImageGenService` to inject.
@@ -1119,39 +1127,45 @@ export function createHarnessComposition(
             options.webSearch ? { search: options.webSearch } : {},
           );
     for (const tool of createWebTools(access)) tools.register(tool);
-    const makeBrowser = () =>
-      createBrowserSession({
-        fetch: access.fetch,
-        sessionName: sanitizeAgentBrowserSessionName(sessionId),
-        ...(options.browserProduct
-          ? { product: options.browserProduct }
+    // Off → do not register browser_* (hot unload on Settings save).
+    if (options.browserProduct?.mode !== "off") {
+      const makeBrowser = () =>
+        createBrowserSession({
+          fetch: access.fetch,
+          sessionName: sanitizeAgentBrowserSessionName(sessionId),
+          ...(options.browserProduct
+            ? { product: options.browserProduct }
+            : {}),
+        });
+      const browser = options.browserRuntime
+        ? options.browserRuntime.getOrCreate(sessionId, makeBrowser, {
+            configKey: browserProductConfigKey(options.browserProduct),
+          })
+        : makeBrowser();
+      for (const tool of createBrowserTools(browser, {
+        ...(options.attachments
+          ? {
+              saveScreenshot: (png: Uint8Array) =>
+                options.attachments!.saveImage({
+                  data: png,
+                  mediaType: "image/png",
+                  name: "browser-snapshot.png",
+                }),
+            }
           : {}),
-      });
-    const browser = options.browserRuntime
-      ? options.browserRuntime.getOrCreate(sessionId, makeBrowser, {
-          configKey: browserProductConfigKey(options.browserProduct),
-        })
-      : makeBrowser();
-    for (const tool of createBrowserTools(browser, {
-      ...(options.attachments
-        ? {
-            saveScreenshot: (png: Uint8Array) =>
-              options.attachments!.saveImage({
-                data: png,
-                mediaType: "image/png",
-                name: "browser-snapshot.png",
-              }),
-          }
-        : {}),
-      ...(options.routeAllowsImage
-        ? { routeAllowsImage: options.routeAllowsImage }
-        : {}),
-    })) {
-      tools.register(tool);
-    }
-    if (options.browserVault) {
-      for (const tool of createBrowserVaultTools(browser, options.browserVault)) {
+        ...(options.routeAllowsImage
+          ? { routeAllowsImage: options.routeAllowsImage }
+          : {}),
+      })) {
         tools.register(tool);
+      }
+      if (options.browserVault) {
+        for (const tool of createBrowserVaultTools(
+          browser,
+          options.browserVault,
+        )) {
+          tools.register(tool);
+        }
       }
     }
   }
@@ -1276,6 +1290,11 @@ export function createHarnessComposition(
           agentLabel: options.curatedMemoryAgentLabel,
         })
       : createCuratedMemoryTools(curatedMemory)) {
+      tools.register(tool);
+    }
+  }
+  if (options.a2aTools !== false) {
+    for (const tool of createA2aTools()) {
       tools.register(tool);
     }
   }

@@ -70,19 +70,19 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
     version: '0.8.29',
-    date: '2026-12-06',
+    date: '2026-12-07',
     title: {
       zh: '版本变更公告',
       en: 'What’s new',
     },
     changes: [
       {
-        zh: '表情球固定在输入区旁，打开概况后才到概况栏；关球引导改为侧栏「插件」。',
-        en: 'Presence stays by the composer until Overview opens; off-path copy points to sidebar Plugins.',
+        zh: '表情球固定在输入区旁；软预算按窗口派生；Plugins 露出 Shell 后端 / 浏览器关 / 向量嵌入字段。',
+        en: 'Presence by the composer; soft budget derives from the window; Plugins expose shell backend, browser off, and embed URL/model.',
       },
       {
-        zh: '去掉顶栏 / 手机底栏座位与废弃密度；插件相关文案统一为侧栏入口。',
-        en: 'Dropped top-bar / phone-dock seats and legacy densities; Plugins copy uses the sidebar entry.',
+        zh: 'A2A 出站工具默认可用；外部 Agent 冷续写按 sidecar 命令 reopen；Auto-review 总开关真正生效。',
+        en: 'A2A outbound tools on by default; external-agent cold follow-up reopens via sidecar; Auto-review enabled gate works.',
       },
       {
         zh: '完整清单见 docs/releases/v0.8.29.md。',

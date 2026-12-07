@@ -40,12 +40,19 @@ describe('syncListedModels', () => {
 
   it('fills a blank capacity but never overwrites one the user set', () => {
     const merged = syncListedModels(
-      [{ id: 'a', contextWindow: 64000 }, { id: 'b' }],
-      [listed({ id: 'a', contextWindow: 131072, maxTokens: 8192 }), listed({ id: 'b', contextWindow: 131072 })],
+      [{ id: 'a', contextWindow: 64000 }, { id: 'b' }, { id: 'c', softBudgetMaxTokens: 30_000 }],
+      [
+        listed({ id: 'a', contextWindow: 131072, maxTokens: 8192 }),
+        listed({ id: 'b', contextWindow: 131072 }),
+        listed({ id: 'c', contextWindow: 131072, softBudgetMaxTokens: 100_000 }),
+      ],
     )
     expect(merged).toEqual([
-      { id: 'a', contextWindow: 64000, maxTokens: 8192 },
-      { id: 'b', contextWindow: 131072 },
+      // User window stays; blank soft seeds Codex 90% of that window.
+      { id: 'a', contextWindow: 64000, maxTokens: 8192, softBudgetMaxTokens: 57600 },
+      { id: 'b', contextWindow: 131072, softBudgetMaxTokens: 117964 },
+      // Hand soft stays; blank window fills from listing without touching soft.
+      { id: 'c', contextWindow: 131072, softBudgetMaxTokens: 30_000 },
     ])
   })
 

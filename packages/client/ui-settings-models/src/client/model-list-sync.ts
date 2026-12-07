@@ -10,6 +10,7 @@
 import type { DiscoveredModelView } from '@xrkseek/xrk-api-remotes/client'
 import { formatCapacity } from './capacity-format.ts'
 import type { DeepSeekModelDraft } from './DeepSeekModelsEditor.tsx'
+import { derivePlatformSoftBudgetMaxTokens } from './soft-budget-window-link.ts'
 
 /**
  * One configured model row. Structurally open, exactly like the DeepSeek
@@ -105,6 +106,14 @@ export function mergeListedModel(
       merged = { ...merged, [field]: disclosed }
     }
   }
+  // After blanks fill: if window is known and soft still blank, seed platform
+  // default min(window×90%, 350k) — hand soft above 350k is left alone.
+  if (numberOf(merged, 'softBudgetMaxTokens') === undefined) {
+    const derived = derivePlatformSoftBudgetMaxTokens(numberOf(merged, 'contextWindow'))
+    if (derived !== undefined) {
+      merged = { ...merged, softBudgetMaxTokens: derived }
+    }
+  }
   // Intake modes behave like the capacities: a hand-set pair is a decision,
   // a missing one is a blank the listing (or the catalog behind it) may fill.
   if (merged['inputModalities'] === undefined && upstream.inputModalities !== undefined) {
@@ -144,12 +153,18 @@ export function syncListedModels(
 
 /** Adopt a candidate, keeping whatever capacities the provider disclosed. */
 export function adopt(candidate: DiscoveredModelView): ModelDraft {
+  const contextWindow = candidate.contextWindow
+  // Soft from listing wins; else platform default min(window×90%, 350k).
+  const softBudgetMaxTokens = candidate.softBudgetMaxTokens
+    ?? (typeof contextWindow === 'number'
+      ? derivePlatformSoftBudgetMaxTokens(contextWindow)
+      : undefined)
   return {
     id: candidate.id,
     ...candidate.name === undefined ? {} : { name: candidate.name },
-    ...candidate.contextWindow === undefined ? {} : { contextWindow: candidate.contextWindow },
+    ...contextWindow === undefined ? {} : { contextWindow },
     ...candidate.maxTokens === undefined ? {} : { maxTokens: candidate.maxTokens },
-    ...candidate.softBudgetMaxTokens === undefined ? {} : { softBudgetMaxTokens: candidate.softBudgetMaxTokens },
+    ...softBudgetMaxTokens === undefined ? {} : { softBudgetMaxTokens },
     ...candidate.inputModalities === undefined
       ? {}
       : { inputModalities: [...candidate.inputModalities] },

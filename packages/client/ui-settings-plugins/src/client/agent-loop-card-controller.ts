@@ -5,13 +5,11 @@ import {
   CardForm,
   booleanField,
   numberField,
-  textField,
   type CardActions,
   type CardFieldSpec,
   type CardFieldState,
   type CardShell,
 } from './card-form.ts'
-import { formatToolOrder, parseToolOrder } from './tool-order-draft.ts'
 
 export { TOOL_ORDER_REST, formatToolOrder, parseToolOrder } from './tool-order-draft.ts'
 
@@ -21,20 +19,14 @@ export { TOOL_ORDER_REST, formatToolOrder, parseToolOrder } from './tool-order-d
  */
 export const AGENT_LOOP_NS = 'agent-loop'
 
-function toolOrderField(): CardFieldSpec {
-  return {
-    field: 'toolOrder',
-    format: formatToolOrder,
-    parse: parseToolOrder,
-  }
-}
-
 const COMPACTION_STRATEGIES = new Set([
   'prune-summary',
   'prune-only',
   'summary-only',
   'off',
 ])
+
+const TOOL_SETTLE = new Set(['parallel', 'serial'])
 
 function compactionStrategyField(): CardFieldSpec {
   return {
@@ -45,6 +37,21 @@ function compactionStrategyField(): CardFieldSpec {
       const trimmed = text.trim()
       if (trimmed === '') return { kind: 'clear' }
       return COMPACTION_STRATEGIES.has(trimmed)
+        ? { kind: 'set', value: trimmed }
+        : undefined
+    },
+  }
+}
+
+function toolSettleField(): CardFieldSpec {
+  return {
+    field: 'toolSettle',
+    format: (value) =>
+      typeof value === 'string' && TOOL_SETTLE.has(value) ? value : '',
+    parse: (text) => {
+      const trimmed = text.trim()
+      if (trimmed === '') return { kind: 'clear' }
+      return TOOL_SETTLE.has(trimmed)
         ? { kind: 'set', value: trimmed }
         : undefined
     },
@@ -62,11 +69,6 @@ export interface AgentLoopSettings {
   autoContinueOnMaxTokens?: boolean
   /** Maximum automatic continuations per turn (independent of maxSteps). */
   autoContinueMaxRounds?: number
-  /**
-   * DSH tool wire order: tool names with exactly one `' '` rest marker.
-   * Empty / omit → lexicographic.
-   */
-  toolOrder?: readonly string[]
   /** `parallel` (default) or force `serial`. */
   toolSettle?: 'parallel' | 'serial'
   /** Max provider retries per step; `0` disables. */
@@ -101,8 +103,6 @@ export interface AgentLoopCardState extends CardShell {
   autoContinueOnMaxTokens: CardFieldState
   /** Automatic continuation cap per turn. */
   autoContinueMaxRounds: CardFieldState
-  /** Tool wire order (comma-separated; empty slot = rest). */
-  toolOrder: CardFieldState
   /** Settle mode. */
   toolSettle: CardFieldState
   /** Provider retry cap. */
@@ -139,10 +139,10 @@ export class AgentLoopCardController {
     this.form = new CardForm(scope, [
       numberField('maxParallelToolCalls'),
       numberField('maxSteps'),
-      booleanField('autoContinueOnMaxTokens'),
+      // Schema default is on — absent must render On, not Off.
+      booleanField('autoContinueOnMaxTokens', true),
       numberField('autoContinueMaxRounds'),
-      toolOrderField(),
-      textField('toolSettle'),
+      toolSettleField(),
       numberField('llmRetryMaxRetries'),
       compactionStrategyField(),
       numberField('softBudgetTriggerPercent'),
@@ -161,7 +161,6 @@ export class AgentLoopCardController {
       maxSteps: this.form.field('maxSteps'),
       autoContinueOnMaxTokens: this.form.field('autoContinueOnMaxTokens'),
       autoContinueMaxRounds: this.form.field('autoContinueMaxRounds'),
-      toolOrder: this.form.field('toolOrder'),
       toolSettle: this.form.field('toolSettle'),
       llmRetryMaxRetries: this.form.field('llmRetryMaxRetries'),
       compactionStrategy: this.form.field('compactionStrategy'),

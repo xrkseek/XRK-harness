@@ -957,6 +957,7 @@ export {
   ExternalAgentSessionRegistry,
   externalAgentHandlesPath,
   isChildSessionActive,
+  isExternalAgentAttached,
   startExternalContinuable,
   promptExternalContinuable,
   interruptExternalContinuable,

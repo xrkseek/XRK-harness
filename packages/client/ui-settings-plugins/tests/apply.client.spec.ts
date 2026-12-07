@@ -243,9 +243,9 @@ describe('ui-settings-plugins apply', () => {
 
     expect(slots.entries('settings.plugin.item').map(entry => entry.options.key))
       .toEqual([
-        'mcp', 'web-search', 'browser', 'computer-use', 'bash', 'sandbox',
-        'agent-loop', 'workspace-inject', 'workspace-discovery', 'asr', 'tts',
-        'image-gen', 'video-gen', 'video-analyze', 'curated-memory',
+        'mcp', 'git-worktrees', 'web-search', 'browser', 'computer-use', 'bash',
+        'sandbox', 'agent-loop', 'workspace-inject', 'workspace-discovery',
+        'asr', 'tts', 'image-gen', 'video-gen', 'video-analyze', 'curated-memory',
         'session-telemetry', 'a2a-inbound', 'external-agent', 'cron',
         'auto-review', 'memory-embed', 'process-channels', 'host',
       ])
@@ -264,9 +264,9 @@ describe('ui-settings-plugins apply', () => {
     await vi.waitFor(() => {
       expect(face.hooks.configurablePlugins.getSnapshot().namespaces)
         .toEqual([
-          'mcp', 'web-search', 'browser', 'computer-use', 'bash', 'sandbox',
-          'agent-loop', 'workspace-inject', 'workspace-discovery', 'asr', 'tts',
-          'image-gen', 'video-gen', 'video-analyze', 'curated-memory',
+          'mcp', 'git-worktrees', 'web-search', 'browser', 'computer-use', 'bash',
+          'sandbox', 'agent-loop', 'workspace-inject', 'workspace-discovery',
+          'asr', 'tts', 'image-gen', 'video-gen', 'video-analyze', 'curated-memory',
           'session-telemetry', 'a2a-inbound', 'external-agent', 'cron',
           'auto-review', 'memory-embed', 'process-channels', 'host',
         ])
@@ -341,7 +341,7 @@ describe('ui-settings-plugins apply', () => {
     declareRoot(slots)
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    expect(slots.entries('settings.plugin.item')).toHaveLength(23)
+    expect(slots.entries('settings.plugin.item')).toHaveLength(24)
 
     await fiber.dispose()
 

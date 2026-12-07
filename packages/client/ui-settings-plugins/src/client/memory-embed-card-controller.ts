@@ -20,6 +20,10 @@ export const MEMORY_EMBED_TOKEN_REF = 'XRK_MEMORY_EMBED_TOKEN'
 export interface MemoryEmbedSettings {
   readonly url?: string
   readonly collection?: string
+  /** OpenAI-compatible embeddings base for the embedded host. */
+  readonly embeddingsUrl?: string
+  /** Embeddings model id (default text-embedding-3-small when URL set). */
+  readonly embeddingsModel?: string
 }
 
 interface CredentialState {
@@ -31,6 +35,8 @@ interface CredentialState {
 export interface MemoryEmbedCardState extends CardShell {
   readonly url: CardFieldState
   readonly collection: CardFieldState
+  readonly embeddingsUrl: CardFieldState
+  readonly embeddingsModel: CardFieldState
   readonly token: CardFieldState
   readonly tokenConfigured: boolean
   readonly tokenWritable: boolean
@@ -57,7 +63,12 @@ export class MemoryEmbedCardController {
   ) {
     this.form = new CardForm(
       scope,
-      [textField('url'), textField('collection')],
+      [
+        textField('url'),
+        textField('collection'),
+        textField('embeddingsUrl'),
+        textField('embeddingsModel'),
+      ],
       [{ field: TOKEN_FIELD, write: (text) => this.writeToken(text) }],
     )
     this.store = this.form.bind(() => this.projection())
@@ -69,6 +80,8 @@ export class MemoryEmbedCardController {
       ...this.form.shell(),
       url: this.form.field('url'),
       collection: this.form.field('collection'),
+      embeddingsUrl: this.form.field('embeddingsUrl'),
+      embeddingsModel: this.form.field('embeddingsModel'),
       token: this.form.field(TOKEN_FIELD),
       tokenConfigured: this.key.configured,
       tokenWritable: this.key.writable,

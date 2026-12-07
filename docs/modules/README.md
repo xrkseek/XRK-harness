@@ -32,7 +32,7 @@
 | `plug/` | `@xrkseek/plug` | [open-platform.md](../open-platform.md) · [plugin-surface-map.md](../plugin-surface-map.md) |
 | `kernel/` | `@xrkseek/kernel` | [architecture.md](../architecture.md) |
 | `protocol/` | `@xrkseek/protocol` | [protocol-events.md](../protocol-events.md) |
-| `a2a/` | `@xrkseek/a2a` | A2A 出站：context 持久 · history · 环路上限；`extensions/a2a` |
+| `a2a/` | `@xrkseek/a2a` | A2A 出站：context 持久 · history · 环路上限；harness preset 默认挂工具 |
 | `im-gateway-contract/` | `@xrkseek/im-gateway-contract` | IM Host↔sidecar 契约（health/relay/auth）；样板 mock；见 [im-gateway-sidecar](../im-gateway-sidecar.md) |
 | `spill/` | `@xrkseek/spill` | 工具结果 spill：locator · LocalSpillStore · applySpillPolicy（策略≠存储） |
 | `session-format/` | `@xrkseek/session-format` | 相邻迁移链 · 制品探测；sqlite schema 0→1→2→3；**互通≠Format V3**（ADR-0009） |
@@ -135,7 +135,7 @@ Paths relative to `packages/`. Packages without a dedicated note use README + `s
 | `plug/` | `@xrkseek/plug` | [open-platform.md](../open-platform.md) · [plugin-surface-map.md](../plugin-surface-map.md) |
 | `kernel/` | `@xrkseek/kernel` | [architecture.md](../architecture.md) |
 | `protocol/` | `@xrkseek/protocol` | [protocol-events.md](../protocol-events.md) |
-| `a2a/` | `@xrkseek/a2a` | A2A outbound: context persistence · history · anti-loop; `extensions/a2a` |
+| `a2a/` | `@xrkseek/a2a` | A2A outbound: context persistence · history · anti-loop; harness preset registers tools by default |
 | `im-gateway-contract/` | `@xrkseek/im-gateway-contract` | IM Host↔sidecar contract (health/relay/auth); mock sample; see [im-gateway-sidecar](../im-gateway-sidecar.md) |
 | `spill/` | `@xrkseek/spill` | Tool-result spill: locator · LocalSpillStore · applySpillPolicy (policy ≠ storage) |
 | `session-format/` | `@xrkseek/session-format` | Adjacent migration chain · artifact detect; sqlite schema 0→1→2→3; **interop≠Format V3** (ADR-0009) |

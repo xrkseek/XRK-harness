@@ -50,6 +50,30 @@ export function MemoryEmbedCard(props: MemoryEmbedCardProps) {
         onEdit={(text) => { props.edit('collection', text) }}
         onReset={() => { props.resetField('collection') }}
       />
+      <ValueField
+        id="plugin-advanced-memory-embed-embeddings-url"
+        label={t('memoryEmbedEmbeddingsUrl')}
+        hint={t('memoryEmbedEmbeddingsUrlHint')}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        invalidLabel={t('invalidNumber')}
+        disabled={disabled}
+        {...state.embeddingsUrl}
+        onEdit={(text) => { props.edit('embeddingsUrl', text) }}
+        onReset={() => { props.resetField('embeddingsUrl') }}
+      />
+      <ValueField
+        id="plugin-advanced-memory-embed-embeddings-model"
+        label={t('memoryEmbedEmbeddingsModel')}
+        hint={t('memoryEmbedEmbeddingsModelHint')}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        invalidLabel={t('invalidNumber')}
+        disabled={disabled}
+        {...state.embeddingsModel}
+        onEdit={(text) => { props.edit('embeddingsModel', text) }}
+        onReset={() => { props.resetField('embeddingsModel') }}
+      />
       <SecretField
         id="plugin-advanced-memory-embed-token"
         label={t('memoryEmbedToken')}

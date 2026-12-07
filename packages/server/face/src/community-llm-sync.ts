@@ -35,15 +35,19 @@ export interface CommunitySyncModelOut {
   readonly reasoning?: CommunitySyncReasoning;
 }
 
+/** Platform default-fill cap (not a hand-tune ceiling). Mirror core-session. */
+const PLATFORM_SOFT_BUDGET_DEFAULT_CAP_TOKENS = 350_000;
+
 /**
  * Soft ceiling from context when the catalog omits one.
- * Codex: `floor(contextWindow × 0.9)` (same as runtime
- * `deriveAutoCompactMaxTokens`). Blank soft never means “no proactive compact”.
+ * Platform default fill: `min(floor(contextWindow × 0.9), 350k)`.
+ * Blank soft never means “no proactive compact”. Hand-tuned soft may exceed 350k;
+ * runtime still Codex-clamps to window×90%.
  */
 export function defaultSoftBudgetMaxTokens(
   contextWindow: number | undefined,
 ): number | undefined {
-  // Keep Face free of a hard core-session import cycle; mirror the Codex 90% formula.
+  // Keep Face free of a hard core-session import cycle; mirror platform derive.
   if (
     typeof contextWindow !== "number" ||
     !Number.isFinite(contextWindow) ||
@@ -51,8 +55,9 @@ export function defaultSoftBudgetMaxTokens(
   ) {
     return undefined;
   }
-  const n = Math.floor(contextWindow * 0.9);
-  return n >= 1 ? n : undefined;
+  const nineties = Math.floor(contextWindow * 0.9);
+  if (nineties < 1) return undefined;
+  return Math.min(nineties, PLATFORM_SOFT_BUDGET_DEFAULT_CAP_TOKENS);
 }
 
 function positiveInt(value: unknown): number | undefined {
@@ -214,11 +219,23 @@ export function mergeCommunityProviderModels(
       incomingMax !== undefined && previousMax !== undefined
         ? Math.min(incomingMax, previousMax)
         : (incomingMax ?? previousMax);
-    // User-edited soft budget wins over catalog / derived defaults.
-    const softBudgetMaxTokens =
+    // User-edited soft wins over catalog / derived defaults, then Codex
+    // earlier-only clamp to window×90% when a window is known (never leave
+    // stored soft above the live route capacity line).
+    let softBudgetMaxTokens =
       positiveInt(prev?.softBudgetMaxTokens) ??
       positiveInt(m.softBudgetMaxTokens) ??
       defaultSoftBudgetMaxTokens(contextWindow);
+    if (
+      softBudgetMaxTokens !== undefined &&
+      contextWindow !== undefined &&
+      contextWindow >= 8_000
+    ) {
+      const windowForce = Math.floor(contextWindow * 0.9);
+      if (windowForce >= 1 && softBudgetMaxTokens > windowForce) {
+        softBudgetMaxTokens = windowForce;
+      }
+    }
     const inputModalities =
       modalitiesOf(m.inputModalities) ?? modalitiesOf(prev?.inputModalities);
     const name =

@@ -62,7 +62,7 @@ createAgent({ compaction: {} }).compactNow() // Face `/compact`: idle · reason 
 
 ### Harness 默认软压缩与 tool-result prune
 
-`presets/harness`（及 server）默认 `compaction: {}`（开 overflow + `/compact`）。**主动软压天花板**在 Settings → **Models** 每模型的 `softBudgetMaxTokens`（与 `contextWindow` 正交：窗可以更大；若软压/`maxRequestTokens` **高于** 路由 `contextWindow`，loop 会在步前把软压封顶到窗口，避免压到提供方拒识）。官方 DeepSeek 目录默认 300k。策略仍在 Face `agent-loop.compactionStrategy`：
+`presets/harness`（及 server）默认 `compaction: {}`（开 overflow + `/compact`）。**主动软压天花板**在 Settings → **Models** 每模型的 `softBudgetMaxTokens`（与 `contextWindow` 正交：窗可以更大；若软压/`maxRequestTokens` **高于** 路由 `contextWindow`，loop 会在步前把软压封顶到窗口，避免压到提供方拒识）。官方 DeepSeek 目录默认 350k。策略仍在 Face `agent-loop.compactionStrategy`：
 
 ```ts
 // SDK / 测例仍可显式传预算；产品路径读当前路由的 softBudget*
@@ -115,7 +115,14 @@ Standing plan（`todos` 投影）与换窗正交：`/compact` / `context/compact
 
 ## Soft budget（模型 `softBudgetMaxTokens`）
 
-产品路径：Settings → **Models** → 模型行 `softBudgetMaxTokens`（可选 `softBudgetKeepTokens` / `softBudgetBufferTokens`）。与 `contextWindow`（meter 分母 / 路由容量）配合（Codex）：**留空软预算 = `floor(contextWindow × 90%)` 仍主动压**，不是「留空不压」。用户软预算更严（例如窗 256k、软 100k）时听用户；有提供方圆环时再把有效软上限 `min` 到窗的 90%，避免窗填错/软填过大撑到溢出才压。从「获取模型」新采纳且披露了窗：同样按 90% 填空白软预算；手填值不动。keep/buffer 未填时由 `resolveSoftBudgetTokens` 按软上限比例推导（贴近旧 24k/4k@100k）。策略 `off` 仍关软压路径（溢出恢复与 `/compact` 照旧）。
+产品路径：Settings → **Models** → 模型行 `softBudgetMaxTokens`（可选 `softBudgetKeepTokens` / `softBudgetBufferTokens`）。与 `contextWindow`（meter 分母 / 路由容量）配合：
+
+- **平台默认填**（留空 / 改窗跟随 / 获取模型空白）：`min(floor(contextWindow × 90%), 350k)`，仍主动压（不是「留空不压」）。探测到 1M 窗时默认软预算是 **350k**，不是 900k。
+- **手调**：可大于 350k；改窗时空白软填平台默认，已有软预算按 Codex earlier-only `min(旧软, 新窗×90%)`（更严值不会因窗变大被抬高）；只改软预算不改窗。
+- **运行时天花板（Codex）**：只要有窗就 `min(用户软预算, floor(窗 × 90%))`——有没有圆环都夹这条线；只能更早压，不能压过 90%；90% 本身**不**再套 350k 帽。更严用户值（例如窗 256k、软 100k）照听。
+- **进压估价**：有提供方圆环时取 `max(本地估价, 圆环投影)`——上游占用永远偏大，必须信圆环；无圆环才退回更密的本地估价。二者分工：圆环管「用了多少」，窗×90% 管「软上限在哪」。
+
+keep/buffer 未填时由 `resolveSoftBudgetTokens` 按软上限比例推导（贴近旧 24k/4k@100k）。策略 `off` 仍关软压路径（溢出恢复与 `/compact` 照旧）。
 
 SDK 仍可在 `compaction.maxRequestTokens` 等字段显式覆盖。**Plugins → Agent 循环**另有：`compactionStrategy` · `softBudgetTriggerPercent`（默认 **90**，相对 softMax 预触发）· `compactRecentMaxTokens`（默认 **20000**，换窗 `recent` 上限）· `softBudgetPeelAttempts`（默认 **3**，标准 2 次摘要后 keep 减半再压）。
 
@@ -123,10 +130,10 @@ SDK 仍可在 `compaction.maxRequestTokens` 等字段显式覆盖。**Plugins �
 
 **圆环 vs 分项 vs 时间线**：圆环分子优先提供方 usage（**与上游一致的唯一路径**）。无 usage：有 `contextWindow` 时圆环回退本地分项（面板注明近似）。有提供方分子时**对话消息**补成 `圆环 − 系统 − 工具`；软上限再与窗的 90% 取更紧（Codex）。时间线本地重算**不驱动**软压。`/compact` = `manual`；软预算 / 窗推导 = `auto`；溢出 = `overflow`（`off` 仍强制一轮）。压完若窗/软明显不合理，请到 Settings → Models 核对上下文窗口与软预算。
 
-天花板 = `resolveSoftBudgetCeiling(softMax, buffer)`（buffer ≥ max 时忽略 buffer，避免非正 ceiling 误杀）。达到 `softBudgetTriggerPercent`（相对 softMax）时开始 prune/摘要；若 softMax 已是窗的 90%（留空推导或圆环强制线），不再二次乘该百分比，以免压到约 81% 窗。超天花板时按策略压到不超过天花板（`prune-summary` 先 prune，再最多 **2 + peel** 次 `runCompaction({ reason: "auto" })`，peel 阶段 keep 减半）；**仍超则 fail-closed**（抛 `ContextOverflowError`，不再出站）。  
+天花板 = `resolveSoftBudgetCeiling(softMax, buffer)`（buffer ≥ max 时忽略 buffer，避免非正 ceiling 误杀）。达到 `softBudgetTriggerPercent`（相对 softMax）时开始 prune/摘要；若 softMax 已等于窗×90% 强制线（未封顶的 Codex 线），不再二次乘该百分比，以免压到约 81% 窗。平台默认 350k（1M 窗）不等于该强制线，仍按百分比预触发。超天花板时按策略压到不超过天花板（`prune-summary` 先 prune，再最多 **2 + peel** 次 `runCompaction({ reason: "auto" })`，peel 阶段 keep 减半）；**仍超则 fail-closed**（抛 `ContextOverflowError`，不再出站）。  
 工具正文在进日志前按 spill 策略截断：超 **64KiB**（Face `agent-loop.toolResultMaxInlineBytes` 可调；`0` 关闭）全文只写一份到 `~/.xrk/spill/tool-outputs/`，模型只见 head/tail + 路径；`bash.maxOutputBytes` 默认同为 64KiB。spill / 策略在 **Plugins**；软上限在 **Models**。`minimal` 预设默认仅 overflow（无主动软压）。
 
-**前缀缓存代价：** 每次成功 compact（soft / overflow / `/compact`）会 `breakSeriesBaseline`——下一次请求重新立 message-0，提供方 prompt-cache 命中从低位再爬。DeepSeek Flash 目录默认软压 **300k**（窗 1M）；把软压调得更紧会更早换窗、更常付 miss 价。会话级命中率见 Status `costUsage.cacheHitRate`（cache-read ÷ billed prompt）。维护者排期见 [session-optimize.md](./session-optimize.md) §5。
+**前缀缓存代价：** 每次成功 compact（soft / overflow / `/compact`）会 `breakSeriesBaseline`——下一次请求重新立 message-0，提供方 prompt-cache 命中从低位再爬。DeepSeek Flash 目录默认软压 **350k**（窗 1M）；把软压调得更紧会更早换窗、更常付 miss 价。会话级命中率见 Status `costUsage.cacheHitRate`（cache-read ÷ billed prompt）。维护者排期见 [session-optimize.md](./session-optimize.md) §5。
 
 ## Token 估算
 
@@ -205,7 +212,7 @@ Without `compaction` (or with `false`), the loop does **not** recover from overf
 
 ### Soft compact & tool-result prune (Harness defaults)
 
-`presets/harness` (and server) default `compaction: {}` (overflow + `/compact`). The **proactive soft ceiling** is per-model `softBudgetMaxTokens` under Settings → **Models** (orthogonal to `contextWindow`: the window may be larger; if soft/`maxRequestTokens` **exceeds** the route `contextWindow`, the loop caps soft to the window before the step so pressure cannot climb past the provider limit). Official DeepSeek catalog defaults to 300k. Strategy stays on Face `agent-loop.compactionStrategy`:
+`presets/harness` (and server) default `compaction: {}` (overflow + `/compact`). The **proactive soft ceiling** is per-model `softBudgetMaxTokens` under Settings → **Models** (orthogonal to `contextWindow`: the window may be larger; if soft/`maxRequestTokens` **exceeds** the route `contextWindow`, the loop caps soft to the window before the step so pressure cannot climb past the provider limit). Official DeepSeek catalog defaults to 350k. Strategy stays on Face `agent-loop.compactionStrategy`:
 
 ```ts
 // SDK / tests may still pass an explicit budget; product path reads route softBudget*
@@ -257,7 +264,14 @@ Standing plan (`todos` projection) is orthogonal to windowing: `/compact` / `con
 
 ## Soft budget (model `softBudgetMaxTokens`)
 
-Product path: Settings → **Models** → per-model `softBudgetMaxTokens` (optional `softBudgetKeepTokens` / `softBudgetBufferTokens`). Codex posture with `contextWindow`: **blank soft budget = `floor(contextWindow × 90%)` and still proactive** — blank does not disable compact. A stricter user soft (e.g. 100k soft vs 256k window) wins; with a provider ring the effective soft is also `min`’d to 90% of the window so a wrong/huge soft cannot delay compact until overflow. **Fetch models** fills blank soft the same 90% way; hand-tuned values stay. Omitted keep/buffer still derive from soft max (~24k/4k @ 100k). Strategy `off` still disables the soft path (overflow + `/compact` unchanged).
+Product path: Settings → **Models** → per-model `softBudgetMaxTokens` (optional `softBudgetKeepTokens` / `softBudgetBufferTokens`) with `contextWindow`:
+
+- **Platform default fill** (blank / window-follow / Fetch blanks): `min(floor(contextWindow × 90%), 350k)`, still proactive (blank does not disable compact). A probed 1M window defaults soft to **350k**, not 900k.
+- **Hand-tune**: may exceed 350k; blank soft on window change gets the platform default; an existing soft follows Codex earlier-only `min(old soft, new window×90%)` (growing the window does not raise a stricter soft); changing soft alone does not move the window.
+- **Runtime ceiling (Codex)**: whenever a window is known, `min(user soft, floor(window × 90%))` — clamp with or without a usage ring; earlier-only; the 90% line itself is **not** capped at 350k. A stricter user soft (e.g. 100k soft vs 256k window) wins.
+- **Pressure to enter compact**: with a provider ring, `max(local estimate, ring projection)` — upstream occupancy runs high, so trust the ring; without a ring, fall back to denser local pricing. Ring answers “how much is used”; window×90% answers “where the soft ceiling sits”.
+
+Omitted keep/buffer still derive from soft max (~24k/4k @ 100k). Strategy `off` still disables the soft path (overflow + `/compact` unchanged).
 
 SDK callers may still override via `compaction.maxRequestTokens` etc. **Plugins → Agent loop** also exposes: `compactionStrategy` · `softBudgetTriggerPercent` (default **90**, pre-trigger vs softMax) · `compactRecentMaxTokens` (default **20000**, post-compact `recent` cap) · `softBudgetPeelAttempts` (default **3**, keep-halving after the standard two summaries).
 
@@ -265,10 +279,10 @@ Price (before compact) = **max(local `estimateRequestTokens({ density: "soft-bud
 
 **Ring vs rows vs timeline**: ring numerator prefers provider usage (**only path that matches upstream**). No usage: with `contextWindow`, ring falls back to heuristic rows (panel marks approximate). With a provider numerator, **messages** fill `ring − system − tools`; effective soft is also `min`’d to 90% of the window (Codex). Timeline does **not** drive soft-budget. `/compact` → `manual`; soft / window-derive → `auto`; overflow → `overflow` (`off` still one forced pass). After compact, check Settings → Models if the window or soft budget looks wrong.
 
-Ceiling = `resolveSoftBudgetCeiling(softMax, buffer)` (buffer ≥ max is ignored so a non-positive ceiling cannot fail-closed every turn). Auto-compact starts at `softBudgetTriggerPercent` of softMax; when softMax is already 90% of the window (blank-derived or ring force), that percent is **not** applied again (avoids ~81% of window). Over ceiling, stages follow strategy (`prune-summary` prunes then up to **2 + peel** `runCompaction({ reason: "auto" })`, peeling halves keep); **still over → fail-closed** (`ContextOverflowError`, no outbound call).  
+Ceiling = `resolveSoftBudgetCeiling(softMax, buffer)` (buffer ≥ max is ignored so a non-positive ceiling cannot fail-closed every turn). Auto-compact starts at `softBudgetTriggerPercent` of softMax; when softMax already equals the uncapped window×90% force line, that percent is **not** applied again (avoids ~81% of window). Platform default 350k on a 1M window is not that force line, so the percent still applies. Over ceiling, stages follow strategy (`prune-summary` prunes then up to **2 + peel** `runCompaction({ reason: "auto" })`, peeling halves keep); **still over → fail-closed** (`ContextOverflowError`, no outbound call).  
 Tool bodies are bounded **before** they enter the log (one spill policy): over **64KiB** (Face `agent-loop.toolResultMaxInlineBytes`; `0` disables) writes the full body once under `~/.xrk/spill/tool-outputs/` with a head/tail preview + path; `bash.maxOutputBytes` defaults to 64KiB too. Spill / strategy under **Plugins**; soft ceiling under **Models**. The `minimal` preset stays overflow-only.
 
-**Prefix-cache cost:** every successful compact (soft / overflow / `/compact`) calls `breakSeriesBaseline` — the next request re-baselines message 0 and prompt-cache hits climb from near-zero again. DeepSeek Flash ships a **300k** soft ceiling (1M window); a tighter soft budget windows earlier and pays more miss tokens. Session hit share is Status `costUsage.cacheHitRate` (cache-read ÷ billed prompt). Maintainer schedule: [session-optimize.md](./session-optimize.md) §5.
+**Prefix-cache cost:** every successful compact (soft / overflow / `/compact`) calls `breakSeriesBaseline` — the next request re-baselines message 0 and prompt-cache hits climb from near-zero again. DeepSeek Flash ships a **350k** soft ceiling (1M window); a tighter soft budget windows earlier and pays more miss tokens. Session hit share is Status `costUsage.cacheHitRate` (cache-read ÷ billed prompt). Maintainer schedule: [session-optimize.md](./session-optimize.md) §5.
 
 ## Token estimates
 

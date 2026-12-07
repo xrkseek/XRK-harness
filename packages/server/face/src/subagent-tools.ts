@@ -243,6 +243,7 @@ export {
   ExternalAgentSessionRegistry,
   externalAgentHandlesPath,
   isChildSessionActive,
+  isExternalAgentAttached,
   startExternalContinuable,
   promptExternalContinuable,
   interruptExternalContinuable,
@@ -500,8 +501,7 @@ export async function pinChildRoute(
   const effortRaw = args.reasoningEffort?.trim() ?? "";
   const external =
     args.skipExternal === true ||
-    runtime.externalAgents.has(childSessionId) ||
-    runtime.externalAgents.kind(childSessionId) !== undefined;
+    runtime.externalAgents.isAttached(childSessionId);
   // Refuse loudly rather than silently: an explicit model on an external
   // child would otherwise read as honored when the subprocess ignores it.
   if (external && (providerRaw || modelRaw || effortRaw)) {
@@ -2536,7 +2536,7 @@ function createWaitAgentTool(
           if (
             activeOnes.length === 1 &&
             options.runtime.drain.run &&
-            !options.runtime.externalAgents.has(activeOnes[0]!)
+            !options.runtime.externalAgents.isAttached(activeOnes[0]!)
           ) {
             try {
               const run = options.runtime.drain.run.bind(options.runtime.drain);

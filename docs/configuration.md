@@ -95,7 +95,7 @@ Path jail：`exec-fs` `resolveWithinRoot`（[security-checklist.md](./security-c
 | `XRK_SESSIONS_DIR` | 会话持久化目录（`sessions.db` · WAL · 独占 `sessions.write.lock`）；另一仍像 Host 的存活进程拒绝抢写；死 PID / 非 Host 身份（POSIX cmdline · Windows tasklist）则清过期锁再开 | Host 省略 = 内存（CLI serve 另有默认） |
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`：手机 guest 单写者捷径——短等后强制清一次残留锁。Desktop / 多 Host **勿开** | 手机壳注入 |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`：包装 SessionStore，挂 core-session / core-agent-loop 包自有 invariant 伴侣；关系违规抛 `InvariantError` 并阻止 append | 默认关（可选诊断） |
-| `XRK_A2A_AGENTS` | A2A 对等体 JSON：`{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`；亦可 `{XRK_HOME}/a2a_agents.json` | 出站 `extensions/a2a` |
+| `XRK_A2A_AGENTS` | A2A 对等体 JSON：`{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`；亦可 `{XRK_HOME}/a2a_agents.json` | 出站 `a2a_*`（harness preset 默认开） |
 | `XRK_A2A_INBOUND` | `1` / `true`：启用入站 Agent Card + `POST /a2a` `message/send`（Face 会话注入）。非空为 CI 旁路（`0` 强制关）。产品路径：Plugins → **A2A 入站**（`a2a-inbound`） | 默认关 |
 | `XRK_A2A_INBOUND_SESSION` | 入站钉死到该 Face `sessionId`；未设则读 Settings `a2a-inbound.sessionId`，再否则 `a2a-<contextId>` | 可选 |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | 等待助手正文上限（默认 120000，最小 1000，硬顶 600000）；Settings `a2a-inbound.timeoutMs`（`0`=默认） | 可选 |
@@ -281,11 +281,11 @@ Plugins 里会动到运行时的命名空间：
 | `web-search` | `provider` · `region`（密钥走 Credentials） | 下次 agent 重建后作用于 `web_search` |
 | `bash` | `timeoutMs` · `maxOutputBytes`（默认 **64_000**） | 下次 agent 重建后作用于 `bash` 捕获上限 |
 | `agent-loop` | `maxParallelToolCalls` | 同一步并行 settle 池上限（默认 **5**；下次 agent 重建后生效） |
-| `agent-loop` | `maxSteps` | 单次用户 turn 的 LLM 步数上限（默认 **200**） |
+| `agent-loop` | `maxSteps` | 单次用户 turn 的 LLM 步数上限（默认 **1000**） |
 | `agent-loop` | `autoContinueOnMaxTokens` · `autoContinueMaxRounds` | 达输出 token 上限时是否自动续写（**默认开**）及每 turn 续写上限（默认 4） |
 | `agent-loop` | `toolSettle` | `parallel`（默认，按 `isConcurrencySafe`）或 `serial` |
 | `agent-loop` | `llmRetryMaxRetries` | 步内 provider 重试上限（默认 8；`0` 关闭） |
-| `agent-loop` | `toolOrder` | 工具线序（Plugins 卡；恰好一个 `' '` rest）；留空 = 字典序 |
+| `agent-loop` | `toolOrder` | 工具线序（yaml / Host；恰好一个 `' '` rest）；留空 = 字典序。Plugins 卡不暴露 |
 | `agent-loop` | `compactionStrategy` | 超限策略（软压 **与** overflow）：`prune-summary`（默认）· `prune-only` · `summary-only` · `off`；软上限见下方 Models |
 | Models（`llm-deepseek` / `llm-pi-ai` 模型行） | `softBudgetMaxTokens`（可选 keep/buffer） | 按模型的主动压缩软预算；与 `contextWindow` 正交；**留空 = `floor(窗 × 90%)` 仍主动压**（Codex，窗 &lt;8k 不推导）。从「获取模型」采纳且列表带了窗：同样按 90% 填空白软预算；再拉取只补空白，手填不覆盖。有提供方圆环时有效软上限再与窗的 90% 取更紧 |
 | `agent-loop` | `toolResultMaxInlineBytes` | 工具正文 spill 上限（默认 **64_000**；`0` 同时关闭 pipeline bound 与 loop spill；全文只写 `~/.xrk/spill/tool-outputs/`） |
@@ -446,7 +446,7 @@ Path jail: `exec-fs` `resolveWithinRoot` ([security-checklist.md](./security-che
 | `XRK_SESSIONS_DIR` | Session persistence directory (`sessions.db` · WAL · exclusive `sessions.write.lock`); another Host-shaped live process refuses; a dead PID / non-Host identity (POSIX cmdline · Windows tasklist) clears the stale lock then re-acquires | Host omit = in-memory (CLI serve has its own default) |
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`: phone-guest single-writer shortcut — short wait then one forced clear of a leftover lock. **Do not** enable on Desktop / multi-Host | Injected by the phone shell |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`: wrap SessionStore with core-session / core-agent-loop package-owned invariant companions; relational violations throw `InvariantError` and block append | Off by default (opt-in diagnostics) |
-| `XRK_A2A_AGENTS` | A2A peers JSON: `{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`; or `{XRK_HOME}/a2a_agents.json` | Outbound `extensions/a2a` |
+| `XRK_A2A_AGENTS` | A2A peers JSON: `{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`; or `{XRK_HOME}/a2a_agents.json` | Outbound `a2a_*` (harness preset on by default) |
 | `XRK_A2A_INBOUND` | `1` / `true`: enable inbound Agent Card + `POST /a2a` `message/send` (Face session inject). Non-empty is CI bypass (`0` force off). Product path: Plugins → **A2A inbound** (`a2a-inbound`) | Off by default |
 | `XRK_A2A_INBOUND_SESSION` | Pin inbound to this Face `sessionId`; else Settings `a2a-inbound.sessionId`; else `a2a-<contextId>` | Optional |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | Wait for assistant body (default 120000, min 1000, hard max 600000); Settings `a2a-inbound.timeoutMs` (`0` = default) | Optional |
@@ -632,11 +632,11 @@ Plugins mutates these runtime namespaces:
 | `web-search` | `provider` · `region` (keys via Credentials) | Applies to `web_search` after the next agent rebuild |
 | `bash` | `timeoutMs` · `maxOutputBytes` (default **64_000**) | Applies to bash capture cap after the next agent rebuild |
 | `agent-loop` | `maxParallelToolCalls` | Caps the parallel settle pool for one step (default **5**; after next agent rebuild) |
-| `agent-loop` | `maxSteps` | Max LLM steps per user turn (default **200**) |
+| `agent-loop` | `maxSteps` | Max LLM steps per user turn (default **1000**) |
 | `agent-loop` | `autoContinueOnMaxTokens` · `autoContinueMaxRounds` | Auto-resume when the model hits its output token cap (**default on**) and per-turn continuation cap (default 4) |
 | `agent-loop` | `toolSettle` | `parallel` (default, by `isConcurrencySafe`) or `serial` |
 | `agent-loop` | `llmRetryMaxRetries` | In-step provider retry cap (default 8; `0` disables) |
-| `agent-loop` | `toolOrder` | Tool line order (Plugins card; exactly one `' '` rest); blank = lexicographic |
+| `agent-loop` | `toolOrder` | Tool line order (advanced; hand-edit settings — Plugins card no longer exposes it; exactly one `' '` rest); blank = lexicographic |
 | `agent-loop` | `compactionStrategy` | Over-budget strategy (soft budget **and** overflow): `prune-summary` (default) · `prune-only` · `summary-only` · `off`; soft ceiling is per model (below) |
 | Models (`llm-deepseek` / `llm-pi-ai` model rows) | `softBudgetMaxTokens` (optional keep/buffer) | Per-model proactive soft compact budget; orthogonal to `contextWindow`; **blank = `floor(window × 90%)` and still proactive** (Codex; window &lt;8k does not derive). **Fetch models** fills blank soft the same 90% way; later fetch only fills blanks; hand-tuned values stay. With a provider ring, effective soft is also `min`’d to 90% of the window |
 | `agent-loop` | `toolResultMaxInlineBytes` | Tool-result spill ceiling (default **64_000**; `0` disables both pipeline bound and loop spill; one full body under `~/.xrk/spill/tool-outputs/`) |

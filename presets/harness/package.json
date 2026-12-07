@@ -10,6 +10,7 @@
     }
   },
   "dependencies": {
+    "@xrkseek/a2a": "workspace:*",
     "@xrkseek/attachment": "workspace:*",
     "@xrkseek/claude-code-mods": "workspace:*",
     "@xrkseek/code-runtime": "workspace:*",

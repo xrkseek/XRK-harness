@@ -1164,9 +1164,11 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
           : {}),
         ...(windowCap !== undefined ? { contextWindow: windowCap } : {}),
       });
-      // Cap soft to the advertised window, then Codex-clamp to 90% of window
-      // when a provider ring (usage sample) exists — user soft below that wins;
-      // a too-large soft / wrong 1M window cannot delay compact past window×0.9.
+      // Ceiling clamp (with or without a usage ring): hard-cap to the
+      // advertised window, then Codex earlier-only min(soft, window×90%).
+      // Pressure to *enter* compact still prefers the ring via
+      // max(local, projected) below — provider occupancy runs high.
+      // 350k is only the platform default fill, not this runtime clamp.
       const windowForce =
         windowCap !== undefined
           ? deriveAutoCompactMaxTokens(windowCap)
@@ -1174,12 +1176,7 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
       if (softBudget !== undefined && windowCap !== undefined) {
         let maxRequestTokens = softBudget.maxRequestTokens;
         if (maxRequestTokens > windowCap) maxRequestTokens = windowCap;
-        const hasRing =
-          projectedInputPressureTokens(
-            readSessionEvents(input.store, input.sessionId),
-          ) !== undefined;
         if (
-          hasRing &&
           windowForce !== undefined &&
           maxRequestTokens > windowForce
         ) {

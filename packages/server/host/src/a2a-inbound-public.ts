@@ -184,9 +184,17 @@ export function createA2aInboundPublicHandler(options?: {
       env.A2A_PEER_TOKENS?.trim(),
   );
   // Bind safety: no token ⇒ localhost only, even if a host was requested.
-  const host = authRequired
+  // Never advertise 0.0.0.0 / :: on the Agent Card (unusable peer URL).
+  const rawHost = authRequired
     ? (options?.host ?? env.XRK_A2A_PUBLIC_HOST ?? "127.0.0.1").trim()
     : "127.0.0.1";
+  const host =
+    !rawHost ||
+    rawHost === "0.0.0.0" ||
+    rawHost === "::" ||
+    rawHost === "[::]"
+      ? "127.0.0.1"
+      : rawHost;
   const port =
     options?.port ??
     (Number(env.XRK_A2A_PUBLIC_PORT) || Number(env.PORT) || 0);

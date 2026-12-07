@@ -119,9 +119,10 @@ export function sessionPermissionPresetIsAuto(
 }
 
 function shouldRunAutoReview(options: AutoReviewToolPreOptions): boolean {
-  // Auto-review is now implied by the session permission preset `auto`
-  // (no separate master switch). The engine runs whenever the session is in
-  // Auto mode; classifier URL/token still come from `product()`.
+  // Both gates (Plugins card copy + Host wiring):
+  // 1. Face `auto-review.enabled` (or omitted → treat as on for test injects)
+  // 2. Session permission preset === `auto`
+  if (options.isEnabled && !options.isEnabled()) return false;
   const preset =
     options.resolvePermissionPreset?.() ??
     foldPermissionKnobs(options.resolveSessionEvents?.() ?? []).preset;

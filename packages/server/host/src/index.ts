@@ -1256,6 +1256,21 @@ export function createHostManager(): HostManager {
               defaultCwd: config.runtime.workspaceRoot,
               // Same dir as hostReadableRoots — job_output spill paths are tool-readable.
               spillDir: defaultSpillDir(),
+              // Face `bash.backend`: auto follows OS; bash/cmd/pwsh pin the interpreter.
+              resolveBackend: () => {
+                const rt = faceBox.runtime;
+                if (!rt) return undefined;
+                const bashNs = rt.settingsNamespaces.view("bash").value as Record<
+                  string,
+                  unknown
+                >;
+                const raw =
+                  typeof bashNs.backend === "string"
+                    ? bashNs.backend.trim().toLowerCase()
+                    : "auto";
+                if (raw === "bash" || raw === "cmd" || raw === "pwsh") return raw;
+                return undefined;
+              },
               // Host-wide shared registry — sandbox confine resolves lazily so
               // Face settings + per-session sandboxMode / session cwd are read
               // at spawn time, not at shell creation (faceBox / sessionCwd
@@ -2209,7 +2224,12 @@ export function createHostManager(): HostManager {
               },
               autoReviewPre: createAutoReviewToolPre({
                 xrkHome: resolveXrkHome(),
-                // No master switch: Auto permission preset implies review.
+                // Plugins master switch + session Auto preset (both required).
+                isEnabled: () => {
+                  const ns = faceRuntime.settingsNamespaces.view("auto-review")
+                    .value as Record<string, unknown>;
+                  return ns.enabled === true;
+                },
                 // Session Auto gate: resolveSessionEvents → folded permission/preset.
                 product: () => {
                   const ns = faceRuntime.settingsNamespaces.view("auto-review")
@@ -3396,11 +3416,13 @@ export function createHostManager(): HostManager {
             : undefined;
         const browserProduct: import("@xrkseek/exec-web").BrowserProductConfig = {
           mode:
-            brModeRaw === "cdp"
-              ? "cdp"
-              : brModeRaw === "http"
-                ? "http"
-                : "agent-browser",
+            brModeRaw === "off"
+              ? "off"
+              : brModeRaw === "cdp"
+                ? "cdp"
+                : brModeRaw === "http"
+                  ? "http"
+                  : "agent-browser",
           ...(brCdpUrl ? { cdpUrl: brCdpUrl } : {}),
           // Schema default is headed=true; only force headless when the card says false.
           ...(browserNs.headed === false ? { headed: false } : { headed: true }),
@@ -3718,7 +3740,8 @@ export function createHostManager(): HostManager {
           if (event === "settings/document-updated") {
           const ns = frame.args[0];
           if (ns === "auto-review") {
-            // No master switch; classifier URL/token are read live via product().
+            // enabled + classifier URL/token are read live (isEnabled / product).
+            // No agent remount required for the next tool call.
             return;
           }
           if (ns === "cron") {

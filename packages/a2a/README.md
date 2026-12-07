@@ -15,7 +15,7 @@
 
 ## 启用
 
-进程插件：`extensions/a2a`（`XRK_PLUGINS_DIR=./extensions` 或 `xrkh plugin add`）。
+`presets/harness` 默认注册出站工具（`a2aTools: false` 可关）。配好对等体即可用：
 
 ```bash
 # 对等体
@@ -42,4 +42,4 @@ set XRK_A2A_MAX_PINGPONG_TURNS=5
 
 ## 未做（本切片之后）
 
-SSE `message/stream`、tasks/subscribe、push notifications、orchestrate、trusted-peers / rate-limit — 见 Hermes DESIGN。
+SSE `message/stream`、tasks/subscribe、push notifications、orchestrate — 见 Hermes DESIGN。

@@ -613,7 +613,14 @@ export async function openExternalAgentLiveSession(
         }
       },
       async interrupt() {
-        // ACP has no portable cancel; tear down the process.
+        // Prefer session/cancel (ACP server supports it); fall back to kill.
+        try {
+          if (!disposed) {
+            io.notify("session/cancel", { sessionId: remoteId });
+          }
+        } catch {
+          /* ignore — dispose still tears down */
+        }
         dispose();
       },
       dispose,
@@ -751,6 +758,12 @@ export interface ExternalAgentHandleRecord {
   readonly remoteId: string;
   readonly cwd: string;
   readonly updatedAt: number;
+  /**
+   * Spawn command used for the live process (e.g. `xrkh acp`).
+   * Cold reopen prefers this over Settings/env so Host restart still works
+   * when only Plugins held the command.
+   */
+  readonly launchCommand?: string;
 }
 
 type HandlePersistShape = {
@@ -777,6 +790,14 @@ export class ExternalAgentSessionRegistry {
 
   has(faceSessionId: string): boolean {
     return this.map.has(faceSessionId);
+  }
+
+  /**
+   * Live process **or** cold sidecar — use this for follow-up / interrupt gates.
+   * `has()` is live-only and silently drops cold resume into in-process Face.
+   */
+  isAttached(faceSessionId: string): boolean {
+    return this.resumeState(faceSessionId) !== undefined;
   }
 
   get(faceSessionId: string): ExternalAgentLiveSession | undefined {
@@ -815,7 +836,7 @@ export class ExternalAgentSessionRegistry {
   attach(
     faceSessionId: string,
     session: ExternalAgentLiveSession,
-    meta?: { readonly cwd?: string },
+    meta?: { readonly cwd?: string; readonly launchCommand?: string },
   ): void {
     const id = faceSessionId.trim();
     const prev = this.map.get(id);
@@ -825,12 +846,17 @@ export class ExternalAgentSessionRegistry {
       meta?.cwd?.trim() ||
       this.handles.get(id)?.cwd ||
       process.cwd();
+    const launchCommand =
+      meta?.launchCommand?.trim() ||
+      this.handles.get(id)?.launchCommand?.trim() ||
+      "";
     this.handles.set(id, {
       faceSessionId: id,
       kind: session.kind,
       remoteId: session.remoteId,
       cwd,
       updatedAt: Date.now(),
+      ...(launchCommand ? { launchCommand } : {}),
     });
     this.saveHandles();
   }
@@ -880,6 +906,8 @@ export class ExternalAgentSessionRegistry {
             ? row.kind
             : undefined;
         if (!faceSessionId || !remoteId || !kind) continue;
+        const launchCommand =
+          typeof row.launchCommand === "string" ? row.launchCommand.trim() : "";
         this.handles.set(faceSessionId, {
           faceSessionId,
           kind,
@@ -889,6 +917,7 @@ export class ExternalAgentSessionRegistry {
             typeof row.updatedAt === "number" && Number.isFinite(row.updatedAt)
               ? row.updatedAt
               : Date.now(),
+          ...(launchCommand ? { launchCommand } : {}),
         });
       }
     } catch {
@@ -921,6 +950,33 @@ export function isChildSessionActive(
     runtime.drain.isActive(sessionId) ||
     runtime.externalAgents.isBusy(sessionId)
   );
+}
+
+/** Live or cold external child (follow-up / interrupt / wait gates). */
+export function isExternalAgentAttached(
+  runtime: Pick<ExternalAgentHost, "externalAgents">,
+  sessionId: string,
+): boolean {
+  return runtime.externalAgents.isAttached(sessionId);
+}
+
+function productFromLaunchCommand(
+  kind: ContinuableExternalKind,
+  launchCommand: string | undefined,
+): ExternalAgentProductConfig | undefined {
+  const raw = launchCommand?.trim() ?? "";
+  if (!raw) return undefined;
+  if (kind === "acp") return { acpAgent: raw };
+  return { codexAppServer: raw };
+}
+
+function formatLaunchCommand(
+  kind: ContinuableExternalKind,
+  env: NodeJS.ProcessEnv,
+  product?: ExternalAgentProductConfig,
+): string {
+  const launch = resolveExternalAgentLaunch(kind, env, "", product);
+  return [launch.command, ...launch.args].join(" ").trim();
 }
 
 function recordExternalTurn(
@@ -980,15 +1036,22 @@ export async function startExternalContinuable(
       "EXTERNAL_AGENT_CONFIG",
     );
   }
+  const env = options.env ?? process.env;
+  const launchCommand = formatLaunchCommand(
+    options.kind,
+    env,
+    options.product,
+  );
   const live = await openExternalAgentLiveSession({
     kind: options.kind,
     cwd: options.cwd,
-    ...(options.env ? { env: options.env } : {}),
+    env,
     ...(options.product ? { product: options.product } : {}),
     ...(options.spawnImpl ? { spawnImpl: options.spawnImpl } : {}),
   });
   options.runtime.externalAgents.attach(options.faceSessionId, live, {
     cwd: options.cwd,
+    ...(launchCommand ? { launchCommand } : {}),
   });
 
   const runTurn = async (): Promise<string> => {
@@ -1043,15 +1106,26 @@ export async function promptExternalContinuable(
         "EXTERNAL_AGENT_MISSING",
       );
     }
+    const env = opts?.env ?? process.env;
+    const product =
+      opts?.product ??
+      productFromLaunchCommand(handle.kind, handle.launchCommand);
+    const launchCommand =
+      formatLaunchCommand(handle.kind, env, product) ||
+      handle.launchCommand?.trim() ||
+      "";
     live = await openExternalAgentLiveSession({
       kind: handle.kind,
       cwd: handle.cwd,
       resumeRemoteId: handle.remoteId,
-      ...(opts?.env ? { env: opts.env } : {}),
-      ...(opts?.product ? { product: opts.product } : {}),
+      env,
+      ...(product ? { product } : {}),
       ...(opts?.spawnImpl ? { spawnImpl: opts.spawnImpl } : {}),
     });
-    runtime.externalAgents.attach(faceSessionId, live, { cwd: handle.cwd });
+    runtime.externalAgents.attach(faceSessionId, live, {
+      cwd: handle.cwd,
+      ...(launchCommand ? { launchCommand } : {}),
+    });
   }
   if (live.isBusy()) {
     if (!opts?.steer) {

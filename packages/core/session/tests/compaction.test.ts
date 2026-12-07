@@ -103,9 +103,29 @@ describe("compaction helpers", () => {
         bufferTokens: 0,
       })?.maxRequestTokens,
     ).toBe(50_000);
-    // Codex: blank soft + context window → floor(window × 0.9).
+    // Platform default: blank soft + window → min(window×90%, 350k).
     expect(
       resolveSoftBudgetTokens({ contextWindow: 256_000 })?.maxRequestTokens,
+    ).toBe(230_400);
+    expect(
+      resolveSoftBudgetTokens({ contextWindow: 1_000_000 })?.maxRequestTokens,
+    ).toBe(350_000);
+    // Without a window, hand-tuned soft is kept as written (may exceed 350k).
+    expect(
+      resolveSoftBudgetTokens({ softBudgetMaxTokens: 500_000 })?.maxRequestTokens,
+    ).toBe(500_000);
+    // Codex earlier-only when window is known: min(soft, window×90%).
+    expect(
+      resolveSoftBudgetTokens({
+        softBudgetMaxTokens: 950_000,
+        contextWindow: 1_000_000,
+      })?.maxRequestTokens,
+    ).toBe(900_000);
+    expect(
+      resolveSoftBudgetTokens({
+        softBudgetMaxTokens: 500_000,
+        contextWindow: 256_000,
+      })?.maxRequestTokens,
     ).toBe(230_400);
     expect(resolveSoftBudgetTokens({ contextWindow: 7_999 })).toBeUndefined();
   });

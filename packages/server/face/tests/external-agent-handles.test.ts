@@ -39,20 +39,33 @@ describe("ExternalAgentSessionRegistry cold resume sidecar", () => {
     const reg = new ExternalAgentSessionRegistry(file);
     reg.attach("child-1", fakeLive("app-server", "thread_abc"), {
       cwd: "/work",
+      launchCommand: "codex app-server",
     });
     expect(reg.resumeState("child-1")).toBe("live");
+    expect(reg.isAttached("child-1")).toBe(true);
     expect(reg.kind("child-1")).toBe("app-server");
     reg.detach("child-1");
+    expect(reg.has("child-1")).toBe(false);
     expect(reg.resumeState("child-1")).toBe("cold");
+    expect(reg.isAttached("child-1")).toBe(true);
     expect(reg.getHandle("child-1")?.remoteId).toBe("thread_abc");
+    expect(reg.getHandle("child-1")?.launchCommand).toBe("codex app-server");
 
     const raw = JSON.parse(readFileSync(file, "utf8")) as {
-      handles: { faceSessionId: string; remoteId: string }[];
+      handles: {
+        faceSessionId: string;
+        remoteId: string;
+        launchCommand?: string;
+      }[];
     };
     expect(raw.handles).toHaveLength(1);
+    expect(raw.handles[0]?.launchCommand).toBe("codex app-server");
 
     const reloaded = new ExternalAgentSessionRegistry(file);
     expect(reloaded.resumeState("child-1")).toBe("cold");
     expect(reloaded.getHandle("child-1")?.kind).toBe("app-server");
+    expect(reloaded.getHandle("child-1")?.launchCommand).toBe(
+      "codex app-server",
+    );
   });
 });

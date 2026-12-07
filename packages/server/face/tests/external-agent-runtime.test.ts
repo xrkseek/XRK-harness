@@ -7,7 +7,9 @@ import { createToolRegistry } from "@xrkseek/core-tools";
 import { createFaceRuntime } from "../src/runtime.js";
 import { bindSubagentTools } from "../src/subagent-tools.js";
 import {
+  ExternalAgentSessionRegistry,
   parseExternalAgentKind,
+  promptExternalContinuable,
   resolveExternalAgentLaunch,
   runExternalAgentTurn,
 } from "../src/external-agent-runtime.js";
@@ -464,5 +466,83 @@ describe("external agent runtime", () => {
     });
     expect(out.isError).toBe(true);
     expect(out.content).toMatch(/XRK_ACP_AGENT/);
+  });
+
+  it("cold follow-up reopens ACP via launchCommand without env", async () => {
+    const store = createMemorySessionStore();
+    const childId = store.create("cold-child").id;
+    const registry = new ExternalAgentSessionRegistry();
+    // Seed live then detach → cold sidecar (Host restart / interrupt path).
+    registry.attach(
+      childId,
+      {
+        kind: "acp",
+        remoteId: "acp_cold",
+        isBusy: () => false,
+        lastText: () => undefined,
+        prompt: async () => "seed",
+        interrupt: async () => undefined,
+        dispose: () => undefined,
+      },
+      { cwd: process.cwd(), launchCommand: "fake-acp" },
+    );
+    registry.detach(childId);
+    expect(registry.has(childId)).toBe(false);
+    expect(registry.isAttached(childId)).toBe(true);
+
+    let loaded = 0;
+    let prompted = 0;
+    const host = {
+      store,
+      drain: drain(),
+      externalAgents: registry,
+      onSessionDrainStatus() {},
+      suppressOwnedSubagentCompletion() {},
+    };
+    const text = await promptExternalContinuable(host, childId, "resume me", {
+      env: {},
+      spawnImpl: () =>
+        fakeChild((line, write) => {
+          const msg = JSON.parse(line) as {
+            id?: number;
+            method?: string;
+            params?: { sessionId?: string };
+          };
+          if (msg.method === "initialize") {
+            write({ jsonrpc: "2.0", id: msg.id, result: {} });
+            return;
+          }
+          if (msg.method === "session/load") {
+            loaded += 1;
+            expect(msg.params?.sessionId).toBe("acp_cold");
+            write({
+              jsonrpc: "2.0",
+              id: msg.id,
+              result: { sessionId: "acp_cold" },
+            });
+            return;
+          }
+          if (msg.method === "session/prompt") {
+            prompted += 1;
+            write({
+              jsonrpc: "2.0",
+              method: "session/update",
+              params: {
+                update: { content: { type: "text", text: "cold-ok" } },
+              },
+            });
+            write({
+              jsonrpc: "2.0",
+              id: msg.id,
+              result: { stopReason: "end_turn" },
+            });
+          }
+        }),
+    });
+    expect(text).toBe("cold-ok");
+    expect(loaded).toBe(1);
+    expect(prompted).toBe(1);
+    expect(registry.has(childId)).toBe(true);
+    expect(registry.resumeState(childId)).toBe("live");
   });
 });

@@ -42,7 +42,10 @@ export type PluginsSettingsLocaleKey =
   | 'desktopNotifyOn' | 'desktopNotifyOff'
   | 'desktopNotifyFocus' | 'desktopNotifyFocusHint'
   | 'desktopNotifyFocusUnfocused' | 'desktopNotifyFocusAlways'
-  | 'bashTitle' | 'bashDescription' | 'bashTimeoutMs' | 'bashTimeoutMsHint'
+  | 'bashTitle' | 'bashDescription'
+  | 'bashBackend' | 'bashBackendHint'
+  | 'bashBackendAuto' | 'bashBackendBash' | 'bashBackendCmd' | 'bashBackendPwsh'
+  | 'bashTimeoutMs' | 'bashTimeoutMsHint'
   | 'bashMaxOutputBytes' | 'bashMaxOutputBytesHint'
   | 'bashForegroundYieldMs' | 'bashForegroundYieldMsHint'
   | 'agentLoopTitle' | 'agentLoopDescription' | 'agentLoopMaxParallel' | 'agentLoopMaxParallelHint'
@@ -50,8 +53,8 @@ export type PluginsSettingsLocaleKey =
   | 'agentLoopAutoContinue' | 'agentLoopAutoContinueHint'
   | 'agentLoopAutoContinueOn' | 'agentLoopAutoContinueOff'
   | 'agentLoopAutoContinueMaxRounds' | 'agentLoopAutoContinueMaxRoundsHint'
-  | 'agentLoopToolOrder' | 'agentLoopToolOrderHint' | 'agentLoopToolOrderInvalid'
-  | 'agentLoopToolSettle' | 'agentLoopToolSettleHint'
+  | 'agentLoopToolSettle' | 'agentLoopToolSettleHint' | 'agentLoopToolSettleInvalid'
+  | 'agentLoopToolSettleParallel' | 'agentLoopToolSettleSerial'
   | 'agentLoopLlmRetry' | 'agentLoopLlmRetryHint'
   | 'agentLoopCompactionStrategy' | 'agentLoopCompactionStrategyHint'
   | 'agentLoopCompactionStrategyInvalid'
@@ -123,7 +126,7 @@ export type PluginsSettingsLocaleKey =
   | 'cronTitle' | 'cronDescription' | 'cronEnabled' | 'cronEnabledHint'
   | 'cronEnabledOn' | 'cronEnabledOff' | 'cronLiveHint' | 'cronScheduleNote'
   | 'browserTitle' | 'browserDescription' | 'browserMode' | 'browserModeHint'
-  | 'browserModeAgentBrowser' | 'browserModeHttp' | 'browserModeCdp'
+  | 'browserModeOff' | 'browserModeAgentBrowser' | 'browserModeHttp' | 'browserModeCdp'
   | 'browserHeaded' | 'browserHeadedHint' | 'browserHeadedOn' | 'browserHeadedOff'
   | 'browserBinary' | 'browserBinaryHint' | 'browserBinaryAuto' | 'browserBinaryEdge' | 'browserBinaryChrome' | 'browserBinaryBundled'
   | 'browserRestore' | 'browserRestoreHint' | 'browserRestoreOn' | 'browserRestoreOff'
@@ -213,6 +216,8 @@ export type PluginsSettingsLocaleKey =
   | 'memoryEmbedTitle' | 'memoryEmbedDescription'
   | 'memoryEmbedUrl' | 'memoryEmbedUrlHint'
   | 'memoryEmbedCollection' | 'memoryEmbedCollectionHint'
+  | 'memoryEmbedEmbeddingsUrl' | 'memoryEmbedEmbeddingsUrlHint'
+  | 'memoryEmbedEmbeddingsModel' | 'memoryEmbedEmbeddingsModelHint'
   | 'memoryEmbedToken' | 'memoryEmbedTokenHint'
   | 'memoryEmbedTokenSet' | 'memoryEmbedTokenUnset'
   | 'externalAgentTitle' | 'externalAgentDescription'
@@ -334,8 +339,14 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   invalidNumber: 'Enter a number, or leave blank to use the default.',
   bashTitle: 'Shell',
   bashDescription: 'Limits every command the agent runs.',
+  bashBackend: 'Interpreter',
+  bashBackendHint: 'Auto follows the Host OS (Windows → PowerShell, else bash). Pin bash, cmd, or pwsh when a task needs a specific shell.',
+  bashBackendAuto: 'Auto (OS default)',
+  bashBackendBash: 'bash',
+  bashBackendCmd: 'cmd',
+  bashBackendPwsh: 'PowerShell (pwsh)',
   bashTimeoutMs: 'Command timeout (ms)',
-  bashTimeoutMsHint: 'How long one command may run before it is terminated.',
+  bashTimeoutMsHint: 'How long one command may run before it is terminated. Default 60000.',
   bashMaxOutputBytes: 'Output cap per stream (bytes)',
   bashMaxOutputBytesHint: 'Stdout/stderr are truncated at this size when captured (default 64000).',
   bashForegroundYieldMs: 'Foreground yield (ms)',
@@ -345,18 +356,18 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   agentLoopMaxParallel: 'Parallel tool calls',
   agentLoopMaxParallelHint: 'Upper bound on parallel-safe calls running at once within one step. Default 5.',
   agentLoopMaxSteps: 'Max steps per turn',
-  agentLoopMaxStepsHint: 'Upper bound on LLM steps (including tool rounds) within one user turn. Default 200.',
+  agentLoopMaxStepsHint: 'Upper bound on LLM steps (including tool rounds) within one user turn. Default 1000.',
   agentLoopAutoContinue: 'Auto-continue on max tokens',
   agentLoopAutoContinueHint: 'When a model stops at its output token cap mid-turn, resume it automatically with a user message 「继续」 instead of ending truncated. On by default.',
   agentLoopAutoContinueOn: 'On',
   agentLoopAutoContinueOff: 'Off',
   agentLoopAutoContinueMaxRounds: 'Auto-continue cap',
   agentLoopAutoContinueMaxRoundsHint: 'Maximum automatic continuations within one turn (1–10). Guards against endless resumption when the provider keeps truncating. Default 10.',
-  agentLoopToolOrder: 'Tool order',
-  agentLoopToolOrderHint: 'Comma-separated tool names with exactly one empty slot for the rest (for example bash, , read_file). Leave blank for lexicographic wire order.',
-  agentLoopToolOrderInvalid: 'List tool names separated by commas, with exactly one empty slot for the rest, and no duplicates.',
   agentLoopToolSettle: 'Tool settle mode',
-  agentLoopToolSettleHint: 'parallel (default): overlap only isConcurrencySafe tools. serial: one call at a time.',
+  agentLoopToolSettleHint: 'parallel (default): overlap only concurrency-safe tools. serial: one call at a time.',
+  agentLoopToolSettleInvalid: 'Pick parallel or serial.',
+  agentLoopToolSettleParallel: 'Parallel (default)',
+  agentLoopToolSettleSerial: 'Serial',
   agentLoopLlmRetry: 'LLM retries per step',
   agentLoopLlmRetryHint: 'Retry empty / rate-limit / server / timeout failures within one step. 0 disables. Default 30.',
   agentLoopCompactionStrategy: 'Compaction strategy',
@@ -399,7 +410,7 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   workspaceDiscoverySiblingSame: 'Same delegator',
   workspaceDiscoverySiblingNone: 'None',
   workspaceDiscoveryMaxDepth: 'Max discovery depth',
-  workspaceDiscoveryMaxDepthHint: '1 = direct peers / siblings only. Max 3.',
+  workspaceDiscoveryMaxDepthHint: 'Default 2. 1 = direct peers / siblings only. Max 3.',
   mcpTitle: 'MCP servers',
   mcpDescription: 'Header switch mounts or unmounts every listed server live. Configure on Xiangyang (奇创); each seat mounts global + session `.xrk/mcp.json` + member home when distinct. Paste Cursor/Trae JSON; omit cwd → ~/.xrk/mcp-cwd/<name>. Per-server toggles also live under Plugins → Plugin list.',
   mcpConnectedHeading: 'Connected now',
@@ -521,7 +532,7 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   computerUseTitle: 'Computer use',
   computerUseDescription: 'Let the agent see and control desktop apps — windows, clicks, and typing.',
   computerUseMode: 'Mode',
-  computerUseModeHint: 'Off turns the tool off. Agent Desktop is the usual choice. UIA and Background are Windows alternatives.',
+  computerUseModeHint: 'Select Off to disable. Prefer Agent Desktop for element-level control. UIA and Background are Windows fallbacks.',
   computerUseModeOff: 'Off',
   computerUseModeAgentDesktop: 'Agent Desktop (CLI)',
   computerUseModeUia: 'UIA (Windows)',
@@ -557,7 +568,8 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   browserTitle: 'Browser',
   browserDescription: 'Let the agent open pages, read the layout, click elements, and take screenshots.',
   browserMode: 'How to browse',
-  browserModeHint: 'Agent Browser uses your installed Chrome. HTTP loads pages without a window. CDP attaches to Chrome with remote debugging.',
+  browserModeHint: 'Select Off to unload browser tools. Agent Browser uses your installed Chrome. HTTP loads pages without a window. CDP attaches to Chrome with remote debugging.',
+  browserModeOff: 'Off',
   browserModeAgentBrowser: 'Agent Browser (CLI)',
   browserModeHttp: 'HTTP snapshot',
   browserModeCdp: 'Chrome DevTools (CDP)',
@@ -753,7 +765,7 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   videoAnalyzeLiveHint: 'Applies on the next agent rebuild (live; no Host restart).',
   videoAnalyzeBoundaryHint: 'Not for live browser pages — use browser_vision. Not for creating videos — use video_generate.',
   curatedMemoryTitle: 'Curated memory',
-  curatedMemoryDescription: 'Injects the memory tool and a frozen MEMORY.md / USER.md snapshot (zones: global · workspace · session · agent). Standing AGENTS.md and SOUL.md stay on either way. Not Mnemon.',
+  curatedMemoryDescription: 'Injects the memory tool and a frozen MEMORY.md / USER.md snapshot (zones: global · workspace · session · agent). Standing AGENTS.md and SOUL.md stay on either way.',
   curatedMemoryEnabled: 'Inject',
   curatedMemoryEnabledHint: 'On: idle agents rebuild now and receive the tool plus the frozen snapshot. Off: both drop. A busy session finishes its current turn first.',
   curatedMemoryEnabledOn: 'On',
@@ -801,13 +813,17 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   autoReviewLiveHint: 'Enable and classifier apply on the next tool call / classify (live; no Host restart). xrkh doctor probes heuristic|http|session-llm with a sample read_file payload.',
   memoryEmbedTitle: 'Memory embed sidecar',
   memoryEmbedDescription:
-    'Optional vector HTTP for embedding.search. Empty URL keeps the embedded index (~/.xrk/memory-embeddings). Saves apply on the next search.',
+    'Optional vector HTTP for embedding.search, plus an OpenAI-compatible embeddings endpoint for the local index. Empty sidecar URL keeps ~/.xrk/memory-embeddings. Saves apply on the next search.',
   memoryEmbedUrl: 'Sidecar URL',
   memoryEmbedUrlHint: 'http(s) base for /search and /health. Empty = embedded only. Non-empty XRK_MEMORY_EMBED_URL bypasses this card.',
   memoryEmbedCollection: 'Collection',
   memoryEmbedCollectionHint: 'Optional name sent with /search. Empty omits it.',
-  memoryEmbedToken: 'Sidecar token',
-  memoryEmbedTokenHint: 'Optional Bearer → Credentials (XRK_MEMORY_EMBED_TOKEN), not settings.yaml.',
+  memoryEmbedEmbeddingsUrl: 'Embeddings URL',
+  memoryEmbedEmbeddingsUrlHint: 'OpenAI-compatible …/v1 or …/v1/embeddings for the embedded host. Empty keeps the local bag-of-tokens embed. Env XRK_MEMORY_EMBEDDINGS_URL bypasses.',
+  memoryEmbedEmbeddingsModel: 'Embeddings model',
+  memoryEmbedEmbeddingsModelHint: 'Model id when Embeddings URL is set (default text-embedding-3-small). Env XRK_MEMORY_EMBEDDINGS_MODEL overrides.',
+  memoryEmbedToken: 'Sidecar / embeddings token',
+  memoryEmbedTokenHint: 'Optional Bearer for sidecar and embeddings → Credentials (XRK_MEMORY_EMBED_TOKEN), not settings.yaml.',
   memoryEmbedTokenSet: 'Configured',
   memoryEmbedTokenUnset: 'Not set',
   externalAgentTitle: 'External agents',
@@ -951,8 +967,14 @@ export const ja = {
   invalidNumber: '数値を入力するか、空欄で既定値を使います。',
   bashTitle: 'Shell',
   bashDescription: 'エージェントが実行するすべてのコマンドに制限をかけます。',
+  bashBackend: 'インタプリタ',
+  bashBackendHint: '自動は Host OS に従います（Windows → PowerShell、それ以外 → bash）。特定シェルが必要なら bash / cmd / pwsh を指定。',
+  bashBackendAuto: '自動（OS 既定）',
+  bashBackendBash: 'bash',
+  bashBackendCmd: 'cmd',
+  bashBackendPwsh: 'PowerShell（pwsh）',
   bashTimeoutMs: 'コマンドタイムアウト（ms）',
-  bashTimeoutMsHint: '1 コマンドの実行上限時間。超過すると強制終了します。',
+  bashTimeoutMsHint: '1 コマンドの実行上限時間。超過すると強制終了します。既定 60000。',
   bashMaxOutputBytes: 'ストリームあたりの出力上限（バイト）',
   bashMaxOutputBytesHint: 'キャプチャ時の stdout／stderr はこのサイズで切り詰めます（デフォルト 64000）。',
   bashForegroundYieldMs: 'フォアグラウンド yield（ms）',
@@ -962,18 +984,18 @@ export const ja = {
   agentLoopMaxParallel: '並列ツール呼び出し',
   agentLoopMaxParallelHint: '1 ステップ内で同時に動く並列安全な呼び出しの上限。デフォルト 5。',
   agentLoopMaxSteps: 'ターンあたりの最大ステップ数',
-  agentLoopMaxStepsHint: '1 ユーザーターン内の LLM ステップ上限（ツールラウンド含む）。デフォルト 200。',
+  agentLoopMaxStepsHint: '1 ユーザーターン内の LLM ステップ上限（ツールラウンド含む）。デフォルト 1000。',
   agentLoopAutoContinue: '最大トークン到達時に自動継続',
   agentLoopAutoContinueHint: 'モデルがターン途中で出力トークン上限に達したとき、切り詰めて終わらせず、ユーザーメッセージ「继续」で自動再開します。デフォルトでオン。',
   agentLoopAutoContinueOn: 'オン',
   agentLoopAutoContinueOff: 'オフ',
   agentLoopAutoContinueMaxRounds: '自動継続の上限',
   agentLoopAutoContinueMaxRoundsHint: '1 ターン内の自動継続の上限（1–10）。プロバイダが切り詰めを続けるときの無限再開を防ぎます。既定 10。',
-  agentLoopToolOrder: 'ツール順',
-  agentLoopToolOrderHint: 'ツール名をカンマ区切りで、残り用の空スロットをちょうど 1 つ入れます（例: bash, , read_file）。空欄なら辞書順のワイヤ順です。',
-  agentLoopToolOrderInvalid: 'ツール名をカンマ区切りで列挙。残り用の空スロットはちょうど 1 つ、重複なし。',
   agentLoopToolSettle: 'ツール settle モード',
-  agentLoopToolSettleHint: 'parallel（デフォルト）: isConcurrencySafe なツールのみ重ねる。serial: 一度に1呼び出し。',
+  agentLoopToolSettleHint: 'parallel（デフォルト）: 並列安全なツールのみ重ねる。serial: 一度に1呼び出し。',
+  agentLoopToolSettleInvalid: 'parallel または serial を選んでください。',
+  agentLoopToolSettleParallel: '並列（既定）',
+  agentLoopToolSettleSerial: '直列',
   agentLoopLlmRetry: 'ステップあたりの LLM 再試行',
   agentLoopLlmRetryHint: '1 ステップ内で空応答・レート制限・サーバー・タイムアウト失敗を再試行します。0 で無効。デフォルト 30。',
   agentLoopCompactionStrategy: 'コンパクション戦略',
@@ -1174,7 +1196,8 @@ export const ja = {
   browserTitle: 'ブラウザ',
   browserDescription: 'エージェントにページを開き、レイアウトを読み、クリックし、スクリーンショットを撮らせます。',
   browserMode: '閲覧の仕方',
-  browserModeHint: 'Agent Browser はインストール済み Chrome を使います。HTTP はウィンドウなし。CDP はリモートデバッグ付き Chrome に接続します。',
+  browserModeHint: 'オフで browser_* を外します。Agent Browser はインストール済み Chrome。HTTP はウィンドウなし。CDP はリモートデバッグ付き Chrome。',
+  browserModeOff: 'オフ',
   browserModeAgentBrowser: 'Agent Browser（CLI）',
   browserModeHttp: 'HTTP スナップショット',
   browserModeCdp: 'Chrome DevTools（CDP）',
@@ -1415,13 +1438,17 @@ export const ja = {
   autoReviewClassifierTokenUnset: '未設定',
   autoReviewLiveHint: '有効化と分類器は次のツール呼び出し／分類で反映（ライブ、Host 再起動不要）。xrkh doctor は sample の read_file ペイロードで heuristic|http|session-llm をプローブします。',
   memoryEmbedTitle: 'メモリ埋め込みサイドカー',
-  memoryEmbedDescription: 'embedding.search 用の任意ベクトル HTTP。URL が空なら埋め込みインデックス（~/.xrk/memory-embeddings）を維持。保存は次回検索から反映。',
+  memoryEmbedDescription: 'embedding.search 用の任意ベクトル HTTP と、ローカル索引向け OpenAI 互換 embeddings。Sidecar URL が空なら ~/.xrk/memory-embeddings。保存は次回検索から反映。',
   memoryEmbedUrl: 'Sidecar URL',
   memoryEmbedUrlHint: '/search と /health の http(s) ベース。空 = 埋め込みのみ。XRK_MEMORY_EMBED_URL が非空のときはこのカードを迂回します。',
   memoryEmbedCollection: 'コレクション',
   memoryEmbedCollectionHint: '/search と一緒に送る任意の名前。空なら省略。',
-  memoryEmbedToken: 'Sidecar トークン',
-  memoryEmbedTokenHint: '任意の Bearer → Credentials（XRK_MEMORY_EMBED_TOKEN）。settings.yaml ではありません。',
+  memoryEmbedEmbeddingsUrl: 'Embeddings URL',
+  memoryEmbedEmbeddingsUrlHint: '埋め込みホスト向け OpenAI 互換 …/v1 または …/v1/embeddings。空ならローカル bag-of-tokens。XRK_MEMORY_EMBEDDINGS_URL が優先。',
+  memoryEmbedEmbeddingsModel: 'Embeddings モデル',
+  memoryEmbedEmbeddingsModelHint: 'Embeddings URL 設定時のモデル id（既定 text-embedding-3-small）。XRK_MEMORY_EMBEDDINGS_MODEL が上書き。',
+  memoryEmbedToken: 'Sidecar / embeddings トークン',
+  memoryEmbedTokenHint: 'Sidecar と embeddings 用の任意 Bearer → Credentials（XRK_MEMORY_EMBED_TOKEN）。settings.yaml ではありません。',
   memoryEmbedTokenSet: '設定済み',
   memoryEmbedTokenUnset: '未設定',
   externalAgentTitle: '外部エージェント',
@@ -1566,8 +1593,14 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   invalidNumber: '请填数字；留空表示使用默认值。',
   bashTitle: '终端',
   bashDescription: '限制 agent 运行的每一条命令。',
+  bashBackend: '解释器',
+  bashBackendHint: '自动跟随 Host 系统（Windows → PowerShell，其它 → bash）。需要固定 shell 时再选 bash / cmd / pwsh。',
+  bashBackendAuto: '自动（系统默认）',
+  bashBackendBash: 'bash',
+  bashBackendCmd: 'cmd',
+  bashBackendPwsh: 'PowerShell（pwsh）',
   bashTimeoutMs: '命令超时（毫秒）',
-  bashTimeoutMsHint: '单条命令允许运行多久，超时即终止。',
+  bashTimeoutMsHint: '单条命令允许运行多久，超时即终止。默认 60000。',
   bashMaxOutputBytes: '单流输出上限（字节）',
   bashMaxOutputBytesHint: '捕获时截断 stdout/stderr（默认 64000）。',
   bashForegroundYieldMs: '前台 yield（毫秒）',
@@ -1577,18 +1610,18 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   agentLoopMaxParallel: '并行工具调用数',
   agentLoopMaxParallelHint: '同一步内最多同时运行多少个可并行的调用。默认 5。',
   agentLoopMaxSteps: '每轮最大步数',
-  agentLoopMaxStepsHint: '单次用户 turn 内 LLM 步数上限（含工具回合）。默认 200。',
+  agentLoopMaxStepsHint: '单次用户 turn 内 LLM 步数上限（含工具回合）。默认 1000。',
   agentLoopAutoContinue: '达输出上限时自动续写',
   agentLoopAutoContinueHint: '模型在 turn 中途撞上输出 token 上限时，自动以用户消息「继续」续写而不是截断收尾。默认开启。',
   agentLoopAutoContinueOn: '开',
   agentLoopAutoContinueOff: '关',
   agentLoopAutoContinueMaxRounds: '自动续写上限',
   agentLoopAutoContinueMaxRoundsHint: '单个 turn 内最多自动续写几次（1–10），防止提供方持续截断时无限续写。默认 10。',
-  agentLoopToolOrder: '工具线序',
-  agentLoopToolOrderHint: '逗号分隔工具名，恰好一个空位表示 rest（例如 bash, , read_file）。留空则按字典序上线。',
-  agentLoopToolOrderInvalid: '请用逗号分隔工具名，恰好一个空位作 rest，且名称不重复。',
   agentLoopToolSettle: '工具结算模式',
-  agentLoopToolSettleHint: 'parallel（默认）：仅 isConcurrencySafe 的工具可重叠。serial：逐步独占。',
+  agentLoopToolSettleHint: 'parallel（默认）：仅可并行的工具重叠。serial：逐步独占。',
+  agentLoopToolSettleInvalid: '请选择 parallel 或 serial。',
+  agentLoopToolSettleParallel: '并行（默认）',
+  agentLoopToolSettleSerial: '串行',
   agentLoopLlmRetry: '步内 LLM 重试次数',
   agentLoopLlmRetryHint: '对空响应 / 限流 / 服务端 / 超时在同一步内重试。0 关闭。默认 30。',
   agentLoopCompactionStrategy: '压缩策略',
@@ -1753,7 +1786,7 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   computerUseTitle: 'Computer use',
   computerUseDescription: '让助手查看并操作本机桌面应用——窗口、点击、输入。',
   computerUseMode: '模式',
-  computerUseModeHint: '关 = 关掉这项能力。一般选 Agent Desktop。UIA / Background 是 Windows 上的备选。',
+  computerUseModeHint: '选择「关」将禁用此功能。推荐 Agent Desktop 做元素级操控；UIA / Background 为 Windows 备选。',
   computerUseModeOff: '关',
   computerUseModeAgentDesktop: 'Agent Desktop（CLI）',
   computerUseModeUia: 'UIA（Windows）',
@@ -1789,7 +1822,8 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   browserTitle: '浏览器',
   browserDescription: '让助手打开网页、读取页面结构、点击元素并截图。',
   browserMode: '浏览方式',
-  browserModeHint: 'Agent Browser 用本机已装的 Chrome。HTTP 不弹窗口。CDP 接到已开远程调试的 Chrome。',
+  browserModeHint: '选「关」会卸下 browser_*。Agent Browser 用本机 Chrome；HTTP 不弹窗；CDP 接到已开远程调试的 Chrome。',
+  browserModeOff: '关',
   browserModeAgentBrowser: 'Agent Browser（CLI）',
   browserModeHttp: 'HTTP 快照',
   browserModeCdp: 'Chrome DevTools（CDP）',
@@ -2033,13 +2067,17 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   autoReviewLiveHint: '启用与 classifier 在下次工具调用 / classify 即生效（热切换，无需重启 Host）。xrkh doctor 用样例 read_file 探活启发式|http|会话 LLM 三档。',
   memoryEmbedTitle: '向量记忆 sidecar',
   memoryEmbedDescription:
-    '可选向量 HTTP，供 embedding.search。URL 留空则用内嵌索引（~/.xrk/memory-embeddings）。保存后下次搜索即生效。',
+    '可选向量 HTTP（embedding.search）+ 内嵌索引用的 OpenAI 兼容 embeddings。Sidecar URL 留空则用 ~/.xrk/memory-embeddings。保存后下次搜索即生效。',
   memoryEmbedUrl: 'Sidecar URL',
   memoryEmbedUrlHint: 'http(s) 基址（/search、/health）。留空仅内嵌。非空 XRK_MEMORY_EMBED_URL 会旁路本卡。',
   memoryEmbedCollection: '集合名',
   memoryEmbedCollectionHint: '可选；随 /search 发送。留空则不传。',
-  memoryEmbedToken: 'Sidecar token',
-  memoryEmbedTokenHint: '可选 Bearer → 凭据 XRK_MEMORY_EMBED_TOKEN（不进 settings.yaml）。',
+  memoryEmbedEmbeddingsUrl: 'Embeddings URL',
+  memoryEmbedEmbeddingsUrlHint: '内嵌索引用的 OpenAI 兼容 …/v1 或 …/v1/embeddings。留空则本地 bag-of-tokens。XRK_MEMORY_EMBEDDINGS_URL 优先。',
+  memoryEmbedEmbeddingsModel: 'Embeddings 模型',
+  memoryEmbedEmbeddingsModelHint: '填了 Embeddings URL 时的模型 id（默认 text-embedding-3-small）。XRK_MEMORY_EMBEDDINGS_MODEL 可覆盖。',
+  memoryEmbedToken: 'Sidecar / embeddings token',
+  memoryEmbedTokenHint: '可选 Bearer（sidecar 与 embeddings 共用）→ 凭据 XRK_MEMORY_EMBED_TOKEN（不进 settings.yaml）。',
   memoryEmbedTokenSet: '已配置',
   memoryEmbedTokenUnset: '未设置',
   externalAgentTitle: '外部 Agent',
