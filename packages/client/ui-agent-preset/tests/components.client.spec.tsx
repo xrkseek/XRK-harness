@@ -384,7 +384,7 @@ describe('the chip introduce cue', () => {
   })
 })
 
-describe('the session-header label', () => {
+describe('the composer-dock label', () => {
   it('names the preset the session runs, and never offers a switch', async () => {
     const { load } = renderLabel({ blank: false, agentPreset: 'harness' })
 
@@ -421,7 +421,7 @@ describe('the session-header label', () => {
     cleanup()
 
     // A session the list has not caught up to is the same answer: a deployment
-    // that composes no presets must not pay for a roster read per header.
+    // that composes no presets must not pay for a roster read per dock mount.
     const unknown = renderLabel(undefined)
     expect(unknown.view.container.firstChild).toBeNull()
     await act(async () => { await Promise.resolve() })

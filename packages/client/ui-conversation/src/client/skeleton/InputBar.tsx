@@ -904,7 +904,11 @@ export const InputBar = memo(function InputBar({
           </div>
         </div>
       </div>
-      {footer}
+      {footer != null ? (
+        <div className={css.composerDock} data-composer-dock>
+          {footer}
+        </div>
+      ) : null}
     </div>
   )
 })

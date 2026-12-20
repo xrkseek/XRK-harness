@@ -852,12 +852,13 @@ export function SubagentHeaderLineage({
   })
   const shared = { useSessions, openChild, refresh, setCatalogOpen, t }
   if (parentId === undefined) {
+    // No breadcrumb "/" — count lives on the meta strip with Jobs, not
+    // glued to the title, so a leading slash reads as an orphan.
     return (
       <CatalogDropdown
         key={`${lineageSessionId}:count`}
         rootSessionId={lineageSessionId}
         variant="count"
-        separator
         {...shared}
       />
     )

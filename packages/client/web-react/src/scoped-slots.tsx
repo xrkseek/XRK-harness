@@ -811,16 +811,21 @@ function StrictSessionEntry({ slotKey, entry, ownerProps, slotInjected, hookCont
  * `[data-slot-layout="row"|"column"]` without hard-coding every slot key.
  * Inline style — beats module sheets that tried to restyle a contents box.
  */
-type SlotAnchorLayout = 'contents' | 'row' | 'column'
+type SlotAnchorLayout = 'contents' | 'row' | 'column' | 'dock'
 
 const ANCHOR_STYLE: Record<SlotAnchorLayout, {
   readonly display: string
   readonly alignItems?: string
+  readonly justifyContent?: string
   readonly flexDirection?: 'column'
+  readonly flexWrap?: 'nowrap' | 'wrap'
   readonly gap?: number
   readonly minWidth?: number | string
+  readonly maxWidth?: number | string
   readonly flex?: string
   readonly width?: string
+  readonly boxSizing?: string
+  readonly margin?: string
 }> = {
   contents: { display: 'contents' },
   row: {
@@ -837,6 +842,19 @@ const ANCHOR_STYLE: Record<SlotAnchorLayout, {
     width: '100%',
     minWidth: 0,
   },
+  // Under-composer band: stats + ambient readouts share one centered row.
+  dock: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'nowrap',
+    gap: 10,
+    width: '100%',
+    maxWidth: 'min(var(--dsh-composer-card-max-width), 100%)',
+    minWidth: 0,
+    boxSizing: 'border-box',
+    margin: '0 auto',
+  },
 }
 
 /** Slots that need a real layout box (extend here — not in every host CSS). */
@@ -849,6 +867,8 @@ const SLOT_ANCHOR_LAYOUT: Readonly<Record<string, Exclude<SlotAnchorLayout, 'con
   // mid-band max-width / shrink rules no-ops, so long Flash names forced a
   // two-row toolbar while the card still had room for one ellipsized row.
   'conversation.input.model': 'row',
+  // Stats + preset share one centered row under the composer card.
+  'conversation.composer.dock': 'dock',
   'settings.general.item': 'column',
 }
 
@@ -879,16 +899,30 @@ function SlotOutlet({ slotKey, ownerProps, opts }: {
   // stranded). List empties return `<>{null}</>` (Fragment), not bare null —
   // blank detection must unwrap. Hug content; hide when nothing to show.
   // Model seat: same hug + shrink (never `flex: 1 1 auto` grow).
+  // Header actions/utilities: same hug — grow made phone meta chips look
+  // deliberately centered in the second title row.
   const composerSide =
     slotKey === 'conversation.input.left'
     || slotKey === 'conversation.input.right'
     || slotKey === 'conversation.input.model'
+  const headerChrome =
+    slotKey === 'conversation.session.header.actions'
+    || slotKey === 'conversation.session.header.utilities'
+  const composerDock = slotKey === 'conversation.composer.dock'
   const empty = isBlankReactNode(content)
-  const style = layout === 'row' && composerSide
+  const style = layout === 'row' && (composerSide || headerChrome)
     ? (empty
       ? { display: 'none' as const }
-      : { ...ANCHOR_STYLE.row, flex: '0 1 auto', gap: 0 })
-    : ANCHOR_STYLE[layout]
+      : {
+          ...ANCHOR_STYLE.row,
+          flex: '0 1 auto',
+          // Header keeps gap between Jobs / Status; composer sides own
+          // spacing on their children.
+          ...(composerSide ? { gap: 0 } : { gap: 8 }),
+        })
+    : layout === 'dock' && composerDock && empty
+      ? { display: 'none' as const }
+      : ANCHOR_STYLE[layout]
   // Anchor contract: every slot render site exposes a stable
   // `[data-slot="<key>"]` wrapper (+ `data-slot-layout`). Fallback / crash-face
   // / empty still ride inside so the anchor never flickers with registration.

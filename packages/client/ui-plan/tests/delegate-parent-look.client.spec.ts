@@ -50,4 +50,14 @@ describe("resolveDelegateParentLook", () => {
       }),
     ).toEqual({ shape: "pill", color: "rose" });
   });
+
+  it("non-boss peeks without Face look still get a memberLook (never Settings 老板)", () => {
+    expect(
+      resolveDelegateParentLook({
+        parent: { sessionId: "child-a", label: "子代理连通测试", kind: "peer" },
+        isLead: false,
+        isBossLayer: false,
+      }),
+    ).toMatchObject({ shape: "blob", color: "cream" })
+  });
 });

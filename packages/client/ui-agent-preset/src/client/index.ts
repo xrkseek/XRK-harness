@@ -198,10 +198,11 @@ export function apply(ctx: ClientContext): void {
         inject: seatInjected,
       }, AgentPresetSeat)
       const label = scope.slots.register({
-        name: 'conversation.session.header.actions',
+        // Under the composer card, right of session stats (cache-hit).
+        name: 'conversation.composer.dock',
         id: 'agent-preset',
-        // Static session context occupies the header's leading negative-order band.
-        order: -10,
+        // After StatsLine (order 0).
+        order: 10,
         locale: 'settings.agentPreset',
         inject: labelInjected,
       }, AgentPresetLabel)
@@ -215,7 +216,7 @@ export function apply(ctx: ClientContext): void {
         chip()
         label()
       }
-    }, 'ui-agent-preset: new-session chip and header label')
+    }, 'ui-agent-preset: new-session chip and composer-dock label')
   })
 
   const sectionInjected = (): AgentPresetSectionInjected => ({

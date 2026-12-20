@@ -122,15 +122,15 @@ export function apply(ctx: ClientContext): void {
     inject: presencePrefsInjected,
   }, PresenceShapeRow))
 
-  // Header action (not composer.dock): Status sits with Files / Jobs so the
-  // composer foot stays for live stats only — less bottom chrome, clearer IA.
+  // Trailing title controls: Status opens Overview beside workbench toggles.
+  // Preset mounts earlier on the same utilities strip (order 5).
   ctx.slots.inject(
-    'conversation.session.header.actions',
+    'conversation.session.header.utilities',
     () => ctx.slots.register({
-      name: 'conversation.session.header.actions',
+      name: 'conversation.session.header.utilities',
       id: 'preview',
-      // After workbench (25): Status is session inspect, Files is workspace.
-      order: 30,
+      // Before community workbench expand controls (typically ≥20).
+      order: 10,
       locale: NS,
       inject: () => ({
         openPreview: () => { ctx.layout.openDetails() },

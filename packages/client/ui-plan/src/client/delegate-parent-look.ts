@@ -2,6 +2,10 @@
  * Resolve Overview left-stack (委派方) looks for N parents.
  * Lead prefers Face `parentCompanionBall`; ancestors use Face `parents[].look`
  * then Team roster live patches — relationship chain, not lead-only hardcode.
+ *
+ * Boss layers return undefined so PresenceBall uses Settings mood. Non-boss
+ * layers must pass a memberLook (Face look / PENDING) — omitting it used to
+ * fall through to Settings and paint every peek as another 老板.
  */
 import { readTeamRosterLive } from '@xrkseek/client-runtime/client'
 import { PENDING_MEMBER_LOOK } from './pending-member-look.ts'
@@ -52,7 +56,8 @@ export function resolveDelegateParentLook(options: {
   if (live) {
     return mergeTeamRosterLiveLook(PENDING_MEMBER_LOOK, live)
   }
-  return undefined
+  // Brief Face lag only — Face lookForSourceSession always stamps a look now.
+  return PENDING_MEMBER_LOOK
 }
 
 /** Visual depth from the lead (0 = lead). Used for stack scale/opacity. */

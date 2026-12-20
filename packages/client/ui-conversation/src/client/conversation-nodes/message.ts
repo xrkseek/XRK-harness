@@ -141,7 +141,15 @@ export const messageDefinition: ConversationNodeDefinition<MessageNode> = {
     const turnOpening = loc.kind === 'turn'
       && !loc.turn.steps.some(step => step.start !== undefined)
     const midTurn = claimed && !turnOpening
-    const echoIds = rpcIds.length > 0 ? { rpcIds } : {}
+    // Always surface the prompt echo id on the node (source.rpcId and/or
+    // top-level rpcId), not only Face `rpcIds[]`. Missing that left mid-turn
+    // steers without an observed set entry → local echo kept 「发送中」 beside
+    // the durable 「插话」 until a later stamp (假插队 ghost).
+    const stampedRpcIds = [
+      ...(primaryRpc !== undefined ? [primaryRpc] : []),
+      ...rpcIds.filter((id) => id !== primaryRpc),
+    ]
+    const echoIds = stampedRpcIds.length > 0 ? { rpcIds: stampedRpcIds } : {}
     return midTurn
       ? {
         kind: 'steering',

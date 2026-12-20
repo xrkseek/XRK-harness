@@ -2902,7 +2902,12 @@ export function PreviewTabs({
               role="group"
               aria-label={`${
                 (status?.delegate?.parents?.length
-                  ? status.delegate.parents.map((p) => p.label?.trim() || bossSeatLabel).join(' → ')
+                  ? status.delegate.parents.map((p) => (
+                    p.label?.trim()
+                    || (p.kind === 'boss' || p.sessionId.endsWith(':boss')
+                      ? bossSeatLabel
+                      : t('preview.status.subagentRole.delegator'))
+                  )).join(' → ')
                   : bossSeatLabel)
               } ${t('preview.status.presenceDelegate')} ${childSeatLabel}`}
             >
@@ -2925,7 +2930,10 @@ export function PreviewTabs({
                     || (isBossLayer ? seatTitles.boss : undefined)
                     || (isLead ? bossSeatLabel : undefined)
                     || t('preview.status.subagentRole.delegator')
-                  const useBossLook = isBossLayer || (isLead && leftSeatLiveBossLook)
+                  // Only the synthetic / office 老板 seat may use Settings mood.
+                  // Peeks that omit memberLook fall through to ui-presence and
+                  // paint as extra 老板 faces — never widen useBossLook past isBossLayer.
+                  const useBossLook = isBossLayer
                   const layerLook = resolveDelegateParentLook({
                     parent,
                     isLead,
@@ -2966,7 +2974,8 @@ export function PreviewTabs({
                     >
                       <PresenceBall
                         sessionId={parent.sessionId}
-                        {...(layerLook && !useBossLook ? { memberLook: layerLook } : {})}
+                        hostPresence={useBossLook}
+                        {...(!useBossLook && layerLook ? { memberLook: layerLook } : {})}
                         {...(layerPresence ? { presence: layerPresence } : {})}
                         pairSeat
                         seat="from"
@@ -3206,13 +3215,14 @@ export interface PreviewOpenInjected {
 }
 
 export type PreviewOpenProps =
-  PropsRuntime<'conversation.session.header.actions'>
+  PropsRuntime<'conversation.session.header.utilities'>
   & InjectFace<PreviewOpenInjected>
   & PropsLocale<'plan'>
 
 /**
- * Session-header toggle for the Status (details) column.
- * Same cluster as Files / Jobs — not under the composer. Reads the layout
+ * Session-header trailing toggle for the Status (details) column.
+ * Lives on `header.utilities` with workbench expand controls — not under the
+ * composer, and not mixed into Jobs/preset meta chips. Reads the layout
  * insets stamp (`data-xrk-layout-details`) so a second click closes.
  * Hidden on blank Sessions (Overview has nothing to show — same rule as the
  * phone floating Status chip).

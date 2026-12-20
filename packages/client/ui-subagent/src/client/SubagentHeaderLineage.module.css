@@ -38,6 +38,35 @@
   font-weight: 500;
 }
 
+/* Desktop squeeze: title row is crumbs + trailing only — don't keep the
+   single-row 244px cap that truncates while the first row still has air. */
+@container (max-width: 720px) {
+  .switcherTrigger {
+    max-width: none;
+  }
+
+  /* Match `.crumb` pad-inline-start (8px) so 「1」lines up under 「主」. */
+  .trigger {
+    padding-left: 8px;
+    padding-right: 4px;
+  }
+}
+
+/* Phone dense title row: drop the squeeze pad that left air before 「2」. */
+:global(html[data-xrk-layout-phone]) .trigger {
+  gap: 2px;
+  padding: 2px 1px;
+  min-height: var(--xrk-phone-chrome-btn, 36px);
+}
+
+:global(html[data-xrk-layout-phone]) .switcherRoot {
+  margin-left: 0;
+}
+
+:global(html[data-xrk-layout-phone]) .root {
+  gap: 4px;
+}
+
 .ancestorSwitcherTrigger {
   color: var(--dsw-alias-label-tertiary);
   font-weight: 400;

@@ -82,6 +82,15 @@ export function ConversationSessionHeader({
   const composerPhase = useSession(s => s.composerPhase)
   const blank = useSession(s => s.blank)
   const hideChrome = blank && composerPhase === 'blank'
+  // Parent-session child switcher ("N 个子代理") sits with Jobs on the meta
+  // strip — not beside the title — so squeeze row 1 stays title + preset/概况.
+  const leaf = ancestry.at(-1)
+  const leafLineage = leaf !== undefined && !leaf.subagent
+    ? {
+        lineageSessionId: leaf.id,
+        displayTitle: leaf.displayTitle,
+      }
+    : null
 
   return (
     <header
@@ -110,6 +119,16 @@ export function ConversationSessionHeader({
                       {summary.displayTitle}
                     </button>
                   )
+                  // Leaf parent lineage is rendered in headerMeta (below).
+                  // Ancestor / current subagent crumbs still own their lineage.
+                  if (last && !summary.subagent) {
+                    return (
+                      <span key={summary.id} className={css.crumbSeg}>
+                        {index > 0 && <span className={css.crumbSep}>/</span>}
+                        {title}
+                      </span>
+                    )
+                  }
                   const lineage = last || summary.subagent
                   const lineageOwner = {
                     lineageSessionId: summary.id,
@@ -142,12 +161,27 @@ export function ConversationSessionHeader({
                 })}
                 {ancestry.length === 0 && <span className={css.crumbCurrent}>{sessionId}</span>}
               </nav>
-              <div className={css.headerActions} data-conversation-header-actions="">
-                {renderSlot('conversation.session.header.actions', {})}
-              </div>
             </div>
-            <div className={css.headerUtilities} data-conversation-header-utilities="">
-              {renderSlot('conversation.session.header.utilities', {})}
+            {/* Meta (lineage + Jobs) then trailing utilities (preset · 概况 ·
+                sidebar). One header row on squeeze / phone. */}
+            <div className={css.headerChrome} data-conversation-header-chrome="">
+              <div className={css.headerMeta} data-conversation-header-meta="">
+                {leafLineage && (
+                  <div className={css.headerLineage} data-conversation-header-lineage="">
+                    {renderSlot(
+                      'conversation.session.header.lineage',
+                      leafLineage,
+                      { fallback: null },
+                    )}
+                  </div>
+                )}
+                <div className={css.headerActions} data-conversation-header-actions="">
+                  {renderSlot('conversation.session.header.actions', {})}
+                </div>
+              </div>
+              <div className={css.headerUtilities} data-conversation-header-utilities="">
+                {renderSlot('conversation.session.header.utilities', {})}
+              </div>
             </div>
           </div>
           {tabs.length > 1 && (

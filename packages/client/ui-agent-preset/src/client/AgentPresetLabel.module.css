@@ -1,29 +1,27 @@
-/* Session-header agent-preset label: static chrome, never a control. */
+/* Composer-dock agent-preset readout: same tertiary / transparent chrome as
+   StatsLine pills — no filled pill, sits to the right of cache-hit. */
+
+.group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+}
 
 .label {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
+  box-sizing: border-box;
   max-width: 180px;
   min-width: 0;
-  padding: 0 10px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--dsw-alias-fill-tsp-secondary);
-  font-size: 12px;
-  line-height: 24px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-/* One wrapper for the header slot (single-root contract): runtime + inject chips
-   share one row; each chip keeps its own pill. */
-.group {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  padding: 1px 8px;
+  border-radius: var(--dsw-radius-control, 8px);
+  background: transparent;
+  font-size: var(--dsh-content-font-size-secondary, 13px);
+  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .icon {
@@ -31,23 +29,43 @@
   opacity: 0.7;
 }
 
-/* Short prefix naming the kind of chip (preset vs inject). */
-.tag {
-  flex: none;
-  font-size: 11px;
-  opacity: 0.6;
-}
-
-.sep {
-  flex: none;
-  opacity: 0.35;
-}
-
 /* text-overflow only works on the text box itself — not on inline-flex parents
-   with a bare text node (anonymous flex item). Mirror ModelSelect.triggerLabel. */
+   with a bare text node (anonymous flex item). Mirror StatsLine.label. */
 .name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .label {
+    max-width: 148px;
+    gap: 4px;
+    min-height: 28px;
+    padding: 2px 6px;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .icon {
+    width: 12px;
+    height: 12px;
+    opacity: 0.6;
+  }
+}
+
+:global(html[data-xrk-layout-phone]) .label {
+  max-width: 148px;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+:global(html[data-xrk-layout-phone]) .icon {
+  width: 12px;
+  height: 12px;
+  opacity: 0.6;
 }

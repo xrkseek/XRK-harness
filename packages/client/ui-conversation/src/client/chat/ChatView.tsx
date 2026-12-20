@@ -495,7 +495,11 @@ function isOpenerDuplicateSteer(
 }
 
 function promptRpcId(node: ReturnType<ChatSnapshot['nodes']['get']>): string | undefined {
-  if (node === undefined || node.kind !== 'user') return undefined
+  // Mid-turn 插话 paints as `steering` — still carry the prompt echo id so
+  // UserSendFlow / seenSendRpc can retire the local 「发送中」 twin.
+  if (node === undefined || (node.kind !== 'user' && node.kind !== 'steering')) {
+    return undefined
+  }
   const ids = messageEchoIds(node.data as Parameters<typeof messageEchoIds>[0])
   return ids[0]
 }
@@ -1813,7 +1817,7 @@ export function ChatView({
     const nodeKey = entry.key
     const node = nodeStore.get(nodeKey)
     const rpc = promptRpcId(node)
-    if (rpc !== undefined && node?.kind === 'user') {
+    if (rpc !== undefined && (node?.kind === 'user' || node?.kind === 'steering')) {
       seenSendRpc.add(rpc)
       const hostTurn = hostTurnOf(node)
       const round = hostTurn === undefined ? nextSendRound : (roundByTurn.get(hostTurn) ?? nextSendRound)
@@ -1821,7 +1825,9 @@ export function ChatView({
       const sourceKind = source !== null && typeof source === 'object' && 'kind' in source
         ? String((source as { kind: unknown }).kind)
         : undefined
-      const roundLabel = userRoundLabelKind(nodeKey, hostTurn, openerKeyByTurn, sourceKind) ?? 'turn'
+      const roundLabel = node.kind === 'steering'
+        ? 'steer'
+        : (userRoundLabelKind(nodeKey, hostTurn, openerKeyByTurn, sourceKind) ?? 'turn')
       columnRows.push(
         <UserSendFlow
           key={`rpc:${rpc}`}
@@ -1829,6 +1835,7 @@ export function ChatView({
           nodeKey={nodeKey}
           round={round}
           roundLabel={roundLabel}
+          steer={node.kind === 'steering' || roundLabel === 'steer'}
           {...nodeSeat}
         />,
       )
@@ -1988,10 +1995,42 @@ export function ChatView({
           )}
           {columnRows}
           <TurnStatus visible={showFlowWaiting} startTime={runningTurnStart} sessionId={sessionId} t={t} />
-          {trailingSteerOrder.map(nodeKey => (
-            <ChatNodeSeat key={nodeKey} nodeKey={nodeKey} {...nodeSeat} steer />
-          ))}
-          {pendingGroups.filter(group => group.chrome === 'steer').flatMap(renderSteerGroup)}
+          {trailingSteerOrder.map((nodeKey) => {
+            const node = nodeStore.get(nodeKey)
+            const rpc = promptRpcId(node)
+            if (rpc !== undefined && node !== undefined) {
+              seenSendRpc.add(rpc)
+              const hostTurn = hostTurnOf(node)
+              const round = hostTurn === undefined
+                ? nextSendRound
+                : (roundByTurn.get(hostTurn) ?? nextSendRound)
+              return (
+                <UserSendFlow
+                  key={`rpc:${rpc}`}
+                  flowKey={`rpc:${rpc}`}
+                  nodeKey={nodeKey}
+                  round={round}
+                  roundLabel="steer"
+                  steer
+                  {...nodeSeat}
+                />
+              )
+            }
+            return (
+              <ChatNodeSeat key={nodeKey} nodeKey={nodeKey} {...nodeSeat} steer />
+            )
+          })}
+          {pendingGroups.filter(group => group.chrome === 'steer').flatMap((group) => {
+            // Drop echoes already seated by a durable `rpc:` UserSendFlow above.
+            const live = {
+              chrome: group.chrome,
+              items: group.items.filter((input) => (
+                input.kind === 'steer' || !seenSendRpc.has(input.submission.requestId)
+              )),
+            }
+            if (live.items.length === 0) return []
+            return renderSteerGroup(live)
+          })}
         </div>
         {!atBottom && (
           <div className={css.toBottomSlot}>

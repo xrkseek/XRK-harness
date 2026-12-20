@@ -294,11 +294,11 @@ declare module '@xrkseek/client-ui-slots' {
     'conversation.input.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
     /**
      * The band under the composer card, inside the bar's width column — the
-     * seat for an ambient readout about the conversation (the shipped stats
-     * line lives here). Same {@link InputZone} owner share as the other
-     * regions. Anything the user must click belongs in the tool row instead
-     * (`conversation.input.left` / `.right`); anything needing its own line
-     * above the card belongs in `conversation.input.dock`.
+     * seat for ambient readouts about the conversation (shipped stats line,
+     * then the agent-preset name to its right). Same {@link InputZone} owner
+     * share as the other regions. Anything the user must click belongs in the
+     * tool row instead (`conversation.input.left` / `.right`); anything
+     * needing its own line above the card belongs in `conversation.input.dock`.
      */
     'conversation.composer.dock': { kind: 'list'; scope: 'session'; owner: InputZone }
     /**
@@ -679,7 +679,7 @@ export interface ComposerBarOwnerProps {
   leftItems?: ReactNode
   /** input.right slot entries (tool row, before the primary button). */
   rightItems?: ReactNode
-  /** composer.dock entries (stats line), rendered under the card inside the bar's width column. */
+  /** composer.dock entries (stats + ambient readouts), under the card in the bar's width column. */
   footer?: ReactNode
 }
 

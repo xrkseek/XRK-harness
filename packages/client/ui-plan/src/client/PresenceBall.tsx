@@ -566,6 +566,8 @@ export const PresenceBall = memo(function PresenceBall({
   roleLabel,
   captionHint,
   onStageClick,
+  /** Overview 老板 seat only — Settings `ui-presence`. Peeks must pass memberLook. */
+  hostPresence = true,
   t,
   loadingLabel,
   errorLabel,
@@ -633,6 +635,12 @@ export const PresenceBall = memo(function PresenceBall({
    * instead of cycling random emotions.
    */
   readonly onStageClick?: () => void
+  /**
+   * When true (default) and `memberLook` is omitted, paint Settings presence
+   * (老板). Overview peeks pass false so a missing Face look cannot become
+   * another 老板 face.
+   */
+  readonly hostPresence?: boolean
   readonly t: (key: string, params?: Record<string, string>) => string
   readonly loadingLabel: string
   readonly errorLabel: string
@@ -652,11 +660,14 @@ export const PresenceBall = memo(function PresenceBall({
     pairSeat,
   })
   const dark = useChromeDark()
-  // When `memberLook` is set (including pending fallback), never blend in
-  // Settings 老板装扮 — invalid fields fall back to defaults, not ui-presence.
+  // memberLook wins. Else Settings only when hostPresence (老板 seat).
+  // Pair peeks without Face look → product defaults, never ui-presence 老板.
+  const useHostPresence = !memberLook && hostPresence
   const shape: PresenceShape = memberLook
     ? (isPresenceShape(memberLook.shape) ? memberLook.shape : DEFAULT_PRESENCE_SHAPE)
-    : look.shape
+    : useHostPresence
+      ? look.shape
+      : DEFAULT_PRESENCE_SHAPE
   const paint: PresencePaint = memberLook
     ? resolvePresencePaint(
       isPresenceColor(memberLook.color) ? memberLook.color : DEFAULT_PRESENCE_COLOR,
@@ -664,39 +675,45 @@ export const PresenceBall = memo(function PresenceBall({
       memberLook.bodyColor ?? '',
       memberLook.eyeColor ?? '',
     )
-    : resolvePresencePaint(look.color, dark, look.bodyColor, look.eyeColor)
+    : useHostPresence
+      ? resolvePresencePaint(look.color, dark, look.bodyColor, look.eyeColor)
+      : resolvePresencePaint(DEFAULT_PRESENCE_COLOR, dark, '', '')
   const split = splitLegacyKit(memberLook?.kit)
   const memberStickers = usePresenceStickers()
   const hatPick = memberLook?.kitHat ?? split.hat ?? 'none'
   const glassesPick = memberLook?.kitGlasses ?? split.glasses ?? 'none'
   const heldPick = memberLook?.kitHeld ?? 'none'
-  const engineHat = memberLook ? resolveEnginePick(hatPick, PRESENCE_HAT_KITS) : look.engineHat
-  const engineGlasses = memberLook
+  const engineHat = memberLook || !useHostPresence
+    ? resolveEnginePick(hatPick, PRESENCE_HAT_KITS)
+    : look.engineHat
+  const engineGlasses = memberLook || !useHostPresence
     ? resolveEnginePick(glassesPick, PRESENCE_GLASSES_KITS)
     : look.engineGlasses
-  const engineHeld = memberLook ? resolveEnginePick(heldPick, PRESENCE_HELD_KITS) : look.engineHeld
-  const overlayHat = memberLook
+  const engineHeld = memberLook || !useHostPresence
+    ? resolveEnginePick(heldPick, PRESENCE_HELD_KITS)
+    : look.engineHeld
+  const overlayHat = memberLook || !useHostPresence
     ? resolveSlotOverlayImage(
       hatPick,
       memberStickers,
       PRESENCE_HAT_KITS,
-      memberLook.overlayHat || '',
+      memberLook?.overlayHat || '',
     )
     : look.overlayHat
-  const overlayGlasses = memberLook
+  const overlayGlasses = memberLook || !useHostPresence
     ? resolveSlotOverlayImage(
       glassesPick,
       memberStickers,
       PRESENCE_GLASSES_KITS,
-      memberLook.overlayGlasses || '',
+      memberLook?.overlayGlasses || '',
     )
     : look.overlayGlasses
-  const overlayHeld = memberLook
+  const overlayHeld = memberLook || !useHostPresence
     ? resolveSlotOverlayImage(
       heldPick,
       memberStickers,
       PRESENCE_HELD_KITS,
-      memberLook.overlayHeld || '',
+      memberLook?.overlayHeld || '',
     )
     : look.overlayHeld
   const mountRef = useRef<HTMLDivElement | null>(null)
@@ -1119,6 +1136,12 @@ export const PresenceBall = memo(function PresenceBall({
       className={css.root}
       data-overview-presence=""
       data-presence-shape={shape}
+      data-presence-host={useHostPresence ? '' : undefined}
+      {...(memberLook?.color
+        ? { 'data-presence-color': memberLook.color }
+        : !useHostPresence
+          ? { 'data-presence-color': DEFAULT_PRESENCE_COLOR }
+          : {})}
       data-source={emotion.source}
       data-compact={compact ? '' : undefined}
       data-density={compact ? density : undefined}
@@ -1175,14 +1198,22 @@ export const PresenceBall = memo(function PresenceBall({
         : null}
       <div className={css.meta} data-presence-meta="">
         {roleLabel
-          ? <span className={css.role}>{roleLabel}</span>
+          ? <span className={css.role} data-presence-role="">{roleLabel}</span>
           : null}
-        <div className={css.row}>
+        <div className={css.row} data-presence-emotion-row="">
           <span className={css.emotion}>{display.name}</span>
           {!compact && !pairSeat ? <span className={css.id}>{emotion.emotionId}</span> : null}
         </div>
         {tipLine
-          ? <p className={css.tips} title={compact ? tipLine : undefined}>{tipLine}</p>
+          ? (
+            <p
+              className={css.tips}
+              data-presence-tips=""
+              title={compact ? tipLine : undefined}
+            >
+              {tipLine}
+            </p>
+          )
           : null}
       </div>
     </div>

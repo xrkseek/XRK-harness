@@ -300,8 +300,17 @@
   cursor: pointer;
 }
 
-.delegateFromStack[data-count]:not([data-count='1']) .delegateFromLayer:not([data-lead]) [data-presence-meta] {
+/* Peeks keep the role caption (经理 / 干员 / spawn) so a stack never reads as
+   duplicate 老板 faces; hide emotion/tips only to keep the rim compact. */
+.delegateFromStack[data-count]:not([data-count='1']) .delegateFromLayer:not([data-lead]) [data-presence-emotion-row],
+.delegateFromStack[data-count]:not([data-count='1']) .delegateFromLayer:not([data-lead]) [data-presence-tips] {
   display: none;
+}
+
+.delegateFromStack[data-count]:not([data-count='1']) .delegateFromLayer:not([data-lead]) [data-presence-role] {
+  font-size: 9px;
+  line-height: 1.15;
+  opacity: 0.92;
 }
 
 .delegateFromStack[data-count]:not([data-count='1']) .delegateFromLayer[data-lead] {

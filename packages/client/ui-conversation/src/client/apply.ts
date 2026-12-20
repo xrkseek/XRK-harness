@@ -916,7 +916,8 @@ export function apply(ctx: Context): void {
     },
   }, ChatView)
 
-  // Session stats dual pills stick with the composer (composer.dock).
+  // Session stats dual pills stick with the composer (composer.dock); agent
+  // preset mounts after this at order 10 (ui-agent-preset).
   slots.register({ name: 'conversation.composer.dock', id: 'stats', order: 0, locale: NS }, StatsLine)
 
   // Class-plugin mount (packages/AGENTS.md service form): the service

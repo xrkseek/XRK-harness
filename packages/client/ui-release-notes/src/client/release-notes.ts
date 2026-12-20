@@ -73,6 +73,28 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.1',
+    date: '2026-12-20',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '手机顶栏：子代理 / 后台任务全文案与侧栏开关同排；桌面标题多用剩余宽度。',
+        en: 'Phone header: full subagent/jobs labels beside the sidebar toggle; desktop titles use leftover width.',
+      },
+      {
+        zh: '概况 peek 不再误画老板装扮；运行时标签挪到输入区旁；插队回声能收场。',
+        en: 'Overview peeks no longer paint the boss look; runtime label moves by the composer; steer echo retires cleanly.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.1.md。',
+        en: 'Full list: docs/releases/v0.9.1.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.0',
     date: '2026-12-20',
     title: {

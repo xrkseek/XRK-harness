@@ -110,13 +110,14 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
   const now = useJobClock(false)
   const outputOpen = expandedId !== undefined
 
-  // Phone: keep clear of notches; desktop: clear of Overview details inset.
+  // Phone meta row is left-led under the FABs — hang the sheet from the
+  // trigger's left edge. Desktop header still trails the chip (`end`).
   const fixedPos = useAnchoredPosition({
     open,
     anchorRef: triggerRef,
     panelRef: menuRef,
     side: 'bottom',
-    align: 'end',
+    align: isPhoneLayout() ? 'start' : 'end',
     gap: JOB_LIST_GAP,
     margin: 12,
     fallbackWidth: 420,
@@ -150,9 +151,36 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
 
   useDismissOnOutsidePointer(rootRef, open, setOpen, menuRef)
 
+  const simJobs = typeof window !== 'undefined'
+    && /(?:\?|&)_simJobs=1(?:&|$)/.test(window.location.search)
+  const paintRows: readonly JobView[] = settledRows.length > 0
+    ? settledRows
+    : (simJobs
+      ? [
+          {
+            id: 'sim-job-1' as JobView['id'],
+            status: 'completed',
+            kind: 'bash',
+            label: 'pnpm check',
+            startedAt: Date.now() - 45_000,
+            finishedAt: Date.now() - 12_000,
+            detail: 'exit code: 0',
+          },
+          {
+            id: 'sim-job-2' as JobView['id'],
+            status: 'failed',
+            kind: 'bash',
+            label: 'cargo test',
+            startedAt: Date.now() - 90_000,
+            finishedAt: Date.now() - 60_000,
+            detail: 'exit code: 1',
+          },
+        ]
+      : NO_TASKS)
+
   useEffect(() => {
-    if (settledRows.length === 0 && open) setOpen(false)
-  }, [settledRows.length, open])
+    if (paintRows.length === 0 && open) setOpen(false)
+  }, [paintRows.length, open])
 
   useEffect(() => {
     if (expandedId !== undefined && !jobs.some((job) => job.id === expandedId)) {
@@ -177,10 +205,11 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
     return () => { document.removeEventListener('keydown', onKey) }
   }, [open, expandedId])
 
-  if (settledRows.length === 0) return null
+  // Host UX check: `?_simJobs=1` paints settled chips (see paintRows above).
+  if (paintRows.length === 0) return null
 
-  const countKey = settledRows.length === 1 ? 'count.idle.one' : 'count.idle.other'
-  const countLabel = t(countKey, { count: settledRows.length })
+  const countKey = paintRows.length === 1 ? 'count.idle.one' : 'count.idle.other'
+  const countLabel = t(countKey, { count: paintRows.length })
 
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Escape' || !open) return
@@ -209,7 +238,7 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
 
   const expandedJob = expandedId === undefined
     ? undefined
-    : settledRows.find((job) => job.id === expandedId)
+    : paintRows.find((job) => job.id === expandedId)
 
   const menuStyle: CSSProperties = {
     ...(fixedPos ?? ANCHORED_MEASURE_STYLE),
@@ -236,7 +265,7 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
       >
         <ul className={css.menuList} aria-label={t('list.aria')}>
           <JobRows
-            rows={settledRows}
+            rows={paintRows}
             {...rowProps}
             embedOutput={false}
           />
@@ -258,7 +287,12 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
     : null
 
   return (
-    <div ref={rootRef} className={css.root} onKeyDown={onRootKeyDown}>
+    <div
+      ref={rootRef}
+      className={css.root}
+      data-header-chip="jobs"
+      onKeyDown={onRootKeyDown}
+    >
       <button
         ref={triggerRef}
         type="button"
@@ -271,7 +305,7 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
       >
         <span className={css.count}>
           <span className={css.countFull}>{countLabel}</span>
-          <span className={css.countShort} aria-hidden>{settledRows.length}</span>
+          <span className={css.countShort} aria-hidden>{paintRows.length}</span>
         </span>
         <IconChevronDownOutlineRegular className={open ? css.triggerOpen : undefined} />
       </button>

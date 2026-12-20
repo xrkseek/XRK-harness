@@ -135,6 +135,16 @@
   min-width: 0;
 }
 
+/* Permission / model / inject cluster — desktop shares the title row;
+   phone wraps onto a second chrome row (see max-width / data-xrk-layout-phone). */
+.headerChrome {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
 .crumbs {
   display: flex;
   align-items: center;
@@ -152,10 +162,14 @@
   min-width: 0;
 }
 
-/* Leaf crumb (current session / switcher) must stay readable; ancestors shrink. */
+/* Leaf crumb may use leftover title-row space (desktop had a hard 220/280px
+   cap that ellipsized while chips sat far right with empty air). Size to
+   content when short; shrink + ellipsis only when the row is tight.
+   Ancestors still shrink first. */
 .crumbSeg:last-child {
-  flex: none;
-  max-width: min(280px, 55%);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .crumbSeg:not(:last-child) {
@@ -172,7 +186,7 @@
 }
 
 .crumb {
-  max-width: 220px;
+  max-width: 100%;
   overflow: hidden;
   padding: 4px 8px;
   border: none;
@@ -190,6 +204,10 @@
   max-width: 160px;
 }
 
+.crumbSeg:last-child .crumb {
+  max-width: 100%;
+}
+
 .crumbSubagent {
   font-size: 12px;
   line-height: 18px;
@@ -205,17 +223,36 @@
   cursor: default;
 }
 
-/* Status / Jobs / 概况: content-sized, never shrink. Crumbs (flex:1) yield
-   first — a 40% max-width left empty title space while crushing "N 个后台
-   任务" and letting actions overflow onto in-flow workbench toggles. */
+/* Lineage ("N 个子代理") + Jobs share one meta strip beside title on wide
+   layouts; squeeze parks the whole strip on row 2 under the title. */
+.headerMeta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+  z-index: 3;
+}
+
+.headerLineage {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-width: 0;
+}
+
+.headerLineage:empty {
+  display: none;
+}
+
+/* Jobs: content-sized, never shrink. Crumbs (flex:1) yield first. */
 .headerActions {
   display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  position: relative;
-  z-index: 3;
 }
 
 /* SlotOutlet row box (`data-slot-layout=row`) — keep CJK labels on one line;
@@ -331,9 +368,122 @@
   transform: scaleX(1);
 }
 
-/* Header is a size container: squeezed columns drop the figma 28px tab pitch
-   so four labels stay on one row without a lonely scroll gutter. After .tab
-   so font-size / padding overrides win. */
+/* Header is a size container (`[data-conversation-header]`): column width, not
+   window width. Desktop Overview + sidebar workbench can squeeze the chat
+   while the window stays wide — media (767) / phone chrome never fire. */
+@container (max-width: 720px) {
+  /*
+   * Desktop squeeze — one header row:
+   *   title · 「N 个子代理」· Jobs · … · 概况 · sidebar
+   * Trailing utilities (workbench buttons) hug the end; meta stays with title.
+   * Agent preset lives under the composer (composer.dock), not here.
+   */
+  .titleRow {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    /* Cancel .header's 28px right pad so trailing controls hug the edge. */
+    margin-right: -16px;
+  }
+
+  .titleCluster {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    min-height: 28px;
+  }
+
+  .crumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .crumbSeg:last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .crumbSeg:not(:last-child) {
+    flex: 0 1 auto;
+    min-width: 40px;
+    max-width: min(160px, 28%);
+  }
+
+  .crumb,
+  .crumbSeg:not(:last-child) .crumb {
+    max-width: 100%;
+  }
+
+  .crumbSeg:last-child .crumb {
+    max-width: 100%;
+  }
+
+  .headerChrome {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .headerMeta {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+    max-width: none;
+    min-height: 24px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .headerMeta::-webkit-scrollbar {
+    display: none;
+  }
+
+  .headerUtilities {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    margin-left: auto;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .headerActions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .headerActions > :global([data-slot-layout='row']) {
+    flex: none;
+    width: auto;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .tabs {
+    margin-top: 4px;
+  }
+}
+
+/* Squeezed columns drop the figma 28px tab pitch so labels stay on one row
+   without a lonely scroll gutter. After .tab so font-size / padding win. */
 @container (max-width: 560px) {
   .tabs {
     gap: 14px;
@@ -936,31 +1086,23 @@
   /* Bottom safe-area lives on InputBar only — avoid stacking with composerSeat. */
 
   .crumb {
-    /* Tighter left chrome frees title — let crumbs use a bit more width.
-       Asymmetric inline pad: hug phoneChrome on the start, keep end hit air. */
-    max-width: min(160px, 44vw);
-    min-height: 40px;
-    padding: 4px 8px 4px 2px;
+    /* Match AppFrame phoneChrome btn (36px). Width follows shrinking
+       `.titleCluster` so chips + sidebar keep full labels. */
+    max-width: 100%;
+    min-height: var(--xrk-phone-chrome-btn, 36px);
+    padding: 2px 4px 2px 2px;
     touch-action: manipulation;
   }
 
+  .crumbs {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
   .crumbSeg:last-child {
-    max-width: min(160px, 42vw);
-  }
-
-  .headerUtilities {
-    /* Title-row presence chip (ball + 状态 / 支线); left chrome is menu|概况 only. */
-    max-width: min(140px, 40vw);
-    margin-left: 4px;
-    gap: 2px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-  }
-
-  .headerUtilities::-webkit-scrollbar {
-    display: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: none;
   }
 
   .tabs {
@@ -983,17 +1125,27 @@
   }
 
   .tab {
+    /* Same rhythm as desktop `.tab` (text + underline pad only) — no extra
+       top pad / 40px floor that floated the labels in empty air. */
     flex: none;
-    padding-bottom: 10px;
-    min-height: 40px;
+    padding: 0 0 11px;
+    min-height: 0;
     font-size: 12px;
+    line-height: 16px;
     touch-action: manipulation;
   }
 
   .titleRow {
-    /* Clear AppFrame .phoneChrome via shared --xrk-phone-title-inset
-       (frame[data-phone] owns the formula; status stamp widens it). */
-    min-height: 40px;
+    /* Clear AppFrame .phoneChrome via shared --xrk-phone-title-inset.
+       Dense one row: title (yields) · 子代理 · Jobs · sidebar — chips hug
+       content; no flex-grow chrome that left air after crumb ellipsis. */
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--xrk-phone-chrome-btn, 36px);
+    margin-right: 0;
     padding-left: var(
       --xrk-phone-title-inset,
       calc(
@@ -1004,50 +1156,81 @@
     );
   }
 
+  .titleCluster {
+    /* Leftover after meta + utilities — ellipsis the title, keep chips intact. */
+    flex: 1 1 0;
+    width: auto;
+    min-width: 56px;
+    min-height: 0;
+  }
+
+  .headerChrome {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    margin-left: 0;
+    width: auto;
+    max-width: none;
+    overflow: visible;
+  }
+
+  .headerMeta {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    max-width: none;
+    margin-left: 0;
+    width: auto;
+    overflow: visible;
+  }
+
+  .headerUtilities {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    margin-left: 0;
+    max-width: none;
+    gap: 0;
+    overflow: visible;
+  }
+
   .headerActions {
-    /* Same scroll contract as utilities — jobs + 概况 must not shove the
-       crumb off-screen on a 320–390 CSS-px title row. */
-    flex: 0 1 auto;
-    max-width: min(200px, 52vw);
-    gap: 4px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    display: flex;
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    max-width: none;
+    gap: 2px;
+    overflow: visible;
   }
 
-  .headerActions::-webkit-scrollbar {
-    display: none;
+  .headerActions > :global([data-slot-layout='row']) {
+    flex: none;
+    width: auto;
+    justify-content: flex-start;
+  }
+
+  .tabs {
+    /* Match desktop `.tabs` margin — phone used to add 6px and felt gappy. */
+    margin-top: 4px;
+    gap: 20px;
+    padding-left: 16px;
   }
 }
 
-:global(html[data-xrk-layout-phone]) .headerActions {
-  flex: 0 1 auto;
-  max-width: min(200px, 52vw);
-  gap: 4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-:global(html[data-xrk-layout-phone]) .headerActions::-webkit-scrollbar {
-  display: none;
-}
-
-:global(html[data-xrk-layout-phone]) .headerUtilities {
-  max-width: min(140px, 40vw);
-  margin-left: 4px;
-  gap: 2px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-/* Packaged phone chrome can be wider than 767px — same title clearance. */
+/* Packaged phone chrome can be wider than 767px — same one-row chrome. */
 :global(html[data-xrk-layout-phone]) .titleRow {
-  min-height: 40px;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--xrk-phone-chrome-btn, 36px);
+  margin-right: 0;
   padding-left: var(
     --xrk-phone-title-inset,
     calc(
@@ -1058,6 +1241,94 @@
   );
 }
 
+:global(html[data-xrk-layout-phone]) .titleCluster {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 56px;
+  min-height: 0;
+}
+
+:global(html[data-xrk-layout-phone]) .crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+:global(html[data-xrk-layout-phone]) .crumbSeg:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
 :global(html[data-xrk-layout-phone]) .crumb {
-  padding: 4px 8px 4px 2px;
+  max-width: 100%;
+  padding: 2px 4px 2px 2px;
+}
+
+:global(html[data-xrk-layout-phone]) .headerChrome {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin-left: 0;
+  width: auto;
+  max-width: none;
+  overflow: visible;
+}
+
+:global(html[data-xrk-layout-phone]) .headerMeta {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: none;
+  margin-left: 0;
+  width: auto;
+  overflow: visible;
+}
+
+:global(html[data-xrk-layout-phone]) .headerUtilities {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: 0;
+  max-width: none;
+  gap: 0;
+  overflow: visible;
+}
+
+:global(html[data-xrk-layout-phone]) .headerActions {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+  max-width: none;
+  gap: 2px;
+  overflow: visible;
+}
+
+:global(html[data-xrk-layout-phone]) .headerActions > :global([data-slot-layout='row']) {
+  flex: none;
+  width: auto;
+  justify-content: flex-start;
+}
+
+:global(html[data-xrk-layout-phone]) .tabs {
+  margin-top: 4px;
+  gap: 20px;
+  padding-left: 16px;
+}
+
+:global(html[data-xrk-layout-phone]) .tab {
+  padding: 0 0 11px;
+  min-height: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+:global(html[data-xrk-layout-phone]) .crumb {
+  max-width: 100%;
+  min-height: var(--xrk-phone-chrome-btn, 36px);
+  padding: 2px 4px 2px 2px;
 }

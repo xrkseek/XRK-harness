@@ -27,11 +27,36 @@
   padding-right: max(var(--dsh-composer-side-clearance), env(safe-area-inset-right, 0px));
 }
 
-/* A mounted stats row in the composer dock (data-composer-stats, StatsLine
-   dual pills) brings its own 4px top pad, so the root's bottom clearance
-   tightens to keep the drawn B8 rhythm. */
-.root:has([data-composer-stats]) {
+/* A mounted stats / ambient row in the composer dock brings its own 4px top
+   pad, so the root's bottom clearance tightens to keep the drawn B8 rhythm. */
+.root:has([data-composer-stats]),
+.root:has([data-composer-preset]) {
   padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+}
+
+/* Stats + agent-preset (and any other composer.dock entries) share one row
+   under the card. SlotOutlet may be `contents`; this box is the real flex
+   line so a sibling readout cannot drop under StatsLine as a second centered
+   row inside InputBar's column. */
+.composerDock {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: min(var(--dsh-composer-card-max-width), 100%);
+  min-width: 0;
+  margin: 0 auto;
+  padding: 0 var(--dsh-composer-side-clearance, 16px);
+}
+
+@media (max-width: 767px) {
+  .composerDock {
+    column-gap: 6px;
+    padding: 0 var(--dsh-composer-side-clearance, 10px);
+  }
 }
 
 .hero {

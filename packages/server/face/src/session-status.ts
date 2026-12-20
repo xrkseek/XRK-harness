@@ -1162,7 +1162,8 @@ function lookForSourceSession(
   seatTitles: SeatTitles,
   uiLocale: SeatTitleLocale,
 ): {
-  readonly look?: PresenceLookWire;
+  /** Always set — omit used to leak Settings 老板 on Overview peeks. */
+  readonly look: PresenceLookWire;
   readonly memberId?: string;
   readonly label: string;
 } {
@@ -1185,24 +1186,25 @@ function lookForSourceSession(
     const memberId = linked;
     const presenceUser = runtime.settingsNamespaces.view("ui-presence")
       .value as Record<string, unknown>;
-    const look = wornChannelId
-      ? channelLeadBallFromPresence(
-          presenceUser,
-          wornChannelId,
-          dressingStickers,
-        )
-      : memberId
-        ? companionBallForMember(
-            runtime,
-            {
-              memberId,
-              ...(asChild.appearance ? { appearance: asChild.appearance } : {}),
-            },
+    // Always paint. Missing appearance → DEFAULT_COMPANION_LOOK (cream blob),
+    // never undefined → client Settings 老板.
+    const look =
+      (wornChannelId
+        ? channelLeadBallFromPresence(
+            presenceUser,
+            wornChannelId,
             dressingStickers,
           )
-        : asChild.appearance
-          ? companionBallForMember(runtime, asChild, dressingStickers)
-          : undefined;
+        : companionBallForMember(
+            runtime,
+            memberId
+              ? {
+                  memberId,
+                  ...(asChild.appearance ? { appearance: asChild.appearance } : {}),
+                }
+              : asChild,
+            dressingStickers,
+          )) ?? appearanceLookWire(DEFAULT_COMPANION_LOOK, dressingStickers);
     const label = wornChannelId
       ? channelLeadDisplayLabel(
           runtime.workspaces.get(wornChannelId)?.title?.trim() ||
@@ -1214,18 +1216,19 @@ function lookForSourceSession(
         )
       : asChild.label?.trim() || seat.label?.trim() || seatTitles.agent;
     return {
-      ...(look ? { look } : {}),
+      look,
       ...(memberId ? { memberId } : {}),
       label,
     };
   }
   const identity = runtime.sessionIdentities.get(sourceSessionId);
   if (identity?.memberId) {
-    const look = companionBallForMember(
-      runtime,
-      { memberId: identity.memberId },
-      dressingStickers,
-    );
+    const look =
+      companionBallForMember(
+        runtime,
+        { memberId: identity.memberId },
+        dressingStickers,
+      ) ?? appearanceLookWire(DEFAULT_COMPANION_LOOK, dressingStickers);
     const seat = resolveChildParentSeat(
       runtime,
       sourceSessionId,
@@ -1233,7 +1236,7 @@ function lookForSourceSession(
       uiLocale,
     );
     return {
-      ...(look ? { look } : {}),
+      look,
       memberId: identity.memberId,
       label: seat.label?.trim() || seatTitles.agent,
     };
@@ -1244,15 +1247,16 @@ function lookForSourceSession(
     seatTitles,
     uiLocale,
   );
-  const look = seat.memberId
-    ? companionBallForMember(
-        runtime,
-        { memberId: seat.memberId },
-        dressingStickers,
-      )
-    : undefined;
+  // Office/manager seat without a roster id still gets a ball look — never
+  // omit and let Overview paint Settings 老板 on every peek.
+  const look =
+    companionBallForMember(
+      runtime,
+      seat.memberId ? { memberId: seat.memberId } : {},
+      dressingStickers,
+    ) ?? appearanceLookWire(DEFAULT_COMPANION_LOOK, dressingStickers);
   return {
-    ...(look ? { look } : {}),
+    look,
     ...(seat.memberId ? { memberId: seat.memberId } : {}),
     label: seat.label?.trim() || seatTitles.manager,
   };
@@ -1277,7 +1281,7 @@ function paintSessionAsDelegateParent(
     sessionId: peerSessionId,
     label: withSessionGlance(painted.label, peerSessionId),
     ...(painted.memberId ? { memberId: painted.memberId } : {}),
-    ...(painted.look ? { look: painted.look } : {}),
+    look: painted.look,
     kind,
   };
 }

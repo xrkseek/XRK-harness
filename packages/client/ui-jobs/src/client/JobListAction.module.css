@@ -54,10 +54,9 @@
 /* Nearest size container is [data-conversation-header]
    (`xrk-conversation-header` in containers.css). Anonymous query on purpose —
    CSS modules would hash a named @container and miss the global name.
-   Thresholds track real chrome need (~"N 个后台任务" + 概况 + toggles), not
-   an early 640px collapse that digit-only'd the count while the title row
-   still had empty space after crumb ellipsis. */
-@container (max-width: 420px) {
+   Keep full 「N 个后台任务」down to a tight phone width — Host phone title
+   row now yields the crumb so chips no longer need an early digit-only mode. */
+@container (max-width: 300px) {
   .countFull {
     display: none;
   }
@@ -74,6 +73,25 @@
   .count {
     margin: 0 2px;
   }
+}
+
+/* Phone: always show the full idle/live label; pack beside 子代理 + sidebar. */
+:global(html[data-xrk-layout-phone]) .countFull {
+  display: inline;
+}
+
+:global(html[data-xrk-layout-phone]) .countShort {
+  display: none;
+}
+
+:global(html[data-xrk-layout-phone]) .trigger {
+  gap: 2px;
+  padding: 2px 1px;
+  min-height: var(--xrk-phone-chrome-btn, 36px);
+}
+
+:global(html[data-xrk-layout-phone]) .count {
+  margin: 0 2px;
 }
 
 @container (max-width: 320px) {
@@ -327,11 +345,45 @@
   cursor: pointer;
 }
 
-@media (max-width: 767px) {
+/*
+ * Narrow conversation column — compact chip; the whole actions box is row 2
+ * under squeeze. Phone media keeps the same trigger sizing.
+ */
+@container (max-width: 720px) {
   .trigger {
-    min-height: 40px;
-    padding: 6px 4px;
+    min-height: 22px;
+    padding: 2px 4px;
+  }
+
+  .countFull {
+    display: inline;
+  }
+
+  .countShort {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Phone title meta row: Jobs sit left of preset badges — keep chip height
+     with the badges (not a 40px touch bar that centers the strip). */
+  .root {
+    order: 1;
+  }
+
+  .trigger {
+    min-height: 22px;
+    padding: 2px 4px;
     touch-action: manipulation;
+  }
+
+  /* Meta row has room for「N 个后台任务」— digit-only looked broken next to badges. */
+  .countFull {
+    display: inline;
+  }
+
+  .countShort {
+    display: none;
   }
 
   .menu {
@@ -369,6 +421,23 @@
     border-radius: 8px;
     touch-action: manipulation;
   }
+}
+
+:global(html[data-xrk-layout-phone]) .root {
+  order: 1;
+}
+
+:global(html[data-xrk-layout-phone]) .trigger {
+  min-height: 22px;
+  padding: 2px 4px;
+}
+
+:global(html[data-xrk-layout-phone]) .countFull {
+  display: inline;
+}
+
+:global(html[data-xrk-layout-phone]) .countShort {
+  display: none;
 }
 
 :global(html[data-xrk-layout-phone]) .menu {

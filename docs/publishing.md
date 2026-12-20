@@ -98,7 +98,8 @@ Windows NSIS：仓库路径含非 ASCII 时，固定 `subst X:` → 仓库根，
 
 | 档                  | 版本       | 用途                                                           |
 | ------------------- | ---------- | -------------------------------------------------------------- |
-| **当前（@latest）** | **0.9.0** | `0.9.x` 正式线首发；`npm i -g @xrkseek/harness-cli@latest` |
+| **当前（@latest）** | **0.9.1** | `0.9.x` 壳顶栏 / 表情球收口；`npm i -g @xrkseek/harness-cli@latest` |
+| **上一补丁**        | **0.9.0** | `0.9.x` 正式线首发；仍可精确安装 |
 | **上一线终点**      | **0.8.29** | `0.8.x` 收官；仍可精确安装 |
 | **上一补丁**        | **0.8.28** | `0.8.x` 补丁，仍可精确安装 |
 | **上一补丁**        | **0.8.27** | `0.8.x` 补丁，仍可精确安装 |
@@ -120,7 +121,7 @@ npm **不能**同号重发；改坏包就升修订号。清理用 `npm-prune-wit
 
 预发布号（`-rc.N`）由 `release.mjs` 自动附 `--tag`；收口号与正式版无后缀 ⇒ 落 `@latest`。
 
-GitHub Release 公开页保留 **v0.9.0**（当前 `@latest`）、**v0.8.29**（上一线终点）、**v0.8.28**、**v0.8.27**、**v0.8.15**、**v0.8.14**、**v0.8.13**、**v0.8.3**（Desktop / 手机）、**v0.8.2**、**v0.8.0**、**v0.8.0-rc.2** / **v0.8.0-rc.1**（过程号留档）、**v0.7.22** … **v0.7.0**、**v0.7.0-rc.3**、**v0.6.23**（上一预览收官）与 **v0.3.11**（回退钉）；其余历史 Release 可不删。
+GitHub Release 公开页保留 **v0.9.1**（当前 `@latest`）、**v0.9.0**、**v0.8.29**（上一线终点）、**v0.8.28**、**v0.8.27**、**v0.8.15**、**v0.8.14**、**v0.8.13**、**v0.8.3**（Desktop / 手机）、**v0.8.2**、**v0.8.0**、**v0.8.0-rc.2** / **v0.8.0-rc.1**（过程号留档）、**v0.7.22** … **v0.7.0**、**v0.7.0-rc.3**、**v0.6.23**（上一预览收官）与 **v0.3.11**（回退钉）；其余历史 Release 可不删。
 
 完整交接：[maintainer](./maintainer.md)。发行说明索引：[releases/](./releases/)。
 
@@ -226,7 +227,8 @@ Rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **odd = fo
 
 | Line                      | Version    | Use                                                                          |
 | ------------------------- | ---------- | ---------------------------------------------------------------------------- |
-| **Current (@latest)**     | **0.9.0** | Opens `0.9.x` formal; `npm i -g @xrkseek/harness-cli@latest` |
+| **Current (@latest)**     | **0.9.1** | `0.9.x` shell header / presence polish; `npm i -g @xrkseek/harness-cli@latest` |
+| **Previous patch**        | **0.9.0** | Opens `0.9.x` formal; still installable by exact version |
 | **Prior line end**        | **0.8.29** | End of `0.8.x`; still installable by exact version |
 | **Previous patch**        | **0.8.28** | `0.8.x` patch; still installable by exact version |
 | **Previous patch**        | **0.8.27** | `0.8.x` patch; still installable by exact version |
@@ -248,6 +250,6 @@ npm **cannot** republish the same version; bump the patch if a bad pack ships. C
 
 Prereleases (`-rc.N`) get an automatic `--tag` from `release.mjs`; suffix-free versions land on `@latest`.
 
-The GitHub Releases page keeps **v0.9.0** (current `@latest`), **v0.8.29** (prior line end), **v0.8.28**, **v0.8.27**, **v0.8.15**, **v0.8.14**, **v0.8.13**, **v0.8.3** (Desktop / phone), **v0.8.2**, **v0.8.0**, **v0.8.0-rc.2** / **v0.8.0-rc.1** (process archive), **v0.7.22** … **v0.7.0**, **v0.7.0-rc.3**, **v0.6.23** (prior preview close), and **v0.3.11** (rollback pin); other historical Releases need not be deleted.
+The GitHub Releases page keeps **v0.9.1** (current `@latest`), **v0.9.0**, **v0.8.29** (prior line end), **v0.8.28**, **v0.8.27**, **v0.8.15**, **v0.8.14**, **v0.8.13**, **v0.8.3** (Desktop / phone), **v0.8.2**, **v0.8.0**, **v0.8.0-rc.2** / **v0.8.0-rc.1** (process archive), **v0.7.22** … **v0.7.0**, **v0.7.0-rc.3**, **v0.6.23** (prior preview close), and **v0.3.11** (rollback pin); other historical Releases need not be deleted.
 
 Full handoff: [maintainer](./maintainer.md). Release notes index: [releases/](./releases/).
