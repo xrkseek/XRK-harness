@@ -70,11 +70,19 @@ function ApprovalFlow({ pending, command, localized, t }: {
 }) {
   // Local one-shot latch: the panel leaves only when the resolved frame
   // lands; until then the buttons must not re-fire. An answer failure
-  // (rejected receipt / transport) re-arms them for retry.
+  // (rejected receipt / transport) re-arms them for retry and surfaces why.
   const [answered, setAnswered] = useState(false)
+  const [answerError, setAnswerError] = useState<string | null>(null)
   const answer = (outcome: 'allowed-once' | 'whitelisted' | 'rejected'): void => {
     setAnswered(true)
-    void pending.answer(outcome).catch(() => { setAnswered(false) })
+    setAnswerError(null)
+    void pending.answer(outcome).catch((reason: unknown) => {
+      setAnswered(false)
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      setAnswerError(t('approval.answerFailed', {
+        reason: detail.trim() === '' ? t('band.pressFailed.fallback') : detail,
+      }))
+    })
   }
   const category = pending.category
   const pathOverreach = category === 'path-overreach'
@@ -142,6 +150,9 @@ function ApprovalFlow({ pending, command, localized, t }: {
             {answered ? t('approval.submitting') : t('approval.allowOnce')}
           </Button>
         </div>
+        {answerError === null ? null : (
+          <p className={css.error} role="alert">{answerError}</p>
+        )}
       </div>
     </div>
   )

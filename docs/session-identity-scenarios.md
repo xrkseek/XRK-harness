@@ -82,8 +82,7 @@ Peers — id · who · duty · todo · 支线 · 主线. thread_message: same-la
    - `prompt`：说明要调研结论 + 施工改注入；点名可后续在 peer 上 `subagent member_id=…`
    - `wait=true`
 4. 结果含 `sessionId=sess_code`。
-5. （可选）`thread_upsert`：`session_id=sess_code`，标题「注入目录」。
-6. 后续催办：`thread_message` `{ session_id: sess_code, message: "…" }`。
+5. 后续催办：`thread_message` `{ session_id: sess_code, message: "…" }`（对方自钉主线；本席不替 peer upsert）。
 
 实现发生在 **`sess_code`（coding_parent）**，不是 `sess_xy`。
 
@@ -250,7 +249,7 @@ worker **无** `subagent` / `team_graph`（角色 deny）。
 1. （可选）`session_inspect` `{ session_id: sess_docs }` — 徽章 / presence / delivery。
 2. `sess_code` → `thread_message` `{ session_id: sess_docs, message: "…" }`。
 3. `sess_docs` 回复（同工具）。
-4. 不 `thread_switch`；不把对方 `subagent` 掉。
+4. 发信不改本席钉；不把对方 `subagent` 掉。
 
 ### E3 · fork_clone
 
@@ -337,7 +336,7 @@ Same contract, walked per identity. Ids are illustrative. Each scene: user line 
 
 User on `sess_xy`: “Stand up research and build; patch the inject docs in the coding repo.”
 
-Sees `kind=orchestrator`, thin posture + roster board, **no** `subagent`. Posture: **Route, don't ship** — load `xrk-demand-translate` for the playbook; product/code leaves `ws_default`. Board owns the lane rule (向阳↔agent-home). Coding / IM boards say **Never agent-home**. `workspace_list` is active-only by default. Sequence: `workspace_list` → `workspace_create` if needed → `workspace_session_prompt(ws_code)` → keep `sess_code` → optional `thread_upsert` → `thread_message`. Implement on `sess_code`, not Xiangyang cwd.
+Sees `kind=orchestrator`, thin posture + roster board, **no** `subagent`. Posture: **Route, don't ship** — load `xrk-demand-translate` for the playbook; product/code leaves `ws_default`. Board owns the lane rule (向阳↔agent-home). Coding / IM boards say **Never agent-home**. `workspace_list` is active-only by default. Sequence: `workspace_list` → `workspace_create` if needed → `workspace_session_prompt(ws_code)` → keep `sess_code` → optional `todo_write({ title })` on the peer → `thread_message`. Implement on `sess_code`, not Xiangyang cwd.
 
 ## Scene B · Coding parent spawns two 干员
 
@@ -357,7 +356,7 @@ User on `sess_im`: “Fix inject docs in ws_code.”
 
 ## Scene E · Two parents align
 
-Both parents; each has a roster/主线 board, not a squad board. `thread_message` either way; optional `session_inspect`. Never `thread_switch` just to talk; never turn the peer into a `subagent`. `fork_clone` keeps parent tools, skips subagent depth and squad board.
+Both parents; each has a roster/主线 board, not a squad board. `thread_message` either way; optional `session_inspect`. Mail does not rebind pins; never turn the peer into a `subagent`. `fork_clone` keeps parent tools, skips subagent depth and squad board.
 
 ## Scene F · Agent-home ↔ Xiangyang
 

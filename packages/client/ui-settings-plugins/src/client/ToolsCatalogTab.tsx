@@ -64,9 +64,11 @@ type ToolFilter = 'all' | 'on-model' | 'deferred-pending' | SessionToolSurface
 
 type ToolGroup = {
   readonly key: string
-  readonly surface: SessionToolSurface
+  readonly surface: SessionToolSurface | 'wire'
   readonly label: string
   readonly tools: readonly SessionToolEntry[]
+  /** Sum of schemaChars in this group (on-model or parked potential). */
+  readonly schemaChars: number
 }
 
 const SURFACE_ORDER: readonly SessionToolSurface[] = [
@@ -76,6 +78,10 @@ const SURFACE_ORDER: readonly SessionToolSurface[] = [
 
 function toolOnModel(tool: SessionToolEntry): boolean {
   return tool.onModel === true || tool.exposure === 'direct'
+}
+
+function schemaCharsOf(tool: SessionToolEntry): number {
+  return typeof tool.schemaChars === 'number' ? tool.schemaChars : 0
 }
 
 function matchesQuery(tool: SessionToolEntry, query: string): boolean {
@@ -96,6 +102,23 @@ function matchesFilter(tool: SessionToolEntry, filter: ToolFilter): boolean {
   return tool.surface === filter
 }
 
+function surfaceRank(s: SessionToolSurface): number {
+  const i = SURFACE_ORDER.indexOf(s)
+  return i < 0 ? SURFACE_ORDER.length : i
+}
+
+function sortToolsInGroup(tools: SessionToolEntry[]): SessionToolEntry[] {
+  return tools.toSorted((a, b) => {
+    const bySurface = surfaceRank(a.surface) - surfaceRank(b.surface)
+    if (bySurface !== 0) return bySurface
+    return a.name.localeCompare(b.name)
+  })
+}
+
+/**
+ * Default view groups by progressive-disclosure wire state (on-model vs parked).
+ * Surface / MCP filters keep surface buckets.
+ */
 function groupTools(
   tools: readonly SessionToolEntry[],
   filter: ToolFilter,
@@ -103,11 +126,45 @@ function groupTools(
   labelSurface: (surface: SessionToolSurface) => string,
   labelMcpServer: (server: string) => string,
   labelMcpOther: string,
+  labelOnModel: string,
+  labelParked: string,
 ): readonly ToolGroup[] {
   const filtered = tools.filter((tool) => {
     if (!matchesFilter(tool, filter)) return false
     return matchesQuery(tool, query)
   })
+
+  if (filter === 'all') {
+    const onModel: SessionToolEntry[] = []
+    const parked: SessionToolEntry[] = []
+    for (const tool of filtered) {
+      if (toolOnModel(tool)) onModel.push(tool)
+      else parked.push(tool)
+    }
+    const out: ToolGroup[] = []
+    if (onModel.length > 0) {
+      const sorted = sortToolsInGroup(onModel)
+      out.push({
+        key: 'wire:on-model',
+        surface: 'wire',
+        label: labelOnModel,
+        tools: sorted,
+        schemaChars: sorted.reduce((n, t) => n + schemaCharsOf(t), 0),
+      })
+    }
+    if (parked.length > 0) {
+      const sorted = sortToolsInGroup(parked)
+      out.push({
+        key: 'wire:parked',
+        surface: 'wire',
+        label: labelParked,
+        tools: sorted,
+        schemaChars: sorted.reduce((n, t) => n + schemaCharsOf(t), 0),
+      })
+    }
+    return out
+  }
+
   const byKey = new Map<string, {
     surface: SessionToolSurface
     label: string
@@ -126,22 +183,17 @@ function groupTools(
     bucket.tools.push(tool)
     byKey.set(key, bucket)
   }
-  const surfaceRank = (s: SessionToolSurface) => {
-    const i = SURFACE_ORDER.indexOf(s)
-    return i < 0 ? SURFACE_ORDER.length : i
-  }
   return [...byKey.entries()]
-    .map(([key, row]) => ({
-      key,
-      surface: row.surface,
-      label: row.label,
-      tools: row.tools.toSorted((a, b) => {
-        const aOn = toolOnModel(a)
-        const bOn = toolOnModel(b)
-        if (aOn !== bOn) return aOn ? -1 : 1
-        return a.name.localeCompare(b.name)
-      }),
-    }))
+    .map(([key, row]) => {
+      const sorted = sortToolsInGroup(row.tools)
+      return {
+        key,
+        surface: row.surface,
+        label: row.label,
+        tools: sorted,
+        schemaChars: sorted.reduce((n, t) => n + schemaCharsOf(t), 0),
+      }
+    })
     .toSorted((a, b) => {
       const bySurface = surfaceRank(a.surface) - surfaceRank(b.surface)
       if (bySurface !== 0) return bySurface
@@ -162,7 +214,9 @@ function ToolsCatalogSession({
   const [tick, setTick] = useState(0)
   const [query, setQuery] = useState(chrome0.query)
   const [filter, setFilter] = useState<ToolFilter>(chrome0.filter as ToolFilter)
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(chrome0.expanded))
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() =>
+    new Set(chrome0.expanded.length > 0 ? chrome0.expanded : ['wire:on-model']),
+  )
   const [openTool, setOpenTool] = useState<string | null>(chrome0.open)
   const [refreshing, setRefreshing] = useState(painted !== undefined && !painted.owned)
   const [state, setState] = useState<ViewState>(
@@ -220,6 +274,8 @@ function ToolsCatalogSession({
       (surface) => surfaceLabel(t, surface),
       (server) => t('toolsGroupMcpServer', { server }),
       t('toolsGroupMcpOther'),
+      t('toolsWireOnModel'),
+      t('toolsWireParked'),
     )
   }, [state, filter, query, t])
 
@@ -269,6 +325,24 @@ function ToolsCatalogSession({
       (tool) => tool.exposure === 'deferred' && toolOnModel(tool),
     ).length,
   }
+  const fallbackOnModelChars = state.value.tools
+    .filter((tool) => toolOnModel(tool))
+    .reduce((n, tool) => n + schemaCharsOf(tool), 0)
+  const fallbackParkedChars = state.value.tools
+    .filter((tool) => tool.exposure === 'deferred' && !toolOnModel(tool))
+    .reduce((n, tool) => n + schemaCharsOf(tool), 0)
+  const cost = state.value.contextCost ?? {
+    onModelChars: fallbackOnModelChars,
+    onModelTokens: Math.ceil(fallbackOnModelChars / 4),
+    deferredOffModelChars: fallbackParkedChars,
+    deferredOffModelTokens: Math.ceil(fallbackParkedChars / 4),
+    deferredNameIndexChars: 0,
+    listedChars: state.value.tools.reduce((n, tool) => n + schemaCharsOf(tool), 0),
+    onModelBySurface: {},
+  }
+  const onModelTokens = cost.onModelTokens ?? Math.ceil(cost.onModelChars / 4)
+  const parkedTokens = cost.deferredOffModelTokens
+    ?? Math.ceil(cost.deferredOffModelChars / 4)
   const onModelCount = disclosure.direct + disclosure.expanded
   const deferredPendingCount = Math.max(0, disclosure.deferred - disclosure.expanded)
 
@@ -297,14 +371,46 @@ function ToolsCatalogSession({
         <span className={css.workspacePath}>{state.value.cwd}</span>
       </p>
 
+      <ul className={css.costStrip} aria-label={t('toolsTab')}>
+        <li className={css.costCell} data-emphasis="live">
+          <p className={css.costLabel}>{t('toolsCostOnModel')}</p>
+          <p className={css.costValue}>
+            {t('toolsCostTok', { n: onModelTokens.toLocaleString() })}
+          </p>
+          <p className={css.costHint}>
+            {t('toolsCostOnModelHint', { chars: cost.onModelChars.toLocaleString() })}
+          </p>
+        </li>
+        <li className={css.costCell}>
+          <p className={css.costLabel}>{t('toolsCostParked')}</p>
+          <p className={css.costValue}>
+            {t('toolsCostParkedValue', { tok: parkedTokens.toLocaleString() })}
+          </p>
+          <p className={css.costHint}>
+            {t('toolsCostParkedHint', {
+              chars: cost.deferredOffModelChars.toLocaleString(),
+            })}
+          </p>
+        </li>
+        <li className={css.costCell}>
+          <p className={css.costLabel}>{t('toolsCostNameIndex')}</p>
+          <p className={css.costValue}>
+            {t('toolsCostChars', { n: cost.deferredNameIndexChars.toLocaleString() })}
+          </p>
+          <p className={css.costHint}>{t('toolsCostNameIndexHint')}</p>
+        </li>
+        <li className={css.costCell}>
+          <p className={css.costLabel}>{t('toolsCostExpanded')}</p>
+          <p className={css.costValue}>{disclosure.expanded.toLocaleString()}</p>
+          <p className={css.costHint}>{t('toolsCostExpandedHint')}</p>
+        </li>
+      </ul>
+
       <div className={css.toolbar}>
         <p className={css.meta}>
           {t('toolsCatalogMeta', {
             preset: state.value.agentPreset,
             count: String(state.value.tools.length),
-            direct: String(disclosure.direct),
-            deferred: String(disclosure.deferred),
-            expanded: String(disclosure.expanded),
           })}
         </p>
         <button
@@ -353,7 +459,12 @@ function ToolsCatalogSession({
         groups.map((group) => {
           const open = expanded.has(group.key)
           return (
-            <section key={group.key} className={css.group} data-surface={group.surface}>
+            <section
+              key={group.key}
+              className={css.group}
+              data-surface={group.surface}
+              data-wire={group.key === 'wire:parked' ? 'parked' : group.key === 'wire:on-model' ? 'on' : undefined}
+            >
               <button
                 type="button"
                 className={css.groupHeader}
@@ -361,13 +472,22 @@ function ToolsCatalogSession({
                 onClick={() => { toggleGroup(group.key) }}
               >
                 <span className={css.groupChevron} data-open={open ? 'true' : undefined} aria-hidden="true" />
-                <span className={css.groupTitle}>{group.label}</span>
+                <span className={css.groupTitleBlock}>
+                  <span className={css.groupTitle}>{group.label}</span>
+                  <span className={css.groupPath}>
+                    {group.key === 'wire:parked' || filter === 'deferred-pending'
+                      ? t('toolsSchemaParked', { chars: String(group.schemaChars) })
+                      : t('toolsSchemaChars', { chars: String(group.schemaChars) })}
+                  </span>
+                </span>
                 <span className={css.groupCount}>{group.tools.length}</span>
               </button>
               {open ? (
                 <ul className={css.list}>
                   {group.tools.map((tool) => {
                     const detailOpen = openTool === tool.name
+                    const onWire = toolOnModel(tool)
+                    const chars = schemaCharsOf(tool)
                     return (
                       <li
                         key={tool.name}
@@ -387,11 +507,16 @@ function ToolsCatalogSession({
                             <span className={css.badgeMuted}>{surfaceLabel(t, tool.surface)}</span>
                             {tool.exposure === 'deferred' ? (
                               <span className={css.badge}>
-                                {toolOnModel(tool)
+                                {onWire
                                   ? t('toolsExposureExpanded')
                                   : t('toolsExposureDeferred')}
                               </span>
                             ) : null}
+                            <span className={css.badgeMuted}>
+                              {onWire
+                                ? t('toolsSchemaChars', { chars: String(chars) })
+                                : t('toolsSchemaParked', { chars: String(chars) })}
+                            </span>
                           </div>
                           {tool.description && !detailOpen ? (
                             <p className={css.desc}>{tool.description}</p>

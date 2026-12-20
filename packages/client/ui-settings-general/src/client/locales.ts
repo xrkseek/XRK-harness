@@ -16,7 +16,7 @@ export const zh = {
     '需 better-sidebar。开则模型可 sidebar_open 推到侧栏。',
   'sidebarPush.terminals.title': '侧栏 agent 终端推送',
   'sidebarPush.terminals.description':
-    '需 better-sidebar。开则模型可 terminal_* 推到侧栏。',
+    '需 better-sidebar。开则模型可 sidebar_terminal_* 推到侧栏（与 badge terminal_open 分开）。',
   'sidebarPush.saveFailed': '未能写入侧栏 prefs.json',
   'connection.error': '连接异常',
   'connection.retry': '立即重连',
@@ -82,7 +82,7 @@ export const en = {
     'Needs better-sidebar. On → model may call sidebar_open into the sidebar.',
   'sidebarPush.terminals.title': 'Sidebar agent terminal push',
   'sidebarPush.terminals.description':
-    'Needs better-sidebar. On → model may call terminal_* into the sidebar.',
+    'Needs better-sidebar. On → model may call sidebar_terminal_* into the sidebar (separate from badge terminal_open).',
   'sidebarPush.saveFailed': 'Could not write sidebar prefs.json',
   'connection.error': 'Disconnected',
   'connection.retry': 'Reconnect now',
@@ -142,7 +142,8 @@ export const ja = {
   'sidebarPush.opens.title': 'サイドバー：エージェント起動のプッシュ',
   'sidebarPush.opens.description': 'better-sidebar が必要。オンで sidebar_open を側欄へ。',
   'sidebarPush.terminals.title': 'サイドバー：エージェント終了のプッシュ',
-  'sidebarPush.terminals.description': 'better-sidebar が必要。オンで terminal_* を側欄へ。',
+  'sidebarPush.terminals.description':
+    'better-sidebar が必要。オンで sidebar_terminal_* を側欄へ（badge terminal_open とは別）。',
   'sidebarPush.saveFailed': 'サイドバーの prefs.json を書き込めませんでした',
   'connection.error': '切断済み',
   'connection.retry': '今すぐ再接続',

@@ -118,7 +118,11 @@ export interface FaceRuntime {
   readonly localHostRoot?: string;
   /** SSH-backed `host.listDirectory` / `host.createDirectory` (remote POSIX). */
   readonly directoryBackend?: FaceDirectoryBackend;
-  /** Product inject dir override for tests; Host leaves unset → `{workspace}/.xrk`. Settings/creds use `resolveHarnessHome` (`~/.xrk`). */
+  /**
+   * Harness home override for tests (`resolveHarnessHome` / `XRK_HOME`).
+   * Host leaves unset. Not `{workspace}/.xrk` (that is
+   * `resolveWorkspaceOverlayDir`).
+   */
   readonly productDir?: string;
   readonly version: string;
   readonly defaultAgentPreset?: string;
@@ -274,6 +278,12 @@ export interface FaceRuntime {
     /** Desired names currently connecting (serial boot/reconcile progress). */
     connecting?: readonly string[];
   };
+  /**
+   * Epoch ms until which {@link ensureMcpLiveIfIdle} waits before spawning.
+   * Host sets this at listen so first paint is not stolen by N stdio children;
+   * explicit mutate/`syncMcpServers` bypasses this gate.
+   */
+  mcpBootQuietUntilMs?: number;
   /** Standing / remembered tool presenters (wire tools get). */
   readonly getTool?: (
     sessionId: string,

@@ -307,7 +307,7 @@
 | 字段 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Enable Agent Card + POST /a2a message/send (Face session inject). |
-| `sessionId` | string | `""` | Pin Face session id; empty → a2a-<contextId>. |
+| `sessionId` | string | `""` | Pin Face session id (all peers share); empty → `ws_a2a` / `a2a-<peer>-<contextId>`. |
 | `timeoutMs` | number | `0` | Wait for assistant body (ms); 0 = default 120000. |
 
 ## `auto-review`

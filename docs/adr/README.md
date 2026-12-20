@@ -15,6 +15,7 @@
 | [0009](./0009-session-format-v3-vs-sqlite-schema-v3.md) | Session Format V3 ≠ SQLite schema v3 | Accepted |
 | — | *0010 空缺（未曾存在，编号保留）* | — |
 | [0011](./0011-tool-output-spill.md) | 子代理答案封顶 —— 落盘不截杀 | Accepted |
+| [0012](./0012-channel-sandbox-workspaces.md) | 外包工作区（channel sandbox） | Accepted |
 
 产品入口：[docs/README.md](../README.md) · [status.md](../status.md)。
 
@@ -37,5 +38,6 @@
 | [0009](./0009-session-format-v3-vs-sqlite-schema-v3.md) | Session Format V3 ≠ SQLite schema v3 | Accepted |
 | — | *0010 vacant (never existed; number reserved)* | — |
 | [0011](./0011-tool-output-spill.md) | Child-answer bound — spill, don't kill | Accepted |
+| [0012](./0012-channel-sandbox-workspaces.md) | Channel sandbox workspaces | Accepted |
 
 Product entry: [docs/README.md](../README.md) · [status.md](../status.md).

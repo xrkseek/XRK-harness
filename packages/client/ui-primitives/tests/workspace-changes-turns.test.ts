@@ -8,7 +8,7 @@ import {
   stableWorkspaceChangesTurnsFromTimeline,
 } from '../src/workspace-changes-turns.ts'
 import { createSessionSnapshotCache } from '../src/stable-session-snapshot.ts'
-import { diffHunkFromWorkspaceFileDiff } from '../src/workspace-file-diff-hunk.ts'
+import { diffHunksFromWorkspaceFileDiff } from '../src/workspace-file-diff-hunk.ts'
 
 describe('createSessionSnapshotCache', () => {
   it('returns the shared empty value for an empty fingerprint', () => {
@@ -86,23 +86,25 @@ describe('workspace-changes-turns', () => {
   })
 })
 
-describe('diffHunkFromWorkspaceFileDiff', () => {
-  it('rebuilds DiffBlock texts from Face hunk lines', () => {
-    const hunk = diffHunkFromWorkspaceFileDiff({
+describe('diffHunksFromWorkspaceFileDiff', () => {
+  it('rebuilds one DiffBlock hunk per Face hunk', () => {
+    const hunks = diffHunksFromWorkspaceFileDiff({
       kind: 'text',
       path: 'a.ts',
       before: true,
       after: true,
-      hunks: [{ lines: [' context', '-old', '+new'] }],
+      hunks: [
+        { lines: [' context', '-old', '+new'] },
+        { lines: [' keep', '-second', '+SECOND'] },
+      ],
     })
-    expect(hunk).toEqual({
-      path: 'a.ts',
-      oldText: 'context\nold\n',
-      newText: 'context\nnew\n',
-    })
+    expect(hunks).toEqual([
+      { path: 'a.ts', oldText: 'context\nold\n', newText: 'context\nnew\n' },
+      { path: 'a.ts', oldText: 'keep\nsecond\n', newText: 'keep\nSECOND\n' },
+    ])
   })
 
-  it('returns null for non-text kinds', () => {
-    expect(diffHunkFromWorkspaceFileDiff({ kind: 'binary', path: 'a.bin' })).toBeNull()
+  it('returns an empty list for non-text kinds', () => {
+    expect(diffHunksFromWorkspaceFileDiff({ kind: 'binary', path: 'a.bin' })).toEqual([])
   })
 })

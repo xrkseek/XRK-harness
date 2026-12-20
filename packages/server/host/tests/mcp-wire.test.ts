@@ -364,7 +364,7 @@ describe("host mcp-wire", () => {
     expect(plugins).toEqual([]);
   });
 
-  it("reconcile reports serial connect progress", async () => {
+  it("reconcile reports connect progress (bounded parallel)", async () => {
     const plugins: RegisteredPlugin[] = [];
     const phases: string[] = [];
     const result = await reconcileMcpToolPlugins({
@@ -386,12 +386,13 @@ describe("host mcp-wire", () => {
         phases.push(`${phase}:${serverName}`);
       },
     });
-    expect(phases).toEqual([
-      "connecting:ok",
-      "failed:ok",
-      "connecting:nope",
-      "failed:nope",
-    ]);
+    // Parallel connect may interleave servers; each still gets connecting → terminal.
+    for (const name of ["ok", "nope"] as const) {
+      const connectingAt = phases.indexOf(`connecting:${name}`);
+      const failedAt = phases.indexOf(`failed:${name}`);
+      expect(connectingAt).toBeGreaterThanOrEqual(0);
+      expect(failedAt).toBeGreaterThan(connectingAt);
+    }
     expect(result.added).toEqual([]);
     expect(result.failures.map((f) => f.serverName).sort()).toEqual([
       "nope",
@@ -484,5 +485,17 @@ describe("host mcp-wire", () => {
     ];
     const filtered = filterPluginsForWorkspaceMcp(plugins, overlay);
     expect(filtered.map((p) => p.id).sort()).toEqual(["mcp:keep", "other"]);
+  });
+
+  it("pluginsWithoutMcpTools strips every Host mcp:* for channel isolation", async () => {
+    const { pluginsWithoutMcpTools } = await import("../src/mcp-wire.js");
+    const plugins: RegisteredPlugin[] = [
+      { id: "mcp:company", kind: "tools", tools: [] },
+      { id: "mcp-resources", kind: "tools", tools: [] },
+      { id: "example-tools", kind: "tools", tools: [] },
+    ];
+    expect(pluginsWithoutMcpTools(plugins).map((p) => p.id).sort()).toEqual([
+      "example-tools",
+    ]);
   });
 });

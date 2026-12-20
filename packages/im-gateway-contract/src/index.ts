@@ -100,6 +100,33 @@ export function isLoopbackRemoteAddress(
   );
 }
 
+function headerFirst(
+  value: string | string[] | undefined,
+): string | undefined {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Loopback peer that is **not** a reverse-proxy hop.
+ * Desktop share / local gateway terminate remote clients then dial Host on 127 —
+ * `remoteAddress` looks local; those hops must not unlock “same-machine only”
+ * privileges (e.g. sidebar absolute paths outside the workspace fence).
+ * Share header literal matches `DESKTOP_SHARE_PROXY_HEADER` in server-http /
+ * dsh-compat.
+ */
+export function isDirectLoopbackRemote(input: {
+  readonly remoteAddress: string | undefined;
+  readonly shareProxyHeader?: string | string[] | undefined;
+  readonly forwardedFor?: string | string[] | undefined;
+}): boolean {
+  if (!isLoopbackRemoteAddress(input.remoteAddress)) return false;
+  const share = headerFirst(input.shareProxyHeader)?.trim();
+  if (share === "1" || share === "true") return false;
+  if (headerFirst(input.forwardedFor)?.trim()) return false;
+  return true;
+}
+
 /** Constant-time string equality; length mismatch → false (no throw). */
 export function timingSafeTokenEqual(
   left: string | undefined,

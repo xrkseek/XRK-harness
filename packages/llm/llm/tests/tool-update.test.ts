@@ -66,6 +66,19 @@ describe("projectToolDeclarations", () => {
       rebuilt: true,
     });
   });
+
+  it("addition-only does not rebuild when the caller kept ghost slots", () => {
+    // stabilizeToolsForSeries retains removed names as frozen ghosts so
+    // priorNames ⊆ currentNames and the tools[] prefix stays byte-stable.
+    const projected = projectToolDeclarations({
+      tools: [fetchTool, search],
+      priorNames: ["fetch", "search"],
+      toolUpdate: "addition-only",
+    });
+    expect(projected.rebuilt).toBe(false);
+    expect(projected.activations).toEqual([]);
+    expect(projected.tools.map((t) => t.name)).toEqual(["fetch", "search"]);
+  });
 });
 
 describe("protocolSupportsToolUpdate", () => {

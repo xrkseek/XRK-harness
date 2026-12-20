@@ -91,6 +91,75 @@ describe("curated memory scopes", () => {
     expect(frozen).toContain("agent private note");
   });
 
+  it("excludeScopes drops company global / agent for channel desks", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "xrk-mem-channel-"));
+    temps.push(home);
+    const env = { XRK_HOME: home };
+    mkdirSync(path.join(home, "memories"), { recursive: true });
+    writeFileSync(
+      path.join(home, "memories", "MEMORY.md"),
+      "company secret preference",
+      "utf8",
+    );
+    const layered = createLayeredCuratedMemoryStore({
+      env,
+      sessionId: "ch-sess",
+      workspaceId: "ws_acp",
+      agentId: "should_not_open",
+      excludeScopes: ["global", "agent"],
+      defaultScope: "session",
+    });
+    expect(layered.layers.map((l) => l.scope).sort()).toEqual([
+      "session",
+      "workspace",
+    ]);
+    const frozen = layered.frozenSystemBlock();
+    expect(frozen).not.toContain("company secret preference");
+    expect(frozen).not.toMatch(/GLOBAL curated memory/);
+    expect(frozen).not.toMatch(/AGENT curated memory/);
+  });
+
+  it("memoryRoot parks channel workspace zone on the desk", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "xrk-mem-home-"));
+    const desk = mkdtempSync(path.join(tmpdir(), "xrk-mem-desk-"));
+    temps.push(home, desk);
+    const env = { XRK_HOME: home };
+    const memoryRoot = path.join(desk, ".xrk", "memories");
+    expect(
+      curatedMemoryDirFor("workspace", {
+        env,
+        workspaceId: "ws_acp",
+        memoryRoot,
+      }),
+    ).toBe(path.resolve(memoryRoot));
+    expect(
+      curatedMemoryDirFor("session", {
+        env,
+        sessionId: "ch-sess",
+        memoryRoot,
+      }),
+    ).toBe(path.join(path.resolve(memoryRoot), "sessions", "ch-sess"));
+    mkdirSync(path.join(home, "memories"), { recursive: true });
+    writeFileSync(
+      path.join(home, "memories", "MEMORY.md"),
+      "company secret",
+      "utf8",
+    );
+    mkdirSync(memoryRoot, { recursive: true });
+    writeFileSync(path.join(memoryRoot, "MEMORY.md"), "desk only", "utf8");
+    const layered = createLayeredCuratedMemoryStore({
+      env,
+      sessionId: "ch-sess",
+      workspaceId: "ws_acp",
+      memoryRoot,
+      excludeScopes: ["global", "agent"],
+      defaultScope: "workspace",
+    });
+    const frozen = layered.frozenSystemBlock();
+    expect(frozen).toContain("desk only");
+    expect(frozen).not.toContain("company secret");
+  });
+
   it("labels every zone with the configured seat title", () => {
     const home = mkdtempSync(path.join(tmpdir(), "xrk-mem-label-"));
     temps.push(home);

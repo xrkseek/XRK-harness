@@ -135,7 +135,8 @@
 .primary {
   border-color: transparent;
   background: var(--dsw-alias-button-info-fill);
-  color: #fff;
+  /* Dark ink on ochre — same seat as composer send. */
+  color: var(--dsw-static-sunflower-900);
 }
 
 .primary:hover:not(:disabled) {

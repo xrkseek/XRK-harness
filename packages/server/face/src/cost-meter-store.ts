@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -112,6 +113,7 @@ let configuredHome: string | undefined;
 /** Align ledger path with Face `productDir` (~/.xrk). */
 export function configureCostMeterHome(home?: string): void {
   configuredHome = home?.trim() || undefined;
+  ledgerMem = undefined;
 }
 
 function xrkHomeDir(): string {
@@ -125,6 +127,33 @@ function ledgerFile(): string {
     "cost-meter",
     "ledger.json",
   );
+}
+
+/** Process-local ledger so Status soft-poll does not re-parse JSON every tick. */
+let ledgerMem:
+  | { readonly path: string; readonly mtimeMs: number; readonly ledger: LedgerFile }
+  | undefined;
+
+/** Aggregate fold memo — same mtime ⇒ skip re-scanning day history. */
+let stateMem:
+  | { readonly path: string; readonly mtimeMs: number; readonly state: CostMeterState }
+  | undefined;
+
+/** Cheap revision for Status fingerprint (mtime; `0` when missing / unreadable). */
+export function costMeterLedgerRevision(): string {
+  try {
+    const file = ledgerFile();
+    if (!existsSync(file)) return "0";
+    return String(statSync(file).mtimeMs);
+  } catch {
+    return "0";
+  }
+}
+
+/** Drop the in-memory ledger (tests / home relocate). */
+export function clearCostMeterLedgerCache(): void {
+  ledgerMem = undefined;
+  stateMem = undefined;
 }
 
 /** Absolute path of the Host cost-meter ledger (doctor / integrators). */
@@ -434,7 +463,16 @@ export function loadLedger(): LedgerFile {
   const file = ledgerFile();
   try {
     if (!existsSync(file)) {
+      ledgerMem = undefined;
       return { config: defaultCostMeterConfig(), history: [] };
+    }
+    const mtimeMs = statSync(file).mtimeMs;
+    if (
+      ledgerMem
+      && ledgerMem.path === file
+      && ledgerMem.mtimeMs === mtimeMs
+    ) {
+      return ledgerMem.ledger;
     }
     const raw = JSON.parse(readFileSync(file, "utf8")) as LedgerFile;
     const ledger: LedgerFile = {
@@ -469,9 +507,14 @@ export function loadLedger(): LedgerFile {
       } catch {
         // Read path must not fail closed if the file is momentarily locked.
       }
+      return ledger;
     }
+    ledgerMem = { path: file, mtimeMs, ledger };
+    stateMem = undefined;
     return ledger;
   } catch {
+    ledgerMem = undefined;
+    stateMem = undefined;
     return { config: defaultCostMeterConfig(), history: [] };
   }
 }
@@ -480,6 +523,13 @@ export function saveLedger(ledger: LedgerFile): void {
   const file = ledgerFile();
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(ledger, null, 2)}\n`, "utf8");
+  try {
+    ledgerMem = { path: file, mtimeMs: statSync(file).mtimeMs, ledger };
+    stateMem = undefined;
+  } catch {
+    ledgerMem = undefined;
+    stateMem = undefined;
+  }
 }
 
 function mergeBucketMaps(
@@ -557,7 +607,22 @@ export function buildCostMeterState(ledger: LedgerFile): CostMeterState {
 }
 
 export function costMeterGetState(): CostMeterState {
-  return buildCostMeterState(loadLedger());
+  const file = ledgerFile();
+  const ledger = loadLedger();
+  const mtimeMs = ledgerMem?.path === file ? ledgerMem.mtimeMs : undefined;
+  if (
+    mtimeMs !== undefined
+    && stateMem
+    && stateMem.path === file
+    && stateMem.mtimeMs === mtimeMs
+  ) {
+    return stateMem.state;
+  }
+  const state = buildCostMeterState(ledger);
+  if (mtimeMs !== undefined) {
+    stateMem = { path: file, mtimeMs, state };
+  }
+  return state;
 }
 
 export function costMeterUpdateConfig(

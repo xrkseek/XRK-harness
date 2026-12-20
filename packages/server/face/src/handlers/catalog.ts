@@ -11,7 +11,7 @@ import {
 } from "../presets-catalog.js";
 import { DEFAULT_MAX_CONCURRENT_MODEL_SESSIONS } from "../model-session-cap.js";
 import { resolveDefaultAgentPreset } from "../settings-document.js";
-import { pinSessionAgentPreset } from "../session-agent-preset.js";
+import { pinSessionAgentPreset, effectiveSessionAgentPreset } from "../session-agent-preset.js";
 import { buildFaceModelCatalog, routeServed } from "../model-catalog.js";
 import {
   listDeclaredPiAiProviders,
@@ -28,7 +28,8 @@ import { sessionNotFoundMessage } from "../face-error-text.js";
 import { asRecord, type FaceHandler } from "./types.js";
 import { publishRemoteEvent } from "../remote-event.js";
 import { isAgentHomeWorkspace } from "../agent-home-boundary.js";
-import { IM_WORKSPACE_ID } from "../im-workspace.js";
+import { escalateOnlyRejectReason } from "../preset-escalate.js";
+import { isChannelWorkspaceId } from "../channel-workspace.js";
 import { XIANGYANG_WORKSPACE_ID } from "../xiangyang-workspace.js";
 
 export const agentPresetList: FaceHandler = async (runtime) => {
@@ -145,15 +146,24 @@ export const agentPresetSelect: FaceHandler = async (runtime, _rpcId, payload) =
     };
   }
   const wsId = runtime.workspaces.workspaceIdOf(sessionId);
-  if (wsId === XIANGYANG_WORKSPACE_ID || wsId === IM_WORKSPACE_ID) {
+  const wsKind = wsId ? runtime.workspaces.get(wsId)?.kind : undefined;
+  if (wsId === XIANGYANG_WORKSPACE_ID) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message: "Xiangyang sessions are locked to Qichuang (qichuang)",
+      },
+    };
+  }
+  // Outsource sandboxes (channel) lock their DeployManifest tool surface.
+  if (isChannelWorkspaceId(wsId, wsKind)) {
     return {
       ok: false,
       error: {
         code: "invalid-payload",
         message:
-          wsId === XIANGYANG_WORKSPACE_ID
-            ? "Xiangyang sessions are locked to Qichuang (qichuang)"
-            : "IM sessions are locked to the im tool surface",
+          "channel sandbox sessions use the DeployManifest tool surface — not coding desk badges",
       },
     };
   }
@@ -164,19 +174,31 @@ export const agentPresetSelect: FaceHandler = async (runtime, _rpcId, payload) =
       error: {
         code: "invalid-payload",
         message:
-          "agent-home sessions follow the roster basePreset — change it on Agent Team",
+          "agent-home sessions follow the roster basePreset — Agent presets belong to the coding manager desk only",
       },
     };
+  }
+  // Coding manager desk: escalate-only mid-session (PI→Shell→…); no downgrade.
+  const current = effectiveSessionAgentPreset(runtime, sessionId);
+  const next = canonicalAgentPresetId(agentPreset);
+  if (current !== next) {
+    const reject = escalateOnlyRejectReason(current, next);
+    if (reject) {
+      return {
+        ok: false,
+        error: { code: "invalid-payload", message: reject },
+      };
+    }
   }
   pinSessionAgentPreset(runtime, sessionId, agentPreset);
   await runtime.invalidateAgent?.(sessionId);
   publishRemoteEvent(runtime.bus, "agent-preset/selected", [
     sessionId,
-    canonicalAgentPresetId(agentPreset),
+    next,
   ]);
   return {
     ok: true,
-    value: { sessionId, agentPreset: canonicalAgentPresetId(agentPreset) },
+    value: { sessionId, agentPreset: next },
   };
 };
 

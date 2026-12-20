@@ -29,11 +29,13 @@ export interface PluginCardMasterSwitch {
 /** Card chrome shared by every plugin section. */
 export interface PluginCardProps {
   /** Locale reader for this section's copy. */
-  t: (key: PluginsSettingsLocaleKey) => string
+  t: (key: PluginsSettingsLocaleKey, params?: Record<string, string>) => string
   /** Locale key of the plugin's name. */
   titleKey: PluginsSettingsLocaleKey
   /** Locale key of the line describing what this plugin's settings govern. */
   descriptionKey: PluginsSettingsLocaleKey
+  /** Optional interpolate params for {@link descriptionKey} (e.g. live seat titles). */
+  descriptionParams?: Record<string, string>
   /** The card's form state: availability, writability, and what a save would do. */
   state: CardShell
   /** Write every staged edit. Omitted by a read-only card. */
@@ -132,7 +134,9 @@ export function PluginCard(props: PluginCardProps) {
             ? <span className={css.badgeMuted}>{props.t('readOnly')}</span>
             : null}
         </span>
-        <span className={css.description}>{props.t(props.descriptionKey)}</span>
+        <span className={css.description}>
+          {props.t(props.descriptionKey, props.descriptionParams)}
+        </span>
       </span>
       {state.dirty ? <span className={css.pending}>{props.t('unsaved')}</span> : null}
       {switchOnly
@@ -214,27 +218,33 @@ export function PluginCard(props: PluginCardProps) {
             <div className={css.fields}>{props.children}</div>
             {infoOnly || documentLocked
               ? null
-              : (
-                <div className={css.footer}>
-                  {state.failed ? <p className={css.failed} role="status">{props.t('saveFailed')}</p> : null}
-                  <button
-                    type="button"
-                    className={css.discard}
-                    disabled={!state.dirty || state.saving}
-                    onClick={() => { props.onDiscard?.() }}
-                  >
-                    {props.t('discard')}
-                  </button>
-                  <button
-                    type="button"
-                    className={css.save}
-                    disabled={blocked}
-                    onClick={() => { props.onSave?.() }}
-                  >
-                    {props.t(state.saving ? 'saving' : 'save')}
-                  </button>
-                </div>
-              )}
+              // Idle expand: no dead Save/Discard. Show only when there is
+              // something to commit, discard, or a failed/in-flight write.
+              : (state.dirty || state.failed || state.saving)
+                ? (
+                  <div className={css.footer} data-plugin-card-footer="">
+                    {state.failed
+                      ? <p className={css.failed} role="status">{props.t('saveFailed')}</p>
+                      : <span className={css.footerSpacer} aria-hidden="true" />}
+                    <button
+                      type="button"
+                      className={css.discard}
+                      disabled={!state.dirty || state.saving}
+                      onClick={() => { props.onDiscard?.() }}
+                    >
+                      {props.t('discard')}
+                    </button>
+                    <button
+                      type="button"
+                      className={css.save}
+                      disabled={blocked}
+                      onClick={() => { props.onSave?.() }}
+                    >
+                      {props.t(state.saving ? 'saving' : 'save')}
+                    </button>
+                  </div>
+                )
+                : null}
           </div>
         )
         : null}

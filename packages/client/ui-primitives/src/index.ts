@@ -42,6 +42,8 @@ export { subagentActivityDot } from './subagent-activity-dot.ts'
 export type { SubagentOutcomeKind } from './subagent-activity-dot.ts'
 export { DisclosureRow } from './DisclosureRow.tsx'
 export type { DisclosureRowProps } from './DisclosureRow.tsx'
+export { DisclosureSection } from './DisclosureSection.tsx'
+export type { DisclosureSectionProps } from './DisclosureSection.tsx'
 export {
   beginExpandPreserve,
   cancelExpandPreserve,
@@ -87,6 +89,10 @@ export {
   resolveContextMenuPlacement,
 } from './contextMenuPlacement.ts'
 export type { ContextMenuPlacement } from './contextMenuPlacement.ts'
+export {
+  isSelectionScrollGestureActive,
+  setSelectionScrollGestureActive,
+} from './selection-scroll-latch.ts'
 export {
   SELECTION_TRANSLATE_AUTO_CHAIN,
   SELECTION_TRANSLATE_PROVIDERS,
@@ -137,13 +143,17 @@ export { writeClipboard } from './clipboard.ts'
 export { abbreviateHomePath } from './path.ts'
 export { JsonTree } from './JsonTree.tsx'
 export type { JsonTreeProps, JsonTreeLabels } from './JsonTree.tsx'
-export { TerminalBlock, DEFAULT_TERMINAL_MAX_LINES } from './TerminalBlock.tsx'
+export {
+  TerminalBlock,
+  DEFAULT_TERMINAL_MAX_LINES,
+  DEFAULT_TERMINAL_COMMAND_MAX_LINES,
+} from './TerminalBlock.tsx'
 export type { TerminalBlockProps, TerminalBlockLabels } from './TerminalBlock.tsx'
 export { ReadBlock, DEFAULT_READ_MAX_LINES } from './ReadBlock.tsx'
 export type { ReadBlockProps, ReadBlockLine } from './ReadBlock.tsx'
 export { DiffBlock, DEFAULT_DIFF_MAX_LINES } from './DiffBlock.tsx'
 export type { DiffBlockProps, DiffHunk, DiffLayout } from './DiffBlock.tsx'
-export { diffHunkFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
+export { diffHunksFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
 export type { CoarseWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
 export {
   EMPTY_WORKSPACE_CHANGES_TURNS,

@@ -17,6 +17,7 @@ import path from "node:path";
 import type { FaceRuntime } from "./context.js";
 import {
   GLOBAL_ROSTER_ID,
+  MANAGER_MEMBER_ID,
   MEMBER_PLAYBOOK_MAX,
   isCatalogSeedMemberId,
   memberPackDir,
@@ -29,6 +30,7 @@ import {
 } from "./agent-member-pack.js";
 import { isAgentTeamSpawnRole } from "./agent-team-roles.js";
 import { resolveHarnessHome } from "./settings-document.js";
+import { sessionSeatMemberId } from "./agent-home-boundary.js";
 
 /** Local path helper — avoid importing agent-home (cycle with roster tools). */
 function agentHomeDir(memberId: string, productHome: string): string {
@@ -350,18 +352,37 @@ export function adoptLiveMemberIdentityPlaybook(
 }
 
 /**
+ * Only the member's own seat may mirror a disk edit back into the roster:
+ * the identity bind, a delegated member link, its agent-home workspace, or
+ * the project manager seat. Any other writable session is refused — writing
+ * another 干员's AGENTS.md must not hijack its roster identity.
+ */
+function sessionMaySyncMemberPlaybook(
+  runtime: FaceRuntime,
+  sessionId: string | undefined,
+  memberId: string,
+): boolean {
+  const id = sessionId?.trim();
+  if (!id) return false;
+  const seat = sessionSeatMemberId(runtime, id);
+  return seat === memberId || seat === MANAGER_MEMBER_ID;
+}
+
+/**
  * After a successful write tool: if the path is a 干员 home AGENTS.md,
  * fan-out into roster (+ pack).
  */
 export function syncIdentityPlaybookAfterAgentsMdWrite(
   runtime: FaceRuntime,
   absPath: string,
+  sessionId?: string,
 ): boolean {
   const memberId = memberIdFromAgentHomeAgentsMdPath(
     absPath,
     productHomeOf(runtime),
   );
   if (!memberId) return false;
+  if (!sessionMaySyncMemberPlaybook(runtime, sessionId, memberId)) return false;
   const homeAbs = agentHomeDir(memberId, productHomeOf(runtime));
   if (isCatalogSeedMemberId(memberId)) {
     // Restore locked catalog text — do not accept AGENTS.md as a new SoT.
@@ -404,12 +425,14 @@ export function memberIdFromPackPlaybookPath(
 export function syncIdentityPlaybookAfterPackWrite(
   runtime: FaceRuntime,
   absPath: string,
+  sessionId?: string,
 ): boolean {
   const memberId = memberIdFromPackPlaybookPath(
     absPath,
     productHomeOf(runtime),
   );
   if (!memberId || isCatalogSeedMemberId(memberId)) return false;
+  if (!sessionMaySyncMemberPlaybook(runtime, sessionId, memberId)) return false;
   const listed = listedOf(runtime, memberId);
   if (!listed || listed.kind !== "advanced") return false;
   const rosterWs =
@@ -487,8 +510,8 @@ export function syncIdentityPlaybooksFromWriteTool(
     const abs = path.isAbsolute(rel)
       ? path.resolve(rel)
       : path.resolve(cwd, rel);
-    if (syncIdentityPlaybookAfterAgentsMdWrite(runtime, abs)) n += 1;
-    else if (syncIdentityPlaybookAfterPackWrite(runtime, abs)) n += 1;
+    if (syncIdentityPlaybookAfterAgentsMdWrite(runtime, abs, sessionId)) n += 1;
+    else if (syncIdentityPlaybookAfterPackWrite(runtime, abs, sessionId)) n += 1;
   }
   return n;
 }
@@ -538,8 +561,8 @@ export function syncIdentityPlaybooksFromShellTool(
     const abs = path.isAbsolute(rel)
       ? path.resolve(rel)
       : path.resolve(cwd, rel);
-    if (syncIdentityPlaybookAfterAgentsMdWrite(runtime, abs)) n += 1;
-    else if (syncIdentityPlaybookAfterPackWrite(runtime, abs)) n += 1;
+    if (syncIdentityPlaybookAfterAgentsMdWrite(runtime, abs, sessionId)) n += 1;
+    else if (syncIdentityPlaybookAfterPackWrite(runtime, abs, sessionId)) n += 1;
   }
   const memberId = runtime.sessionIdentities.get(sessionId)?.memberId?.trim();
   if (memberId && !isCatalogSeedMemberId(memberId)) {

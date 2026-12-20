@@ -46,6 +46,7 @@
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: var(--dsw-font-xs-13);
+  user-select: none;
 }
 
 .body {
@@ -64,9 +65,10 @@
 }
 
 /* The 1-based line number ahead of a grep match line, dimmed so the match text
-   stays the salient content. */
+   stays the salient content. Chrome — omit from drag-select copies. */
 .lineNumber {
   color: var(--dsw-alias-label-tertiary);
+  user-select: none;
 }
 
 /* A file group's header: a bold path label plus its match count, the whole row

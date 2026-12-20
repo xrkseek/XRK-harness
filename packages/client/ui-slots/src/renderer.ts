@@ -140,6 +140,14 @@ export interface SlotRendererHost {
    */
   reportEntryError(key: string, entry: StoredEntry, error: unknown, info: { abdicate: boolean }): void
   /**
+   * Undo an abdicating crash so Retry can remount the entry. No-op when the
+   * entry was never abdicated. Bumps the slot version so outlets re-project.
+   * @param key - slot key the entry rendered under.
+   * @param entry - the previously abdicated entry.
+   * @returns true when the entry was revived.
+   */
+  reviveEntry(key: string, entry: StoredEntry): boolean
+  /**
    * Declared runtime spec from the declarations ledger.
    * @param key - slot key.
    * @returns the spec, or undefined while the key is undeclared (outlets render empty).

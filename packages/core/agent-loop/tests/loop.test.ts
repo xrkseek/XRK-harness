@@ -479,8 +479,11 @@ describe("runTurn", () => {
       "user", // standing plan (trailing)
     ]);
     expect(msgs.at(-1)!.content).toContain("[in_progress] ship");
-    expect(msgs.at(-1)!.content).toContain("latest user wins");
+    expect(msgs.at(-1)!.content).toContain(
+      "Standing plan (re-projected while open items remain",
+    );
   });
+
 
   it("stands the plan down once every item is settled", () => {
     const only = (status: string) =>

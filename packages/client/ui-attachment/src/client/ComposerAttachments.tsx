@@ -112,17 +112,31 @@ export function ComposerAttachments({
       }
       if (partitioned.files.length > 0) onAddImages(partitioned.files)
     }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') reset()
+    }
+    const onBlurOrHide = (): void => {
+      // OS file drag cancelled by Alt-Tab / minimize often skips dragend —
+      // leave the DropOverlay up and the composer looks broken.
+      reset()
+    }
     document.addEventListener('dragenter', onDragEnter)
     document.addEventListener('dragover', onDragOver)
     document.addEventListener('dragleave', onDragLeave)
     document.addEventListener('drop', onDrop)
     window.addEventListener('dragend', reset)
+    window.addEventListener('blur', onBlurOrHide)
+    document.addEventListener('visibilitychange', onBlurOrHide)
+    document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('dragenter', onDragEnter)
       document.removeEventListener('dragover', onDragOver)
       document.removeEventListener('dragleave', onDragLeave)
       document.removeEventListener('drop', onDrop)
       window.removeEventListener('dragend', reset)
+      window.removeEventListener('blur', onBlurOrHide)
+      document.removeEventListener('visibilitychange', onBlurOrHide)
+      document.removeEventListener('keydown', onKeyDown)
     }
   }, [canAcceptDrop, onAddDirectories, onAddImages])
 

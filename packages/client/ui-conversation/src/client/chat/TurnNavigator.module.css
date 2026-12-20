@@ -190,12 +190,6 @@
 .markActive:focus-visible::before {
   width: 22px;
 }
-
-.mark:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-
 /* Hover basket only: the preview card sits left of the ticks, vertically
    centred on the same mark. The persistent turn badge lives on the other side
    (`.turnBadge`) so the two never fight for the same strip. */

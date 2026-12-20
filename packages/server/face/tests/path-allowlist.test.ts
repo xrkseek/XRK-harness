@@ -63,6 +63,14 @@ describe("SessionPathAllowlist", () => {
       ),
     ).toBe(true);
   });
+
+  it("refuses filesystem / drive roots so grants cannot unlock a whole volume", () => {
+    const al = new SessionPathAllowlist();
+    const root = path.parse(tmpdir()).root;
+    al.addPermanent("s1", root, { persist: false });
+    al.addOnce("s1", root);
+    expect(al.list("s1")).toEqual([]);
+  });
 });
 
 describe("path-overreach approval", () => {

@@ -16,6 +16,7 @@ xrk-inject: false
 
 1. **先读** skill `xrk-dev-surfaces` 选面，再跳叶技能；禁止对话里逐步试 Flutter / subst / publish。
 2. 长打包 / 发版 / APK：**前台可见**终端；禁止静默后台假装完成。
-3. 手测隔离：`XRK_HOME=.xrk-smoke` · Desktop `development/home` · 手机 `C:\xrk-mobile`；**禁**污染日用 `~/.xrk`。
+3. 手测隔离：Host 只复用 `%USERPROFILE%\.xrk-smoke` · Desktop `development/home` · 手机 `C:\xrk-mobile`；**禁**污染日用 `~/.xrk`；**禁** `%TEMP%\xrk-smoke-*` 并行槽。
 4. 手机产品路径：**arm64** + 完整 `runtime/out/arm64-v8a`；缺 rootfs 禁止打 APK。**禁止 MuMu / 模拟器手测**（无 arm proot）。
 5. `release` / `package:desktop` / 手机 `build-apk` **禁止并行**（`xrk-release-flow`）。
+6. 冒烟收尾：停 Host · 必要时重建 `.xrk-smoke` · `pnpm clean:test-temp`。

@@ -6,8 +6,9 @@
   padding: 10px 12px 12px;
   border-radius: var(--dsw-radius-lg, 10px);
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  /* Overview rail sits on bg-base — wash, not opaque layer-2 pierce. */
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  box-shadow: none;
   /* Sidebar density: keep sheet copy at 10–12px (match presence rail). */
   font-size: 12px;
   line-height: 1.35;
@@ -65,7 +66,7 @@
   height: 28px;
   border: 0;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-3));
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 15px;
   line-height: 1;
@@ -115,7 +116,7 @@
   padding: 5px 7px;
   border-radius: 8px;
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
+  background: transparent;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   text-align: left;
@@ -130,9 +131,9 @@
 }
 
 .moodSelected {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-bg-module-platform);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 10%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
 }
 
 .moodId {
@@ -162,14 +163,14 @@
   padding: 0 9px;
   border-radius: 8px;
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
 }
 
 .tipInput:focus {
-  outline: 2px solid var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary));
+  outline: 2px solid var(--dsw-alias-accent-primary);
   outline-offset: 1px;
   border-color: transparent;
 }
@@ -179,8 +180,8 @@
   height: 30px;
   padding: 0 9px;
   border-radius: 8px;
-  border: 0;
-  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, var(--dsw-alias-bg-layer-3));
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 11px;
@@ -199,7 +200,7 @@
   padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
+  background: transparent;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   font: inherit;
@@ -214,8 +215,8 @@
 }
 
 .presetSelected {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, var(--dsw-alias-border-l2));
-  background: var(--dsw-alias-bg-module-platform);
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 10%, transparent);
 }
 
 .hint {
@@ -245,7 +246,7 @@
 }
 
 .savedFlash {
-  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-label-primary));
+  color: var(--dsw-alias-accent-primary, var(--dsw-alias-label-primary));
   font-weight: 650;
 }
 
@@ -261,8 +262,8 @@
   min-width: 72px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 0;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 22%, var(--dsw-alias-bg-layer-1));
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 14%, transparent);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
@@ -282,7 +283,7 @@
 }
 
 .saveBtn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, var(--dsw-alias-bg-layer-1));
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
 }
 
 .saveBtn:active:not(:disabled) {
@@ -292,9 +293,4 @@
 .saveBtn:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.saveBtn:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary));
-  outline-offset: 1px;
 }

@@ -32,7 +32,8 @@
 | Harness connector | `harness-connector` | `/api/harness/connector/*` 同 public ingress 闸门（可触发 `onJobAccepted` 开 session） |
 | Sidebar browser.probe | `sidebar-browser` | 仅探 embed 头；拒凭据 URL；字面量 + DNS 再解析拦私网/回环（防 SSRF） |
 | Sidebar 路径 / 打开 | `sidebar-adapter` | `fs.write` / `/sidebar/upload` 绝对路径须落在 session cwd；仓外绝对读仅 TCP loopback；`open.external` url 仅 http(s) |
-| Mobile gate Host | `mobile-gate-kit` | 非回环 TCP 时不信伪造 `Host: 127.0.0.1`（升为需 PIN / 关闭） |
+| Mobile gate Host | `mobile-gate-kit`（经可选 `@xrkseek/dsh-compat`） | 非回环 TCP 时不信伪造 `Host: 127.0.0.1`（升为需 PIN / 关闭） |
+| Desktop 无兼容器 | Host `desktop-access-fallback` | Desktop 表面未装 dsh-compat 时 **fail-closed**：仅 loopback / Electron shell mark / own LAN bind；远程 403，直至 `plugin add @xrkseek/dsh-compat` 后 rewire PIN 面 |
 | IM vendor WS | `im-vendor-ws-client` | `XRK_IM_GATEWAY_WS_URL` / 自 `XRK_IM_GATEWAY_URL` 推导；`XRK_IM_GATEWAY_TOKEN` 鉴权；勿暴露到浏览器 |
 | Memory embed sidecar | `memory-embeddings` | `XRK_MEMORY_EMBED_URL` / Settings → Plugins → 高级 `memory-embed`；token 勿入库（Credentials）；未接时走 embedded `~/.xrk/memory-embeddings` |
 | GenUI npm allowlist | `genui-npm-bridge` | `XRK_GENUI_NPM_ALLOWLIST` 仅允许列出的包名；resolve 在 Host 侧，勿把 token 放进 schema |
@@ -110,7 +111,8 @@ Lists only controls **already implemented in this repository**; unfinished items
 | Harness connector | `harness-connector` | `/api/harness/connector/*` same public-ingress gate (can trigger `onJobAccepted` sessions) |
 | Sidebar browser.probe | `sidebar-browser` | Embed headers only; rejects credentialed URLs; literal + DNS re-resolve blocks private/loopback (SSRF) |
 | Sidebar paths / open | `sidebar-adapter` | Absolute `fs.write` / `/sidebar/upload` must stay under session cwd; off-workspace absolute reads only for TCP loopback; `open.external` url is http(s) only |
-| Mobile gate Host | `mobile-gate-kit` | Non-loopback TCP peers do not get a free pass from spoofed `Host: 127.0.0.1` |
+| Mobile gate Host | `mobile-gate-kit` (via optional `@xrkseek/dsh-compat`) | Non-loopback TCP peers do not get a free pass from spoofed `Host: 127.0.0.1` (PIN / closed) |
+| Desktop without compat | Host `desktop-access-fallback` | Desktop surface without dsh-compat is **fail-closed**: loopback / Electron shell mark / own LAN bind only; remote 403 until `plugin add @xrkseek/dsh-compat` rewires the PIN plane |
 | IM vendor WS | `im-vendor-ws-client` | `XRK_IM_GATEWAY_WS_URL` / inferred from `XRK_IM_GATEWAY_URL`; `XRK_IM_GATEWAY_TOKEN` auth; do not expose to browser |
 | Memory embed sidecar | `memory-embeddings` | `XRK_MEMORY_EMBED_URL` / Settings → Plugins → Advanced `memory-embed`; do not commit tokens (Credentials); falls back to embedded `~/.xrk/memory-embeddings` |
 | GenUI npm allowlist | `genui-npm-bridge` | `XRK_GENUI_NPM_ALLOWLIST` limits package names; resolve runs on Host; do not put tokens in schema |

@@ -52,10 +52,16 @@ export interface SkillSourceOptions {
    */
   readonly preferredSkillDirs?: readonly string[];
   /**
-   * Also scan `~/.codex|claude|agents|cursor|xrk/skills` when using workspaceRoot.
-   * Default true. Tests that assert exact lists should pass false.
+   * Product `{XRK_HOME}/skills` when using workspaceRoot. Default true.
+   * Hermetic tests: pass false (also skips industry homes unless
+   * {@link includeUserHomeSkills} is set explicitly).
    */
   readonly includeUserHome?: boolean;
+  /**
+   * Industry `~/.agents/skills` … Prefer {@link listStandingCatalogSkills}.
+   * When unset, follows {@link includeUserHome} for the legacy scan path.
+   */
+  readonly includeUserHomeSkills?: boolean;
   readonly homeDir?: string;
 }
 
@@ -364,20 +370,25 @@ export async function listSkills(
 
 export async function listSkillsFromWorkspace(
   workspaceRoot: string,
-  options?: { readonly includeUserHome?: boolean },
+  options?: {
+    readonly includeUserHome?: boolean
+    readonly includeUserHomeSkills?: boolean
+  },
 ): Promise<readonly SkillSummary[]> {
   return listSkills({
     workspaceRoot,
     ...(options?.includeUserHome !== undefined
       ? { includeUserHome: options.includeUserHome }
       : {}),
+    ...(options?.includeUserHomeSkills !== undefined
+      ? { includeUserHomeSkills: options.includeUserHomeSkills }
+      : {}),
   });
 }
 
 /**
  * Skills visible in the standing catalog / `skill` tool / Face `skill.list`.
- * Prefer this over {@link listSkillsFromWorkspace}, which still scans every
- * `USER_HOME_SKILL_REL_DIRS` vendor when `includeUserHome` is on.
+ * Prefer this over {@link listSkillsFromWorkspace} (legacy workspaceRoot scan).
  */
 export async function listStandingCatalogSkills(
   options: StandingCatalogSkillDirOptions,

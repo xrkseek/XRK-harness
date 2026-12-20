@@ -31,14 +31,8 @@
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
   text-wrap: balance;
-  /* Programmatic focus must not paint a "selected text" box on mobile. */
+  /* focus-exempt: heading is programmatically focused; not a Tab stop. */
   outline: none;
-}
-
-.title:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 3px;
-  border-radius: 4px;
 }
 
 .body {

@@ -24,17 +24,24 @@ const ADD_WORKSPACE = '::add-workspace'
 /** Last non-empty workspace list, so a pending baseline does not blank the menu. */
 let lastWorkspaceItems: readonly WorkspaceView[] = []
 
-/** agent-home rows live in the 干员 pane; everything else is a project tree. */
+/** agent-home rows live in the 干员 pane; channel = 驻外沙盒; else project tree. */
 function isAgentHome(workspace: WorkspaceView): boolean {
   return workspace.kind === 'agent-home'
+}
+
+function isChannel(workspace: WorkspaceView): boolean {
+  return workspace.kind === 'channel'
 }
 
 /** Filter the Host list to one sidebar pane's currency. */
 function filterWorkspaceList(
   items: readonly WorkspaceView[],
-  kind: 'project' | 'agent-home',
+  kind: 'project' | 'agent-home' | 'channel',
 ): readonly WorkspaceView[] {
-  return items.filter((row) => (kind === 'agent-home' ? isAgentHome(row) : !isAgentHome(row)))
+  if (kind === 'agent-home') return items.filter(isAgentHome)
+  if (kind === 'channel') return items.filter(isChannel)
+  // Coding / 向阳 only — channel sandboxes are a separate upper-pane group.
+  return items.filter((row) => !isAgentHome(row) && !isChannel(row))
 }
 
 /** Test-only: drop the last-good workspace list paint. */
@@ -69,10 +76,10 @@ export interface WorkspacePickFlowProps {
   /** Currently active workspace (trailing check in the picker list). */
   selectedId?: WorkspaceId | undefined
   /**
-   * Which pane's rows to list. `project` hides agent-home; `agent-home` hides
-   * project trees. `auto` follows the selected row's kind (default project).
+   * Which pane's rows to list. `project` hides agent-home/channel; `agent-home`
+   * / `channel` list that kind only. `auto` follows the selected row's kind.
    */
-  listKind?: 'project' | 'agent-home' | 'auto'
+  listKind?: 'project' | 'agent-home' | 'channel' | 'auto'
   /** Live Settings seat title for `{agent}` in add-row copy (default 干员). */
   seatAgent?: string
   /**
@@ -134,10 +141,14 @@ export function WorkspacePickFlow({
     if (flowOpen && !flowAvailable) setFlowOpen(false)
   }, [flowOpen, flowAvailable])
 
-  const resolvedKind = useMemo((): 'project' | 'agent-home' => {
-    if (listKind === 'project' || listKind === 'agent-home') return listKind
+  const resolvedKind = useMemo((): 'project' | 'agent-home' | 'channel' => {
+    if (listKind === 'project' || listKind === 'agent-home' || listKind === 'channel') {
+      return listKind
+    }
     const selected = workspaces.find((row) => row.workspaceId === selectedId)
-    return selected !== undefined && isAgentHome(selected) ? 'agent-home' : 'project'
+    if (selected !== undefined && isAgentHome(selected)) return 'agent-home'
+    if (selected !== undefined && isChannel(selected)) return 'channel'
+    return 'project'
   }, [listKind, selectedId, workspaces])
 
   const requestAddAgentHome = useCallback((): boolean => {

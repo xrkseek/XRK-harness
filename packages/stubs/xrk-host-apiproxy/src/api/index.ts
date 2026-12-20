@@ -53,7 +53,7 @@ export type {
   ModelReasoningEffort, ModelSelection, PromptContentPart, QueueAction, SessionModels,
   SessionEventWindowRow, SessionEventWindowValue,
   SessionListMetadata, SessionProjectionsBlock, SessionSearchItem, SessionsApi, SessionSummary,
-  SessionToolEntry, SessionToolsValue, SessionToolsDisclosure, SessionToolSurface,
+  SessionToolEntry, SessionToolsValue, SessionToolsDisclosure, SessionToolsContextCost, SessionToolSurface, SessionToolAssignLocale,
   TurnOutlineEntry, WorkspaceChangesProjected,
 } from './sessions.ts'
 export type { DirectoryEntry, DirectoryListing, DirectoryPlace, HostApi } from './host.ts'
@@ -65,7 +65,7 @@ export type { JobView, JobsApi, JobKillOutcome, JobBackgroundReceipt } from './j
 export type { WorkspaceApi, WorkspaceId, WorkspaceView } from './workspace.ts'
 export type {
   SkillsApi, SkillEntry, SkillListSource, SkillListLayer, SkillListVendor,
-  SkillListValue, SkillListWorkspace, InjectDocumentEntry, InjectDocumentLayer,
+  SkillListValue, SkillListWorkspace, SkillListContextCost, InjectDocumentEntry, InjectDocumentLayer,
   InjectDocumentKind, SkillReadValue, SkillReadSkillValue, SkillReadDocumentValue,
 } from './skills.ts'
 export type { AgentPresetsApi, AgentPresetEntry } from './agent-presets.ts'

@@ -2,12 +2,19 @@
 // chain, AND the composer bar (session-maybe slot) stay mounted across
 // no-session/session transitions — the bar renders inert via owner props.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
-import type { WorkspaceId } from '@xrkseek/client-runtime/client'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+  type WorkspaceId,
+} from '@xrkseek/client-runtime/client'
 import type { ConversationSlotProps, InputZone } from '../contract/slots.ts'
+
+const FALLBACK_OUTSOURCE = '外包'
 import { conversationShellEqual } from './conversation-shell.ts'
 import { HeroGlow, HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import { HeroSnow } from './hero-snow.tsx'
 import css from './ConversationRoot.module.css'
 
 /** Full props composed from the slot contract. */
@@ -227,6 +234,12 @@ export function ConversationRoot({
   const [pickerOpen, setPickerOpen] = useState(false)
   const [pendingWorkspaceId, setPendingWorkspaceId] = useState<WorkspaceId | undefined>()
   const pickerAnchor = useRef<HTMLButtonElement>(null)
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const outsourceWord = seatTitles?.outsource?.trim() || FALLBACK_OUTSOURCE
 
   // Publishes the two live measurements floating View chrome reads off the
   // scroll body: the seat's height as --dsh-composer-height, so controls clear
@@ -382,13 +395,35 @@ export function ConversationRoot({
         ?? (workspaces.phase === 'ready' || cwd === undefined || cwd === ''
           ? undefined
           : workspaceLabel(cwd)))
+  const channelRow = (pendingWorkspace ?? sessionWorkspace)?.channel
+  const channelHintKey = channelRow?.hintKey
+    ?? (chipWorkspaceId === 'ws_a2a' ? 'a2a'
+      : chipWorkspaceId === 'ws_acp' ? 'acp'
+        : chipWorkspaceId === 'ws_opencode_compat' ? 'lightTools'
+          : chipWorkspaceId === 'ws_im' ? 'im'
+            : undefined)
+  const channelSeedLabel = channelHintKey === 'a2a' ? t('channel.seed.a2a')
+    : channelHintKey === 'acp' ? t('channel.seed.acp')
+      : channelHintKey === 'lightTools' ? t('channel.seed.lightTools')
+        : channelHintKey === 'im' ? t('channel.seed.im')
+          : undefined
+  // Channel desk: prefer the real workspace title (user-renamed / minted name).
+  // Fall back to the seed label only when the row has no title yet.
   const chipTitle = chipWorkspaceId === 'ws_default'
     ? t('workspace.xiangyang')
-    : rawChipTitle
+    : (rawChipTitle ?? channelSeedLabel)
 
   const heroOrch =
     (pendingWorkspace?.workspaceId ?? sessionWorkspace?.workspaceId) === 'ws_default'
     || (pendingWorkspace?.workspaceId ?? sessionWorkspace?.workspaceId) === 'ws_im'
+  const heroChannel = channelHintKey !== undefined
+    && (pendingWorkspace ?? sessionWorkspace)?.kind === 'channel'
+  const openChannelSettings = (cardId: string): void => {
+    const open = (window as Window & {
+      __xrkOpenSettings?: (sectionId?: string, cardId?: string) => void
+    }).__xrkOpenSettings
+    if (typeof open === 'function') open('plugins', cardId)
+  }
   const heroWorkspaceRow = (
     <div className={css.heroWorkspaceBlock}>
       <div className={css.heroWorkspaceRow}>
@@ -412,10 +447,50 @@ export function ConversationRoot({
           },
           onClose: () => { setPickerOpen(false) },
         })}
-        {renderSlot('conversation.hero.agentPreset', {})}
+        {/* Channel desks pin tool surface via DeployManifest — no preset chip. */}
+        {!heroChannel && renderSlot('conversation.hero.agentPreset', {})}
       </div>
-      {heroOrch && (
+      {heroOrch && !heroChannel && (
         <p className={css.heroAccessHint}>{t('hero.access.orch')}</p>
+      )}
+      {heroChannel && channelHintKey && (
+        <div className={css.heroChannelLanding}>
+          <p className={css.heroAccessHint}>
+            {t(`hero.channel.${channelHintKey}` as 'hero.channel.a2a', {
+              outsource: outsourceWord,
+            })}
+          </p>
+          {channelHintKey === 'a2a' && (
+            <button
+              type="button"
+              className={css.heroChannelCta}
+              onClick={() => { openChannelSettings('a2a-inbound') }}
+            >
+              {t('hero.channel.cta.a2a')}
+            </button>
+          )}
+          {channelHintKey === 'acp' && (
+            <button
+              type="button"
+              className={css.heroChannelCta}
+              onClick={() => { openChannelSettings('external-agent') }}
+            >
+              {t('hero.channel.cta.acp')}
+            </button>
+          )}
+          {channelHintKey === 'lightTools' && (
+            <p className={css.heroChannelMeta}>{t('hero.channel.meta.lightTools')}</p>
+          )}
+          {channelHintKey === 'a2a' && (
+            <p className={css.heroChannelMeta}>{t('hero.channel.meta.a2a')}</p>
+          )}
+          {channelHintKey === 'acp' && (
+            <p className={css.heroChannelMeta}>{t('hero.channel.meta.acp')}</p>
+          )}
+          {channelHintKey === 'im' && (
+            <p className={css.heroChannelMeta}>{t('hero.channel.meta.im')}</p>
+          )}
+        </div>
       )}
     </div>
   )
@@ -441,6 +516,15 @@ export function ConversationRoot({
     }
     if (workspaceDirectionId === 'ws_im') {
       return t(heroChrome ? 'placeholder.hero.im' : 'placeholder.default.im')
+    }
+    if (channelHintKey === 'lightTools') {
+      return t(heroChrome ? 'placeholder.hero.lightTools' : 'placeholder.default.lightTools')
+    }
+    if (channelHintKey === 'a2a') {
+      return t(heroChrome ? 'placeholder.hero.a2a' : 'placeholder.default.a2a')
+    }
+    if (channelHintKey === 'acp') {
+      return t(heroChrome ? 'placeholder.hero.acp' : 'placeholder.default.acp')
     }
     return undefined
   })()
@@ -473,6 +557,7 @@ export function ConversationRoot({
   const composerBar = (
     <div className={clsx(css.composerStack, heroChrome && css.composerHero)}>
       {heroChrome && <HeroGlow className={css.heroGlow} />}
+      {heroChrome && <HeroSnow />}
       {heroChrome && (
         <HeroShell t={t} renderSlot={renderSlot} workspace={heroWorkspaceRow} />
       )}

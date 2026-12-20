@@ -559,25 +559,6 @@ export function listFacePluginInventory(
     });
   }
 
-  // Desired MCP rows that are soft-off or master-off still need a list row
-  // so Settings can re-enable without re-pasting the card.
-  for (const row of mcpDesired) {
-    const id = `mcp:${row.serverName}`;
-    if (seen.has(id)) continue;
-    const desiredOn = row.enabled !== false;
-    // Master on + desired on but not yet in Host plugins → connecting (not restart).
-    const fiberPhase: FacePluginFiberPhase =
-      desiredOn && mcpMasterOn ? "loading" : null;
-    push({
-      entryId: id,
-      moduleName: id,
-      enabled: desiredOn,
-      fiberPhase,
-      managed: true,
-      kind: "mcp",
-    });
-  }
-
   for (let i = 0; i < entries.length; i++) {
     let entry = entries[i]!;
     // Product optionals (git-worktrees): always surface under Built-in / runtime

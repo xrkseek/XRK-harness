@@ -11,8 +11,10 @@ import { execFileSync } from "node:child_process";
 import {
   accessSync,
   constants as fsConstants,
+  copyFileSync,
   mkdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -76,14 +78,48 @@ function pushPackageBins(
   binName: string,
 ): void {
   const binDir = path.join(packageRoot, "bin");
-  for (const name of nativeNames(binName)) {
-    out.push(path.join(binDir, name));
-  }
+  // Prefer stem-correct `agent-desktop.exe` first — Windows cursor-overlay
+  // renderer only spawns when current_exe stem is exactly `agent-desktop`
+  // (vercel-labs/agent-desktop#619 / #422).
   out.push(
     path.join(binDir, `${binName}.exe`),
     path.join(binDir, binName),
-    path.join(binDir, `${binName}.js`),
   );
+  for (const name of nativeNames(binName)) {
+    out.push(path.join(binDir, name));
+  }
+  out.push(path.join(binDir, `${binName}.js`));
+}
+
+/**
+ * Windows npm installs ship `agent-desktop-win32-x64.exe`. The cursor-overlay
+ * child refuses to start unless `current_exe()` stem is exactly `agent-desktop`,
+ * which yields silent `rendered:false` + `PLATFORM_NOT_SUPPORTED`.
+ * Materialize a same-bytes sibling named `agent-desktop.exe` when needed.
+ */
+export function ensureAgentDesktopOverlayImage(binPath: string): string {
+  if (process.platform !== "win32") return binPath;
+  if (!path.isAbsolute(binPath)) return binPath;
+  const base = path.basename(binPath);
+  const stem = path.parse(base).name;
+  if (stem.toLowerCase() === "agent-desktop") return binPath;
+  if (!/^agent-desktop-win32-/i.test(stem)) return binPath;
+  if (!isPresent(binPath)) return binPath;
+  const preferred = path.join(path.dirname(binPath), "agent-desktop.exe");
+  try {
+    let needsCopy = !isPresent(preferred);
+    if (!needsCopy) {
+      const src = statSync(binPath);
+      const dst = statSync(preferred);
+      needsCopy = src.size !== dst.size || src.mtimeMs > dst.mtimeMs;
+    }
+    if (needsCopy) {
+      copyFileSync(binPath, preferred);
+    }
+    return preferred;
+  } catch {
+    return binPath;
+  }
 }
 
 function pushShimBins(out: string[], mods: string, binName: string): void {
@@ -94,8 +130,8 @@ function pushShimBins(out: string[], mods: string, binName: string): void {
   );
 }
 
-/** Monorepo / Desktop Host roots that ship the CLI under node_modules. */
-function searchRoots(): string[] {
+/** Monorepo / Desktop Host / user-vendor roots that ship the CLI under node_modules. */
+function searchRoots(env: NodeJS.ProcessEnv = process.env): string[] {
   const cwd = process.cwd();
   const roots = [
     cwd,
@@ -104,10 +140,21 @@ function searchRoots(): string[] {
     path.resolve(cwd, "..", "apps", "desktop-host"),
     path.join(cwd, "desktop-host"),
   ];
+  const xrkHome = String(env.XRK_HOME ?? "").trim();
+  if (xrkHome) {
+    roots.push(
+      path.join(xrkHome, "tools", "agent-desktop"),
+      path.join(xrkHome, "tools"),
+    );
+  }
   return [...new Set(roots.map((r) => path.normalize(r)))];
 }
 
-function binCandidates(packageName: string, binName: string): string[] {
+function binCandidates(
+  packageName: string,
+  binName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
   const out: string[] = [];
   const resourcesPath = (process as NodeJS.Process & {
     resourcesPath?: string;
@@ -120,7 +167,7 @@ function binCandidates(packageName: string, binName: string): string[] {
     pushShimBins(out, hostMods, binName);
   }
   // Desktop Host / monorepo cwd deploy (incl. apps/desktop-host under repo root)
-  for (const root of searchRoots()) {
+  for (const root of searchRoots(env)) {
     const mods = path.join(root, "node_modules");
     pushPackageBins(out, path.join(mods, packageName), binName);
     pushShimBins(out, mods, binName);
@@ -158,11 +205,27 @@ export function resolveAgentDesktopBin(
   envKey = "XRK_AGENT_DESKTOP",
 ): string {
   const override = String(env[envKey] ?? "").trim();
-  if (override) return override;
-  for (const candidate of binCandidates("agent-desktop", "agent-desktop")) {
-    if (isSpawnableCandidate(candidate)) return candidate;
+  if (override) {
+    return path.isAbsolute(override)
+      ? ensureAgentDesktopOverlayImage(override)
+      : override;
+  }
+  for (const candidate of binCandidates("agent-desktop", "agent-desktop", env)) {
+    if (isSpawnableCandidate(candidate)) {
+      return ensureAgentDesktopOverlayImage(candidate);
+    }
   }
   return "agent-desktop";
+}
+
+/** Vendor install prefix for CLI users (`xrkh prepare tools`). */
+export function agentDesktopVendorPrefix(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const home =
+    String(env.XRK_HOME ?? "").trim() ||
+    path.join(os.homedir(), ".xrk");
+  return path.join(path.resolve(home), "tools", "agent-desktop");
 }
 
 /**
@@ -287,16 +350,21 @@ export function ensureWritableAgentDesktopHome(preferred: string): string {
  * on this env object. Also best-effort clears a polluted ProgramData lease.
  * Does not mutate PATH (Host terminals already see node/npm; product `xrkh`
  * PATH is Settings → General on Desktop).
+ *
+ * Clears `AGENT_DESKTOP_SESSION` / `AGENT_DESKTOP_AGENT_ID`: the Provider owns
+ * session lifetime via `--session` flags. A shell leftover (ended demo session)
+ * otherwise poisons every CLI call with "Session '…' has ended".
  */
 export function pinAgentDesktopEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   clearWindowsAgentDesktopLease();
+  delete env.AGENT_DESKTOP_SESSION;
+  delete env.AGENT_DESKTOP_AGENT_ID;
   const bin = resolveAgentDesktopBin(env);
   if (bin !== "agent-desktop" && path.isAbsolute(bin)) {
-    if (!env.XRK_AGENT_DESKTOP?.trim()) {
-      env.XRK_AGENT_DESKTOP = bin;
-    }
+    // Always pin the stem-correct image so Host + tool share one overlay-safe path.
+    env.XRK_AGENT_DESKTOP = bin;
   }
   if (!String(env.AGENT_DESKTOP_HOME ?? "").trim()) {
     const preferred = resolveAgentDesktopHome(env);

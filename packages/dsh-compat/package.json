@@ -1,0 +1,59 @@
+{
+  "name": "@xrkseek/dsh-compat",
+  "version": "0.9.0",
+  "description": "Optional XRK Host community adapter (DSH client.js / host.mjs). Install via plugin add — not shipped by harness-cli.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "host.mjs",
+    "xrk.plugin.json",
+    "README.md",
+    "PACKAGE.md"
+  ],
+  "xrk": {
+    "compat": true,
+    "role": "dsh-community-adapter"
+  },
+  "dependencies": {
+    "@xrkseek/attachment-local": "workspace:*",
+    "@xrkseek/cordis": "workspace:*",
+    "@xrkseek/core-session": "workspace:*",
+    "@xrkseek/core-tools": "workspace:*",
+    "@xrkseek/exec-web": "workspace:*",
+    "@xrkseek/im-gateway-contract": "workspace:*",
+    "@xrkseek/llm": "workspace:*",
+    "@xrkseek/policy": "workspace:*",
+    "@xrkseek/protocol": "workspace:*",
+    "@xrkseek/server-http": "workspace:*",
+    "@xrkseek/workspace": "workspace:*",
+    "@xrkseek/xrk-home-paths": "workspace:*",
+    "@xrkseek/xrk-tools": "workspace:*",
+    "qrcode-generator": "1.4.4"
+  },
+  "peerDependencies": {
+    "@xrkseek/server-loader": "workspace:*"
+  },
+  "peerDependenciesMeta": {
+    "@xrkseek/server-loader": {
+      "optional": false
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xrkseek/XRK-harness.git",
+    "directory": "packages/dsh-compat"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "private": true
+}

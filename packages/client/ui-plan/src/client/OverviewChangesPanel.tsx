@@ -8,7 +8,7 @@ import {
   DiffBlock,
   IconChevronDownOutlineRegular,
   Menu,
-  diffHunkFromWorkspaceFileDiff,
+  diffHunksFromWorkspaceFileDiff,
 } from '@xrkseek/client-ui-primitives'
 import type { WorkspaceFileDiff } from '@xrkseek/xrk-api-remotes/client'
 import type { TranslateNS } from '@xrkseek/client-ui-slots'
@@ -255,9 +255,9 @@ export function OverviewChangesPanel({
     return <div className={css.empty}>{t('preview.changes.empty')}</div>
   }
 
-  const hunk = diff !== undefined && diff !== null
-    ? diffHunkFromWorkspaceFileDiff(diff)
-    : null
+  const hunks = diff !== undefined && diff !== null
+    ? diffHunksFromWorkspaceFileDiff(diff)
+    : []
   const textNote = diff?.kind === 'text'
     ? (!diff.before
       ? 'preview.changes.created' as const
@@ -267,7 +267,7 @@ export function OverviewChangesPanel({
           ? 'preview.changes.unchanged' as const
           : undefined)
     : undefined
-  const showDiff = hunk !== null && diff?.kind === 'text' && diff.hunks.length > 0
+  const showDiff = diff?.kind === 'text' && diff.hunks.length > 0 && hunks.length > 0
 
   return (
     <div className={css.root} data-overview-changes data-changes-review>
@@ -381,8 +381,8 @@ export function OverviewChangesPanel({
             {textNote !== undefined
               ? <p className={css.note} role="note">{t(textNote)}</p>
               : null}
-            {showDiff && hunk !== null
-              ? <DiffBlock diffs={[hunk]} className={css.diff} layout="split" hidePath />
+            {showDiff
+              ? <DiffBlock diffs={hunks} className={css.diff} layout="split" hidePath />
               : null}
             <button
               type="button"

@@ -39,7 +39,8 @@ describe("agentPreset catalog", () => {
       pty: true,
       office: true,
     });
-    expect(qichuang.subagents.mode).toBe("off");
+    expect(qichuang.subagents.mode).toBe("on");
+    expect(qichuang.subagentRouting).toBe(true);
   });
 
   it("legacy server / plan map to harness tools", () => {

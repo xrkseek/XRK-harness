@@ -67,11 +67,6 @@
   transform: scale(0.96);
 }
 
-.chip:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 1px;
-}
-
 .chip[data-selected] {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
@@ -103,11 +98,6 @@
 .refresh:focus-visible {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.refresh:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 1px;
 }
 
 .playPane {
@@ -215,11 +205,6 @@
 
 .build:active:not(:disabled) {
   transform: scale(0.97);
-}
-
-.build:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 1px;
 }
 
 .build:disabled {

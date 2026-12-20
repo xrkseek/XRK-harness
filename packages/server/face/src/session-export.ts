@@ -10,6 +10,7 @@ import { buildStoredZip, zipEntryName, type ZipStoreEntry } from "./zip-store.js
 import type { CostUsageProjection } from "./projections/units/cost-usage.js";
 import { costMeterGetState } from "./cost-meter-store.js";
 import { buildRolloutTraceState } from "./rollout-trace.js";
+import { attachmentIdsFromToolArgs } from "./session-attachment.js";
 
 export const SESSION_EXPORT_PATHS = [
   "/api/session.export",
@@ -55,6 +56,13 @@ function mediaTypeExt(mediaType: string): string {
   return "bin";
 }
 
+/**
+ * Image attachment ids to pack into the export ZIP.
+ *
+ * Content blocks via {@link listImageRefs}; i2i / i2v / read_image args via
+ * {@link attachmentIdsFromToolArgs} (same keys the UI reference thumbs use).
+ * File-only rows stay out — the ZIP attachments/ lane is image bytes.
+ */
 function attachmentIdsFromEvents(events: readonly SessionEvent[]): string[] {
   const ids = new Set<string>();
   for (const e of events) {
@@ -62,6 +70,10 @@ function attachmentIdsFromEvents(events: readonly SessionEvent[]): string[] {
       for (const ref of listImageRefs(e.content)) ids.add(ref.attachmentId);
     } else if (e.type === "tool/result") {
       for (const ref of listImageRefs(e.result.content)) ids.add(ref.attachmentId);
+    } else if (e.type === "tool/call") {
+      for (const id of attachmentIdsFromToolArgs(e.call.arguments)) {
+        ids.add(id);
+      }
     }
   }
   return [...ids];

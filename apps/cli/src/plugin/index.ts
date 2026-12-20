@@ -19,6 +19,7 @@ import {
 } from "./install-process.js";
 import {
   clearDisabledPluginId,
+  processInstallDir,
   readInventory,
   reconcileBoot,
   removeInventoryEntry,
@@ -26,6 +27,7 @@ import {
   type InventoryEntry,
 } from "./inventory.js";
 import { remapInjectList } from "./remap-inject.js";
+import { stagePluginRuntimeDeps } from "./stage-community-host.js";
 import { reconcileClientStaging } from "./staging-reconcile.js";
 
 export {
@@ -114,6 +116,23 @@ export function addPlugin(
     }
     if (classified.kind === "process" || classified.kind === "both") {
       installProcessPlugin(pluginsDir, classified);
+      // Community adapter needs its own node_modules so Host can path-import
+      // `@xrkseek/dsh-compat` from pluginsDir without a product hard dep.
+      if (
+        classified.name === "@xrkseek/dsh-compat" ||
+        classified.name === "dsh-compat"
+      ) {
+        const dest = processInstallDir(pluginsDir, classified.name);
+        try {
+          stagePluginRuntimeDeps(dest);
+        } catch (error) {
+          io.warn(
+            `xrkh: warning: dsh-compat runtime deps incomplete: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
     }
 
     const entry: InventoryEntry = {

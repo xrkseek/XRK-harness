@@ -113,6 +113,30 @@ describe("sessions dir write lock", () => {
     );
   });
 
+  it("electron surface synonym also enables desktop lock wait", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-sess-desk-elec-"));
+    dirs.push(dir);
+    const lockPath = path.join(dir, SESSIONS_WRITE_LOCK_FILENAME);
+    writeFileSync(lockPath, "424242\n" + SESSIONS_LOCK_HOLDER_KIND + "\n");
+    let alive = true;
+    let polls = 0;
+    const lock = acquireSessionsDirLock(dir, {
+      env: { XRK_SURFACE: " Electron " },
+      isAlive: () => alive,
+      readCmdline: () =>
+        "node C:\\Programs\\XRK Harness\\resources\\host\\dist\\index.js",
+      sleepMs: () => {
+        polls += 1;
+        if (polls >= 2) alive = false;
+      },
+    });
+    locks.push(lock);
+    expect(polls).toBeGreaterThanOrEqual(2);
+    expect(readFileSync(lockPath, "utf8").trim().split(/\r?\n/)[0]).toBe(
+      String(process.pid),
+    );
+  });
+
   it("refuses an empty lockfile instead of stealing it", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "xrk-sess-empty-"));
     dirs.push(dir);

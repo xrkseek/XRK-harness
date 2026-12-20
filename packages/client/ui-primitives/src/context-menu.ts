@@ -9,6 +9,8 @@
  * floating over a dark product UI.)
  */
 
+import { peekClipboardMirror } from "./clipboard.ts";
+
 /** Locale-resolved row copy, resolved per right-click (not per render). */
 export interface ContextMenuLabels {
   readonly undo: string;
@@ -319,6 +321,8 @@ export function buildContextMenuEntries(options: {
     // Phone long-press with a live selection: Copy (+ Translate below) only.
     // Full edit rows (incl. Delete) belong on fine pointers / caret menus —
     // Delete-over-selection on coarse felt like a stray「选中删除」over prose.
+    // Keep the matchMedia inline (same predicate as `isCoarsePointer`) — do not
+    // import placement here (placement already imports this module).
     const coarseSelection =
       selected
       && typeof matchMedia === "function"
@@ -403,28 +407,39 @@ export function buildContextMenuEntries(options: {
 /**
  * Ask the clipboard what is on it, for row enablement.
  *
- * `read()` is one round trip and its `types` answer both halves; where the
- * engine refuses `read()` (no permission / older engine), text still probes.
+ * `read()` is one round trip and its `types` answer both halves. When the
+ * engine refuses `read()` (no clipboard-read permission / embedded browser),
+ * that is **not** proof the OS clipboard is empty — Ctrl+V still works — so
+ * Paste must stay enabled. Prefer the same-origin write mirror when present.
  */
 export async function probeContextMenuClipboard(): Promise<ClipboardProbe> {
+  const mirror = peekClipboardMirror();
+  const mirrorProbe: ClipboardProbe = {
+    hasText: mirror !== "",
+    hasFiles: false,
+  };
+  // Optimistic enable: permission-denied / missing API ≠ empty clipboard.
+  const optimistic: ClipboardProbe = { hasText: true, hasFiles: false };
   const clipboard = navigator.clipboard;
-  if (clipboard === undefined) return { hasText: false, hasFiles: false };
+  if (clipboard === undefined) {
+    return mirror !== "" ? mirrorProbe : optimistic;
+  }
   try {
     if (typeof clipboard.read === "function") {
       const items = await clipboard.read();
-      return {
-        hasText: items.some((item) => item.types.includes("text/plain")),
-        hasFiles: items.some((item) =>
-          item.types.some((type) => type !== "text/plain"),
-        ),
-      };
+      const hasText =
+        items.some((item) => item.types.includes("text/plain")) || mirror !== "";
+      const hasFiles = items.some((item) =>
+        item.types.some((type) => type !== "text/plain"),
+      );
+      return { hasText, hasFiles };
     }
     if (typeof clipboard.readText === "function") {
-      return { hasText: (await clipboard.readText()) !== "", hasFiles: false };
+      const text = await clipboard.readText();
+      return { hasText: text !== "" || mirror !== "", hasFiles: false };
     }
   } catch {
-    // Permission refused / no user activation: paste stays greyed out, the
-    // rest of the menu still works.
+    return mirror !== "" ? mirrorProbe : optimistic;
   }
-  return { hasText: false, hasFiles: false };
+  return mirror !== "" ? mirrorProbe : optimistic;
 }

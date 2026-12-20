@@ -1,6 +1,6 @@
 {
   "name": "@xrkseek/client-ui-plan",
-  "description": "Plan-mode composer control: the conversation.input.plan seat over the plan projection and the /plan command channel",
+  "description": "Status / Overview / Presence surface (package id ui-plan is historical; product /plan mode retired)",
   "version": "0.1.0-rc.8",
   "repository": {
     "type": "git",

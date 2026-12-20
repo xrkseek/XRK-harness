@@ -1,9 +1,12 @@
 /* Live background-job strip in the composer context stack: same dock column
    as Todo / GoalBar. Collapsed multi-job chrome stays one thin row so Stop
    all stays reachable without expanding; a single job skips the chrome
-   entirely. Expanded output mounts beside the row list (not inside it) so
-   multi-job expand keeps one short list scrollport + one TerminalBlock
-   scrollport. */
+   entirely.
+
+   Fixed panes when a row is open (same contract as the header job menu):
+     1) `.list` — fixed height; opening a job does not crush it
+     2) TerminalBlock `.commandScroll` — fixed height, no expand chrome
+     3) TerminalBlock `.output` — fixed height */
 
 .root {
   box-sizing: border-box;
@@ -33,12 +36,33 @@
 }
 
 .body {
+  /* Shared with JobListAction `.menu`. List uses max-height only (grow with
+     rows; scroll after the cap). Terminal ports stay fixed when open. */
+  --xrk-job-list-max-height: 148px;
+  --xrk-job-terminal-height: 268px;
+  --xrk-job-command-lines: 5;
+  --xrk-job-output-lines: 8;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-specific-tip);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+/* List height stays; terminal pane is a capped slot below (JS may tighten). */
+.body[data-output-open] {
+  max-height: min(
+    56dvh,
+    calc(
+      var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 48px
+    ),
+    520px
+  );
 }
 
 .header {
@@ -99,26 +123,40 @@
 
 .list {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 1px;
+  box-sizing: border-box;
+  /* Cap only — one live job must not leave a tall blank strip. */
+  max-height: var(--xrk-job-list-max-height);
   margin: 0;
-  padding: 0 4px 4px;
+  /* No horizontal pad — vertical scrollbar must share the same right edge as
+     the TerminalBlock fill ports below (Host: three rails, one column). */
+  padding: 0 0 4px;
   list-style: none;
-  /* Row list only — output lives in .outputSlot. Keep short so the collapse
-     chrome stays on-screen above the composer without scrolling the chat. */
-  max-height: min(28vh, 240px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-/* Watching output: shrink the row list so TerminalBlock keeps the floor. */
-.body[data-output-open] .list {
-  max-height: min(14vh, 112px);
+.outputSlot {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  height: auto;
+  max-height: var(--xrk-job-terminal-height);
+  padding: 0 0 4px;
+  overflow: hidden;
 }
 
-.outputSlot {
-  flex: none;
-  padding: 0 4px 4px;
+.outputSlot > * {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 /* Single-job: the list is the whole card — keep one quiet pad. */
@@ -126,18 +164,44 @@
   padding: 4px;
 }
 
-/* Phone: expanded job dock sits in the sticky composer seat — keep transcript air. */
+/* Phone: smaller fixed panes so the sticky composer seat keeps transcript air. */
 @media (max-width: 767px) {
   .header {
     min-height: 40px;
     touch-action: manipulation;
   }
 
-  .list {
-    max-height: min(18vh, 140px);
+  .body {
+    --xrk-job-list-max-height: 128px;
+    --xrk-job-terminal-height: 220px;
+    --xrk-job-command-lines: 4;
+    --xrk-job-output-lines: 6;
   }
 
-  .body[data-output-open] .list {
-    max-height: min(12vh, 96px);
+  .body[data-output-open] {
+    max-height: min(
+      46dvh,
+      calc(
+        var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 40px
+      ),
+      calc(100dvh - var(--ds-safe-v) - var(--dsh-composer-height, 152px) - 48px)
+    );
   }
+}
+
+:global(html[data-xrk-layout-phone]) .body {
+  --xrk-job-list-max-height: 128px;
+  --xrk-job-terminal-height: 220px;
+  --xrk-job-command-lines: 4;
+  --xrk-job-output-lines: 6;
+}
+
+:global(html[data-xrk-layout-phone]) .body[data-output-open] {
+  max-height: min(
+    46dvh,
+    calc(
+      var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 40px
+    ),
+    calc(100dvh - var(--ds-safe-v) - var(--dsh-composer-height, 152px) - 48px)
+  );
 }

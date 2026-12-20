@@ -133,14 +133,16 @@ function summaryText(props: SearchBlockProps, shown: number, truncated: boolean,
  * Flatten a card's shape into its render rows, dropping a collapsed file
  * group's match rows.
  * @param props - the card's props.
- * @param collapsed - the set of collapsed file-group indices (matches only).
+ * @param collapsed - the set of collapsed file paths (matches only).
  * @returns the flattened rows in output order.
  */
-function toRows(props: SearchBlockProps, collapsed: ReadonlySet<number>): SearchRow[] {
+function toRows(props: SearchBlockProps, collapsed: ReadonlySet<string>): SearchRow[] {
   if (props.kind === 'paths') return props.paths.map((path): SearchRow => ({ type: 'path', path }))
   const rows: SearchRow[] = []
   props.files.forEach((file, index) => {
-    const isCollapsed = collapsed.has(index)
+    // Keyed by path, not group index: a fresh search reuses the same card
+    // seat, and an old index would fold whichever file now sits at that index.
+    const isCollapsed = collapsed.has(file.path)
     rows.push({ type: 'file', path: file.path, count: file.matches.length, index, collapsed: isCollapsed })
     if (isCollapsed) return
     for (const match of file.matches) {
@@ -173,7 +175,7 @@ function rowKey(row: SearchRow): string {
 export function SearchBlock(props: SearchBlockProps) {
   const { truncated, total, maxLines = DEFAULT_SEARCH_MAX_LINES, className } = props
   const [expanded, setExpanded] = useState(false)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set())
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
 
   // `props` is a fresh object each render, so memoizing on it never hits; the
   // flatten is cheap, so it runs inline keyed on the collapse set instead.
@@ -184,11 +186,11 @@ export function SearchBlock(props: SearchBlockProps) {
 
   const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
 
-  const toggleFile = useCallback((index: number) => {
+  const toggleFile = useCallback((path: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev)
-      if (next.has(index)) next.delete(index)
-      else next.add(index)
+      if (next.has(path)) next.delete(path)
+      else next.add(path)
       return next
     })
   }, [])
@@ -228,7 +230,7 @@ export function SearchBlock(props: SearchBlockProps) {
         type="button"
         className={css.fileHeader}
         aria-expanded={!row.collapsed}
-        onClick={() => { toggleFile(row.index) }}
+        onClick={() => { toggleFile(row.path) }}
       >
         <span className={css.filePath}>{row.path}</span>
         <span className={css.fileCount}>{row.count}</span>

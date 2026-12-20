@@ -16,9 +16,31 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* One wrapper for the header slot (single-root contract): runtime + inject chips
+   share one row; each chip keeps its own pill. */
+.group {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .icon {
   flex: none;
   opacity: 0.7;
+}
+
+/* Short prefix naming the kind of chip (preset vs inject). */
+.tag {
+  flex: none;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.sep {
+  flex: none;
+  opacity: 0.35;
 }
 
 /* text-overflow only works on the text box itself — not on inline-flex parents

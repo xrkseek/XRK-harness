@@ -9,10 +9,10 @@ import {
   costMeterWalletUsage,
   type FaceRuntime,
 } from "@xrkseek/server-face";
-import {
-  mapSessionCostToDsh,
-  type WalletFaceBridge,
-} from "@xrkseek/server-http";
+import { getDshCompat } from "./dsh-compat-optional.js";
+
+/** Face → wallet port shape (concrete type in optional @xrkseek/dsh-compat). */
+type WalletFaceBridge = Record<string, unknown>;
 
 function balanceFromCostMeterState(): {
   readonly status: "ok" | "err" | "off";
@@ -61,16 +61,25 @@ export function createWalletFaceBridgeFromFace(
       if (sid) {
         const fromLedger = costMeterSessionTotals(sid);
         if (fromLedger) {
-          const mapped = mapSessionCostToDsh(
+          const mapped = getDshCompat()?.mapSessionCostToDsh(
             fromLedger,
             costMeterDisplayExchangeRate(),
-          );
+          ) as
+            | {
+                readonly costCny: number;
+                readonly breakdownCny: Record<string, number>;
+              }
+            | undefined;
           return {
             uncachedInputTokens: fromLedger.uncachedInputTokens,
             outputTokens: fromLedger.outputTokens,
             cacheReadTokens: fromLedger.cacheReadTokens,
-            costCny: mapped.costCny,
-            breakdownCny: mapped.breakdownCny,
+            costCny: mapped?.costCny ?? 0,
+            breakdownCny: mapped?.breakdownCny ?? {
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+            },
           };
         }
         const tu = face.projections.snapshot(sid).values.tokenUsage;

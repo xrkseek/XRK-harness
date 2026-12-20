@@ -3,7 +3,7 @@
    viewport bottom inside the centered message column; textarea on top, action
    row below, primary action controls bottom-right. Input width rides the
    column (--dsh-composer-card-max-width = chat content + 32px, 16px per side,
-   is a cap, not a fixed size 閿?layout rule: the box shrinks with the center
+   is a cap, not a fixed size — layout rule: the box shrinks with the center
    column keeping its clearance). Hero variant = the same card centered in the
    empty state; the transition between the two is a position move of one
    component. */
@@ -255,13 +255,6 @@
 .input:focus:not(:focus-visible) {
   outline: none;
 }
-
-.input:focus-visible {
-  outline: none;
-  border-radius: 8px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 28%, transparent);
-}
-
 .input p {
   margin: 0;
 }
@@ -369,38 +362,47 @@
   gap: 6px;
 }
 
-/* Squeezed composer card (Overview / workbench eating the center): commit to
-   a deliberate two-row chrome instead of an accidental half-wrap where model
-   + send sit on a short trailing strip under the attach chips.
-   Row 1 = tools/modes; row 2 = model · meter · send, full width, end-aligned.
-   Phone @media still forces a single nowrap row (Termux ~360). */
-@container (max-width: 440px) {
+/* Narrow card (Overview open / slim column): stay ONE row. Ellipsize the
+   model seat — stacking tools/model wasted vertical air when attach · access
+   · send still fit. Phone @media mirrors this nowrap (Termux ~360). */
+@container (max-width: 720px) {
   .row {
-    row-gap: 6px;
-    column-gap: 8px;
-    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
+    /* Optical floor under the 34px send disc. */
+    padding: 0 10px 12px;
   }
 
   .tools {
-    flex: 1 1 100%;
-    gap: 8px;
+    flex: 0 0 auto;
+    gap: 10px;
   }
 
   .modes {
-    gap: 6px;
+    gap: 8px;
   }
 
   .trailing {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    min-width: 0;
     justify-content: flex-end;
     margin-left: 0;
-    /* Extra air between the ellipsized model chip and the meter/send cluster. */
-    gap: 12px;
+    gap: 8px;
+  }
+
+  /* Model seat is a real flex box (`data-slot-layout=row`); rightItems and
+     that seat shrink first. Cap below desktop 220 so long Flash names
+     ellipsize before they shove meter·voice·send. */
+  .trailing > :not(.primaryCluster) {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: min(168px, 100%);
   }
 
   .primaryCluster {
     gap: 4px;
     margin-left: auto;
+    flex: none;
   }
 }
 
@@ -439,7 +441,7 @@
   cursor: default;
 }
 
-/* Plan / Read-only / model 閿?native <select>, chip-like closed chrome
+/* Plan / Read-only / model — native <select>, chip-like closed chrome
    (figma ToggleButton: 13/20 medium secondary, 12px chevron). */
 .select {
   max-width: 220px;
@@ -465,12 +467,6 @@
 .select:hover:not(:disabled) {
   background-color: var(--dsw-alias-interactive-bg-hover);
 }
-
-.select:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
-}
-
 .select:disabled {
   opacity: 0.5;
   cursor: default;
@@ -487,7 +483,8 @@
   border: none;
   border-radius: 8px;
   background: var(--dsw-alias-button-info-fill);
-  color: #1a1610;
+  /* Dark ink on ochre — scheme-aware sunflower-900, not a hard-coded hex. */
+  color: var(--dsw-static-sunflower-900);
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
 }
@@ -539,29 +536,33 @@
 
 /* Recording: only the voice seat turns danger — send stays the primary accent. */
 .voice.recording {
-  background: var(--dsw-alias-button-danger-fill, #d93f3f);
-  color: #fff;
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-primary-inverted);
   animation: voicePulse 1.4s ease-in-out infinite;
 }
 
 .voice.recording:hover:not(:disabled) {
-  background: var(--dsw-alias-button-danger-fill, #d93f3f);
+  background: var(--dsw-alias-state-error-primary);
 }
 
 /* Stop-in-flight on the send seat (abort) keeps the danger fill briefly. */
 .primary.recording {
-  background: var(--dsw-alias-button-danger-fill, #d93f3f);
-  color: #fff;
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-primary-inverted);
 }
 
 .primary.recording:hover:not(:disabled) {
-  background: var(--dsw-alias-button-danger-fill, #d93f3f);
-  color: #fff;
+  background: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-label-primary-inverted);
 }
 
 @keyframes voicePulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 63, 63, 0.45); }
-  50% { box-shadow: 0 0 0 6px rgba(217, 63, 63, 0); }
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--dsw-alias-state-error-primary) 0%, transparent);
+  }
 }
 
 @media (max-width: 767px) {
@@ -607,8 +608,8 @@
 
   /* Termux ~360px: keep attach · access · model · send on ONE toolbar row.
      Wrapping put permission on line 1 and model/send on line 2 (staircase).
-     Also resets the desktop @container two-row flex bases — phone media and
-     a ~360 card container can both match; nowrap alone is not enough if
+     Also resets the desktop @container mid/two-row flex bases — phone media
+     and a ~360 card container can both match; nowrap alone is not enough if
      trailing still claims `flex-basis: 100%`. */
   .row {
     flex-wrap: nowrap;
@@ -645,8 +646,8 @@
     gap: 8px;
   }
 
-  /* Slot wrappers use display:contents; the model seat root must still be a
-     shrinkable flex item so it cannot overflow onto primaryCluster. */
+  /* Model seat (+ rightItems) must shrink so the label ellipsizes instead of
+     overflowing onto primaryCluster. */
   .trailing > :not(.primaryCluster) {
     flex: 0 1 auto;
     min-width: 0;
@@ -671,7 +672,7 @@
 }
 
 /* Plain-text reference highlight: a pure range mark over the
-   draft's own glyphs 閿?advance untouched, so the two layers cannot drift.
+   draft's own glyphs — advance untouched, so the two layers cannot drift.
    Chip family colors; clone keeps rounded ends on soft-wrap fragments. */
 .textRef {
   background-color: transparent;

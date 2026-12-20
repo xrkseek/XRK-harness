@@ -42,7 +42,7 @@ function props(
     byId: {},
     current: SESSION,
     phase: 'ready',
-    subagentsByParent: {},
+    subagentsByParent: {}, runningDirectSubagentCounts: {},
     jobsBySession: jobs === undefined ? {} : { [SESSION]: jobs },
     currentAddress: undefined,
   } satisfies SessionListState
@@ -188,6 +188,30 @@ describe('JobInputDock actions', () => {
     const list = screen.getByRole('list', { name: zh['list.aria'] })
     expect(panel).not.toBeNull()
     expect(list.contains(panel)).toBe(false)
+  })
+
+  it('keeps fixed list/command/result panes without command expand chrome', async () => {
+    vi.useRealTimers()
+    const script = Array.from({ length: 20 }, (_, i) => `print(${i})`).join('\n')
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ ok: true, value: { text: 'patched\n', truncated: false } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })))
+    const { container } = render(<JobInputDock {...props([job({ label: script })])} />)
+    const list = screen.getByRole('list', { name: zh['list.aria'] })
+    const listMaxBefore = getComputedStyle(list).maxHeight
+    fireEvent.click(screen.getByRole('button', { name: `展开 ${script} 的输出` }))
+    expect(await screen.findByText('patched')).toBeTruthy()
+    const body = container.querySelector('[data-output-open]') as HTMLElement | null
+    expect(body).not.toBeNull()
+    expect(getComputedStyle(body!).maxHeight).not.toBe('none')
+    expect(getComputedStyle(list).maxHeight).toBe(listMaxBefore)
+    expect(container.querySelector('[data-terminal-fill]')).not.toBeNull()
+    const scroll = container.querySelector('[data-terminal-command-scroll]') as HTMLElement | null
+    expect(scroll).not.toBeNull()
+    expect(scroll!.querySelectorAll('[class*="promptLine"]').length).toBe(20)
+    expect(screen.queryByRole('button', { name: /展开其余 \d+ 行命令/ })).toBeNull()
   })
 
   it('offers background only for foreground running jobs', () => {

@@ -149,17 +149,19 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   padding: 0 10px;
-  outline: none;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
 }
 
-.registryCustomField input:focus-visible {
+.registryCustomField input:focus:not(:focus-visible) {
   outline: none;
+}
+
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.registryCustomField input:focus {
   border-color: var(--dsw-alias-accent-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .installField {
@@ -174,21 +176,22 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   padding: 0 12px;
-  outline: none;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 13px;
 }
 
+.installField input:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .installField input::placeholder {
   color: var(--dsw-alias-label-tertiary);
 }
 
-.installField input:focus-visible {
-  outline: none;
+.installField input:focus {
   border-color: var(--dsw-alias-accent-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .installButton {
@@ -416,12 +419,19 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   padding: 0 34px 0 36px;
-  outline: none;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
   line-height: 16px;
+}
+
+.search input:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.search input:focus {
+  border-color: var(--dsw-alias-accent-primary);
 }
 
 .search input::placeholder {
@@ -454,10 +464,8 @@
   }
 }
 
-.search input:focus-visible {
-  outline: none;
+.search input:focus {
   border-color: var(--dsw-alias-accent-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 .filterRow {
@@ -966,12 +974,6 @@
 .card[data-open='true'] > .cardContent {
   background: transparent;
 }
-
-.cardContent:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent-primary);
-  outline-offset: -2px;
-}
-
 .cardTitle {
   min-width: 0;
   max-width: 100%;

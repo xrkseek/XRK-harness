@@ -12,14 +12,11 @@ import {
 import type { PropsLocale } from '@xrkseek/client-ui-slots'
 import type { ChangesTurnData } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
-import {
-  diffHunkFromWorkspaceFileDiff,
-} from './workspace-file-diff-hunk.ts'
 import { ChangesReviewView } from './ChangesReviewView.tsx'
 import type { LoadFileDiff } from './load-file-diff.ts'
 import css from './ChangedFiles.module.css'
 
-export { diffHunkFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
+export { diffHunksFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
 export type { LoadFileDiff } from './load-file-diff.ts'
 
 const COLLAPSED_ROWS = 3

@@ -101,9 +101,18 @@ import {
   resolveUnpackagedDesktopHostRuntime,
 } from "./host-runtime.js";
 import {
+  resolveDesktopDevelopmentLayout,
   resolveDesktopHarnessHome,
   resolveDesktopHostCompileCacheDir,
 } from "./paths.js";
+import {
+  productHomePrefPath,
+  readProductHomePref,
+  validateProductHomePath,
+  writeProductHomePref,
+} from "./product-home-pref.js";
+import type { DesktopProductHomeState } from "./ipc.js";
+import { XRK_HOME_ENVS } from "@xrkseek/server-config";
 
 /** Sandboxed preload must be CommonJS (`emit-preload.mjs` → `preload-app.cjs`). */
 const PRELOAD_APP = fileURLToPath(
@@ -113,12 +122,71 @@ const DESKTOP_APP_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "..",
 );
-/** Harness home for pre-Host Settings peeks (theme + locale). */
-function desktopHarnessHome(): string {
+
+/** Electron userData — never under `{XRK_HOME}` (chicken-egg for home pref). */
+function desktopElectronUserData(): string {
+  if (app.isPackaged) return app.getPath("userData");
+  return resolveDesktopDevelopmentLayout(DESKTOP_APP_ROOT).electronUserData;
+}
+
+function desktopProductHomePrefFile(): string {
+  return productHomePrefPath(desktopElectronUserData());
+}
+
+function harnessHomeEnvSet(env: NodeJS.ProcessEnv = process.env): boolean {
+  for (const key of XRK_HOME_ENVS) {
+    const raw = env[key]?.trim();
+    if (raw) return true;
+  }
+  return false;
+}
+
+/** Boot-time harness home — sticky for this process (pref edits need restart). */
+let bootHarnessHome: string | undefined;
+let bootHarnessSource: "env" | "pref" | "default" | undefined;
+
+function resolveDefaultDesktopHome(): string {
   return resolveDesktopHarnessHome({
     isPackaged: app.isPackaged,
     desktopAppRoot: DESKTOP_APP_ROOT,
   });
+}
+
+/** Harness home for pre-Host Settings peeks (theme + locale). */
+function desktopHarnessHome(): string {
+  if (bootHarnessHome !== undefined) return bootHarnessHome;
+  if (harnessHomeEnvSet()) {
+    bootHarnessSource = "env";
+  } else if (readProductHomePref(desktopProductHomePrefFile())) {
+    bootHarnessSource = "pref";
+  } else {
+    bootHarnessSource = "default";
+  }
+  const pref = readProductHomePref(desktopProductHomePrefFile());
+  bootHarnessHome = resolveDesktopHarnessHome({
+    isPackaged: app.isPackaged,
+    desktopAppRoot: DESKTOP_APP_ROOT,
+    ...(pref !== undefined ? { productHomePref: pref } : {}),
+  });
+  return bootHarnessHome;
+}
+
+function desktopProductHomeState(): DesktopProductHomeState {
+  const activePath = desktopHarnessHome();
+  const prefPath = readProductHomePref(desktopProductHomePrefFile()) ?? "";
+  const nextPath = harnessHomeEnvSet()
+    ? resolveDesktopHarnessHome({
+        isPackaged: app.isPackaged,
+        desktopAppRoot: DESKTOP_APP_ROOT,
+        env: process.env,
+      })
+    : prefPath || resolveDefaultDesktopHome();
+  return {
+    activePath,
+    prefPath,
+    source: bootHarnessSource ?? "default",
+    restartRequired: path.resolve(nextPath) !== path.resolve(activePath),
+  };
 }
 
 /**
@@ -392,10 +460,7 @@ async function startDesktopHostCarrier(
           desktopAppRoot: DESKTOP_APP_ROOT,
           webDist: webRoot,
         });
-    const xrkHome = resolveDesktopHarnessHome({
-      isPackaged: app.isPackaged,
-      desktopAppRoot: DESKTOP_APP_ROOT,
-    });
+    const xrkHome = desktopHarnessHome();
     const attempt = hooks.attempt ?? 0;
     const host = new DesktopHostProcess(runtime.nodeExecutable, runtime.projectDir, {
       entry: runtime.entry,
@@ -525,10 +590,7 @@ const ownsDesktopInstance = startDesktopMain(app, {
   onReady: () => {
     const webRoot = desktopWebRoot;
     if (webRoot === undefined) return;
-    const xrkHome = resolveDesktopHarnessHome({
-      isPackaged: app.isPackaged,
-      desktopAppRoot: DESKTOP_APP_ROOT,
-    });
+    const xrkHome = desktopHarnessHome();
     const overlayRoot = path.join(xrkHome, "plugins", "web");
     // Host ASR (composer mic + Settings 「试一句」) needs media capture on
     // `xrk-app://` / loopback. Without handlers Chromium denies silently.
@@ -629,10 +691,7 @@ function persistPosixCliPath(binDir: string, enabled: boolean): void {
 
 /** Pref-only snapshot for the Settings switch — never touches User PATH. */
 function readDesktopCliCommandState(): { linked: boolean; binDir: string } {
-  const xrkHome = resolveDesktopHarnessHome({
-    isPackaged: app.isPackaged,
-    desktopAppRoot: DESKTOP_APP_ROOT,
-  });
+  const xrkHome = desktopHarnessHome();
   const binDir = cliCommandBinDir(xrkHome);
   const pref = cliCommandPrefPath(xrkHome);
   let raw: string | undefined;
@@ -652,10 +711,7 @@ function readDesktopCliCommandState(): { linked: boolean; binDir: string } {
 async function syncDesktopCliCommand(
   enabled?: boolean,
 ): Promise<{ linked: boolean; binDir: string }> {
-  const xrkHome = resolveDesktopHarnessHome({
-    isPackaged: app.isPackaged,
-    desktopAppRoot: DESKTOP_APP_ROOT,
-  });
+  const xrkHome = desktopHarnessHome();
   const binDir = cliCommandBinDir(xrkHome);
   const pref = cliCommandPrefPath(xrkHome);
   if (enabled !== undefined) {
@@ -785,6 +841,45 @@ function registerDesktopShellIpc(): void {
     },
     setPreventIdleSleepTurnRunning: (running) =>
       ensureSleepInhibitor().setTurnRunning(running),
+    getProductHome: () => desktopProductHomeState(),
+    setProductHome: (homePath) => {
+      if (harnessHomeEnvSet()) {
+        return { ...desktopProductHomeState(), error: "env-locked" };
+      }
+      const prefFile = desktopProductHomePrefFile();
+      if (homePath === null || homePath.trim() === "") {
+        try {
+          writeProductHomePref(prefFile, null);
+        } catch (error) {
+          console.error("[desktop] product-home pref clear failed", error);
+          return { ...desktopProductHomeState(), error: "write-failed" };
+        }
+        return desktopProductHomeState();
+      }
+      const checked = validateProductHomePath(
+        homePath,
+        desktopElectronUserData(),
+      );
+      if (!checked.ok) {
+        return { ...desktopProductHomeState(), error: checked.error };
+      }
+      try {
+        // Ensure the target exists as a directory so the next boot does not
+        // surprise the user with a missing-home failure (pointer-only; no copy).
+        mkdirSync(checked.path, { recursive: true });
+        writeProductHomePref(prefFile, checked.path);
+      } catch (error) {
+        console.error("[desktop] product-home pref write failed", error);
+        return { ...desktopProductHomeState(), error: "write-failed" };
+      }
+      return desktopProductHomeState();
+    },
+    relaunchForProductHome: () => {
+      // Same quit gate as update install — do not cancel into shortcut rebring.
+      desktopUpdateRestarting = true;
+      app.relaunch();
+      app.quit();
+    },
   });
   // Peek settings.yaml / JSON now so a turn that starts before the Settings
   // card mounts still sees the durable preventIdleSleep preference.

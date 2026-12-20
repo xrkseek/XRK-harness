@@ -10,6 +10,10 @@ import { AgentLoopCardController, type AgentLoopSettings } from '../src/client/a
 import { BashCardController, type BashSettings } from '../src/client/bash-card-controller.ts'
 import { McpCardController, type McpSettings } from '../src/client/mcp-card-controller.ts'
 import { ConfigurablePluginsTabController } from '../src/client/tab-store.ts'
+import {
+  WorkspaceInjectCardController,
+  type WorkspaceInjectSettings,
+} from '../src/client/workspace-inject-card-controller.ts'
 
 /** Make the stub behave like a Host that accepts every write. */
 function acceptWrites<T>(host: StubSettingsScope<T>): void {
@@ -265,6 +269,191 @@ describe('CardForm', () => {
   })
 })
 
+describe('WorkspaceInjectCardController', () => {
+  it('projects Host homeVendors from the scope snapshot (not a missing scope.value)', () => {
+    const host = stubSettingsScope<WorkspaceInjectSettings>()
+    const controller = new WorkspaceInjectCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'codex'],
+        workspaceVendors: ['agents', 'cursor'],
+      },
+      base: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'claude', 'codex'],
+        workspaceVendors: ['agents', 'claude', 'codex', 'cursor', 'github'],
+      },
+      user: {
+        homeVendors: ['agents', 'codex'],
+        workspaceVendors: ['agents', 'cursor'],
+      },
+    })
+    const face = controller.inject()
+    expect(face.hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      available: true,
+      dirty: false,
+      homeVendors: ['agents', 'codex'],
+      workspaceVendors: ['agents', 'cursor'],
+      homeVendorsOverridden: true,
+      workspaceVendorsOverridden: true,
+      vendorsDirty: false,
+    })
+  })
+
+  it('stages a home vendor toggle and saves homeVendors via patch', async () => {
+    const host = stubSettingsScope<WorkspaceInjectSettings>()
+    acceptWrites(host)
+    host.patch.mockImplementation(async (ops) => {
+      for (const op of ops) {
+        if (op.op === 'set') await host.set(op.path[0]!, op.value)
+        else await host.unset(op.path[0]!)
+      }
+    })
+    const controller = new WorkspaceInjectCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'claude', 'codex'],
+      },
+      base: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'claude', 'codex'],
+      },
+      user: {},
+    })
+    const face = controller.inject()
+
+    face.toggleHomeVendor('claude')
+    expect(face.hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      dirty: true,
+      vendorsDirty: true,
+      homeVendors: ['agents', 'codex'],
+      homeVendorsOverridden: true,
+    })
+
+    face.save()
+    await vi.waitFor(() => {
+      expect(host.patch).toHaveBeenCalledWith([
+        { op: 'set', path: ['homeVendors'], value: ['agents', 'codex'] },
+      ])
+    })
+    expect(face.hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      dirty: false,
+      vendorsDirty: false,
+      homeVendors: ['agents', 'codex'],
+    })
+  })
+
+  it('resets homeVendors to Face base via unset', async () => {
+    const host = stubSettingsScope<WorkspaceInjectSettings>()
+    acceptWrites(host)
+    host.patch.mockImplementation(async (ops) => {
+      for (const op of ops) {
+        if (op.op === 'set') await host.set(op.path[0]!, op.value)
+        else await host.unset(op.path[0]!)
+      }
+    })
+    const controller = new WorkspaceInjectCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'codex'],
+      },
+      base: {
+        injectMaxChars: 32_000,
+        homeVendors: ['agents', 'claude', 'codex'],
+      },
+      user: { homeVendors: ['agents', 'codex'] },
+    })
+    const face = controller.inject()
+    face.resetHomeVendors()
+    expect(face.hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      dirty: true,
+      homeVendors: ['agents', 'claude', 'codex'],
+      homeVendorsOverridden: false,
+    })
+    face.save()
+    await vi.waitFor(() => {
+      expect(host.patch).toHaveBeenCalledWith([
+        { op: 'unset', path: ['homeVendors'] },
+      ])
+    })
+  })
+
+  it('stages add/remove of extraStandingRoots and saves via patch', async () => {
+    const host = stubSettingsScope<WorkspaceInjectSettings>()
+    acceptWrites(host)
+    host.patch.mockImplementation(async (ops) => {
+      for (const op of ops) {
+        if (op.op === 'set') await host.set(op.path[0]!, op.value)
+        else await host.unset(op.path[0]!)
+      }
+    })
+    const controller = new WorkspaceInjectCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: { injectMaxChars: 32_000, extraStandingRoots: [] },
+      base: { injectMaxChars: 32_000, extraStandingRoots: [] },
+      user: {},
+    })
+    const face = controller.inject()
+    expect(face.addExtraRoot('C:\\abs')).toBe('absolute')
+    expect(face.addExtraRoot('.xrk')).toBe('reserved')
+    expect(face.addExtraRoot('../nope')).toBe('parent')
+    expect(face.addExtraRoot('.xrkk')).toBe('ok')
+    expect(face.addExtraRoot('.xrkk')).toBe('duplicate')
+    expect(face.addExtraRoot('Documents/team', 'home')).toBe('ok')
+    expect(face.addExtraRoot('~/Documents/team', 'home')).toBe('duplicate')
+    expect(face.hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      dirty: true,
+      extraStandingRoots: [
+        { scope: 'workspace', path: '.xrkk' },
+        { scope: 'home', path: 'Documents/team' },
+      ],
+      extraWorkspaceRoots: ['.xrkk'],
+      extraRootsOverridden: true,
+    })
+    face.save()
+    await vi.waitFor(() => {
+      expect(host.patch).toHaveBeenCalledWith([
+        {
+          op: 'set',
+          path: ['extraStandingRoots'],
+          value: [
+            { scope: 'workspace', path: '.xrkk' },
+            { scope: 'home', path: 'Documents/team' },
+          ],
+        },
+      ])
+    })
+  })
+
+  it('migrates legacy extraWorkspaceRoots strings into tagged roots on paint', () => {
+    const host = stubSettingsScope<WorkspaceInjectSettings>()
+    const controller = new WorkspaceInjectCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: { extraWorkspaceRoots: ['.xrkk'] },
+      base: { extraWorkspaceRoots: [] },
+      user: { extraWorkspaceRoots: ['.xrkk'] },
+    })
+    expect(controller.inject().hooks.workspaceInjectCard.getSnapshot()).toMatchObject({
+      extraStandingRoots: [{ scope: 'workspace', path: '.xrkk' }],
+      extraWorkspaceRoots: ['.xrkk'],
+      extraRootsOverridden: true,
+    })
+  })
+})
+
 describe('BashCardController', () => {
   it('projects both fields and saves them in one write pass', async () => {
     const host = stubSettingsScope<BashSettings>()
@@ -421,6 +610,51 @@ describe('AgentLoopCardController', () => {
     expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
       dirty: false,
       toolSettle: { text: 'serial', overridden: true, invalid: false },
+    })
+  })
+
+  it('saves toolOrder when edited', async () => {
+    const host = stubSettingsScope<AgentLoopSettings>()
+    acceptWrites(host)
+    const controller = new AgentLoopCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {},
+      base: {},
+      user: {},
+    })
+    const face = controller.inject()
+
+    face.edit('toolOrder', 'bash, , read_file')
+    face.save()
+    await vi.waitFor(() => {
+      expect(host.set).toHaveBeenCalledWith('toolOrder', ['bash', ' ', 'read_file'])
+    })
+
+    expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
+      dirty: false,
+      toolOrder: { text: 'bash, , read_file', overridden: true, invalid: false },
+    })
+  })
+
+  it('marks toolOrder invalid without a rest slot', () => {
+    const host = stubSettingsScope<AgentLoopSettings>()
+    const controller = new AgentLoopCardController(host.scope)
+    host.publish({
+      status: 'ready',
+      writable: true,
+      value: {},
+      base: {},
+      user: {},
+    })
+    const face = controller.inject()
+
+    face.edit('toolOrder', 'bash, read_file')
+    expect(face.hooks.agentLoopCard.getSnapshot()).toMatchObject({
+      dirty: true,
+      invalid: true,
+      toolOrder: { invalid: true },
     })
   })
 

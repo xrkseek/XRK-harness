@@ -25,6 +25,11 @@ import {
 } from "./skill-documents.js";
 import { listSessionInjectDocuments } from "./session-inject-documents.js";
 import { resolveSessionCwd } from "./session-cwd.js";
+import { resolveSessionInjectProfile } from "./resolve-inject-profile.js";
+import { standingCatalogOptionsForInjectProfile } from "./skill-standing-options.js";
+import { resolveAgentPresetProfile } from "./presets-catalog.js";
+import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
+import { readWorkspaceInjectConvention } from "./workspace-inject-settings.js";
 
 export type SkillEntry = Pick<
   SkillSummary,
@@ -41,11 +46,50 @@ export interface SkillListWorkspace {
   readonly label: string;
 }
 
+/**
+ * Prompt-text context ledger for Inject (never tool schemas — those are Runtime).
+ * Categories partition `documents[].bytes`.
+ */
+export interface SkillListContextCost {
+  /** Sum of every inject document's billable bytes. */
+  readonly totalChars: number;
+  /** Turn-start `session://*` fragments (capability · seat · memory · …). */
+  readonly sessionTurnChars: number;
+  /** Standing workspace / home instruction files. */
+  readonly standingChars: number;
+  /** `skills://catalog` standing XML (skill bodies stay off until `skill` tool). */
+  readonly skillCatalogChars: number;
+}
+
 /** skill.list response value. */
 export interface SkillListValue {
   readonly skills: readonly SkillEntry[];
   readonly workspace: SkillListWorkspace;
   readonly documents: readonly InjectDocumentEntry[];
+  readonly contextCost: SkillListContextCost;
+}
+
+function injectContextCost(
+  documents: readonly InjectDocumentEntry[],
+): SkillListContextCost {
+  let sessionTurnChars = 0;
+  let standingChars = 0;
+  let skillCatalogChars = 0;
+  for (const doc of documents) {
+    if (doc.kind === "skill-catalog" || doc.path === "skills://catalog") {
+      skillCatalogChars += doc.bytes;
+    } else if (doc.layer === "session") {
+      sessionTurnChars += doc.bytes;
+    } else {
+      standingChars += doc.bytes;
+    }
+  }
+  return {
+    totalChars: sessionTurnChars + standingChars + skillCatalogChars,
+    sessionTurnChars,
+    standingChars,
+    skillCatalogChars,
+  };
 }
 
 export { listSkillsFromWorkspace };
@@ -91,13 +135,48 @@ export async function skillList(
     };
   }
   const root = path.resolve(resolveSessionCwd(runtime, sessionId));
+  const injectProfile = resolveSessionInjectProfile(runtime, sessionId);
+  const convention = readWorkspaceInjectConvention(runtime.settingsNamespaces);
+  const catalogOpts = standingCatalogOptionsForInjectProfile(root, injectProfile, {
+    homeVendors: convention.homeVendors,
+    workspaceVendors: convention.workspaceVendors,
+    ...(convention.extraStandingRoots.length > 0
+      ? { extraStandingRoots: convention.extraStandingRoots }
+      : {}),
+    ...(convention.extraWorkspaceRoots.length > 0
+      ? { extraWorkspaceRoots: convention.extraWorkspaceRoots }
+      : {}),
+  });
+  const { skillCatalogEnabled, ...listOpts } = catalogOpts;
+  // Inject catalog only when the badge mounts skill tools (Host skillTools).
+  // Slash / Skills panel still lists `skills` for user invocation.
+  const skillToolsOn = resolveAgentPresetProfile(
+    effectiveSessionAgentPreset(runtime, sessionId),
+  ).tools.skill;
+  const skillCatalogOn = skillCatalogEnabled && skillToolsOn;
   const [skills, standing] = await Promise.all([
-    listStandingCatalogSkills({
-      workspaceRoot: root,
-      productDir: path.join(root, ".xrk"),
-      audience: "user",
-    }).then((rows) => rows.map((s) => toEntry(s, root))),
-    listInjectDocuments(root),
+    // skillCatalogEnabled off (e.g. sandbox-zero): the model-facing list is
+    // off too — the durable inject gate alone was not enough.
+    skillCatalogEnabled
+      ? listStandingCatalogSkills(listOpts).then((rows) =>
+          rows.map((s) => toEntry(s, root)),
+        )
+      : Promise.resolve([] as SkillEntry[]),
+    listInjectDocuments(root, {
+      injectProfile,
+      skillCatalog: skillCatalogOn,
+      homeVendors: convention.homeVendors,
+      workspaceVendors: convention.workspaceVendors,
+      ...(convention.extraStandingRoots.length > 0
+        ? { extraStandingRoots: convention.extraStandingRoots }
+        : {}),
+      ...(convention.extraWorkspaceRoots.length > 0
+        ? { extraWorkspaceRoots: convention.extraWorkspaceRoots }
+        : {}),
+      ...(convention.maxChars !== undefined
+        ? { maxChars: convention.maxChars }
+        : {}),
+    }),
   ]);
   // Session turn-start fragments first so badge / permission are visible.
   const documents = [
@@ -110,6 +189,7 @@ export async function skillList(
       skills,
       workspace: workspaceLabel(root),
       documents,
+      contextCost: injectContextCost(documents),
     },
   };
 }

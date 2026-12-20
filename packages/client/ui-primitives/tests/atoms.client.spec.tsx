@@ -122,6 +122,28 @@ describe('Menu', () => {
     fireEvent.keyDown(document, { key: 'a' })
   })
 
+  it('ArrowDown from the trigger enters the list; the roving stays single-step', () => {
+    render(
+      <Menu
+        open
+        anchor={<button type="button">trigger</button>}
+        items={[...items, { id: 'c', label: 'Gamma' }]}
+        onSelect={() => {}}
+        onClose={() => {}}
+      />)
+    const trigger = screen.getByRole('button', { name: 'trigger' })
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toBe('Alpha')
+    // Disabled Beta is skipped; a focused row advances exactly one step.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowDown' })
+    expect(document.activeElement?.textContent).toBe('Gamma')
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'ArrowUp' })
+    expect(document.activeElement?.textContent).toBe('Alpha')
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(document.activeElement?.textContent).toBe('Gamma')
+  })
+
   it('renders a leading icon and a separator between groups', () => {
     render(
       <Menu

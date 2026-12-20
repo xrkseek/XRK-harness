@@ -21,31 +21,29 @@ export const toolsCatalogCache = new Map<string, unknown>()
 export const skillsCatalogCache = new Map<string, unknown>()
 export const skillBodyCache = new Map<string, string>()
 
-/** Most recent successful payload, used when this session has no row yet. */
-let lastTools: unknown
-let lastSkills: unknown
+/**
+ * Only paint a catalog that belongs to this sessionId.
+ * Cross-session "last good" paint lied about Inject/Runtime costs when switching
+ * from 奇创 → 轻工具面 (company handbook shown on a sandbox-zero desk).
+ */
 
 export function paintToolsCatalog(sessionId: string): { value: unknown; owned: boolean } | undefined {
   const own = toolsCatalogCache.get(sessionId)
   if (own !== undefined) return { value: own, owned: true }
-  if (lastTools !== undefined) return { value: lastTools, owned: false }
   return undefined
 }
 
 export function paintSkillsCatalog(sessionId: string): { value: unknown; owned: boolean } | undefined {
   const own = skillsCatalogCache.get(sessionId)
   if (own !== undefined) return { value: own, owned: true }
-  if (lastSkills !== undefined) return { value: lastSkills, owned: false }
   return undefined
 }
 
 export function rememberToolsCatalog(sessionId: string, value: unknown): void {
-  lastTools = value
   rememberCatalog(toolsCatalogCache, sessionId, value)
 }
 
 export function rememberSkillsCatalog(sessionId: string, value: unknown): void {
-  lastSkills = value
   rememberCatalog(skillsCatalogCache, sessionId, value)
 }
 
@@ -56,8 +54,6 @@ export function resetCatalogPaintForTests(): void {
   skillBodyCache.clear()
   toolsChromeBySession.clear()
   skillsChromeBySession.clear()
-  lastTools = undefined
-  lastSkills = undefined
 }
 
 export type CatalogChrome = {

@@ -197,7 +197,7 @@ export function createPtyTools(options: CreatePtyToolsOptions): ToolDefinition[]
           sessionId: {
             type: "string",
             description:
-              "PTY id like `pty-1` from terminal_open or terminal_list — not the chat `sess_…` id.",
+              "PTY id from terminal_open / terminal_list (e.g. `pty-1`).",
           },
           text: {
             type: "string",
@@ -317,7 +317,7 @@ export function createPtyTools(options: CreatePtyToolsOptions): ToolDefinition[]
           sessionId: {
             type: "string",
             description:
-              "PTY id like `pty-1` from terminal_open or terminal_list — not the chat `sess_…` id.",
+              "PTY id from terminal_open / terminal_list (e.g. `pty-1`).",
           },
           offset: {
             type: "number",
@@ -372,7 +372,7 @@ export function createPtyTools(options: CreatePtyToolsOptions): ToolDefinition[]
           sessionId: {
             type: "string",
             description:
-              "PTY id like `pty-1` from terminal_open or terminal_list — not the chat `sess_…` id.",
+              "PTY id from terminal_open / terminal_list (e.g. `pty-1`).",
           },
           signal: {
             type: "string",
@@ -418,7 +418,7 @@ export function createPtyTools(options: CreatePtyToolsOptions): ToolDefinition[]
           sessionId: {
             type: "string",
             description:
-              "PTY id like `pty-1` from terminal_open or terminal_list — not the chat `sess_…` id.",
+              "PTY id from terminal_open / terminal_list (e.g. `pty-1`).",
           },
         },
         required: ["sessionId"],

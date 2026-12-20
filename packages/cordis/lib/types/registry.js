@@ -1,6 +1,7 @@
 import { defineProperty } from '@xrkseek/cosmokit';
-import { Fiber } from "./fiber.js";
-import { buildOuterStack, DisposableList, symbols, withProps } from "./utils.js";
+import { Context } from './context.ts';
+import { Fiber } from './fiber.ts';
+import { buildOuterStack, DisposableList, symbols, withProps } from './utils.ts';
 function isApplicable(object) {
     return object && typeof object === 'object' && typeof object.apply === 'function';
 }

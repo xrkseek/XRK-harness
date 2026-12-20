@@ -1,6 +1,29 @@
 // Host clipboard write shared by Web UI copy controls. Success feedback stays
 // with each control; this helper only reports whether the host accepted a write.
 
+/**
+ * Same-origin mirror of the last text we successfully offered to the OS
+ * clipboard. `navigator.clipboard.read*` is often refused in embedded browsers
+ * (Cursor Simple Browser / missing clipboard-read), while Ctrl+V still works —
+ * the context menu uses this mirror so Paste stays enabled after in-app Copy.
+ */
+let lastWrittenText = "";
+
+/** Remember text we placed on the clipboard (empty clears the mirror). */
+export function rememberClipboardWrite(text: string): void {
+  lastWrittenText = text;
+}
+
+/** Last in-app clipboard write, or `""` when none / cleared. */
+export function peekClipboardMirror(): string {
+  return lastWrittenText;
+}
+
+/** Test-only: drop the mirror between cases. */
+export function resetClipboardMirrorForTests(): void {
+  lastWrittenText = "";
+}
+
 function tryExecCopy(text: string): boolean {
   // execCommand('copy') is the only clipboard fallback where the async API
   // is missing or silent; deprecated but deliberately retained.
@@ -53,5 +76,9 @@ export async function writeClipboard(text: string): Promise<boolean> {
   // Some embedded hosts resolve writeText without updating the OS clipboard;
   // also run execCommand so at least one path lands when available.
   const execOk = tryExecCopy(text)
-  return asyncOk || execOk
+  const ok = asyncOk || execOk
+  // Mirror even when only the OS path succeeded — menu paste may be unable to
+  // re-read; also mirror after exec-only writes for the same reason.
+  if (ok) rememberClipboardWrite(text)
+  return ok
 }

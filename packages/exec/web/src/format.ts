@@ -331,9 +331,9 @@ export function formatBrowserGuidance(
   return [
     "Browser: open→snapshot→act→wait→snapshot; @eN from latest snapshot (DOM/frame change invalidates).",
     ladder,
-    "Covered element → re-snapshot / click cover / Escape — do not retry the same ref.",
+    "Covered element → re-snapshot / click cover / Escape before retrying the same ref.",
     extras.length > 0 ? `Also: ${extras.join(", ")}.` : "",
-    "Backend agent-browser (Chrome→Chromium→Edge); unwired cmds via `agent-browser …` in bash.",
+    "Backend agent-browser (Chrome→cache→Edge). Call registered browser_* tools; missing verbs → say so or Settings. headed=true opens the Chromium window; the OS cursor stays free.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -369,7 +369,7 @@ export function formatWebFamilyGuidance(available: ToolNameSet): string {
   }
   if (hasBrowser && hasComputer) {
     lines.push(
-      "browser_* for pages; computer_use for native desktop outside the page session — never both on the same Chrome in parallel.",
+      "Web pages → browser_*. Native apps / OS chrome / WeChat → computer_use. One surface per target; drive them through these tools, not shell/PowerShell.",
     );
   }
   return lines.filter(Boolean).join(" ");

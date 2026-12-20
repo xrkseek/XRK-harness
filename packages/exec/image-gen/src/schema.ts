@@ -52,20 +52,21 @@ export function buildImageGenToolParameters(
     properties.image_url = {
       type: "string",
       description:
-        "Primary reference for edit / i2i: prefer attachment:<attachmentId> or https URL. " +
-        "Do NOT paste data:image/…;base64,… (truncates the tool call). Use reference_attachment_ids instead.",
+        "Primary reference for edit / i2i: attachment:<attachmentId>, https URL, or a local workspace/OS image path. " +
+        "Do NOT paste data:image/…;base64,… (truncates the tool call). Prefer reference_attachment_ids when you already have an id.",
     };
     properties.reference_image_urls = {
       type: "array",
       items: { type: "string" },
       description:
-        `Additional https / attachment:<id> refs (same rules as image_url; no base64 data URLs). Max ${caps.maxReferenceImages} sources total.`,
+        `Additional https / attachment:<id> / local image path refs (same rules as image_url; no base64 data URLs). Max ${caps.maxReferenceImages} sources total.`,
     };
     properties.reference_attachment_ids = {
       type: "array",
       items: { type: "string" },
       description:
-        "Preferred edit references: Host AttachmentStore image ids from chat attachments or prior image_generate results.",
+        "Preferred edit references: Host AttachmentStore image ids (chat attachments, read_image, prior image_generate). " +
+        "Local paths also accepted here when Host FS is wired — otherwise use image_url / reference_image_urls.",
     };
   }
 
@@ -81,8 +82,9 @@ export function buildImageGenToolDescription(caps: ImageGenCapabilities): string
     return (
       "Generate or edit an image via the Host image Provider. " +
       "Text-only prompt → text-to-image; for edit pass reference_attachment_ids " +
-      `(or image_url=attachment:<id> / https; ≤${caps.maxReferenceImages}). ` +
+      `(or image_url / reference_image_urls = attachment:<id> / https / local image path; ≤${caps.maxReferenceImages}). ` +
       "Never paste data:image base64 into args (call truncates). " +
+      "Do not bash-copy files into the attachments store — pass the path or a real attachment id. " +
       "Result text gives attachmentId=sha256:… — re-inspect with read_image."
     );
   }

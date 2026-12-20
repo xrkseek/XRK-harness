@@ -1,0 +1,51 @@
+---
+description: XRK_SURFACE 三端形态真源；禁止 Host 手写表面字符串分叉；两盘根勿混
+alwaysApply: true
+xrk-inject: false
+---
+
+# 运行形态 · 两盘根（笔记）
+
+## `XRK_SURFACE`（模型 inject + Host 行为）
+
+真源：`packages/workspace/src/workspace-anchor.ts`。
+
+| 值 | 谁声明 | 听感 |
+|----|--------|------|
+| `desktop` | Desktop Host / Electron | Electron 窗 |
+| `web` | CLI `serve`/`web` | 浏览器标签 |
+| `mobile` | 手机 guest `XrkProcess` | Flutter + proot `xrkh serve` |
+| `tui` · `acp` · `cli` | 对应入口 | 终端 / ACP / 无头 |
+
+**禁止**在 Host / Face / CLI 行为门里再写 `env.XRK_SURFACE === "desktop"` 类分叉。只用：
+
+- `resolveRuntimeSurface()`
+- `isListenFirstSurface` — Desktop · web · mobile（listen 后挂插件）
+- `isFastQuitSurface` — Desktop · mobile（停机跳过全量 curated-memory）
+- `isDesktopShellSurface` — 仅 Electron（LAN share / PIN 卡 · OFM `web-desktop`）
+
+叶子包（如 `core-session` store-lock）若不能依赖 `@xrkseek/workspace`：本地镜像**同一同义词表**（`desktop`/`electron`/`app`/`native`），并在注释指向 `normalizeRuntimeSurface`。
+
+新表面：先扩 `RuntimeSurface` + 谓词 + 教科书，再接线入口。手机仓必须设 `XRK_SURFACE=mobile`（勿吃默认 `web`）。
+
+教科书：`docs/workspace-inject.md` · `docs/configuration.md`。
+
+## 冷启动双入口（有意分叉，勿硬合并）
+
+| 表面 | 冷文件 | 谁打 |
+|------|--------|------|
+| Desktop Electron | `apps/desktop-host/dist/host.cold.js` | `bundle-host-cold.mjs` |
+| CLI `web`/`serve` · 手机 guest | `apps/cli/dist/serve-runtime.cold.js` | `bundle-serve-cold.mjs` |
+
+入口与管道不同；共享的是 Host 行为谓词与两盘根，不是同一 bundle。改 listen-critical 路径时两边都要验冷开。
+
+## 两盘根（勿混名）
+
+| 根 | 解析 | 放什么 |
+|----|------|--------|
+| **Harness home** | `resolveHarnessHome(runtime)` / `XRK_HOME` / Face `productDir` 覆盖 | settings · credentials · `workspaces.json` · sessions · plugins |
+| **Workspace overlay** | `resolveWorkspaceOverlayDir(workspaceRoot)`（旧名 `resolveProductDir`） | `{workspace}/.xrk` 注入 / 本仓 skills |
+
+`FaceRuntime.productDir` = **Harness home 测试覆盖**，**不是** `{workspace}/.xrk`。写错盘 = 跨端丢设置 / 污染项目树。
+
+**同名陷阱**：`WorkspaceInjectorOptions.productDir` / wire `workspace.describe.productDir` = 站立/overlay 根（常 `{ws}/.xrk`）；与 Face 字段同名不同义。新码优先 `resolveWorkspaceOverlayDir` · `resolveHarnessHome` / `resolveXrkHome`。

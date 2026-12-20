@@ -1,6 +1,11 @@
 /** Plugins card for workspace_list / peer / sibling discovery. */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
+import { useSyncExternalStore } from 'react'
 import { ChoiceField, ValueField } from './fields.tsx'
 import { PluginCard } from './PluginCard.tsx'
 import type { WorkspaceDiscoveryCardFace } from './workspace-discovery-card-controller.ts'
@@ -13,6 +18,12 @@ export type WorkspaceDiscoveryCardProps =
 
 export function WorkspaceDiscoveryCard(props: WorkspaceDiscoveryCardProps) {
   const { t } = props
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const boss = seatTitles?.boss.trim() || '老板'
   const state = props.useWorkspaceDiscoveryCard(snapshot => snapshot)
   const disabled = !state.writable
   const onOff = [
@@ -82,8 +93,8 @@ export function WorkspaceDiscoveryCard(props: WorkspaceDiscoveryCardProps) {
       />
       <ChoiceField
         id="plugin-config-workspace-discovery-peer"
-        label={t('workspaceDiscoveryPeerSessions')}
-        hint={t('workspaceDiscoveryPeerSessionsHint')}
+        label={t('workspaceDiscoveryPeerSessions', { boss })}
+        hint={t('workspaceDiscoveryPeerSessionsHint', { boss })}
         overriddenLabel={t('overridden')}
         resetLabel={t('reset')}
         invalidLabel={t('invalidNumber')}

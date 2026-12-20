@@ -118,13 +118,19 @@ describe("session inject documents", () => {
       sessionId,
       SESSION_MEMORY_PATH,
     )?.content;
-    expect(memoryBody).toContain("<session_memory>");
+    expect(memoryBody).toMatch(/<session_memory\b/);
     expect(memoryBody).toContain(`treeRoot=${sessionId}`);
     // Project top seat wears the manager member → default write is agent.
     expect(memoryBody).toMatch(/defaultWrite=agent/);
-    expect(memoryBody).toMatch(/zone session:/);
-    expect(memoryBody).toMatch(/zone agent:.*← default write/);
-    expect(memoryBody).toContain("external_curated_memory");
+    // Catalog shows billable standing inject; inventory chrome is not billed.
+    expect(memoryBody).toContain("billable_chars=");
+    expect(memoryBody).toContain("## billable");
+    expect(memoryBody).toContain("## inventory");
+    expect(memoryBody).toContain("standing curated-memory-policy");
+    expect(memoryBody).toMatch(/external_curated_memory · idle/);
+    expect(memory?.bytes).toBeGreaterThan(0);
+    // Row bytes = billable prompt only (policy ± freeze), not the ledger chrome.
+    expect(memory!.bytes).toBeLessThan(memoryBody!.length);
   });
 
   it("injects coding_parent posture for harness badges", async () => {

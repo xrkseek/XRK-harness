@@ -15,8 +15,11 @@ import {
   QICHUANG_AGENT_PRESET_ID,
   XIANGYANG_WORKSPACE_ID,
   XIANGYANG_WORKSPACE_TITLE,
+  isLockedFullAccessWorkspaceId,
+  isOrchestrationWorkspaceId,
   xiangyangWorkspacePath,
 } from "../src/xiangyang-workspace.js";
+import { IM_WORKSPACE_ID } from "../src/channel-workspace.js";
 import { seedXiangyangSkills } from "../src/xiangyang-skills.js";
 import type { FaceDrain } from "../src/context.js";
 
@@ -43,6 +46,15 @@ afterEach(() => {
 });
 
 describe("向阳空间 workspace", () => {
+  it("locks full access only for 向阳 + IM, not every channel", () => {
+    expect(isLockedFullAccessWorkspaceId(XIANGYANG_WORKSPACE_ID)).toBe(true);
+    expect(isLockedFullAccessWorkspaceId(IM_WORKSPACE_ID)).toBe(true);
+    expect(isLockedFullAccessWorkspaceId("ws_acp")).toBe(false);
+    expect(isLockedFullAccessWorkspaceId("ws_opencode_compat")).toBe(false);
+    expect(isOrchestrationWorkspaceId("ws_acp")).toBe(true);
+    expect(isOrchestrationWorkspaceId("ws_user_channel", "channel")).toBe(true);
+  });
+
   it("boots as 向阳空间 under product home and rejects delete/rename", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "xy-ws-"));
     homes.push(home);
@@ -93,11 +105,14 @@ describe("向阳空间 workspace", () => {
       },
     });
     const items = runtime.workspaces.list(runtime.store.list()).items;
-    expect(items.map((w) => w.workspaceId)).toEqual([XIANGYANG_WORKSPACE_ID]);
+    expect(items.map((w) => w.workspaceId)).toContain(XIANGYANG_WORKSPACE_ID);
+    // First boot also mints coding default + outsource companions — still must
+    // never treat Linux guest /root as a coding desk.
     expect(
       items.some((w) => path.resolve(w.path) === path.resolve("/root")),
     ).toBe(false);
   });
+
 
   it("pins 奇创 on session.create and rejects preset switch", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "xy-pin-"));
@@ -247,7 +262,8 @@ describe("向阳空间 workspace", () => {
     expect(tools.get("workspace_session_prompt")).toBeTruthy();
     expect(tools.get("thread_list")).toBeTruthy();
     expect(tools.get("thread_message")).toBeTruthy();
-    expect(tools.get("thread_upsert")).toBeTruthy();
+    expect(tools.get("thread_upsert")).toBeFalsy();
+    expect(tools.get("thread_switch")).toBeFalsy();
     expect(tools.get("team_list")).toBeTruthy();
     expect(tools.get("presence_set")).toBeTruthy();
     expect(tools.get("subagent")).toBeFalsy();
@@ -265,7 +281,7 @@ describe("向阳空间 workspace", () => {
     expect(first.installed).toContain("xrk-home-config");
     expect(first.installed).toContain("xrk-memory-polish");
     expect(first.installed).toContain("xrk-mainline-sideline");
-    expect(first.revision).toBeGreaterThanOrEqual(11);
+    expect(first.revision).toBeGreaterThanOrEqual(12);
     const demandBody = await readFile(
       path.join(root, ".xrk", "skills", "xrk-demand-translate", "SKILL.md"),
       "utf8",

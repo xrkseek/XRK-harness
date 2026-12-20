@@ -5,16 +5,25 @@
  *
  * Inject face uses the standard `hooks` seat so web-react synthesizes
  * `useGitWorktreesCard` (SnapshotStore has no selector hook of its own).
+ *
+ * Inventory list may race the Face remote on first paint — never lock the
+ * switch permanently for that. Keep the card writable; retry until list works.
  */
 import { createSnapshotStore, type SnapshotStore } from '@xrkseek/client-runtime/client'
 import type { PluginEntryId } from '@xrkseek/xrk-api-remotes/client'
 
 export const GIT_WORKTREES_ENTRY_ID = 'git-worktrees' as PluginEntryId
 
+const LIST_RETRY_MS = 1_200
+/** Keep trying while Face remotes / Connection race first paint. */
+const LIST_RETRY_MAX = 40
+
 export type GitWorktreesCardState = {
+  /** Always true for this product-optional card (Plugins → configuration). */
   readonly available: boolean
   readonly enabled: boolean
   readonly busy: boolean
+  /** List/set failed or the inventory row is missing — switch stays usable. */
   readonly failed: boolean
 }
 
@@ -40,14 +49,13 @@ type InventoryRemote = {
 export class GitWorktreesCardController {
   private readonly store: SnapshotStore<GitWorktreesCardState>
   private enabled = false
-  private available = false
   private busy = false
   private failed = false
   private disposed = false
+  private listRetries = 0
+  private retryTimer: ReturnType<typeof setTimeout> | undefined
 
   constructor(private readonly inventory: InventoryRemote) {
-    // Show immediately; refresh fills enabled from inventory.
-    this.available = true
     this.store = createSnapshotStore(this.projection())
     void this.refresh()
   }
@@ -62,11 +70,15 @@ export class GitWorktreesCardController {
 
   dispose(): void {
     this.disposed = true
+    if (this.retryTimer !== undefined) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = undefined
+    }
   }
 
   private projection(): GitWorktreesCardState {
     return {
-      available: this.available,
+      available: true,
       enabled: this.enabled,
       busy: this.busy,
       failed: this.failed,
@@ -77,33 +89,44 @@ export class GitWorktreesCardController {
     this.store.set(this.projection())
   }
 
+  private scheduleListRetry(): void {
+    if (this.disposed || this.listRetries >= LIST_RETRY_MAX) return
+    if (this.retryTimer !== undefined) return
+    this.listRetries += 1
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined
+      void this.refresh()
+    }, LIST_RETRY_MS)
+  }
+
   async refresh(): Promise<void> {
     try {
       const result = await this.inventory.list()
       if (this.disposed) return
       if (!result.ok || !Array.isArray(result.value?.entries)) {
-        // Keep the card mounted; switch stays non-writable until list works.
-        this.available = false
+        // Remote not ready / transient — keep switch writable; retry.
         this.failed = true
         this.publish()
+        this.scheduleListRetry()
         return
       }
       const row = result.value.entries.find((e) => e.entryId === GIT_WORKTREES_ENTRY_ID)
-      // Product optional: card stays available even if the row is briefly absent.
-      this.available = true
       this.enabled = row?.enabled === true
+      // Missing row: Host has not seeded the optional yet — still allow enable.
       this.failed = row === undefined
+      this.listRetries = 0
       this.publish()
+      if (row === undefined) this.scheduleListRetry()
     } catch {
       if (this.disposed) return
-      this.available = false
       this.failed = true
       this.publish()
+      this.scheduleListRetry()
     }
   }
 
   private async apply(enabled: boolean): Promise<void> {
-    if (this.busy || !this.available) return
+    if (this.busy) return
     this.busy = true
     this.failed = false
     this.enabled = enabled

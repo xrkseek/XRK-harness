@@ -32,12 +32,6 @@
 .trigger:active {
   background: var(--dsw-alias-interactive-bg-pressed);
 }
-
-.trigger:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary, var(--dsw-alias-brand-primary)) 55%, transparent);
-  outline-offset: -2px;
-}
-
 /* Collapsed rail: icon-only circle, same family as collapsed New Session. */
 .rail {
   width: 36px;

@@ -1,6 +1,10 @@
 /** Scheduled-task directory tab: cron catalog + per-job actions + run history. */
 
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { Button, IconChevronDownOutlineRegular, Modal } from '@xrkseek/client-ui-primitives'
 import type {
@@ -131,6 +135,25 @@ export function ScheduleSettingsTab({
     setRequest(value => value + 1)
   }
 
+  /** Local catalog paint before Host echo (pause / resume / remove). */
+  const replaceJob = (next: CronJobView): void => {
+    setState((prev) => {
+      if (prev.status !== 'ready') return prev
+      const index = prev.jobs.findIndex((row) => row.id === next.id)
+      if (index < 0) return { status: 'ready', jobs: [...prev.jobs, next] }
+      const jobs = prev.jobs.slice()
+      jobs[index] = next
+      return { status: 'ready', jobs }
+    })
+  }
+
+  const removeJob = (id: string): void => {
+    setState((prev) => {
+      if (prev.status !== 'ready') return prev
+      return { status: 'ready', jobs: prev.jobs.filter((row) => row.id !== id) }
+    })
+  }
+
   return (
     <div className={css.section} aria-busy={state.status === 'loading'}>
       <p className={css.lead}>{t('lead')}</p>
@@ -240,6 +263,8 @@ export function ScheduleSettingsTab({
                         t={t}
                         detailId={detailId}
                         onChanged={refreshQuiet}
+                        onReplaceJob={replaceJob}
+                        onRemoveJob={removeJob}
                       />
                     ) : null}
                   </li>
@@ -262,13 +287,23 @@ function JobDetail({
   t,
   detailId,
   onChanged,
+  onReplaceJob,
+  onRemoveJob,
 }: {
   readonly api: CronApiClient
   readonly job: CronJobView
   readonly t: ScheduleT
   readonly detailId: string
   readonly onChanged: () => void
+  readonly onReplaceJob: (job: CronJobView) => void
+  readonly onRemoveJob: (id: string) => void
 }): ReactNode {
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const agent = seatTitles?.agent.trim() || '干员'
   const [busy, setBusy] = useState<JobAction | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [runsTick, setRunsTick] = useState(0)
@@ -282,20 +317,48 @@ function JobDetail({
       setRemoveOpen(true)
       return
     }
-    setBusy(action)
     setActionError(null)
-    const run =
-      action === 'pause' ? api.pause(job.id)
-        : action === 'resume' ? api.resume(job.id)
-          : api.runNow(job.id)
-    void run.then(
+    if (action === 'pause' || action === 'resume') {
+      // Optimistic enabled flip — catalog chip must not wait on Host RTT.
+      const snapshot = job
+      const optimistic: CronJobView = {
+        ...job,
+        enabled: action === 'resume',
+        ...(action === 'pause' ? { nextRunAt: null } : {}),
+      }
+      onReplaceJob(optimistic)
+      setBusy(action)
+      const run = action === 'pause' ? api.pause(job.id) : api.resume(job.id)
+      void run.then(
+        (response: CronJobMutationResponse) => {
+          setBusy(null)
+          // Pause/resume are HTTP-ok or throw; still refuse a soft ok:false.
+          if (response.ok === false) {
+            onReplaceJob(snapshot)
+            setActionError(t('actionError'))
+            return
+          }
+          if (response.job) onReplaceJob(response.job)
+          else onChanged()
+        },
+        () => {
+          setBusy(null)
+          onReplaceJob(snapshot)
+          setActionError(t('actionError'))
+        },
+      )
+      return
+    }
+    setBusy(action)
+    void api.runNow(job.id).then(
       (response: CronJobMutationResponse) => {
         setBusy(null)
-        if (action === 'run' && response.ok === false) {
+        if (response.ok === false) {
           const message = response.result?.error?.trim() || t('actionError')
           setActionError(t('actionRunFailed', { message }))
         }
-        if (action === 'run') setRunsTick(value => value + 1)
+        if (response.job) onReplaceJob(response.job)
+        setRunsTick(value => value + 1)
         onChanged()
       },
       () => {
@@ -310,16 +373,18 @@ function JobDetail({
     setBusy('remove')
     setActionError(null)
     setRemoveError(null)
+    // Dismiss the confirm chrome immediately; drop the card only after Host OK
+    // so a failed delete can reopen the dialog on the same mounted detail.
+    setRemoveOpen(false)
     void api.remove(job.id).then(
       () => {
         setBusy(null)
-        setRemoveOpen(false)
         setRemoveError(null)
-        onChanged()
+        onRemoveJob(job.id)
       },
       () => {
         setBusy(null)
-        // Keep the confirm dialog open so a failed delete does not look like cancel.
+        setRemoveOpen(true)
         setRemoveError(t('actionError'))
       },
     )
@@ -327,38 +392,55 @@ function JobDetail({
 
   const oneShotDone = isOneShotComplete(job)
   const workspaceId = job.run.kind === 'agent' ? job.run.workspaceId : undefined
+  const toggleBusy = busy === 'pause' || busy === 'resume'
+  const runBusy = busy === 'run'
+  const removeBusy = busy === 'remove'
 
   return (
     <div className={css.cardDetails} id={detailId}>
       <div className={css.actions} role="group" aria-label={jobDisplayName(job, t)}>
         {job.enabled ? (
-          <button type="button" disabled={busy !== null} onClick={() => act('pause')}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={toggleBusy || removeBusy}
+            onClick={() => act('pause')}
+          >
             {busy === 'pause' ? t('actionBusy') : t('actionPause')}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            disabled={busy !== null || oneShotDone}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={toggleBusy || removeBusy || oneShotDone}
             onClick={() => act('resume')}
             title={oneShotDone ? t('oneShotDone') : undefined}
           >
             {busy === 'resume' ? t('actionBusy') : t('actionResume')}
-          </button>
+          </Button>
         )}
-        <button type="button" disabled={busy !== null} onClick={() => act('run')}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={runBusy || removeBusy || toggleBusy}
+          onClick={() => act('run')}
+        >
           {busy === 'run' ? t('actionBusy') : t('actionRun')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           className={css.danger}
-          disabled={busy !== null}
+          disabled={removeBusy || toggleBusy}
           onClick={() => act('remove')}
         >
           {busy === 'remove' ? t('actionBusy') : t('actionRemove')}
-        </button>
+        </Button>
       </div>
       {job.run.kind === 'agent' ? (
-        <p className={css.runHint} role="note">{t('runNowAgentHint')}</p>
+        <p className={css.runHint} role="note">
+          {t('runNowAgentHint', { agent })}
+        </p>
       ) : null}
       {actionError ? <p className={css.actionError} role="alert">{actionError}</p> : null}
       <dl className={css.details}>
@@ -472,7 +554,9 @@ function RunHistory({
   useEffect(() => {
     let current = true
     const controller = new AbortController()
-    setState({ status: 'loading' })
+    // Keep the last ledger painted while soft-refreshing (run / Host echo);
+    // only cold expand and explicit retry flash loading.
+    setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
     void Promise.resolve().then(() => api.listRuns(job.id, 50, controller.signal)).then(
       (response) => {
         if (current) setState({ status: 'ready', runs: response.runs })

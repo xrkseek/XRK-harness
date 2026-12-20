@@ -3,10 +3,19 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { InstructionChange } from "./durable-inject.js";
 import {
-  HOME_CONVENTION_INJECT,
-  WORKSPACE_CONVENTION_INJECT,
-  type ConventionInjectProfile,
-} from "./inject-sources.js";
+  DEFAULT_HOME_VENDORS,
+  DEFAULT_WORKSPACE_VENDORS,
+  homeConventionProfileFromVendors,
+  workspaceConventionProfileFromVendors,
+  type HomeVendorId,
+  type WorkspaceVendorId,
+} from "./convention-vendors.js";
+import type { ConventionInjectProfile } from "./inject-sources.js";
+import {
+  injectProfilePolicy,
+  resolveInjectProfile,
+  type InjectProfileId,
+} from "./inject-profile.js";
 import {
   boundInstructionFile,
   clipToBudget,
@@ -23,6 +32,12 @@ import {
   type ScanBudget,
 } from "./scan-guards.js";
 import {
+  coalesceExtraStandingRoots,
+  homePathsOf,
+  workspacePathsOf,
+  type ExtraStandingRoot,
+} from "./extra-standing-roots.js";
+import {
   resolveUserProductHome,
   userProductHomeLogicalPrefix,
 } from "./user-product-home.js";
@@ -38,18 +53,50 @@ export interface CollectEcosystemInstructionsOptions {
   readonly productDir: string;
   readonly budget: InjectBudget;
   /**
-   * Also inject user-home convention paths (`~/.agents`, `~/.xrk`, …).
-   * Default true — lower priority than workspace; workspace wins on duplicate body.
+   * Product home `{XRK_HOME}` / `~/.xrk` standing. Relocatable.
+   * Does **not** gate industry `~/.agents` (see {@link includeUserHomeSkills}).
    */
   readonly includeUserHome?: boolean;
-  /** Test override for user-home root (default `os.homedir()`). */
+  /**
+   * Industry home vendor allowlist. Explicit (incl. empty = none).
+   * When omitted, legacy {@link includeUserHomeSkills} (default all).
+   */
+  readonly homeVendors?: readonly HomeVendorId[];
+  /**
+   * @deprecated Prefer {@link homeVendors}. `false` → no industry home inject.
+   */
+  readonly includeUserHomeSkills?: boolean;
+  /**
+   * Workspace convention vendor allowlist. Explicit (incl. empty = none).
+   * When omitted, legacy {@link includeWorkspaceConvention} (default all).
+   */
+  readonly workspaceVendors?: readonly WorkspaceVendorId[];
+  /**
+   * @deprecated Prefer {@link workspaceVendors}. `false` → no workspace vendors.
+   */
+  readonly includeWorkspaceConvention?: boolean;
+  /**
+   * Extra standing roots (Settings `extraStandingRoots`). Home-scoped under
+   * OS home; workspace-scoped under the project root. Same file shape as `.xrk`.
+   */
+  readonly extraStandingRoots?: readonly ExtraStandingRoot[];
+  /**
+   * @deprecated Prefer {@link extraStandingRoots} with `scope: 'workspace'`.
+   * Merged by {@link coalesceExtraStandingRoots}.
+   */
+  readonly extraWorkspaceRoots?: readonly string[];
+  /** Test override for OS user-home root (default `os.homedir()`). */
   readonly homeDir?: string;
   /**
-   * Only gates the manager ledger `XRK.md` (`user` = inject; `subagent` /
-   * `minimal` = skip). Home product standing + home convention + workspace
-   * convention always inject when present. Badge / permission never use this.
+   * Legacy: only gated manager ledger `XRK.md` when no {@link injectProfile}.
+   * Prefer {@link injectProfile} (0.9 寸土寸金).
    */
   readonly audience?: "user" | "subagent" | "minimal";
+  /**
+   * How much standing / convention enters durable inject.
+   * When set, wins over audience for handbook layers.
+   */
+  readonly injectProfile?: InjectProfileId;
   readonly includeSkills?: boolean;
 }
 
@@ -108,6 +155,61 @@ function isAgentsImportOnly(text: string): boolean {
   return /^@AGENTS\.md\s*$/i.test(trimmed);
 }
 
+/** Same-layer project-doc precedence (Codex `agents_md.rs`). */
+const AGENTS_DOC_CANDIDATES = ["AGENTS.override.md", "AGENTS.md"] as const;
+
+/** Nearest ancestor (or self) holding a `.git` marker — Codex default project root. */
+async function agentsProjectRoot(start: string): Promise<string> {
+  let cur = path.resolve(start);
+  for (;;) {
+    if (await exists(path.join(cur, ".git"))) return cur;
+    const parent = path.dirname(cur);
+    if (parent === cur) return path.resolve(start);
+    cur = parent;
+  }
+}
+
+/**
+ * Codex-style AGENTS discovery: project root → cwd, each level takes the first
+ * hit of `AGENTS.override.md` > `AGENTS.md` > `CLAUDE.md` (fallback).
+ * Budget clipping + truncation events reuse the shared inject budget.
+ */
+async function pushAgentsHierarchy(
+  sections: InstructionSection[],
+  root: string,
+  budget: InjectBudget,
+  seen: Set<string>,
+): Promise<void> {
+  const base = path.resolve(root);
+  const top = await agentsProjectRoot(base);
+  const dirs: string[] = [];
+  let cur = base;
+  for (;;) {
+    dirs.unshift(cur);
+    if (cur === top) break;
+    const parent = path.dirname(cur);
+    if (parent === cur) break;
+    cur = parent;
+  }
+  for (const dir of dirs) {
+    const rel = path.relative(base, dir).replace(/\\/g, "/");
+    const prefix = rel ? `${rel}/` : "";
+    let pushed = false;
+    for (const name of AGENTS_DOC_CANDIDATES) {
+      const abs = path.join(dir, name);
+      if (!(await exists(abs))) continue;
+      await pushFile(sections, abs, `${prefix}${name}`, budget, seen);
+      pushed = true;
+      break;
+    }
+    if (pushed) continue;
+    const claude = path.join(dir, "CLAUDE.md");
+    const raw = await readIfExists(claude);
+    if (!raw?.trim() || isAgentsImportOnly(raw)) continue;
+    await pushFile(sections, claude, `${prefix}CLAUDE.md`, budget, seen);
+  }
+}
+
 async function pushFile(
   sections: InstructionSection[],
   absPath: string,
@@ -139,9 +241,11 @@ async function pushMarkdownDir(
   options?: { readonly stripMdc?: boolean },
 ): Promise<void> {
   if (budget.left <= 0 || scan.stopped) return;
+  // Exist before claiming scan roots — missing `rules/` must not burn the
+  // shared root budget (home + workspace product standing each probe once).
+  if (!(await exists(dir))) return;
   if (depth === 0 && !claimScanRoot(scan)) return;
   if (!claimScanDir(scan)) return;
-  if (!(await exists(dir))) return;
   const names = (await readdir(dir)).sort();
   for (const name of names) {
     if (scan.stopped) break;
@@ -279,10 +383,9 @@ async function pushConventionLayer(
       0,
       scan,
     );
-    // Codex-aligned: do NOT dump `.agents/context/**` into standing
-    // agent-instructions. Those notes are on-demand via `skill` / AGENTS.md
-    // pointers — full folder inject was ~10k+ chars of duplicate domain dumps
-    // (face-projections, OFM audits, codegraph summaries already in skills).
+    // Progressive disclosure (home + workspace): AGENTS + rules stand;
+    // `.agents/context/**` stays on-demand via `skill` / AGENTS pointers.
+    // Dumping the folder was a context disaster (duplicate domain notes).
   }
 
   if (profile.cursorRules) {
@@ -324,6 +427,7 @@ async function pushProductStanding(
   logicalPrefix: string,
   budget: InjectBudget,
   seen: Set<string>,
+  scan: ScanBudget,
 ): Promise<void> {
   if (!(await exists(productDir))) return;
 
@@ -368,22 +472,39 @@ async function pushProductStanding(
     }
   }
 
-  const rules =
-    (await readIfExists(path.join(productDir, "rules.md"))) ??
-    (await readIfExists(path.join(productDir, "RULES.md")));
-  if (rules?.trim()) {
-    const rulesPath = (await exists(path.join(productDir, "rules.md")))
-      ? `${logicalPrefix}rules.md`
-      : `${logicalPrefix}RULES.md`;
-    const clipped = clipToBudget(rulesPath, rules, budget);
-    if (clipped.trim()) {
-      const digest = clipped.trim();
-      if (!seen.has(digest)) {
-        seen.add(digest);
-        sections.push({ path: rulesPath, body: clipped });
-      }
-    }
+  const rulesMdLower = path.join(productDir, "rules.md");
+  const rulesMdUpper = path.join(productDir, "RULES.md");
+  if (await exists(rulesMdLower)) {
+    await pushFile(
+      sections,
+      rulesMdLower,
+      `${logicalPrefix}rules.md`,
+      budget,
+      seen,
+    );
+  } else if (await exists(rulesMdUpper)) {
+    await pushFile(
+      sections,
+      rulesMdUpper,
+      `${logicalPrefix}RULES.md`,
+      budget,
+      seen,
+    );
   }
+
+  // Same shape as `.agents/rules` / `.cursor/rules`: a folder of md/mdc.
+  // Friends drop `~/.xrk/rules/*.md` expecting inject — only `rules.md` used
+  // to land; the directory was a silent no-op (向日葵 / home product).
+  await pushMarkdownDir(
+    sections,
+    path.join(productDir, "rules"),
+    `${logicalPrefix}rules/`,
+    budget,
+    seen,
+    0,
+    scan,
+    { stripMdc: true },
+  );
 
   const subagents = await readIfExists(path.join(productDir, "subagents.md"));
   if (subagents?.trim()) {
@@ -420,17 +541,10 @@ async function pushManagerStanding(
 
 /**
  * Gather agent instruction markdown from multi-vendor convention paths.
- * Policy: {@link HOME_CONVENTION_INJECT} · {@link WORKSPACE_CONVENTION_INJECT} in `inject-sources.ts`.
- * Low → high in output order (later sections sit closer to the turn):
+ * Policy: {@link injectProfilePolicy} · {@link HOME_CONVENTION_INJECT} ·
+ * {@link WORKSPACE_CONVENTION_INJECT}.
  *
- * 1. Home product standing `~/.xrk` AGENTS/SOUL/… (every audience)
- * 2. Home convention `~/.agents` · `~/.claude` · `~/.codex` (every audience)
- * 3. Manager ledger `XRK.md` — `audience=user` only (经理 / 向日葵 parents)
- * 4. Workspace convention (every present vendor)
- * 5. Workspace `{productDir}` AGENTS/SOUL/… (default `.xrk/`)
- * 6. Workspace root `AGENTS.md` / `CLAUDE.md` (`xrk-inject: false` opts out)
- *
- * Skills trees are handled separately (skill catalog).
+ * Skills trees are handled separately (skill catalog); gated by profile.skillCatalog.
  */
 export async function collectEcosystemInstructions(
   options: CollectEcosystemInstructionsOptions,
@@ -440,50 +554,101 @@ export async function collectEcosystemInstructions(
   const sections: InstructionSection[] = [];
   const seen = new Set<string>();
   const scan = createScanBudget();
-  const includeUserHome = options.includeUserHome !== false;
-  /** Manager ledger only — never gates standing / convention / skills. */
-  const managerLedger =
-    options.audience !== "subagent" && options.audience !== "minimal";
+  const includeProductHome = options.includeUserHome !== false;
+  const homeVendors: readonly HomeVendorId[] =
+    options.homeVendors !== undefined
+      ? options.homeVendors
+      : options.includeUserHomeSkills === false
+        ? []
+        : DEFAULT_HOME_VENDORS;
+  const workspaceVendors: readonly WorkspaceVendorId[] =
+    options.workspaceVendors !== undefined
+      ? options.workspaceVendors
+      : options.includeWorkspaceConvention === false
+        ? []
+        : DEFAULT_WORKSPACE_VENDORS;
+  const profile = injectProfilePolicy(
+    resolveInjectProfile({
+      ...(options.injectProfile !== undefined
+        ? { injectProfile: options.injectProfile }
+        : {}),
+      ...(options.audience !== undefined ? { audience: options.audience } : {}),
+    }),
+  );
   const homeProduct = resolveUserProductHome(options.homeDir);
   const homeProductPrefix = userProductHomeLogicalPrefix(options.homeDir);
+  const home = path.resolve(options.homeDir ?? homedir());
 
-  if (includeUserHome) {
+  // Product `{XRK_HOME}` — relocatable; independent of industry home.
+  if (includeProductHome && profile.homeProductStanding) {
     await pushProductStanding(
       sections,
       homeProduct,
       homeProductPrefix,
       options.budget,
       seen,
+      scan,
     );
-    const home = path.resolve(options.homeDir ?? homedir());
+  }
+  // Industry `~/.agents` … — always OS home; never follows XRK_HOME.
+  if (homeVendors.length > 0 && profile.homeConvention) {
     await pushConventionLayer(
       sections,
       home,
       "~/",
       options.budget,
       seen,
-      HOME_CONVENTION_INJECT,
+      homeConventionProfileFromVendors(homeVendors),
       scan,
     );
-    if (managerLedger) {
-      await pushManagerStanding(
+  }
+  // Settings home-scoped extras — OS home overlays (same shape as `.xrk`).
+  const extraRoots = coalesceExtraStandingRoots({
+    ...(options.extraStandingRoots !== undefined
+      ? { extraStandingRoots: options.extraStandingRoots }
+      : {}),
+    ...(options.extraWorkspaceRoots !== undefined
+      ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+      : {}),
+  });
+  const homeExtras = homePathsOf(extraRoots);
+  // Home-scoped extras are company product-home overlays: never into a
+  // sandbox/seat that has no homeProductStanding.
+  if (includeProductHome && profile.homeProductStanding && homeExtras.length > 0) {
+    for (const rel of homeExtras) {
+      const abs = path.join(home, ...rel.split("/"));
+      const prefix = `~/${rel.replace(/\/$/, "")}/`;
+      await pushProductStanding(
         sections,
-        homeProduct,
-        homeProductPrefix,
+        abs,
+        prefix,
         options.budget,
         seen,
+        scan,
       );
-      await pushFile(
-        sections,
-        path.join(home, "XRK.md"),
-        "~/XRK.md",
-        options.budget,
-        seen,
-      );
+      if (profile.managerLedger) {
+        await pushManagerStanding(sections, abs, prefix, options.budget, seen);
+      }
     }
   }
+  if (includeProductHome && profile.managerLedger) {
+    await pushManagerStanding(
+      sections,
+      homeProduct,
+      homeProductPrefix,
+      options.budget,
+      seen,
+    );
+    await pushFile(
+      sections,
+      path.join(home, "XRK.md"),
+      "~/XRK.md",
+      options.budget,
+      seen,
+    );
+  }
 
-  if (managerLedger) {
+  if (profile.managerLedger) {
     await pushFile(
       sections,
       path.join(root, "XRK.md"),
@@ -493,23 +658,33 @@ export async function collectEcosystemInstructions(
     );
   }
 
-  // Delegated / minimal seats: keep AGENTS overlays, skip Cursor maintainer
-  // rules (xrk-best-product etc.) — those are for the coding parent.
-  const workspaceProfile =
-    options.audience === "subagent" || options.audience === "minimal"
-      ? { ...WORKSPACE_CONVENTION_INJECT, cursorRules: false }
-      : WORKSPACE_CONVENTION_INJECT;
-  await pushConventionLayer(
-    sections,
-    root,
-    "",
-    options.budget,
-    seen,
-    workspaceProfile,
-    scan,
-  );
-  await pushProductStanding(sections, productDir, ".xrk/", options.budget, seen);
-  if (managerLedger) {
+  if (workspaceVendors.length > 0 && profile.workspaceConvention) {
+    const workspaceProfile: ConventionInjectProfile =
+      workspaceConventionProfileFromVendors(workspaceVendors, {
+        cursorRules: profile.cursorRules,
+      });
+    await pushConventionLayer(
+      sections,
+      root,
+      "",
+      options.budget,
+      seen,
+      workspaceProfile,
+      scan,
+    );
+  }
+
+  if (profile.workspaceProductStanding) {
+    await pushProductStanding(
+      sections,
+      productDir,
+      ".xrk/",
+      options.budget,
+      seen,
+      scan,
+    );
+  }
+  if (profile.managerLedger) {
     await pushManagerStanding(
       sections,
       productDir,
@@ -519,27 +694,28 @@ export async function collectEcosystemInstructions(
     );
   }
 
-  // Root AGENTS.md always attempted alongside every present vendor overlay
-  // (.agents / .claude / .cursor/rules / .codex / .xrk) — multi-agent same-repo.
-  // Opt out per file via `xrk-inject: false` (this monorepo's maintainer AGENTS).
-  await pushFile(
-    sections,
-    path.join(root, "AGENTS.md"),
-    "AGENTS.md",
-    options.budget,
-    seen,
-  );
-
-  const claudeRoot = await readIfExists(path.join(root, "CLAUDE.md"));
-  if (claudeRoot?.trim() && !isAgentsImportOnly(claudeRoot)) {
-    const clipped = clipToBudget("CLAUDE.md", claudeRoot, options.budget);
-    if (clipped.trim()) {
-      const digest = clipped.trim();
-      if (!seen.has(digest)) {
-        seen.add(digest);
-        sections.push({ path: "CLAUDE.md", body: clipped });
+  // Settings workspace-scoped extras — after product `.xrk`, before root AGENTS.md.
+  const workspaceExtras = workspacePathsOf(extraRoots);
+  if (profile.workspaceProductStanding && workspaceExtras.length > 0) {
+    for (const rel of workspaceExtras) {
+      const abs = path.join(root, ...rel.split("/"));
+      const prefix = `${rel.replace(/\/$/, "")}/`;
+      await pushProductStanding(
+        sections,
+        abs,
+        prefix,
+        options.budget,
+        seen,
+        scan,
+      );
+      if (profile.managerLedger) {
+        await pushManagerStanding(sections, abs, prefix, options.budget, seen);
       }
     }
+  }
+
+  if (profile.rootAgents) {
+    await pushAgentsHierarchy(sections, root, options.budget, seen);
   }
 
   return sections;

@@ -163,7 +163,7 @@ function mount(
       ...listed && { [SID]: childRow },
     },
     current: SID,
-    phase: 'ready', subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined,
+    phase: 'ready', subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {}, currentAddress: undefined,
   })
   const workspaces = createSnapshotStore<WorkspaceListState>(workspaceState(workspaceRows))
   const session = createSnapshotStore<ConversationSnapshot>(snapshot)
@@ -191,7 +191,7 @@ function mount(
   let pickerOwner: unknown
   const renderSlot = ((key: string, owner: object, opts?: { only?: string; fallback?: ReactNode }) => {
     slotCalls.push(key)
-    if (key === 'conversation.input.model' || key === 'conversation.input.plan') {
+    if (key === 'conversation.input.model') {
       seatOwners.push({ key, owner })
     }
     if (key === 'conversation.hero.workspace') { pickerOwner = owner; return null }
@@ -327,7 +327,7 @@ describe('Hero chrome', () => {
     if (brandMarkOwner === undefined || !('size' in brandMarkOwner) || !('className' in brandMarkOwner)) {
       throw new Error('hero brand-mark owner must provide size and className')
     }
-    expect(brandMarkOwner.size).toBe(34)
+    expect(brandMarkOwner.size).toBe(26)
     expect(brandMarkOwner.className).toBeTypeOf('string')
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
   })
@@ -351,7 +351,6 @@ describe('ConversationRoot resident composer', () => {
     // cleared by choosing a model.
     const seat = (key: string) => b.seatOwners.filter(call => call.key === key).at(-1)?.owner
     expect(seat('conversation.input.model')).toEqual({ locked: false })
-    expect(seat('conversation.input.plan')).toEqual({ locked: true })
   })
 
   it('lets the no-workspace posture win over a block', () => {
@@ -452,6 +451,32 @@ describe('ConversationRoot resident composer', () => {
     )
   })
 
+  it('selectable islands cover tool payload blocks, not only bubbles', async () => {
+    // Column defaults to user-select:none so chrome stays quiet; terminal /
+    // diff / read / … must opt back in or bash commands cannot be copied.
+    const { readFile } = await import('node:fs/promises')
+    const { join } = await import('node:path')
+    const css = await readFile(
+      join(process.cwd(), 'packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css'),
+      'utf8',
+    )
+    expect(css).toMatch(/user-select:\s*none/)
+    for (const island of [
+      'data-message-bubble',
+      'data-selectable-text',
+      'data-composer-input',
+      'data-terminal',
+      'data-diff',
+      'data-read',
+      'data-search',
+      'data-web',
+      'data-code-block',
+      'data-json-tree',
+    ]) {
+      expect(css).toContain(`[${island}]`)
+    }
+  })
+
   it('sticky composer seat wraps the whole overlay chain, not only the fallback stack', () => {
     const b = mount(conversationSnapshot(), undefined, undefined, { overlayTakeover: true })
     const seat = b.view.container.querySelector('[data-composer-seat]')
@@ -486,7 +511,7 @@ describe('ConversationRoot resident composer', () => {
     expect(b.chat.store.getSnapshot().draft).toBe('draft in hero')
     // Picker: open through the chip; a pick switches to the other
     // workspace's blank session (draft carry is apply-layer wiring).
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
+    fireEvent.click(b.view.getByRole('button', { name: 'one' }))
     const owner = b.pickerOwner() as { open: boolean; onPick(id: WorkspaceId): void }
     expect(owner.open).toBe(true)
     act(() => { owner.onPick(wid('second')) })
@@ -585,7 +610,8 @@ describe('ConversationRoot resident composer', () => {
       ],
       selectWorkspace,
     )
-    fireEvent.click(b.view.getByRole('button', { name: '选择工作区' }))
+    // Bound workspace titles the chip (not the empty-state "choose workspace" copy).
+    fireEvent.click(b.view.getByRole('button', { name: 'one' }))
     const owner = b.pickerOwner() as { onPick(id: WorkspaceId): void }
     await act(async () => { owner.onPick(wid('second')); await Promise.resolve() })
     expect(selectWorkspace).toHaveBeenCalledWith(wid('second'))
@@ -595,7 +621,7 @@ describe('ConversationRoot resident composer', () => {
 
   it('blank session keeps the interactive picker chip (workspace switchable until the first message)', () => {
     const b = mount(conversationSnapshot({ composerPhase: 'blank', blank: true }))
-    const chip = b.view.getByRole('button', { name: '选择工作区' })
+    const chip = b.view.getByRole('button', { name: 'one' })
     expect((chip as HTMLButtonElement).disabled).toBe(false)
     expect(b.slotCalls).toContain('conversation.hero.workspace')
     // The agent-preset chip sits in the same row, for the same reason: both

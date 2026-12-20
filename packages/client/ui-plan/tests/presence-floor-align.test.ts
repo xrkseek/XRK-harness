@@ -14,6 +14,7 @@ import {
   crownEmptyFracForShape,
   crownInsetCssForShape,
   soleEmptyFracForShape,
+  soleInsetCssForShape,
 } from '../src/client/presence-floor-align.ts'
 
 describe('soleEmptyFracForShape', () => {
@@ -69,6 +70,12 @@ describe('crownEmptyFracForShape', () => {
   it('emits a percent CSS inset for bubble bottom math', () => {
     expect(crownInsetCssForShape('blob')).toBe('29.073%')
     expect(crownInsetCssForShape('pill')).toBe('45.679%')
+  })
+
+  it('soleInsetCssForShape mirrors sole empty % for header-rail below plaque', () => {
+    expect(soleInsetCssForShape('blob')).toBe('4.523%')
+    expect(soleInsetCssForShape('loaf')).toBe('21.866%')
+    expect(soleInsetCssForShape('drop')).toBe('0.000%')
   })
 })
 

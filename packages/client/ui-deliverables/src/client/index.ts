@@ -34,7 +34,7 @@ export { ProducedFiles, type ProducedFilesProps } from './ProducedFiles.tsx'
 export { ChangedFiles } from './ChangedFiles.tsx'
 export { ChangesReviewView } from './ChangesReviewView.tsx'
 export { ChangesReviewController } from './changes-review-controller.ts'
-export { diffHunkFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
+export { diffHunksFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
 export { DeliverablesTail, selectDeliverables } from './Deliverables.tsx'
 export {
   producedForClosing, changesForClosing, collectChangesTurnsFromTimeline,

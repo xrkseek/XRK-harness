@@ -211,6 +211,7 @@ async function userParts(
   modalities: readonly ("text" | "image")[],
 ): Promise<AnthMediaPart[]> {
   if (typeof content === "string") return [{ type: "text", text: content }];
+  // Offloaded marks are already text after offloadRequestImages (wire gate).
   if (!contentHasImage(content)) {
     return [{ type: "text", text: flattenText(content) }];
   }
@@ -230,8 +231,7 @@ async function userParts(
       if (block.text) parts.push({ type: "text", text: block.text });
       continue;
     }
-    if (block.type !== "image") continue;
-    if (block.offloaded === true) continue;
+    if (block.type !== "image" || block.offloaded === true) continue;
     const stored = await resolveImage(block.attachment.attachmentId);
     const ref = stored.ref ?? block.attachment;
     parts.push({

@@ -178,9 +178,28 @@
 }
 
 .openError {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   color: var(--dsw-alias-state-error-primary);
   font-size: 12px;
   line-height: 18px;
+}
+
+.retryOpen {
+  border: none;
+  border-radius: var(--dsw-radius-lg, 10px);
+  padding: 4px 12px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+  cursor: pointer;
+}
+
+.retryOpen:hover,
+.retryOpen:focus-visible {
+  color: var(--dsw-alias-label-primary);
 }
 
 .older {
@@ -197,12 +216,6 @@
   background: var(--dsw-alias-interactive-bg-hover-solid);
   cursor: pointer;
 }
-
-.older button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
-}
-
 .older button:disabled {
   cursor: default;
   opacity: 0.6;
@@ -256,14 +269,6 @@
 .toBottom:hover {
   background: var(--dsw-alias-button-floating-hover);
 }
-
-.toBottom:focus-visible {
-  outline: none;
-  box-shadow:
-    var(--dsw-shadow-lv2),
-    0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
-}
-
 /* Host open-path refusal: same dialog family as the workspace folder error. */
 .modalAction {
   min-width: 72px;

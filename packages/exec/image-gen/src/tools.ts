@@ -5,7 +5,10 @@ import {
   formatImageGenImageLines,
   IMAGE_GEN_PROMPT_TEXT,
 } from "./format.js";
-import { resolveImageGenReferenceImages } from "./references.js";
+import {
+  resolveImageGenReferenceImages,
+  type ImageGenLocalImage,
+} from "./references.js";
 import {
   buildImageGenToolDescription,
   buildImageGenToolParameters,
@@ -106,6 +109,11 @@ export interface CreateImageGenToolsOptions {
   /** When set, persist generated images and resolve reference_attachment_ids. */
   readonly attachments?: AttachmentStore;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Host FS read for workspace / OS image paths in `image_url` /
+   * `reference_image_urls` (Hermes-style local refs).
+   */
+  readonly readLocalImage?: (path: string) => Promise<ImageGenLocalImage>;
 }
 
 function fail(err: unknown): ToolResultContent {
@@ -204,6 +212,9 @@ export function createImageGenTools(
           ...(refAttach ? { referenceAttachmentIds: refAttach } : {}),
           ...(attachments ? { attachments } : {}),
           ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+          ...(options.readLocalImage
+            ? { readLocalImage: options.readLocalImage }
+            : {}),
         });
         const result = await service.generate({
           prompt,

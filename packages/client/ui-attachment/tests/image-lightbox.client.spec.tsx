@@ -88,4 +88,18 @@ describe('ImageLightbox', () => {
     // src change re-reads complete bitmap; transform leaves pending (0,0,1) only when natural is 0.
     expect(img.style.transform).toContain('scale(')
   })
+
+  it('clears panning chrome when pointer capture is lost without pointerup', () => {
+    const onClose = vi.fn()
+    render(<ImageLightbox src="blob:original" alt="原图" labels={labels} onClose={onClose} />)
+    const stage = document.querySelector('[data-image-lightbox-stage]') as HTMLElement
+    fireEvent.pointerDown(stage, { button: 0, pointerId: 3, clientX: 10, clientY: 10 })
+    expect(stage.className).toMatch(/Panning|panning/)
+    fireEvent(stage, new PointerEvent('lostpointercapture', {
+      bubbles: true,
+      pointerId: 3,
+    }))
+    expect(stage.className).not.toMatch(/Panning|panning/)
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

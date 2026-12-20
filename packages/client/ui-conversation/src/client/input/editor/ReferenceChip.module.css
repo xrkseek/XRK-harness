@@ -6,7 +6,7 @@
   align-items: baseline;
   gap: 3px;
   max-width: 240px;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   user-select: none;
 }
 

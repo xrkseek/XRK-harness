@@ -57,7 +57,7 @@ const sessionState = (items: readonly SessionSummary[]): SessionListState => ({
   byId: Object.fromEntries(items.map(item => [item.id, item])),
   current: undefined,
   phase: 'ready',
-  subagentsByParent: {}, jobsBySession: {},
+  subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {},
   currentAddress: undefined,
 })
 

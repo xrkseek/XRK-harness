@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "workspaceId": "ws_a2a",
+  "title": "A2A 互联",
+  "members": [],
+  "toolSurface": "a2a-peer",
+  "injectProfile": "sandbox-thin",
+  "bridges": [
+    "a2a"
+  ],
+  "hang": "both",
+  "seed": true
+}

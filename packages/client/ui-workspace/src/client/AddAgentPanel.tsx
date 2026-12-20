@@ -1,6 +1,7 @@
 /**
  * Pick a Team roster member and mint their agent-home into the 干员 pane.
- * Distinct from TeamRoster（干员团队）which edits the roster itself.
+ * Tool surface / inject / allowlist / look are edited in「干员团队」
+ * (same split as 外包: Add = mint, Lead/Team = edit).
  */
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Modal } from '@xrkseek/client-ui-primitives'
@@ -187,7 +188,7 @@ export function AddAgentPanel({
   const confirmAdd = () => {
     if (sessionId === undefined || selected === undefined || !canAdd) return
     if (selected.ready === false) {
-      setError(t('agent.notReadyHint'))
+      setError(t('agent.notReadyHint', { agent: seatTitles.agent }))
       return
     }
     setBusy(true)
@@ -202,6 +203,15 @@ export function AddAgentPanel({
       ...(selected.brief ? { brief: selected.brief } : {}),
       ...(selected.inject === 'subagent' || selected.inject === 'minimal'
         ? { inject: selected.inject }
+        : {}),
+      ...(selected.basePreset ? { basePreset: selected.basePreset } : {}),
+      ...(selected.tools?.names?.length
+        ? {
+            tools: {
+              mode: selected.tools.mode === 'deny' ? 'deny' as const : 'allow' as const,
+              names: [...selected.tools.names],
+            },
+          }
         : {}),
       ...(selected.appearance ? { appearance: selected.appearance } : {}),
       ...(selected.kind === 'advanced' || selected.kind === 'thin'
@@ -269,8 +279,9 @@ export function AddAgentPanel({
                   presenceOn={presenceOn}
                   onSelect={() => {
                     setSelectedId(member.id)
-                    if (member.ready === false) setError(t('agent.notReadyHint'))
-                    else setError(null)
+                    if (member.ready === false) {
+                      setError(t('agent.notReadyHint', { agent: seatTitles.agent }))
+                    } else setError(null)
                   }}
                 />
               ))}
@@ -280,10 +291,19 @@ export function AddAgentPanel({
             <p className={css.hint}>
               {homeCandidates.some(row =>
                 !boundMemberIds.has(row.id) && row.ready === false)
-                ? t('agent.notReadyHint')
-                : t('agent.pickAllAdded')}
+                ? t('agent.notReadyHint', { agent: seatTitles.agent })
+                : t('agent.pickAllAdded', { agent: seatTitles.agent })}
             </p>
           ) : null}
+          <p className={css.hint}>{t('agent.progressiveHint', { agent: seatTitles.agent })}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => { onClose(); onOpenTeam() }}
+          >
+            {t('agent.openRosterEdit', { agent: seatTitles.agent })}
+          </Button>
           {error !== null ? <div className={css.error} role="alert">{error}</div> : null}
         </div>
       )}

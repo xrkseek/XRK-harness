@@ -107,27 +107,4 @@ export async function fetchXrkPluginCatalog(): Promise<{
   return { catalog, source: AWESOME_URL, cached: false };
 }
 
-/** Settings namespaces commonly declared by installed DSH client plugins. */
-export const DSH_SETTINGS_NAMESPACES = [
-  "mnemon",
-  "mnemon-ui",
-  "vision-router",
-  "chat-import",
-  "costMeter",
-  "lyrics",
-  "query",
-  "redo",
-  "text",
-  "undo",
-  "usagePrompt",
-  "genui-design",
-  "image-generation",
-  "modlens",
-  "modsearch",
-  "noema-memory",
-  "settings.dreamSkin",
-  "tokenLedger",
-  "wallpaper-engine",
-] as const;
-
-export { DSH_SETTINGS_DEFAULTS } from "../dsh-compat/settings-defaults.js";
+/** Defaults / namespace list live on `@xrkseek/dsh-compat` (`DSH_SETTINGS_DEFAULTS`). */

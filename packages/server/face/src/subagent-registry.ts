@@ -40,6 +40,11 @@ export interface FaceSubagentLink {
   readonly role?: AgentTeamSpawnRole;
   /** 干员 id when this child was dispatched from the roster. */
   readonly memberId?: string;
+  /**
+   * Outsource desk id when this child wears a channel DeployManifest
+   * (cwd stays on the parent workspace — not membership on the desk).
+   */
+  readonly channelWorkspaceId?: string;
   /** Child inject thickness. Default for 干员 is `minimal`. */
   readonly inject?: MemberInject;
   /** Extra weaken-only tool policy on top of the spawn role. */
@@ -119,6 +124,10 @@ function freezeLink(link: FaceSubagentLink): FaceSubagentLink {
       : {}),
     ...(typeof link.memberId === "string" && link.memberId.trim()
       ? { memberId: link.memberId.trim() }
+      : {}),
+    ...(typeof link.channelWorkspaceId === "string" &&
+    link.channelWorkspaceId.trim()
+      ? { channelWorkspaceId: link.channelWorkspaceId.trim() }
       : {}),
     ...(link.inject === "subagent" || link.inject === "minimal"
       ? { inject: link.inject }
@@ -240,6 +249,41 @@ export class FaceSubagentRegistry {
   }
 
   /**
+   * Wear an outsource desk after fork attach (create path passes
+   * channelWorkspaceId on attach; fork does not).
+   */
+  setChannelWorkspaceId(
+    childSessionId: string,
+    channelWorkspaceId: string,
+  ): FaceSubagentLink | undefined {
+    const link = this.byChild.get(childSessionId);
+    if (!link || link.mode === "fork") return link;
+    const id = channelWorkspaceId.trim();
+    if (!id) return link;
+    if (link.channelWorkspaceId === id) return link;
+    const next: FaceSubagentLink = { ...link, channelWorkspaceId: id };
+    this.replaceLink(next);
+    return next;
+  }
+
+  /**
+   * Attach a roster member to a forked subagent child — `session.fork` cannot
+   * carry memberId; mirrors {@link setChannelWorkspaceId}.
+   */
+  setMemberId(
+    childSessionId: string,
+    memberId: string,
+  ): FaceSubagentLink | undefined {
+    const link = this.byChild.get(childSessionId);
+    if (!link || link.mode === "fork") return link;
+    const id = memberId.trim();
+    if (!id || link.memberId === id) return link;
+    const next: FaceSubagentLink = { ...link, memberId: id };
+    this.replaceLink(next);
+    return next;
+  }
+
+  /**
    * Foreground wait gave up while a one-shot child is still live: promote so
    * a later idle still steers a completion notice (same surface as
    * `run_in_background`). No-op for continuable / fork / missing links.
@@ -322,6 +366,9 @@ export class FaceSubagentRegistry {
           ...(isAgentTeamSpawnRole(row.role) ? { role: row.role } : {}),
           ...(seedEventCount !== undefined ? { seedEventCount } : {}),
           ...(typeof row.memberId === "string" ? { memberId: row.memberId } : {}),
+          ...(typeof row.channelWorkspaceId === "string"
+            ? { channelWorkspaceId: row.channelWorkspaceId }
+            : {}),
           ...(row.inject === "subagent" || row.inject === "minimal"
             ? { inject: row.inject }
             : {}),

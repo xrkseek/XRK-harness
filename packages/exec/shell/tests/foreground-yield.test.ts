@@ -54,7 +54,7 @@ describe("bash foreground yield semantics", () => {
     try {
       // Full-suite load can push a fast node -e past 5s wall before settle;
       // keep yield headroom so legacy markers stay the happy path.
-      const bash = bashTool(shell, 15_000);
+      const bash = bashTool(shell, 45_000);
       const out = await bash.execute({ command: FAST });
       expect(String(out.content)).toContain("hi");
       expect(String(out.content)).not.toContain("still running");

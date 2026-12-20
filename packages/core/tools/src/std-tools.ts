@@ -16,13 +16,6 @@ export interface PlanReviewAnswer {
 export interface StdToolsOptions {
   /** Interactive ask; if unset, ask_user returns isError. */
   askUser?: (question: string) => Promise<string>;
-  /** Plan-mode gate for `exit_plan_mode`. Default: inactive. */
-  isPlanModeActive?: () => boolean;
-  /** Review channel for `exit_plan_mode`. */
-  askPlanReview?: (
-    plan: string,
-    signal?: AbortSignal,
-  ) => Promise<PlanReviewAnswer>;
   /** Host Settings get/mutate (Face bind). */
   settingsGet?: import("./settings-tools.js").SettingsToolsOptions["get"];
   settingsMutate?: import("./settings-tools.js").SettingsToolsOptions["mutate"];
@@ -47,15 +40,16 @@ function toWireTodos(
   return out;
 }
 
-/** Standard session tools: todo_write + ask_user + exit_plan_mode + settings_*. */
+/** Standard session tools: todo_write + ask_user + settings_*. */
 export function createStdTools(
   options: StdToolsOptions = {},
 ): ToolDefinition[] {
   const todos: { id: string; content: string; status: string }[] = [];
-  /** Catalog baseline — keep short; open-list discipline lives in standingPlanMessage (derive). */
+  /** Catalog baseline — Face wrap syncs title→主线 / in_progress→支线. */
   const todoWriteDescription =
-    "Replace the session standing task list (full list every call). " +
-    "Use for multi-step work; skip a single trivial step. " +
+    "Session standing plan + 主线. Pass title (主线) and/or todos[]. " +
+    "in_progress → 支线. Title-only revises the pin without wiping the list. " +
+    "Finish a step → completed same turn; promote next pending. " +
     "Statuses: pending | in_progress | completed.";
   return [
     {
@@ -65,6 +59,18 @@ export function createStdTools(
         type: "object",
         properties: {
           merge: { type: "boolean" },
+          title: {
+            type: "string",
+            description: "Session 主线 / sidebar title.",
+          },
+          brief: {
+            type: "string",
+            description: "Optional one-line 主线 brief for discovery.",
+          },
+          emotionId: {
+            type: "string",
+            description: "Overview mood id (optional).",
+          },
           todos: {
             type: "array",
             items: {
@@ -76,46 +82,74 @@ export function createStdTools(
                   type: "string",
                   description: "pending | in_progress | completed",
                 },
+                emotionId: {
+                  type: "string",
+                  description: "Mood for this step when in_progress.",
+                },
               },
             },
           },
         },
-        required: ["todos"],
       },
       async execute(args, _signal, extras?: ToolExecuteExtras) {
         const a = args as {
           merge?: boolean;
+          title?: string;
+          brief?: string;
           todos?: { id: string; content: string; status: string }[];
         };
-        const next = a.todos ?? [];
-        if (!a.merge) {
-          todos.length = 0;
+        const title =
+          typeof a.title === "string" ? a.title.replace(/\s+/g, " ").trim() : "";
+        const hasTodos = Array.isArray(a.todos);
+        if (!hasTodos && !title) {
+          return {
+            content: "todo_write: pass title and/or todos[]",
+            isError: true,
+          };
         }
-        for (const t of next) {
-          const i = todos.findIndex((x) => x.id === t.id);
-          if (i >= 0) todos[i] = t;
-          else todos.push(t);
+        if (hasTodos) {
+          const next = a.todos ?? [];
+          if (!a.merge) {
+            todos.length = 0;
+          }
+          for (const t of next) {
+            const i = todos.findIndex((x) => x.id === t.id);
+            if (i >= 0) todos[i] = t;
+            else todos.push(t);
+          }
+          const wire = toWireTodos(todos);
+          if (wire && extras) {
+            extras.emitToolEvent("todo/write", { todos: wire });
+          } else if (next.length === 0 && extras) {
+            // Explicit empty list clears the standing plan.
+            extras.emitToolEvent("todo/write", { todos: [] });
+          }
         }
-        const wire = toWireTodos(todos);
-        if (wire && extras) {
-          extras.emitToolEvent("todo/write", { todos: wire });
-        }
-        return { content: JSON.stringify(todos, null, 2) };
+        return {
+          content: JSON.stringify(
+            {
+              ...(title ? { title } : {}),
+              ...(typeof a.brief === "string" ? { brief: a.brief } : {}),
+              todos,
+            },
+            null,
+            2,
+          ),
+        };
       },
       presentCall: (args) => ({
         card: "generic",
         title: "Update todo list",
         kind: "other",
-        rawInput: (args as { todos?: unknown }).todos,
+        rawInput: args,
       }),
     },
     {
       name: "ask_user",
       description:
-        "Ask the user when the answer would materially change the deliverable and cannot be recovered from context or the inputs. " +
-        "Prefer one blocking ask. With choices, put the recommended label first and append \"(Recommended)\". " +
-        "Use `questions` (stable ids, optional options / multi_select / detail) or `question` (free-text shortcut). " +
-        "Do not set `intent` on ordinary asks — reserved for exit_plan_mode.",
+        "Ask the user when the answer would materially change the deliverable and cannot be recovered from context or inputs. " +
+        "Prefer one blocking ask. With choices, recommended label first + \"(Recommended)\". " +
+        "`questions` (stable ids, optional options / multi_select / detail) or `question` (free-text).",
       parameters: {
         type: "object",
         properties: {
@@ -167,15 +201,15 @@ export function createStdTools(
                 intent: {
                   type: "object",
                   description:
-                    "Reserved: plan-review for exit_plan_mode. Do not set on casual ask_user calls.",
+                    "Optional presentation hint for the shell (e.g. plan-review card). Omit on casual asks.",
                   properties: {
                     kind: {
                       type: "string",
-                      description: 'Must be "plan-review".',
+                      description: 'Presentation kind (e.g. "plan-review").',
                     },
                     approve: {
                       type: "string",
-                      description: "Label of the approve option.",
+                      description: "Label of the approve option when kind needs one.",
                     },
                   },
                   required: ["kind", "approve"],
@@ -254,12 +288,6 @@ export function createStdTools(
         return { content: answer };
       },
     },
-    createExitPlanModeTool({
-      isActive: () => options.isPlanModeActive?.() === true,
-      ...(options.askPlanReview
-        ? { askReview: options.askPlanReview }
-        : {}),
-    }),
     ...createSettingsTools({
       ...(options.settingsGet ? { get: options.settingsGet } : {}),
       ...(options.settingsMutate ? { mutate: options.settingsMutate } : {}),

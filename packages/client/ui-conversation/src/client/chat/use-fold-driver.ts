@@ -112,7 +112,13 @@ export function useFoldDriver({
     }
     const rect = root.getBoundingClientRect()
     const portTop = scrollport.getBoundingClientRect().top
-    if (rect.bottom < portTop) {
+    // Any run whose top edge is above the reading top edge is "above the
+    // reader" — including a run straddling the edge. Folding a straddling run
+    // lifts its lower edge inside the viewport, so rows below would jump
+    // unless the lost height is given back to scrollTop. A run starting inside
+    // the viewport is an in-view fold: no compensation (the reader asked for
+    // it and the content below should come up).
+    if (rect.top < portTop) {
       pendingCopyRef.current = { bottom: rect.bottom, scrollport }
     }
     apply()

@@ -211,6 +211,12 @@ describe('PluginInventorySettingsTab', () => {
     fireEvent.click(screen.getByRole('switch', {
       name: en.switchDisable.replace('{name}', 'better-sidebar'),
     }))
+    // Controlled Switch must flip before Host setEnabled settles.
+    await waitFor(() => {
+      expect(screen.getByRole('switch', {
+        name: en.switchEnable.replace('{name}', 'better-sidebar'),
+      })).toBeTruthy()
+    })
     await waitFor(() => { expect(setEnabled).toHaveBeenCalledWith('xrkh-better-sidebar', false) })
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toBe(en.toastDisabled.replace('{name}', 'better-sidebar'))

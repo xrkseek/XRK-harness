@@ -47,6 +47,9 @@ const DESKTOP_IPC = {
   preventIdleSleepSetEnabled: "xrk-desktop:prevent-idle-sleep-set-enabled",
   preventIdleSleepSetTurnRunning:
     "xrk-desktop:prevent-idle-sleep-set-turn-running",
+  productHomeGet: "xrk-desktop:product-home-get",
+  productHomeSet: "xrk-desktop:product-home-set",
+  productHomeRelaunch: "xrk-desktop:product-home-relaunch",
 };
 const DESKTOP_BRIDGE_PROTOCOL_VERSION = 1;
 
@@ -117,6 +120,11 @@ const api = {
       ipcRenderer.invoke(DESKTOP_IPC.preventIdleSleepSetEnabled, enabled),
     setTurnRunning: (running) =>
       ipcRenderer.invoke(DESKTOP_IPC.preventIdleSleepSetTurnRunning, running),
+  },
+  productHome: {
+    get: () => ipcRenderer.invoke(DESKTOP_IPC.productHomeGet),
+    set: (homePath) => ipcRenderer.invoke(DESKTOP_IPC.productHomeSet, homePath),
+    relaunch: () => ipcRenderer.invoke(DESKTOP_IPC.productHomeRelaunch),
   },
 };
 

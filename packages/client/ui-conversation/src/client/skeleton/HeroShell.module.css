@@ -187,7 +187,6 @@
   padding: 7px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
-  outline: none;
   background: transparent;
   font-size: 14px;
   font-weight: 400;
@@ -195,9 +194,13 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.modalInput:focus-visible {
+.modalInput:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.modalInput:focus {
   border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent);
 }
 
 .modalInput::placeholder {

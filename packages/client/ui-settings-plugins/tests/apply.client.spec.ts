@@ -19,7 +19,16 @@ import type {
  */
 function stubRemote(ctx: Context): void {
   const handlers = new Map<string, Set<(...args: unknown[]) => void>>()
-  ctx.provide('remote', {
+  const pluginInventory = {
+    list: async () => ({
+      ok: true as const,
+      value: {
+        entries: [{ entryId: 'git-worktrees', enabled: false }],
+      },
+    }),
+    setEnabled: async () => ({ ok: true as const }),
+  }
+  const remote = {
     $on: (key: string, handler: (...args: unknown[]) => void) => {
       const set = handlers.get(key) ?? new Set<(...args: unknown[]) => void>()
       set.add(handler)
@@ -30,7 +39,16 @@ function stubRemote(ctx: Context): void {
     $dispatch: (key: string, args: unknown[]) => {
       for (const handler of [...(handlers.get(key) ?? [])]) handler(...args)
     },
-  } as never)
+  }
+  // Own property so apply's descriptor read finds pluginInventory (voice pattern).
+  Object.defineProperty(remote, 'pluginInventory', {
+    value: pluginInventory,
+    writable: true,
+    configurable: true,
+    enumerable: true,
+  })
+  ctx.provide('remote', remote as never)
+  ctx.provide('remote.pluginInventory', pluginInventory as never)
 }
 
 /**
@@ -141,7 +159,8 @@ function declareRoot(slots: SlotRegistry): () => void {
 describe('ui-settings-plugins apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual([
-      'slots', 'locale', 'connection', 'remote', 'settingsScope', 'settingsNav',
+      'slots', 'locale', 'connection', 'remote', 'remote.pluginInventory',
+      'settingsScope', 'settingsNav',
     ])
   })
 
@@ -198,7 +217,7 @@ describe('ui-settings-plugins apply', () => {
     }
   })
 
-  it('registers git attribution + desktop power on General (no SSH card)', async () => {
+  it('registers git attribution + product home + desktop power on General (no SSH card)', async () => {
     const { ctx, slots } = await bench()
     declareRoot(slots)
     slots.register({
@@ -214,6 +233,7 @@ describe('ui-settings-plugins apply', () => {
       const ids = slots.entries('settings.general.item').map(e => e.options.id)
       expect(ids).toEqual([
         'git-attribution',
+        'desktop-product-home',
         'desktop-power',
       ])
       expect(ids).not.toContain('ssh-remote')

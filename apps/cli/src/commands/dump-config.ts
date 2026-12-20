@@ -7,7 +7,7 @@ import type { ParsedArgs } from "../parse-args.js";
 export async function runDumpConfig(args: ParsedArgs): Promise<void> {
   if (args.preset === "server") {
     process.stdout.write(
-      `${JSON.stringify(dumpServeConfig(args), null, 2)}\n`,
+      `${JSON.stringify(await dumpServeConfig(args), null, 2)}\n`,
     );
     return;
   }

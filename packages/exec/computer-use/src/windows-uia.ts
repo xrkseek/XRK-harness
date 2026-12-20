@@ -895,13 +895,16 @@ export function createWindowsUiAutomationProvider(
         notes.push(
           payload.exhausted === false
             ? "visit budget ran out before any matching node — raise maxElements (the window is large, not empty)"
-            : "this window exposed no usable UIA elements (custom-drawn or accessibility-disabled apps expose none) — do not bash/SetCursorPos; use a different app with AX, browser_* for web, or Background helper",
+            : "this window exposed no usable UIA elements (custom-drawn / accessibility-disabled) — " +
+                "keyboard first (focus_window → press / clipboard_set); " +
+                "Settings → Computer use → agent-desktop for custom-drawn apps",
         );
       } else if (elements.length <= 2) {
         notes.push(
-          "AX tree looks hollow (≤2 nodes — custom-drawn / accessibility-light UIs) — no reliable headless element path; " +
-            "do not steal the mouse via bash; use focus_window → capture mode=vision → headed=true click/coordinate " +
-            "(or Settings → Computer use → agent-desktop)",
+          "AX tree looks hollow (≤2 nodes — custom-drawn / accessibility-light UIs): " +
+            "keyboard first — focus_window → press / clipboard_set+ctrl+v → return; " +
+            "headed=true coordinate click only with user consent after keyboard fails; " +
+            "Settings → Computer use → agent-desktop for hollow apps",
         );
       } else if (payload.exhausted === false) {
         notes.push(`tree truncated at ${elements.length} of more nodes; raise maxElements for more`);
@@ -1151,10 +1154,29 @@ try { Get-Clipboard -Raw } catch { Get-Clipboard }
           delivery: "uia",
         };
       }
+      if (request.action === "type" && request.element === undefined) {
+        // Hollow / no AX target — paste into whatever holds keyboard focus.
+        const text = request.text ?? "";
+        await run(
+          `${PS_PRELUDE}
+Add-Type -AssemblyName System.Windows.Forms
+Set-Clipboard -Value ${psStr(text)}
+'clipboard-set'
+`.trim(),
+          signal,
+        );
+        const out = await run(keyScript("^v", undefined), signal);
+        return {
+          ok: true,
+          action: "type",
+          message: out || "typed-focused-clipboard-paste",
+          delivery: "uia",
+        };
+      }
       if (request.element === undefined) {
         throw new ComputerUseError(
           `action=${request.action} needs element index (or coordinate=[x,y] with headed=true). ` +
-            "Window-level actions without an element: focus_window, status, list_displays, key, scroll, clipboard_*.",
+            "Window-level actions without an element: focus_window, status, list_displays, key, scroll, clipboard_*, type.",
           "COMPUTER_USE_BAD_ARGS",
         );
       }

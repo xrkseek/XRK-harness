@@ -100,11 +100,6 @@
   border-color: var(--dsw-alias-border-l1, var(--dsw-alias-border-l2-darkmode-thin));
 }
 
-.action:focus-visible {
-  outline: 2px solid var(--dsw-alias-label-primary);
-  outline-offset: 2px;
-}
-
 .action:active:not(:disabled) {
   transform: scale(0.96);
 }

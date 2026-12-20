@@ -51,11 +51,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.toggle:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
-}
-
 .toggleIcon {
   flex: none;
   width: 12px;
@@ -92,11 +87,6 @@
 .control[aria-checked='true'],
 .control[aria-pressed='true'] {
   color: var(--dsw-alias-label-primary);
-}
-
-.control:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
 }
 
 .control:disabled {
@@ -152,11 +142,6 @@
 .action:hover {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.action:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
 }
 
 .actionIcon {

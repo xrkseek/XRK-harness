@@ -575,6 +575,9 @@ describe('ToolRow', () => {
     expect(both.getByText('IN')).toBeTruthy()
     expect(both.getByText('OUT')).toBeTruthy()
     expect(both.getByText('result text')).toBeTruthy()
+    // ConversationRoot only opts text islands back into selection — payloads
+    // must carry data-selectable-text or phone long-press copy is dead.
+    expect(both.container.querySelectorAll('[data-selectable-text]').length).toBeGreaterThanOrEqual(2)
     cleanup()
     const inputOnly = render(<ToolRow {...rowProps} />)
     fireEvent.click(inputOnly.getByRole('button'))

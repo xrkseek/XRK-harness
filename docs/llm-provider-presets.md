@@ -61,7 +61,7 @@ URL 以厂商文档为准；测例锁字符串。Settings 添加目录来自 Reg
 
 `opencode`（Zen）密钥：`OPENCODE_API_KEY`（https://opencode.ai/zen）。`opencode-go` 密钥：`OPENCODE_GO_API_KEY`（环境变量可回退 `OPENCODE_API_KEY`）。Zen / Go 出站按 [Go 文档](https://opencode.ai/docs/go/) 带稳定 `x-opencode-session`（兼 `x-session-id`）与产品 `User-Agent`；Custom 指到 `opencode.ai/zen` / `inference` 时同样识别。
 
-`commandcode` 密钥：`COMMANDCODE_API_KEY`（可回退 `CMD_API_KEY`；[Provider API](https://commandcode.ai/docs/provider-api)，GOAT+）。出站只带稳定 `x-session-id`（**不**发 `x-opencode-session`）；可选 ZDR 用额外头 `x-cmd-zdr: 1`。Custom 指到 `commandcode.ai` 时同样识别。
+`commandcode` 密钥：`COMMANDCODE_API_KEY`（可回退 `CMD_API_KEY`；[Provider API](https://commandcode.ai/docs/provider)，GOAT+）。出站带稳定 `CommandCode-Session-Id`（规范头）与 `x-session-id`（官方接受的回退头；**不**发 `x-opencode-session`）；可选 ZDR 用额外头 `x-cmd-zdr: 1`。Custom 指到 `commandcode.ai` 时同样识别。
 
 前缀系列走协议级 `conversationUpdates`（openai-chat / responses / anthropic → `systemPromptUpdate: in-history`）。`toolUpdate` **仅**在 `anthropic-messages` 上生效（Chat Completions 目录声明会被丢掉）。有会话 id 时：通用 / Custom / 中转出站 `x-session-id`；Responses 协议另写会话级 `prompt_cache_key`（[OpenAI Prompt Caching](https://platform.openai.com/docs/guides/prompt-caching)）。Chat Completions **不**洒 `prompt_cache_key`。
 
@@ -151,7 +151,7 @@ URLs follow vendor docs; tests lock the strings. The Settings add directory come
 
 `opencode` (Zen) key: `OPENCODE_API_KEY` (https://opencode.ai/zen). `opencode-go` key: `OPENCODE_GO_API_KEY` (env may fall back to `OPENCODE_API_KEY`). Zen and Go outbound follow the [Go docs](https://opencode.ai/docs/go/): a stable `x-opencode-session` (plus `x-session-id`) and a product `User-Agent`; custom bases under `opencode.ai/zen` / `inference` are detected the same way.
 
-`commandcode` key: `COMMANDCODE_API_KEY` (env may fall back to `CMD_API_KEY`; [Provider API](https://commandcode.ai/docs/provider-api), GOAT+). Outbound sends a stable `x-session-id` only (**never** `x-opencode-session`); optional ZDR via extra header `x-cmd-zdr: 1`. Custom bases under `commandcode.ai` are detected the same way.
+`commandcode` key: `COMMANDCODE_API_KEY` (env may fall back to `CMD_API_KEY`; [Provider API](https://commandcode.ai/docs/provider), GOAT+). Outbound sends a stable `CommandCode-Session-Id` (canonical) plus `x-session-id` (accepted fallback; **never** `x-opencode-session`); optional ZDR via extra header `x-cmd-zdr: 1`. Custom bases under `commandcode.ai` are detected the same way.
 
 Prefix series uses protocol-level `conversationUpdates` (openai-chat / responses / anthropic → `systemPromptUpdate: in-history`). `toolUpdate` applies **only** on `anthropic-messages` (Chat Completions catalog flags are dropped). With a harness session id: generic / Custom / relay outbound gets `x-session-id`; Responses also sets a session-scoped `prompt_cache_key` ([OpenAI Prompt Caching](https://platform.openai.com/docs/guides/prompt-caching)). Chat Completions does **not** sprinkle `prompt_cache_key`.
 

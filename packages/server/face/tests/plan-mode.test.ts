@@ -17,6 +17,7 @@ function bareRuntime(store = createMemorySessionStore()) {
   });
 }
 
+
 describe("Face plan mode (retired)", () => {
   it("legacy plan agentPreset maps to harness without seeding plan mode", async () => {
     const runtime = bareRuntime();
@@ -36,7 +37,7 @@ describe("Face plan mode (retired)", () => {
     });
   });
 
-  it("/plan replies retired and does not commit plan/mode", async () => {
+  it("/plan settles inactive without advertising a mode", async () => {
     const runtime = bareRuntime();
     const created = await dispatchFaceMethod(runtime, "session.create", "c", {
       cwd: runtime.workspaceRoot,
@@ -58,7 +59,7 @@ describe("Face plan mode (retired)", () => {
       expect(on.result.value).toMatchObject({
         result: {
           kind: "success",
-          text: expect.stringContaining("Plan mode is retired"),
+          text: "ok",
         },
       });
     }
@@ -68,7 +69,6 @@ describe("Face plan mode (retired)", () => {
     });
     const types = runtime.store.get(sessionId).events.map((e) => e.type);
     expect(types).toContain("command/run");
-    // Settles pending from command/run — inactive only, never activate.
     expect(types).toContain("plan/mode");
     const mode = runtime.store
       .get(sessionId)
@@ -99,24 +99,9 @@ describe("Face plan mode (retired)", () => {
     ).toBe(false);
   });
 
-  it("bindSessionAgent unregisters exit_plan_mode from std catalog", async () => {
-    const store = createMemorySessionStore();
+  it("createStdTools does not ship exit_plan_mode by default", () => {
     const tools = createToolRegistry();
     for (const t of createStdTools()) tools.register(t);
-    expect(tools.get("exit_plan_mode")).toBeTruthy();
-    const runtime = createBareFaceRuntime({
-      store,
-      resolveAgent: async (sessionId) => {
-        const handle = await admittingAgentResolve(store)(sessionId);
-        return { ...handle, tools };
-      },
-    });
-    const created = await dispatchFaceMethod(runtime, "session.create", "c", {
-      cwd: runtime.workspaceRoot,
-    });
-    if (!created.result.ok) throw new Error("create");
-    const sessionId = (created.result.value as { sessionId: string }).sessionId;
-    await runtime.resolveAgent(sessionId);
     expect(tools.get("exit_plan_mode")).toBeUndefined();
   });
 });

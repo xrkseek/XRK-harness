@@ -6,10 +6,11 @@
  * prompt prefix — measured as a cache cliff on OpenCode / compat relays even
  * when conversation messages stay append-only.
  *
- * Process-local ordered wire rows + {@link stabilizeToolsForSeries}: survivors
- * keep their prior slots **and** prior description/parameters bytes; newcomers
- * append at the tail. Compaction / route change / session delete clears the
- * anchor (same posture as series-baseline).
+ * Process-local ordered wire rows + {@link stabilizeToolsForSeries}: prior
+ * slots (including ghosts no longer in the live catalog) keep order **and**
+ * prior description/parameters bytes; newcomers append at the tail.
+ * Compaction / route change / session delete clears the anchor (same posture
+ * as series-baseline).
  *
  * After Host restart, {@link hydrateToolsBaselineFromLog} recovers the latest
  * post-compaction `request/header.tools` order + schema.

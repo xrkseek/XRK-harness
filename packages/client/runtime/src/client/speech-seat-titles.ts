@@ -1,6 +1,7 @@
 /**
- * Live seat titles for speech-bubble identity chips (manager / agent / boss).
- * Wired from ui-plan presence prefs — never hardcode 经理 / 干员 in Face UI.
+ * Live seat titles for speech-bubble identity chips and tool-row labels
+ * (boss / manager / agent / outsource).
+ * Wired from ui-plan presence prefs — never hardcode 经理 / 干员 / 外包 in Face UI.
  *
  * Message rows must subscribe ({@link subscribeSpeechSeatTitles}) so a Settings
  * titleScheme / custom-title switch repaints past turns without a remount.
@@ -10,6 +11,7 @@ export type SpeechSeatTitles = {
   readonly boss: string
   readonly manager: string
   readonly agent: string
+  readonly outsource: string
 }
 
 type TitlesResolve = () => SpeechSeatTitles
@@ -25,7 +27,10 @@ function sameTitles(
 ): boolean {
   if (a === b) return true
   if (a === null || b === null) return false
-  return a.boss === b.boss && a.manager === b.manager && a.agent === b.agent
+  return a.boss === b.boss
+    && a.manager === b.manager
+    && a.agent === b.agent
+    && a.outsource === b.outsource
 }
 
 function publish(): void {
@@ -62,13 +67,14 @@ export function resolveSpeechSeatTitles(): SpeechSeatTitles | null {
   const boss = titles.boss.trim()
   const manager = titles.manager.trim()
   const agent = titles.agent.trim()
-  if (boss === '' && manager === '' && agent === '') return null
-  return { boss, manager, agent }
+  const outsource = titles.outsource.trim()
+  if (boss === '' && manager === '' && agent === '' && outsource === '') return null
+  return { boss, manager, agent, outsource }
 }
 
 /**
  * Reference-stable snapshot for `useSyncExternalStore`.
- * Reuses the prior object when boss/manager/agent strings are unchanged.
+ * Reuses the prior object when seat strings are unchanged.
  */
 export function speechSeatTitlesSnapshot(): SpeechSeatTitles | null {
   const next = resolveSpeechSeatTitles()

@@ -241,6 +241,22 @@ describe("bindAgentRosterTools", () => {
     expect(selfBody.member.inject).toBe("subagent");
     expect(selfBody.member.tools).toEqual({ mode: "deny", names: ["bash"] });
 
+    // Clear blacklist (PPT-style deny image_generate → tools=null) remounts seat.
+    const invalidated: string[] = [];
+    runtime.invalidateAgent = async (sid) => {
+      invalidated.push(sid);
+      return undefined;
+    };
+    const unlock = await childTools.get("team_self")!.execute({ tools: null });
+    expect(unlock.isError).toBeFalsy();
+    const unlockBody = JSON.parse(String(unlock.content)) as {
+      member: { tools?: unknown };
+      next: string;
+    };
+    expect(unlockBody.member.tools).toBeUndefined();
+    expect(unlockBody.next).toMatch(/remount/);
+    expect(invalidated).toEqual([sessionId]);
+
     const cwd = (await import("node:os")).tmpdir();
     const { mkdtempSync } = await import("node:fs");
     const { join } = await import("node:path");

@@ -1,6 +1,6 @@
 {
   "name": "@xrkseek/harness-cli",
-  "version": "0.8.29",
+  "version": "0.9.0",
   "private": true,
   "description": "XRK Harness CLI - primary bin xrkh (also xrk-harness). run / serve / web / plugin.",
   "type": "module",
@@ -28,6 +28,10 @@
     "extensions",
     "README.md"
   ],
+  "scripts": {
+    "build": "tsc -b && node ./scripts/bundle-serve-cold.mjs",
+    "bundle:cold": "node ./scripts/bundle-serve-cold.mjs"
+  },
   "bin": {
     "xrk-harness": "./dist/bin.js",
     "xrkh": "./dist/bin.js"
@@ -38,6 +42,7 @@
     "@xrkseek/exec-shell": "workspace:*",
     "@xrkseek/exec-ssh": "workspace:*",
     "@xrkseek/exec-voice": "workspace:*",
+    "@xrkseek/exec-computer-use": "workspace:*",
     "@xrkseek/exec-web": "workspace:*",
     "@xrkseek/exec-environment": "workspace:*",
     "@xrkseek/exec-memory": "workspace:*",

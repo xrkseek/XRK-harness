@@ -19,7 +19,7 @@ const list = (...items: SessionSummary[]): SessionListState => ({
   ids: items.map(item => item.id),
   byId: Object.fromEntries(items.map(item => [item.id, item])),
   current: undefined,
-  phase: 'ready', subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined,
+  phase: 'ready', subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {}, currentAddress: undefined,
 })
 const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView => ({
   workspaceId: wid(id), path: `/projects/${id}`, title,
@@ -592,6 +592,29 @@ describe('createWorkspaceViewStore', () => {
     expect(snapshot.groupExpansion).toEqual({ '': true, alpha: true })
     expect(snapshot.sessionOrderByAccount).toEqual({ alpha: ['alpha-session'] })
     expect(snapshot.sessionUpdatedAtByAccount).toEqual({ alpha: { 'alpha-session': 2 } })
+  })
+
+  it('defaults to equal-third sidebar splits and clamps drag ratios', () => {
+    const store = createWorkspaceViewStore().create()
+    const snap = store.getSnapshot()
+    expect(snap.lowerSplitManual).toBe(false)
+    expect(snap.splitRatio).toBeCloseTo(1 / 3, 5)
+    expect(snap.lowerSplitRatio).toBeCloseTo(1 / 2, 5)
+    // Upper ⅓ + lower agents (½ of remaining ⅔) ≈ equal thirds of the column.
+    expect(snap.splitRatio).toBeCloseTo(snap.lowerSplitRatio * (1 - snap.splitRatio), 5)
+    store.actions.setSplitRatio(2)
+    store.actions.setSplitRatio(-1)
+    expect(store.getSnapshot().splitRatio).toBe(0.15)
+    store.actions.setSplitRatio(0.5)
+    expect(store.getSnapshot().splitRatio).toBe(0.5)
+    store.actions.setLowerSplitRatio(0.9)
+    expect(store.getSnapshot()).toMatchObject({
+      lowerSplitRatio: 0.85,
+      lowerSplitManual: true,
+    })
+    store.actions.setLowerSplitRatio(0.2)
+    expect(store.getSnapshot().lowerSplitRatio).toBe(0.2)
+    expect(store.getSnapshot().lowerSplitManual).toBe(true)
   })
 })
 

@@ -59,6 +59,8 @@ export interface RpcMethodMap {
   'host.openInApp': HostApi['openInApp']
   'workspace.list': WorkspaceApi['list']
   'workspace.create': WorkspaceApi['create']
+  'workspace.createChannel': WorkspaceApi['createChannel']
+  'workspace.patchChannel': WorkspaceApi['patchChannel']
   'workspace.rename': WorkspaceApi['rename']
   'workspace.delete': WorkspaceApi['delete']
   'workspace.insertBefore': WorkspaceApi['insertBefore']

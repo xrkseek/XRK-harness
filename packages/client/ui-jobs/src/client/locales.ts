@@ -49,6 +49,10 @@ export const zh = {
   'terminal.collapse': '收起',
   'terminal.expandAria': '展开其余 {n} 行',
   'terminal.expand': '… 其余 {n} 行',
+  'terminal.commandCollapseAria': '收起命令',
+  'terminal.commandCollapse': '收起命令',
+  'terminal.commandExpandAria': '展开其余 {n} 行命令',
+  'terminal.commandExpand': '… 其余 {n} 行命令',
   'dock.title': '后台任务',
   'dock.aria': '运行中的后台任务',
 } as const
@@ -99,6 +103,10 @@ export const en: Record<JobKey, string> = {
   'terminal.collapse': 'Collapse',
   'terminal.expandAria': 'Show {n} more lines',
   'terminal.expand': '… {n} more lines',
+  'terminal.commandCollapseAria': 'Collapse command',
+  'terminal.commandCollapse': 'Collapse command',
+  'terminal.commandExpandAria': 'Show {n} more command lines',
+  'terminal.commandExpand': '… {n} more command lines',
   'dock.title': 'Background jobs',
   'dock.aria': 'Running background jobs',
 }
@@ -149,6 +157,10 @@ export const ja = {
   'terminal.collapse': '折りたたむ',
   'terminal.expandAria': 'あと {n} 行を表示',
   'terminal.expand': '… ほか {n} 行',
+  'terminal.commandCollapseAria': 'コマンドを折りたたむ',
+  'terminal.commandCollapse': 'コマンドを折りたたむ',
+  'terminal.commandExpandAria': 'あと {n} 行のコマンドを表示',
+  'terminal.commandExpand': '… ほか {n} 行のコマンド',
   'dock.title': 'バックグラウンドジョブ',
   'dock.aria': '実行中のバックグラウンドジョブ',
 } as const satisfies Record<JobKey, string>

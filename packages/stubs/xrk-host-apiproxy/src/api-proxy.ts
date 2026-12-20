@@ -2877,6 +2877,15 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         }
       },
 
+      createChannel(request) {
+        // Channel sandboxes are Face Host (`@xrkseek/server-face`) only —
+        // this stub ApiProxy does not mint kind=channel DeployManifests.
+        return Promise.resolve(err(request, {
+          code: 'not-implemented',
+          message: 'workspace.createChannel requires XRK Face Host',
+        }))
+      },
+
       async rename(request) {
         const { payload } = request
         const workspace = ctx.workspaceRegistry.get(brandWorkspaceId(payload.workspaceId))

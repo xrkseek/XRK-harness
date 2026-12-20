@@ -29,10 +29,7 @@
   cursor: default;
 }
 
-.switch:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-}
+/* Tab ring: interaction.css floor (button:focus-visible). */
 
 .thumb {
   display: block;

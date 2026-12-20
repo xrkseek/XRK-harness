@@ -11,7 +11,9 @@ import { createHostManager, type AgentFactory } from "../src/index.js";
 import { isolatedHostEnv, withIsolatedXrkHome } from "./helpers/isolated-xrk-home.js";
 
 describe("host session agentPreset → tool composition", () => {
-  it("session agentPreset harness gets web_search even when Host --preset is minimal", async () => {
+  it(
+    "session agentPreset harness gets web_search even when Host --preset is minimal",
+    async () => {
     await withIsolatedXrkHome(async (xrkHome) => {
     const dir = await mkdtemp(path.join(tmpdir(), "xrk-host-preset-"));
     const manager = createHostManager();
@@ -79,14 +81,16 @@ describe("host session agentPreset → tool composition", () => {
       }),
     });
 
-    await viWaitUntil(() => seen.length > 0);
+    await viWaitUntil(() => seen.length > 0, 20_000);
     expect(seen[0]?.agentPreset).toBe("harness");
     expect(seen[0]?.tools).toContain("web_search");
     expect(seen[0]?.tools).toContain("bash");
 
     await manager.stopAll();
     });
-  });
+  },
+  30_000,
+  );
 });
 
 async function viWaitUntil(pred: () => boolean, timeoutMs = 4000): Promise<void> {

@@ -44,7 +44,9 @@ describe('ReleaseNotesStore', () => {
     ] as const) {
       const controller = new ReleaseNotesStore({ settings: { describe: describeWith(marker) } } as never)
       await controller.load()
-      expect(controller.store.getSnapshot()).toEqual({ status: 'ready', unread, error: null })
+      expect(controller.store.getSnapshot()).toEqual({
+        status: 'ready', unread, error: null, errorKind: null,
+      })
     }
   })
 
@@ -56,7 +58,9 @@ describe('ReleaseNotesStore', () => {
       ns: RELEASE_NOTES_SETTINGS_NAMESPACE,
       ops: [{ op: 'set', path: [RELEASE_NOTES_ACK_FIELD], value: latestReleaseVersion() }],
     })
-    expect(controller.store.getSnapshot()).toEqual({ status: 'ready', unread: false, error: null })
+    expect(controller.store.getSnapshot()).toEqual({
+      status: 'ready', unread: false, error: null, errorKind: null,
+    })
   })
 
   it('keeps the dot when a load or write fails — a failed read must not read as "read"', async () => {
@@ -64,13 +68,17 @@ describe('ReleaseNotesStore', () => {
       settings: { describe: () => Promise.reject(new Error('offline')) },
     } as never)
     await load.load()
-    expect(load.store.getSnapshot()).toEqual({ status: 'error', unread: true, error: 'offline' })
+    expect(load.store.getSnapshot()).toEqual({
+      status: 'error', unread: true, error: 'offline', errorKind: 'load',
+    })
 
     const save = new ReleaseNotesStore({
       settings: { mutate: () => Promise.reject(new Error('disk full')) },
     } as never)
     await expect(save.markRead()).resolves.toBe(false)
-    expect(save.store.getSnapshot()).toEqual({ status: 'error', unread: true, error: 'disk full' })
+    expect(save.store.getSnapshot()).toEqual({
+      status: 'error', unread: true, error: 'disk full', errorKind: 'mark',
+    })
   })
 
   it('reports business failures and malformed durable values', async () => {
@@ -105,7 +113,9 @@ describe('ReleaseNotesStore', () => {
     const mutate = vi.fn()
     const controller = new ReleaseNotesStore({ settings: { describe, mutate } } as never, 'memory')
     await controller.load()
-    expect(controller.store.getSnapshot()).toEqual({ status: 'ready', unread: false, error: null })
+    expect(controller.store.getSnapshot()).toEqual({
+      status: 'ready', unread: false, error: null, errorKind: null,
+    })
     await expect(controller.markRead()).resolves.toBe(true)
     expect(describe).not.toHaveBeenCalled()
     expect(mutate).not.toHaveBeenCalled()

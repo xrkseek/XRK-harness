@@ -12,7 +12,7 @@ description: >-
 
 1. MCP already exists → \`xrk-home-config\` (Settings MCP). Do not wrap.
 2. Else: \`workspace_list\` → **coding** (not \`ws_default\`) → \`workspace_session_prompt\` with brief: kind (\`tools\`|\`prompt\`|\`commands\`) · path \`extensions/<id>/\` · load **\`xrk-plugin\`** · restart Host · verify.
-3. Keep \`session_id\` → pin via \`xrk-mainline-sideline\` / \`xrk-thread-pin\`.
+3. Keep \`session_id\` → \`thread_message\`；peer 自钉主线（\`todo_write\` title）。
 
 Anti: scaffold under 向阳 cwd · invent APIs · skip peer skill body.
 `;

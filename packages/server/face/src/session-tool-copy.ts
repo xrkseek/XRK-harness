@@ -49,22 +49,19 @@ export function threadMessageDescription(input: {
     return (
       "Message a sibling (same parent) or team peer-edge by session_id. " +
       "Ids: turn-start squad board or session_inspect. " +
-      "会话协作: prefer wait=false when both sides may message at once " +
-      "(mutual wait=true deadlocks). " +
-      "wait=true → one-way ask, reply in tool; wait=false → async [会话协作] handoff. " +
-      "Parent→child uses send_message / followup_task."
+      "Simultaneous messaging → wait=false (mutual wait=true deadlocks). " +
+      "wait=true → one-way ask in tool result. Parent→child → send_message / followup_task."
     );
   }
   const lane = input.fromAgentHome
-    ? "same-lane homes, or agent-home↔向阳 — Never project coding"
+    ? "same-lane homes, or agent-home↔向阳 (not project coding)"
     : input.surface === "qichuang"
       ? "same lane, or 向阳↔agent-home"
-      : "same lane only — Never agent-home";
+      : "same lane only (not agent-home)";
   return (
     `Message a parent peer by session_id (${lane}). ` +
-    "主线 pin optional. Peer keeps its chat; delivery=steer (会话协作 · mutual 委派方). " +
-    "Prefer wait=false for simultaneous messaging (mutual wait=true deadlocks both turns). " +
-    "wait=true → one-way ask, reply in tool; wait=false → async [会话协作] handoff."
+    "主线 pin optional; delivery=steer. " +
+    "Simultaneous messaging → wait=false. wait=true → one-way ask in tool result."
   );
 }
 
@@ -104,7 +101,8 @@ export function teamListDescription(input: {
   const t = titlesOrDefault(input.titles);
   const head = input.listOnly
     ? input.selfRevise
-      ? "team_list + team_self: revise YOUR playbook/inject/tools (durable; next spawn + export). " +
+      ? "team_list + team_self: revise YOUR playbook/inject/tools/basePreset (durable; remounts this seat). " +
+        "Own blacklist → team_self tools=null (or rewrite deny). " +
         `Editing your ${t.agent}工作区 AGENTS.md also hot-syncs the same playbook. No mint/export/remove of others.`
       : "Read-only roster. Siblings: squad board + thread_message."
     : `Spawn: subagent member_id (applies that member's tools+inject+playbook). ${packShareFlowHint()}`;
@@ -121,11 +119,12 @@ export function workspaceListDescription(
   const t = titlesOrDefault(options?.titles);
   const next = options?.fromAgentHome
     ? `Next: workspace_session_prompt → thread_message (向阳 or peer ${t.agent}工作区).`
-    : surface === "im"
-      ? "Next: subagent(workspace_id) or workspace_session_prompt → thread_message."
+    : surface === "im" || surface === "channel"
+      ? "Next: subagent(workspace_id) retarget coding, or workspace_session_prompt → thread_message."
       : surface === "qichuang"
-        ? `Next: create? → prompt 其它${t.manager}工作区 | team_home → ${t.agent}工作区 (no nested subagent).`
-        : `Next: workspace_session_prompt → thread_message (其它${t.manager} peer).`;
+        ? `Next: channel_create 外包沙盒 | team_home → ${t.agent}工作区 | subagent(member_id / channel_id).`
+        : `Next: workspace_session_prompt → thread_message (其它${t.manager} peer); ` +
+          `channel_create 外包沙盒 | subagent(member_id / channel_id) same cwd.`;
   return (
     `List workspaces (id·title·path·sessions). Active-only default (Settings workspace-discovery). ` +
     `Dormant: query or includeInactive. ${next}`
@@ -141,16 +140,15 @@ export function workspaceSessionPromptDescription(input: {
 }): string {
   const t = titlesOrDefault(input.titles);
   const from = input.fromAgentHome
-    ? `${t.agent}工作区 peer / 向阳 only — never coding ${t.manager}工作区.`
-    : input.surface === "im"
-      ? "IM peer (not your child). Coding child = subagent(workspace_id)."
+    ? `${t.agent}工作区 / 向阳 / ${t.manager}工作区 peer (all managers may open).`
+    : input.surface === "im" || input.surface === "channel"
+      ? "Any workspace peer (coding project / 干员 home / 外包沙盒). Coding child → subagent(workspace_id)."
       : input.surface === "qichuang"
-        ? `其它${t.manager}工作区 peer (they ship). No nested subagent.`
-        : `${input.codingLabel ?? "coding"} ${t.manager}工作区 peer. Nested work here → subagent.`;
+        ? `其它${t.manager}工作区 peer / ${t.agent}工作区 / 外包沙盒.`
+        : `${input.codingLabel ?? "coding"} ${t.manager}工作区 / ${t.agent}工作区 / 外包沙盒 peer. Nested work → subagent.`;
   return (
     `${from} Keep sessionId → thread_message. ` +
-    `Prefer wait=false when both peers may prompt at once. ` +
-    `wait=true → one-way ask, reply in tool; wait=false → async [会话协作] handoff.`
+    `Simultaneous prompts → wait=false; wait=true → one-way ask in tool result.`
   );
 }
 
@@ -170,7 +168,9 @@ export function subagentDescription(input: {
       : "Stay in this workspace — workspace_id / cwd are IM-only.";
   return (
     `${input.base} ${cross} ` +
-    "Prefer member_id from turn-start collab board or team_list (do not invent ids)."
+    "Prefer member_id from turn-start collab board or team_list (干员), " +
+    "or channel_id from workspace_list outsource desks (wear surface, same cwd). " +
+    "member_id and channel_id are mutually exclusive."
   );
 }
 

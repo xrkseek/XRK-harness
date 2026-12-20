@@ -1,4 +1,6 @@
-/* Centered runtime notice chip — quiet mid-column card, not a ToolRow. */
+/* Centered runtime notice chip — quiet mid-column card, not a ToolRow.
+ * Same floor-safe recipe as Schedule: border-l2 + label-primary wash
+ * (no opaque tip / nested grey body / business-blue open). */
 
 .noticeRow {
   display: flex;
@@ -16,30 +18,20 @@
   box-sizing: border-box;
   width: min(100%, 420px);
   min-width: 0;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1)) 65%, transparent);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: color-mix(
-    in srgb,
-    var(--dsw-specific-tip, var(--dsw-alias-bg-l1, #fff)) 92%,
-    var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.03)) 8%
-  );
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-caption, #000) 4%, transparent);
-  /* Elevated tip surface: the nested .body scroller inherits this pair so the
-     thumb matches the card (see ui-theme styles/scrollbar.css). */
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  box-shadow: none;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  /* Browser scroll-anchoring can lift mid-column expands off-screen. */
   overflow-anchor: none;
+  transition: border-color 0.14s ease-out, background 0.14s ease-out;
 }
 
 .noticeCard[data-open] {
   border-radius: var(--dsw-radius-lg, 10px);
-  border-color: color-mix(
-    in srgb,
-    var(--dsw-alias-state-business-primary, #3b82f6) 16%,
-    var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.12))
-  );
-  background: color-mix(in srgb, var(--dsw-specific-tip, var(--dsw-alias-bg-l1, #fff)) 97%, transparent);
+  border-color: var(--dsw-alias-label-dimmed, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   box-shadow: none;
 }
 
@@ -63,12 +55,7 @@
 }
 
 .noticeHeader:hover {
-  background: color-mix(in srgb, var(--dsw-alias-interactive-bg-hover) 70%, transparent);
-}
-
-.noticeHeader:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent));
 }
 
 .noticeLeading {
@@ -146,12 +133,12 @@
   max-height: 160px;
   margin: 0 12px 12px;
   overflow: auto;
-  padding: 10px 12px;
-  border-radius: var(--dsw-radius-control, 8px);
-  background: var(--dsw-alias-markdown-code-block, color-mix(in srgb, var(--dsw-alias-label-caption) 8%, transparent));
+  padding: 8px 4px 4px;
+  border-radius: 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
   font: 400 12px/18px var(--ds-font-family-code, ui-monospace, monospace);
-  /* Elevated tip card owns this scroller — use the l2 thumb pair. */
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
 }

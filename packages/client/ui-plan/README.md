@@ -2,24 +2,17 @@
 
 English | [中文](README.zh.md)
 
-Plan-mode status chip, a pure browser surface plugin. The browser half occupies the conversation-declared `conversation.input.plan` single seat (to the right of the access-mode control); the node half is an empty apply (the roster row). Plan behavior itself — the `/plan` command, the boundary-or-idle-committed `plan/mode` state, the `plan` projection unit, and the policy section — is owned by [`@xrkseek/xrk-plan-mode`](../../plan/plan-mode/README.md), composed independently on the host roster.
+Status / Overview / Presence surface plugin. Package id `ui-plan` is **historical** — product `/plan` mode is retired. This package owns the session Status toggle, Presence ball on `conversation.input.dock`, and the details column (subagents · jobs · timeline · cost · channels · todos · Canvas · Office). The node half is an empty apply (roster row).
 
-Plan mode is entered through the `/plan` command path: users can choose Plan from the composer's `+` Command menu or type `/plan`, while this package renders no inactive plan control. While the host-computed `plan` projection's effective target is plan mode (`pending ? !active : active` — a folded host value, not client optimism, so an arriving frame corrects the chip either way), the seat renders the warn-colored "Plan ×" status button, which executes `/plan off` through `command.execute`; otherwise the seat stays empty — a host without plan-mode (or a Draft with no session) shows nothing. While plan mode is the effective target, the composer textarea's placeholder switches to the plan-task hint — "describe your task to generate plan", localized through ui-conversation's `conversation` locale namespace (the `placeholder.plan` / `hint.plan` keys) and shared verbatim with the claimed `/plan` command hint (rendered by the composer from the same projection; owner-supplied placeholders win).
+Old session logs may still fold a `plan` projection for Status cards; Face `/plan` only returns a migration hint and does not write `plan/mode`. There is no composer plan chip and no `/plan off` affordance.
 
-The chip carries the accessible description "Plan mode on, press to turn off". Admission failures (`matched: false`, business errors, transport faults) surface as an inline error and the chip stays until the projection confirms the exit.
-
-The model exits plan mode through the stable `exit_plan_mode` tool; its plan review uses the composed Web question channel.
+Canvas **Build** steers an implement prompt from the canvas title (does not gate turns or require plan mode).
 
 ## Model Experience
 
-Indirectly, through the `/plan off` command line the chip dispatches: `@xrkseek/xrk-plan-mode` owns the model-visible policy section, the exit-tool schema, and the logged state that line drives, while this package only renders the projection and sends what a user could equally type.
-
-#### KV Cache effect
-
-Entering or leaving plan mode changes the active `plan:policy` system-prompt section and therefore the request prefix; the chip itself adds no prompt content.
+None from this package. Status loads via Face unary; todos ride live projections; Office reads `/office` status. Spill rows open via Host `host.openPath`.
 
 ## Known Limitations and Deferred Work
 
-- **Plan mode is guidance, not an execution sandbox** — deployments that require enforced read-only planning must compose the independent sandbox and approval policies.
-- **The chip belongs to the default composer** — a pending whole-composer interaction such as plan review temporarily replaces the InputBar and its chip.
-- **No inactive plan control** — entry uses the shared Command source; a session with the capability but inactive mode shows no plan affordance in the tool row.
+- Package name `ui-plan` / locale namespace `plan` stay for compatibility; rename is out of scope.
+- Presence ball tap is bounce-only; Overview opens from AppFrame 概况 / desktop Status.

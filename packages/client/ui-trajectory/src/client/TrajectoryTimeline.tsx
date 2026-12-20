@@ -592,6 +592,9 @@ export const TrajectoryTimeline = memo(function TrajectoryTimeline({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerEnd}
           onPointerCancel={onPointerCancel}
+          // Capture can drop without pointerup (leave window / OS steal) —
+          // clear pan/draft so data-panning and selection draft cannot stick.
+          onLostPointerCapture={onPointerCancel}
           onPointerLeave={() => {
             if (dragRef.current === null && panRef.current === null) setHover(null)
           }}

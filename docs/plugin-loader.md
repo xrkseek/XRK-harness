@@ -31,7 +31,7 @@
 
 **未做（外置）**：各厂商 IM 原生长连接 SDK（契约与 mock 样板见 [im-gateway-sidecar](./im-gateway-sidecar.md)）· 云端 vision inference · 向量库 embedded host（bridge/sidecar 已能跑，见 [status.md](./status.md)）。
 
-`cordis`：社区 Cordis 宿主包；经 `extensions/dsh-compat` 的 `host.mjs` + 可选 **`cordis-fiber-runner` 子进程**，Face `dynamicCordisRunner/*` 由 `cordis-stub` 转发（见 [community-plugins.md](./community-plugins.md)）。
+`cordis`：社区 Cordis 宿主包；经可选 `@xrkseek/dsh-compat` + 可选 **`cordis-fiber-runner` 子进程**，Face `dynamicCordisRunner/*` 由 `cordis-stub` 转发（见 [community-plugins.md](./community-plugins.md)）。
 
 常量：`PLUGIN_KINDS` · `RESERVED_PLUGIN_KINDS`。
 
@@ -145,9 +145,11 @@ export interface RegisteredPlugin {
 
 `extensions/example-tools` — `kind: tools` → `example_ping`。
 
-`extensions/dsh-compat` — **内置适配层**（`kind: host`，`private` 不入 npm）；`serve` 经 `ensureDshCompatHostPlugin()` 加载本目录，HTTP 实现在 `@xrkseek/server-http/dsh-compat`。
+`extensions/example-host` — 原生 `kind: host` → `GET /example-host/ping`（**不需要** dsh-compat）。
 
-社区 client 包 Host 路由解析顺序（`packages/server/http/src/dsh-compat`）：
+`extensions/dsh-compat` — **维护者入口**（社区兼容器）；产品路径是 `xrkh plugin add @xrkseek/dsh-compat`。Host `tryLoadDshCompat` → `ensureDshCompatHostPlugin()` **register** 同一模块实例（不自动扫本目录）。
+
+社区 client 包 Host 路由解析顺序（`packages/dsh-compat`）：
 
 1. **全局路径能力表**（`dsh-path-capabilities`）：wallet、sidebar、`/_dsh/`… — **一次挂载，不按包名**
 2. 包内 **`xrk.host.json`**（仅 **XRK 自研**扩展需要额外 provider）
@@ -162,7 +164,7 @@ Host 适配层由本仓维护。待补能力（IM 长连接、外部任务流运
 
 社区包接入层级与 fixture：[community-plugins.md](./community-plugins.md)。
 
-社区 `client.js` 契约形状：[`packages/server/http/src/dsh-compat/README.md`](../packages/server/http/src/dsh-compat/README.md)。
+社区 `client.js` 契约形状：[`packages/dsh-compat/README.md`](../packages/dsh-compat/README.md)。
 
 `plugin add` 会复制 `client.js`、可选 **`host.mjs`**、可选 `xrk.host.json` / `package.json`（供 host 字段读取）。
 
@@ -276,7 +278,7 @@ On XRK-Harness, prefer shipping extensions as plugins, then wire them through pr
 
 **Not done (external)**: per-vendor IM native long-lived SDKs (contract + mock sample: [im-gateway-sidecar](./im-gateway-sidecar.md)) · cloud vision inference · embedded vector host (bridge/sidecar works today — [status.md](./status.md)).
 
-`cordis`: community Cordis host packages; wired via `extensions/dsh-compat` `host.mjs` plus optional **`cordis-fiber-runner` subprocess**; Face `dynamicCordisRunner/*` is forwarded by `cordis-stub` (see [community-plugins.md](./community-plugins.md)).
+`cordis`: community Cordis host packages; wired via optional `@xrkseek/dsh-compat` plus optional **`cordis-fiber-runner` subprocess**; Face `dynamicCordisRunner/*` is forwarded by `cordis-stub` (see [community-plugins.md](./community-plugins.md)).
 
 Constants: `PLUGIN_KINDS` · `RESERVED_PLUGIN_KINDS`.
 
@@ -390,9 +392,11 @@ export interface RegisteredPlugin {
 
 `extensions/example-tools` — `kind: tools` → `example_ping`.
 
-`extensions/dsh-compat` — **built-in adapter** (`kind: host`, `private`, not published to npm); `serve` loads this directory via `ensureDshCompatHostPlugin()`; HTTP lives in `@xrkseek/server-http/dsh-compat`.
+`extensions/example-host` — native `kind: host` → `GET /example-host/ping` (**no** dsh-compat).
 
-Host route resolution order for community client packages (`packages/server/http/src/dsh-compat`):
+`extensions/dsh-compat` — **maintainer entry** (community adapter); product path is `xrkh plugin add @xrkseek/dsh-compat`. Host `tryLoadDshCompat` → `ensureDshCompatHostPlugin()` **registers** the same module instance (does not auto-scan this folder).
+
+Host route resolution order for community client packages (`packages/dsh-compat`):
 
 1. **Global path capability table** (`dsh-path-capabilities`): wallet, sidebar, `/_dsh/`… — **mounted once, not per package name**
 2. Package **`xrk.host.json`** (extra providers only for **XRK first-party** extensions)
@@ -407,7 +411,7 @@ The Host adapter is maintained in this repo. Planned work (IM gateway, external 
 
 Community package tiers and fixtures: [community-plugins.md](./community-plugins.md).
 
-Contract shapes for community `client.js`: [`packages/server/http/src/dsh-compat/README.md`](../packages/server/http/src/dsh-compat/README.md).
+Contract shapes for community `client.js`: [`packages/dsh-compat/README.md`](../packages/dsh-compat/README.md).
 
 `plugin add` copies `client.js`, optional **`host.mjs`**, and optional `xrk.host.json` / `package.json` (for host field reads).
 

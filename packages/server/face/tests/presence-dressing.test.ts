@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   appearanceLookWire,
+  coerceRetiredPresenceUserFields,
   MEMBER_COLORS,
   parseMemberBallSize,
   parseOverlayImage,
@@ -114,6 +115,17 @@ describe("boss seat dressing gates match the shipped kits", () => {
     for (const color of ["midnight", "gold", "frost", "twilight", "jade"]) {
       expect(validateSettingsNamespace("ui-presence", { color })).toBeUndefined();
     }
+  });
+
+  it("maps retired palette ids so stale yaml does not brick ui-presence writes", () => {
+    const user: Record<string, unknown> = { color: "ice", enabled: true };
+    expect(coerceRetiredPresenceUserFields(user)).toBe(true);
+    expect(user.color).toBe("mist");
+    expect(validateSettingsNamespace("ui-presence", user)).toBeUndefined();
+
+    const unknown: Record<string, unknown> = { color: "not-a-swatch" };
+    expect(coerceRetiredPresenceUserFields(unknown)).toBe(true);
+    expect(unknown.color).toBe("cream");
   });
 
   it("reads a boss look back without rewriting the new ids to none", () => {

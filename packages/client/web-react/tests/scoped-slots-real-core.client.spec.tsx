@@ -33,6 +33,7 @@ function hostOver(core: SlotCore): SlotRendererHost {
     entriesOf: key => core.entries(key),
     entriesOfSlot: key => core.entriesOfSlot(key),
     reportEntryError: (key, entry, error, info) => { core.reportEntryError(key, entry, error, info) },
+    reviveEntry: (key, entry) => core.reviveEntry(key, entry),
     specOf: key => core.specDynamic(key),
     isLive: entry => core.isLive(entry),
     storeOf: () => undefined,

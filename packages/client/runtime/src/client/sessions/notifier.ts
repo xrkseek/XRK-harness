@@ -96,6 +96,12 @@ export class Notifier {
   private rebuilding = false
   /** Coalesced dirties observed during rebuild; applied after the stack unwinds. */
   private deferredDuringRebuild: 'none' | 'microtask' | 'frame' = 'none'
+  /**
+   * Flush-path rebuild failures already scheduled for one deferred retry.
+   * External markDirty / markFrameDirty / notifyNow reset this so a later
+   * host event gets a fresh recovery budget; sticky holes must not spin.
+   */
+  private recoveryAttempts = 0
 
   /** @param rebuild - snapshot rebuild function injected by the owner (writes the owner's snapshotCache). */
   constructor(private readonly rebuild: () => void) {}
@@ -118,6 +124,7 @@ export class Notifier {
       this.deferredDuringRebuild = 'microtask'
       return
     }
+    this.recoveryAttempts = 0
     this.dirty = true
     this.notifyPending = true
     if (this.scheduled === 'microtask') return
@@ -134,6 +141,7 @@ export class Notifier {
       if (this.deferredDuringRebuild === 'none') this.deferredDuringRebuild = 'frame'
       return
     }
+    this.recoveryAttempts = 0
     this.dirty = true
     this.notifyPending = true
     if (this.scheduled === 'microtask') return
@@ -149,6 +157,7 @@ export class Notifier {
    * onChange, or React rolls the DOM back to the stale value and the caret jumps to the end.
    */
   notifyNow(): void {
+    this.recoveryAttempts = 0
     this.dirty = true
     this.notifyPending = true
     this.invalidateSchedule()
@@ -173,6 +182,7 @@ export class Notifier {
     this.rebuilding = true
     try {
       this.rebuild()
+      this.recoveryAttempts = 0
     } catch (error) {
       // Clearing dirty before rebuild made every assembler/projection throw
       // sticky until remount (refresh): ensureFresh saw a clean bit and never
@@ -254,6 +264,19 @@ export class Notifier {
       this.dirty = true
       this.notifyPending = true
       console.error('[client-runtime] session snapshot rebuild threw:', error)
+      // Terminal host events can throw once with no further markDirty. Schedule
+      // exactly one deferred flush retry; a second failure drops notifyPending
+      // (dirty stays) so a sticky hole cannot spin microtasks forever.
+      if (this.recoveryAttempts < 1) {
+        this.recoveryAttempts += 1
+        queueMicrotask(() => {
+          if (!this.notifyPending || this.listeners.size === 0) return
+          if (this.scheduled !== 'none') return
+          this.flush()
+        })
+      } else {
+        this.notifyPending = false
+      }
       return
     }
     // Listener isolation: a subscriber throwing must not rob the rest of the

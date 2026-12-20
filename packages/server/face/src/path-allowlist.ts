@@ -10,6 +10,25 @@ import {
   type SessionStore,
 } from "@xrkseek/core-session";
 
+/**
+ * Absolute dedicated path for a grant. Relative inputs still resolve against
+ * cwd (session overreach), but drive / FS roots and null bytes never enter
+ * the live writable-root union.
+ */
+function normalizeAllowlistedPath(userPath: string): string | undefined {
+  const trimmed = userPath.trim();
+  if (trimmed === "" || trimmed.includes("\0")) return undefined;
+  let abs: string;
+  try {
+    abs = path.resolve(trimmed);
+  } catch {
+    return undefined;
+  }
+  const parsed = path.parse(abs);
+  if (parsed.root === abs || parsed.base === "") return undefined;
+  return abs;
+}
+
 export class SessionPathAllowlist {
   private readonly permanent = new Map<string, Set<string>>();
   private readonly once = new Map<string, Set<string>>();
@@ -55,7 +74,11 @@ export class SessionPathAllowlist {
     userPath: string,
     options?: { readonly persist?: boolean; readonly store?: SessionStore },
   ): string {
-    const abs = path.resolve(userPath);
+    const abs = normalizeAllowlistedPath(userPath);
+    if (!abs) {
+      // Rejected (root / null byte) — do not widen the jail.
+      return path.resolve(userPath.trim() || ".");
+    }
     let set = this.permanent.get(sessionId);
     if (!set) {
       set = new Set();
@@ -74,7 +97,10 @@ export class SessionPathAllowlist {
   }
 
   addOnce(sessionId: string, userPath: string): string {
-    const abs = path.resolve(userPath);
+    const abs = normalizeAllowlistedPath(userPath);
+    if (!abs) {
+      return path.resolve(userPath.trim() || ".");
+    }
     let set = this.once.get(sessionId);
     if (!set) {
       set = new Set();

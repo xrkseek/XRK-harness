@@ -92,14 +92,19 @@ describe('product icon set', () => {
 })
 
 describe('BrandMark', () => {
-  it('renders the plate-traced XRK mark at a square ratio', () => {
+  it('renders logo-mark.svg geometry (petals + accent + seasonal hat) at a square ratio', () => {
     const { container } = render(<primitives.BrandMark />)
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('24')
     expect(svg.getAttribute('height')).toBe('24')
     expect(svg.getAttribute('viewBox')).toBe('0 0 348 348')
-    expect(container.querySelectorAll('path')).toHaveLength(2)
+    // Plan A: 4 petals + accent + velvet hat paths + pom circle
+    expect(container.querySelectorAll('path').length).toBeGreaterThanOrEqual(9)
+    expect(container.querySelector('circle')).not.toBeNull()
     expect(container.innerHTML).toContain('currentColor')
     expect(container.innerHTML).toContain('#eab039')
+    expect(container.innerHTML).toContain('#d43c33')
+    // Plan A petal fingerprint (not old vectorizer compound path)
+    expect(container.innerHTML).toContain('M 170.31 196.42')
   })
 })

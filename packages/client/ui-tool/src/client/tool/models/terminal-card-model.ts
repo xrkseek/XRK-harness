@@ -35,6 +35,10 @@ export function terminalBlockLabels(t: TranslateNS<'conversation'>): TerminalBlo
     collapse: t('collapse'),
     expandAria: hidden => t('terminal.expandAria', { n: hidden }),
     expand: hidden => t('terminal.expandRest', { n: hidden }),
+    commandCollapseAria: t('terminal.commandCollapseAria'),
+    commandCollapse: t('terminal.commandCollapse'),
+    commandExpandAria: hidden => t('terminal.commandExpandAria', { n: hidden }),
+    commandExpand: hidden => t('terminal.commandExpand', { n: hidden }),
   }
 }
 

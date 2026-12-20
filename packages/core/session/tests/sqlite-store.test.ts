@@ -871,4 +871,73 @@ describe("createPersistentSessionStore", () => {
     });
     expect(reloaded.get(s).events).toHaveLength(5);
   });
+
+  it("rejects writes after close with a clear error (no SQLITE_MISUSE)", () => {
+    const dir = tempDir();
+    const store = track(createPersistentSessionStore(dir));
+    const id = store.create("post-close").id;
+    const coldId = store.create("post-close-cold").id;
+    store.append(id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: "before",
+    });
+    store.append(coldId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: "cold-before",
+    });
+    store.flush();
+    store.close();
+    expect(() =>
+      store.append(id, {
+        type: "user/message",
+        ts: 2,
+        turnId: "t2",
+        content: "after",
+      }),
+    ).toThrow(/session store is closed/);
+    // Soft readers: resident cache may still serve; never `database is not open`.
+    expect(() => store.readEvents(id)).not.toThrow();
+    expect(store.readEvents(id)).toHaveLength(1);
+    expect(() => store.listHints(coldId)).not.toThrow();
+    expect(() => store.readEventsTail(coldId, 8)).not.toThrow();
+    expect(() => store.searchSessionIds("cold-before")).not.toThrow();
+    expect(() =>
+      store.scanDurableSingles(coldId, () => undefined),
+    ).not.toThrow();
+  });
+
+  it("soft-returns empty for non-resident reads after close", () => {
+    const dir = tempDir();
+    const writer = track(
+      createPersistentSessionStore(dir, { maxResidentSessions: 1 }),
+    );
+    const keep = writer.create("keep-hot").id;
+    const cold = writer.create("go-cold").id;
+    writer.append(keep, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: "hot",
+    });
+    writer.append(cold, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: "parked",
+    });
+    writer.flush();
+    // Touch keep so cold drops out of the single-slot resident cache.
+    expect(writer.readEvents(keep)).toHaveLength(1);
+    expect(writer.isLoaded(cold)).toBe(false);
+    writer.close();
+    expect(writer.readEvents(cold)).toEqual([]);
+    expect(writer.listHints(cold)).toMatchObject({ eventCount: 0 });
+    expect(writer.readEventsTail(cold, 4)).toBeUndefined();
+    // flush after close is a no-op (close already drained pending).
+    expect(() => writer.flush()).not.toThrow();
+  });
 });

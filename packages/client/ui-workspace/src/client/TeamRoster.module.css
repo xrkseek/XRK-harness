@@ -388,6 +388,21 @@
   overflow: hidden;
 }
 
+.ballCard:focus,
+.ballCardOn:focus,
+.listRow:focus,
+.listRowOn:focus {
+  outline: none;
+}
+
+.ballCard:focus-visible,
+.ballCardOn:focus-visible,
+.listRow:focus-visible,
+.listRowOn:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 .ballCardOn {
   border-color: var(--dsw-alias-brand-primary);
   background: var(--dsw-alias-interactive-bg-hover);
@@ -607,20 +622,7 @@
 }
 
 .advancedBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid var(--dsw-alias-border-secondary);
-}
-
-.advancedHead {
-  margin: 0;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-secondary);
 }
 
 .editorLock {
@@ -652,15 +654,6 @@
   cursor: pointer;
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.pick:focus-visible,
-.pickOn:focus-visible,
-.swatch:focus-visible,
-.swatchOn:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 1px;
-}
-
 .pick:disabled,
 .pickOn:disabled,
 .swatch:disabled,
@@ -920,6 +913,33 @@
   color: inherit;
 }
 
+/* Menu-backed select trigger: same .select skin, flex row with trailing chevron. */
+.menuTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuTrigger:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.menuTriggerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menuChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .seg {
   display: flex;
   flex-wrap: wrap;
@@ -955,23 +975,6 @@
 .item:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.ballCard:focus-visible,
-.ballCardOn:focus-visible,
-.listRow:focus-visible,
-.listRowOn:focus-visible,
-.item:focus-visible,
-.itemActive:focus-visible,
-.segOff:focus-visible,
-.segOn:focus-visible,
-.pick:focus-visible,
-.pickOn:focus-visible,
-.swatch:focus-visible,
-.swatchOn:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: 2px;
-}
-
 .ballCard:disabled,
 .listRow:disabled,
 .listRowOn:disabled,
@@ -1108,6 +1111,92 @@
   }
 }
 
+/* 「新建」外包沙盒 — template balls in the right pane (same rhythm as AddChannel). */
+.mintGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+  width: 100%;
+  justify-items: stretch;
+}
+
+.mintTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-lg, 10px);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mintTile:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-secondary);
+}
+
+.mintTile:focus {
+  outline: none;
+}
+
+.mintTile:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.mintTile[data-selected] {
+  border-color: var(--dsw-alias-state-business-primary);
+  box-shadow: 0 0 0 1px var(--dsw-alias-state-business-primary);
+}
+
+.mintTile[data-selected]:focus-visible {
+  outline-offset: 3px;
+}
+
+.mintTileName {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.mintTileDesc {
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.mintInitial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 600;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: var(--dsw-alias-label-primary);
+}
+
 /* 表情球大小滑杆：和取色行同一容器，占满余宽。 */
 .sizeRow {
   flex: 0 0 100%;
@@ -1129,4 +1218,98 @@
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
+}
+
+/* 委托（外包桌）额外可写目录：chip 列表 + 一行输入，对齐 Settings 权限行。 */
+.rootsBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rootsChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 4px 2px 8px;
+  border-radius: 6px;
+  background: var(--dsw-alias-button-elevated-fill);
+  border: 1px solid var(--dsw-alias-border-secondary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.rootsChipPath {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary);
+}
+
+.rootsChipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.rootsChipRemove:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.rootsChipRemove:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.rootsCompose {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.rootsInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-secondary, transparent);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: inherit;
+}
+
+.rootsAdd {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-secondary, transparent);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--dsw-alias-button-elevated-fill);
+  color: inherit;
+  cursor: pointer;
+}
+
+.rootsAdd:disabled {
+  cursor: default;
+  opacity: 0.5;
 }

@@ -81,8 +81,13 @@ export function resolvePackagedDesktopHostRuntime(
     "bundled Host Node",
   );
   const projectDir = path.join(root, "host");
+  // Prefer single-file cold entry (esbuild). Falls back to unbundled index
+  // only when an older install omitted prepare:host-bundle's cold step.
+  const coldEntry = path.join(projectDir, "dist", "host.cold.js");
   const entry = assertFile(
-    path.join(projectDir, "dist", "index.js"),
+    existsSync(coldEntry)
+      ? coldEntry
+      : path.join(projectDir, "dist", "index.js"),
     "deployed Host entry",
   );
   assertFile(
@@ -135,8 +140,11 @@ export function resolveUnpackagedDesktopHostRuntime(
     options.desktopAppRoot ?? resolveDesktopAppRoot(),
   );
   const projectDir = path.resolve(appRoot, "..", "desktop-host");
+  const coldEntry = path.join(projectDir, "dist", "host.cold.js");
   const entry = assertFile(
-    path.join(projectDir, "dist", "index.js"),
+    existsSync(coldEntry)
+      ? coldEntry
+      : path.join(projectDir, "dist", "index.js"),
     "desktop-host dist",
   );
   const webDist =

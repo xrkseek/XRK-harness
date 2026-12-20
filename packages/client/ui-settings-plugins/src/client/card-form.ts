@@ -98,6 +98,21 @@ interface PlannedWrite {
 }
 
 /**
+ * Host accept check for CardForm saves. Scalars use `Object.is`; shallow
+ * arrays compare element-wise so `toolOrder: string[]` round-trips do not
+ * look like a failed write after SettingsScope replaces the array reference.
+ */
+function sameStoredValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (!Array.isArray(left) || !Array.isArray(right)) return false
+  if (left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    if (!Object.is(left[i], right[i])) return false
+  }
+  return true
+}
+
+/**
  * Stages one card's edits over one settings namespace and writes them on save.
  *
  * The form publishes through a snapshot store because slot components read
@@ -279,7 +294,9 @@ export class CardForm<T> {
   private async store(field: string, value: unknown): Promise<boolean> {
     try {
       await this.scope.set(field, value)
-      return this.userLayer()?.[field] === value
+      // Host returns a fresh array/object — `===` would mark a landed
+      // toolOrder (string[]) save as failed and leave the card dirty.
+      return sameStoredValue(this.userLayer()?.[field], value)
     } catch {
       return false
     }

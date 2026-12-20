@@ -60,7 +60,6 @@ function fail(err: unknown): ToolResultContent {
 
 /**
  * Hermes-style `video_analyze` — whole-video multimodal LLM → text JSON.
- * Boundary: not browser_vision (page shot), not video_generate (creation).
  */
 export function createVideoAnalyzeTools(
   options: CreateVideoAnalyzeToolsOptions = {},
@@ -78,10 +77,9 @@ export function createVideoAnalyzeTools(
   }> = {
     name: "video_analyze",
     description:
-      "Analyze a video (URL or local workspace path) with a video-capable multimodal model — " +
-      "captions, scenes, motion, overlays. Sends the whole clip, not individual frames. " +
-      "For images use read_image; for live pages use browser_vision. " +
-      "Supports mp4, webm, mov, avi, mkv, mpeg. Large videos (>20 MB) may be slow; max ~50 MB.",
+      "Analyze a video (URL or workspace path) with a video-capable multimodal model — " +
+      "captions, scenes, motion, overlays. Sends the whole clip. " +
+      "Formats: mp4, webm, mov, avi, mkv, mpeg. Large files (>20 MB) may be slow; max ~50 MB.",
     parameters: {
       type: "object",
       properties: {

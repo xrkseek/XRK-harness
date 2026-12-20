@@ -35,7 +35,10 @@ import {
   canonicalAgentPresetId,
   resolveAgentPresetProfile,
 } from "./presets-catalog.js";
-import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
+import {
+  effectiveSessionAgentPreset,
+  pinSessionAgentPreset,
+} from "./session-agent-preset.js";
 import {
   ensureSessionWorkingDirectory,
   resolveSessionCwd,
@@ -57,8 +60,16 @@ import {
   teamGraphDescription,
   waitAgentDescription,
 } from "./session-tool-copy.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
-import { resolveDefaultAgentPreset } from "./settings-document.js";
+import {
+  isChannelWorkspace,
+  wearableChannelProblem,
+} from "./channel-predicates.js";
+import { readChannelDeploy } from "./channel-deploy-store.js";
+import { toolSurfaceProfile } from "./tool-surface-profile.js";
+import {
+  resolveDefaultAgentPreset,
+  resolveHarnessHome,
+} from "./settings-document.js";
 import {
   ExternalAgentError,
   parseExternalAgentKind,
@@ -350,6 +361,11 @@ export function childOwnedEvents(
 export interface BindSubagentToolsOptions {
   readonly runtime: FaceRuntime;
   readonly parentSessionId: string;
+  /**
+   * `company` (default): roster `member_id` / outsource `channel_id` + 干员文案.
+   * `outsource`: thin foreign-platform spawn — no company roster / 主线 team graph.
+   */
+  readonly locale?: "company" | "outsource";
   /** Override spawn for external runtimes (tests). */
   readonly externalSpawn?: ExternalSpawn;
   /** Override env for external launch resolution (tests). */
@@ -601,21 +617,74 @@ function createSubagentTool(
   options: BindSubagentToolsOptions,
 ): ToolDefinition {
   const foregroundWaitMs = options.foregroundWaitMs ?? FOREGROUND_WAIT_MS;
-  const description =
-    "Delegate a self-contained task to a subagent (separate session). " +
-    "Default: continuable (run_in_background true) — follow up with followup_task / send_message / close_agent. " +
-    "Set run_in_background false only when the user asked for a one-shot wait (10 min salvage on expiry). " +
-    "Omit provider/model/reasoning_effort to inherit this session; ask the user before a non-default route. " +
-    "Child identity is the Face spawn preamble — do not send it to AGENTS.md. " +
-    "Prefer member_id from team_list (applies that member's tools+inject+playbook ≠ parent). " +
-    "Mint after real work: team_save name+playbook (kind=advanced +skills/files when packing) → team_ready if advanced → team_export. " +
-    "Child: team_self. propose_skill is SKILL.md only. " +
-    "role is the fallback when no member fits. Answers over ~12KB spill to ~/.xrk/spill/tool-outputs/.";
+  const outsourceLocale = options.locale === "outsource";
+  const description = outsourceLocale
+    ? "Delegate a self-contained task to a child session (separate context). " +
+      "Default: continuable (run_in_background true) — follow up with followup_task / send_message / close_agent. " +
+      "Set run_in_background false only for an explicit one-shot wait. " +
+      "Omit provider/model/reasoning_effort to inherit this session. " +
+      "This is a thin outsource desk spawn — no company roster / member_id / channel_id. " +
+      "Put persona in the prompt. Answers over ~12KB spill to ~/.xrk/spill/tool-outputs/."
+    : "Delegate a self-contained task to a subagent (separate session). " +
+      "Default: continuable (run_in_background true) — follow up with followup_task / send_message / close_agent. " +
+      "Set run_in_background false only when the user asked for a one-shot wait (10 min salvage on expiry). " +
+      "Omit provider/model/reasoning_effort to inherit this session; ask the user before a non-default route. " +
+      "Child identity is the Face spawn preamble — do not send it to AGENTS.md. " +
+      "Prefer member_id from team_list (干员 tools+inject+playbook ≠ parent; child may team_self). " +
+      "Or channel_id from workspace_list outsource desks (wear DeployManifest · same cwd; worn child is read-only — no desk_self). " +
+      "member_id and channel_id are mutually exclusive. " +
+      "Mint after real work: team_save name+playbook (kind=advanced +skills/files when packing) → team_ready if advanced → team_export. " +
+      "propose_skill is SKILL.md only. " +
+      "role is the fallback when no member/channel fits. Answers over ~12KB spill to ~/.xrk/spill/tool-outputs/.";
+  const companyOnlyProps = outsourceLocale
+    ? {}
+    : {
+        member_id: {
+          type: "string",
+          description:
+            "Agent Team member id. Face applies that member's tools + inject + playbook (≠ parent). Child may team_self to revise own surfaces. Mutually exclusive with channel_id. Missing: team_save (not propose_skill).",
+        },
+        channel_id: {
+          type: "string",
+          description:
+            "Product outsource desk id (kind=channel from workspace_list). " +
+            "Child wears that DeployManifest (tool surface + thin inject + tools) but keeps THIS session's workspace/cwd. " +
+            "Mutually exclusive with member_id. Protocol reserves / IM are not valid — mint an outsource desk first.",
+        },
+        workspace_id: {
+          type: "string",
+          description:
+            "IM only (ws_im): Face workspace id for the child (from workspace_list). " +
+            "Retarget membership into a coding workspace — not the same as channel_id (wear). " +
+            "Coding parents cannot retarget — children inherit this session's workspace/cwd. " +
+            "Requires inherit_context=false. Prefer over cwd when the workspace already exists. " +
+            "Use when the IM job's files live in another workspace (otherwise the child inherits IM cwd / instructions).",
+        },
+        cwd: {
+          type: "string",
+          description:
+            "IM only (ws_im): absolute path to adopt/create when workspace_id is omitted. " +
+            "Coding parents cannot retarget. Requires inherit_context=false. Ignored when workspace_id is set.",
+        },
+        task_id: {
+          type: "string",
+          description:
+            "Optional stable task id on the Agent Teams board (auto-minted when omitted).",
+        },
+        task_name: {
+          type: "string",
+          description:
+            "Task board title (defaults to description / task_id).",
+        },
+      };
   return {
     name: "subagent",
     description,
     dynamicSchema: () => {
       const { runtime, parentSessionId } = options;
+      if (outsourceLocale) {
+        return { description };
+      }
       return {
         description: subagentDescription({
           base: description,
@@ -643,25 +712,7 @@ function createSubagentTool(
           description:
             "If true, seed the child with this session's completed-turn prefix (open turn excluded). Default false. Ignored for external runtimes.",
         },
-        member_id: {
-          type: "string",
-          description:
-            "Agent Team member id. Face applies that member's tools + inject + playbook (≠ parent). Child may team_self to revise own surfaces. Missing: team_save (not propose_skill).",
-        },
-        workspace_id: {
-          type: "string",
-          description:
-            "IM only (ws_im): Face workspace id for the child (from workspace_list). " +
-            "Coding parents cannot retarget — children inherit this session's workspace/cwd. " +
-            "Requires inherit_context=false. Prefer over cwd when the workspace already exists. " +
-            "Use when the IM job's files live in another workspace (otherwise the child inherits IM cwd / instructions).",
-        },
-        cwd: {
-          type: "string",
-          description:
-            "IM only (ws_im): absolute path to adopt/create when workspace_id is omitted. " +
-            "Coding parents cannot retarget. Requires inherit_context=false. Ignored when workspace_id is set.",
-        },
+        ...companyOnlyProps,
         agent_preset: {
           type: "string",
           description:
@@ -675,22 +726,13 @@ function createSubagentTool(
         },
         role: {
           type: "string",
-          description:
-            "default | worker | researcher | reviewer | lead (alias: agent_type). Prefer member_id when set.",
+          description: outsourceLocale
+            ? "default | worker | researcher | reviewer | lead (alias: agent_type)."
+            : "default | worker | researcher | reviewer | lead (alias: agent_type). Prefer member_id when set.",
         },
         agent_type: {
           type: "string",
           description: "Alias of role (Codex agent_type).",
-        },
-        task_id: {
-          type: "string",
-          description:
-            "Optional stable task id on the Agent Teams board (auto-minted when omitted).",
-        },
-        task_name: {
-          type: "string",
-          description:
-            "Task board title (defaults to description / task_id).",
         },
         output_schema: {
           type: "object",
@@ -750,6 +792,7 @@ function createSubagentTool(
         role?: string;
         agent_type?: string;
         member_id?: string;
+        channel_id?: string;
         workspace_id?: string;
         cwd?: string;
         agent_preset?: string;
@@ -762,18 +805,35 @@ function createSubagentTool(
       };
       const workspaceIdArg = String(a.workspace_id ?? "").trim();
       const cwdArg = String(a.cwd ?? "").trim();
+      const channelIdArg = String(a.channel_id ?? "").trim();
       const agentPresetArg = String(a.agent_preset ?? "").trim();
       const parentWs = options.runtime.workspaces.workspaceIdOf(
         options.parentSessionId,
       );
-      // Only IM may dispatch a child into another Face workspace.
+      if (outsourceLocale) {
+        if (
+          String(a.member_id ?? "").trim() ||
+          channelIdArg ||
+          workspaceIdArg ||
+          cwdArg
+        ) {
+          return {
+            content:
+              "subagent: outsource desk spawn is thin — no member_id / channel_id / workspace_id (put persona in prompt)",
+            isError: true,
+          };
+        }
+      }
+      // Channel sandboxes (IM + peers) may dispatch into another Face workspace.
+      // channel_id (wear) is separate — coding parents use that, not workspace_id.
       if (
         (workspaceIdArg || cwdArg) &&
-        parentWs !== IM_WORKSPACE_ID
+        !isChannelWorkspace(options.runtime, parentWs)
       ) {
         return {
           content:
-            "subagent: workspace_id/cwd only allowed from IM (ws_im); coding sessions stay in-workspace",
+            "subagent: workspace_id/cwd only allowed from a channel sandbox (IM retarget); " +
+            "to wear an outsource desk use channel_id (same cwd)",
           isError: true,
         };
       }
@@ -803,13 +863,14 @@ function createSubagentTool(
       } = {};
       if (workspaceIdArg) createAttach.workspaceId = workspaceIdArg;
       else if (cwdArg) createAttach.cwd = cwdArg;
-      const leaveIm =
-        parentWs === IM_WORKSPACE_ID &&
+      const leaveChannel =
+        isChannelWorkspace(options.runtime, parentWs) &&
         Boolean(createAttach.workspaceId || createAttach.cwd) &&
-        createAttach.workspaceId !== IM_WORKSPACE_ID;
+        createAttach.workspaceId !== parentWs &&
+        !isChannelWorkspace(options.runtime, createAttach.workspaceId);
       if (agentPresetArg) {
         createAttach.agentPreset = canonicalAgentPresetId(agentPresetArg);
-      } else if (leaveIm) {
+      } else if (leaveChannel) {
         const def = resolveDefaultAgentPreset(options.runtime);
         createAttach.agentPreset =
           def === "im" || def === "minimal" ? "harness" : def;
@@ -846,8 +907,25 @@ function createSubagentTool(
         }
       }
       const memberId = String(a.member_id ?? "").trim();
+      if (memberId && channelIdArg) {
+        return {
+          content:
+            "subagent: member_id and channel_id are mutually exclusive",
+          isError: true,
+        };
+      }
+      if (channelIdArg && (workspaceIdArg || cwdArg)) {
+        return {
+          content:
+            "subagent: channel_id and workspace_id/cwd are mutually exclusive — wear keeps the caller cwd",
+          isError: true,
+        };
+      }
       let rosterMember:
         | ReturnType<typeof options.runtime.agentRoster.get>
+        | undefined;
+      let channelWear:
+        | { readonly workspaceId: string; readonly title: string }
         | undefined;
       if (memberId) {
         const workspaceId =
@@ -887,8 +965,34 @@ function createSubagentTool(
         if (!agentPresetArg) {
           createAttach.agentPreset = effectiveMemberBasePreset(rosterMember);
         }
+      } else if (channelIdArg) {
+        const wearProblem = wearableChannelProblem(
+          options.runtime,
+          channelIdArg,
+        );
+        if (wearProblem) {
+          return { content: `subagent: ${wearProblem}`, isError: true };
+        }
+        const deploy = readChannelDeploy(
+          resolveHarnessHome(options.runtime),
+          channelIdArg,
+        )!;
+        const row = options.runtime.workspaces.get(channelIdArg);
+        channelWear = {
+          workspaceId: channelIdArg,
+          title: row?.title?.trim() || deploy.title || channelIdArg,
+        };
+        // Wear surface badge; never move membership onto the desk.
+        if (!agentPresetArg) {
+          createAttach.agentPreset = toolSurfaceProfile(
+            deploy.toolSurface,
+          ).preferPreset;
+        }
       }
       const memberSpawn = memberId ? { memberId } : {};
+      const channelSpawn = channelWear
+        ? { channelWorkspaceId: channelWear.workspaceId }
+        : {};
       const schemaCoerce = coerceOutputSchema(a.output_schema);
       if (schemaCoerce.error) {
         return {
@@ -970,6 +1074,7 @@ function createSubagentTool(
                 label,
                 mode: "continuable",
                 ...memberSpawn,
+                ...channelSpawn,
                 ...createAttach,
                 ...childRouteCreatePin(childRoute),
                 ...(spawnRole && spawnRole !== "default"
@@ -1108,6 +1213,7 @@ function createSubagentTool(
       const label =
         String(a.description ?? "").trim() ||
         String(a.task_name ?? "").trim() ||
+        channelWear?.title ||
         (background ? "subagent" : "subagent-task");
       const linkMode = background ? "continuable" : "one-shot";
       const parentCwd =
@@ -1269,6 +1375,7 @@ function createSubagentTool(
                 label,
                 mode: linkMode,
                 ...memberSpawn,
+                ...channelSpawn,
                 ...createAttach,
                 ...childRouteCreatePin(childRoute),
                 ...(spawnRole && spawnRole !== "default"
@@ -1303,6 +1410,25 @@ function createSubagentTool(
             (forked.result.value as { eventCount?: number }).eventCount ?? 0,
           );
           options.runtime.subagents.setSeedEventCount(childId, seedCut);
+          if (channelWear) {
+            options.runtime.subagents.setChannelWorkspaceId(
+              childId,
+              channelWear.workspaceId,
+            );
+          }
+          if (rosterMember) {
+            options.runtime.subagents.setMemberId(childId, rosterMember.id);
+          }
+          if (createAttach.agentPreset) {
+            pinSessionAgentPreset(
+              options.runtime,
+              childId,
+              createAttach.agentPreset,
+            );
+            void Promise.resolve(
+              options.runtime.invalidateAgent?.(childId, { force: true }),
+            ).catch(() => undefined);
+          }
         }
       } else {
         const created = await dispatchFaceMethod(
@@ -1314,6 +1440,7 @@ function createSubagentTool(
             label,
             mode: linkMode,
             ...memberSpawn,
+            ...channelSpawn,
             ...createAttach,
             ...childRouteCreatePin(childRoute),
             ...(spawnRole && spawnRole !== "default"
@@ -2788,23 +2915,28 @@ export function bindSubagentTools(
   tools: ToolRegistry,
   options: BindSubagentToolsOptions,
 ): void {
-  for (const tool of [
+  const outsourceLocale = options.locale === "outsource";
+  const suite = [
     createSubagentTool(options),
     createListAgentsTool(options),
     createListModelsTool(options),
     createSendMessageTool(options),
     createSetAgentModelTool(options),
-    createTeamGraphTool(options),
+    // Company Agent Teams board — not on foreign-platform outsource desks.
+    ...(outsourceLocale ? [] : [createTeamGraphTool(options)]),
     createFollowupTaskTool(options),
     createWaitAgentTool(options),
     createInterruptAgentTool(options),
     createCloseAgentTool(options),
-  ]) {
+  ];
+  for (const tool of suite) {
     if (tools.get(tool.name)) {
       tools.replace(tool);
     } else {
       tools.register(tool);
     }
   }
-  bindRalphTool(tools, options);
+  if (!outsourceLocale) {
+    bindRalphTool(tools, options);
+  }
 }

@@ -251,12 +251,17 @@ export type ToolsWireBaseline = readonly {
  * Keep `tools[]` prefix stable across a request series (provider KV cache).
  *
  * First wire of a series uses {@link orderToolsForWire}. Later wires keep every
- * still-present prior name in the same order and **append** newcomers at the
- * end (lex / toolOrder among themselves). Removals drop their slot without
- * reshuffling survivors — so `tool_search` expand / Direct add no longer
- * lexicographically inserts into the middle and busts the entire tools prefix.
+ * prior name in the same order (including **ghost** slots no longer in the live
+ * catalog) and **append** newcomers at the end (lex / toolOrder among
+ * themselves). Dropping a mid-list name would shrink `tools[]` and bust the
+ * provider prefix; addition-only routes would also `rebuilt` — DSH keeps
+ * removal declarations instead. Settle resolves live registry identity, so a
+ * ghost call surfaces as stale rather than rewriting the standing prefix.
  *
- * Survivors also reuse the prior **description + parameters** bytes. Live
+ * Empty `tools` (max-steps / intentional disable) returns empty and does **not**
+ * resurrect ghosts — the series anchor is left untouched by the caller.
+ *
+ * Survivors / ghosts reuse the prior **description + parameters** bytes. Live
  * `dynamicSchema` / copy edits on standing tools would otherwise rewrite the
  * tools JSON and bust SenseNova / OpenAI-compat prefix cache even when order
  * is frozen (measured: one description mutate → cached_tokens 0).
@@ -271,17 +276,19 @@ export function stabilizeToolsForSeries(
 ): AssembledRequest["tools"] {
   const fresh = orderToolsForWire(tools, toolOrder);
   if (!priorWire || priorWire.length === 0) return fresh;
+  // Intentional empty catalog (e.g. max-steps) — do not keep ghosts on wire.
+  if (fresh.length === 0) return fresh;
   const byName = new Map(fresh.map((t) => [t.name, t] as const));
   const kept: Array<AssembledRequest["tools"][number]> = [];
   const seen = new Set<string>();
   for (const prior of priorWire) {
+    if (seen.has(prior.name)) continue;
     const live = byName.get(prior.name);
-    if (!live || seen.has(prior.name)) continue;
     kept.push({
       name: prior.name,
       description: prior.description,
       parameters: prior.parameters,
-      ...(live.deferLoading === true ? { deferLoading: true as const } : {}),
+      ...(live?.deferLoading === true ? { deferLoading: true as const } : {}),
     });
     seen.add(prior.name);
   }

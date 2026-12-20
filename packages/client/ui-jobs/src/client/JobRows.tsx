@@ -80,6 +80,10 @@ function terminalLabels(t: TranslateNS<'job'>): TerminalBlockLabels {
     collapse: t('terminal.collapse'),
     expandAria: (n) => t('terminal.expandAria', { n }),
     expand: (n) => t('terminal.expand', { n }),
+    commandCollapseAria: t('terminal.commandCollapseAria'),
+    commandCollapse: t('terminal.commandCollapse'),
+    commandExpandAria: (n) => t('terminal.commandExpandAria', { n }),
+    commandExpand: (n) => t('terminal.commandExpand', { n }),
   }
 }
 
@@ -104,7 +108,18 @@ export function JobOutputPanel({
 
   useEffect(() => {
     let alive = true
+    // Coalesce overlapping peeks when Host is slower than OUTPUT_POLL_MS —
+    // stacking concurrent jobs.output calls only thrashes setState. A tick
+    // that arrives mid-flight must re-run once (not drop forever until the
+    // next interval), or live output lags by another full poll period.
+    let inFlight = false
+    let queued = false
     const load = async (): Promise<void> => {
+      if (inFlight) {
+        queued = true
+        return
+      }
+      inFlight = true
       try {
         const next = await peekJobOutput(job.id)
         if (!alive) return
@@ -114,6 +129,12 @@ export function JobOutputPanel({
       } catch (err) {
         if (!alive) return
         setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        inFlight = false
+        if (queued && alive) {
+          queued = false
+          void load()
+        }
       }
     }
     void load()
@@ -136,6 +157,7 @@ export function JobOutputPanel({
         output={text}
         running={live}
         maxLines={Number.POSITIVE_INFINITY}
+        fill
         labels={labels}
       />
     </div>
@@ -441,6 +463,10 @@ export type JobRowsLocaleKeys = Extract<
   | 'terminal.collapse'
   | 'terminal.expandAria'
   | 'terminal.expand'
+  | 'terminal.commandCollapseAria'
+  | 'terminal.commandCollapse'
+  | 'terminal.commandExpandAria'
+  | 'terminal.commandExpand'
   | 'output.truncated'
   | 'output.error'
   | 'kill.confirmTitle'

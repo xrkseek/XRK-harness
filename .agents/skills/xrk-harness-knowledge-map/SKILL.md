@@ -36,7 +36,8 @@ description: >-
 | 发包链副作用 + 终态判据（push 先于 release、devDeps 掏空、E409/E403、shasum；**本机 APK ≠ 安卓发行**） | `.agents/skills/xrk-release-chain/SKILL.md` |
 | Desktop 打包 · upload-stage · GitHub Release（相对 yml）· **禁** AGT harness-download | `.agents/skills/xrk-desktop-update-feed/SKILL.md` |
 | **安卓发行版**（pubspec 同号 · `release_assets.py` · `gh release` @ mobile · `releases.json` 安卓行） | `.agents/skills/xrk-mobile-apk`「发行版」· mobile `docs/release.md` |
-| 本机产物落点 · ≤5 版 · subst 仅 X: · 测试隔离 home | rule/skill `xrk-local-artifacts` · `docs/publishing.md` · `pnpm prune:local` |
+| 本机产物落点 · ≤5 版 · subst 仅 X: · **唯一** `.xrk-smoke` / Desktop development home · 禁 TEMP 并行槽 | rule/skill `xrk-local-artifacts` · `xrk-dev-surfaces` · `docs/testing.md` §10 · `pnpm clean:test-temp` |
+| 可选 dsh-compat · Desktop PIN fail-closed · mid-session rewire | skill `xrk-community-plugins` · `packages/dsh-compat/PACKAGE.md` · `docs/security-checklist.md` |
 | **三生态总控**（CLI · Desktop · Mobile；前台打包；隔离 home；禁试错） | `.agents/skills/xrk-dev-surfaces` · rule `xrk-dev-surfaces` |
 | **手机 APK · 真机**（ASCII `C:\xrk-mobile`、**arm64 + runtime/out 门禁**、**ENGINE_TGZ**、**禁 MuMu**、禁 subst、壳≠xrkh） | `.agents/skills/xrk-mobile-apk` · rule `xrk-mobile-apk` · `pack-local-engine.ps1` · `build-install-mumu.ps1`（默认只出包）· 总控 `xrk-dev-surfaces` 面 C |
 | **手机本机 ASR**（WavRecorder 录音 · guest SenseVoice · sherpa 硬装 · 模型目录） | `.agents/skills/xrk-mobile-voice` · rule `xrk-mobile-voice` · `docs/voice.md` |

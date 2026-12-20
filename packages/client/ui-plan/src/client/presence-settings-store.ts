@@ -23,6 +23,7 @@ export interface PresencePrefsSnapshot {
   titleBoss: string
   titleManager: string
   titleAgent: string
+  titleOutsource: string
   revision: number
 }
 
@@ -45,6 +46,7 @@ export function createPresencePrefsRowStore(): EngineStoreHandle<
       titleBoss: '',
       titleManager: '',
       titleAgent: '',
+      titleOutsource: '',
       revision: -1,
     }),
     actions: {
@@ -58,6 +60,7 @@ export function createPresencePrefsRowStore(): EngineStoreHandle<
         d.titleBoss = next.titleBoss
         d.titleManager = next.titleManager
         d.titleAgent = next.titleAgent
+        d.titleOutsource = next.titleOutsource
         d.revision = next.revision
       },
     },

@@ -8,12 +8,12 @@
  */
 
 export const VOICE_TTS_PROMPT_TEXT = [
-  "- `text_to_speech` speaks text via the Host TTS Provider and writes the clip into the session as a playable `file` attachment; it returns the `attachmentId` and the client renders a play bar (the Host itself never plays audio).",
+  "- `text_to_speech` → session `file` attachment (`attachmentId`); client plays it.",
 ].join("\n");
 
 export const VOICE_ASR_PROMPT_TEXT = [
-  "- `voice_transcribe` runs one-shot STT on base64 audio (dictation / message audio).",
-  "- `voice_session` creates a realtime voice session broker (ephemeral client secret / stub SDP); mic/speaker stay on the client. Mode is Host-side, not a Face child turn.",
+  "- `voice_transcribe` → one-shot STT on held audio.",
+  "- `voice_session` → ephemeral realtime broker; mic/speaker on the client.",
 ].join("\n");
 
 /** Both blocks — for callers that show voice as one subject. */

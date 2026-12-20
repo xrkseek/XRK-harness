@@ -7,7 +7,7 @@ import {
   isSamePluginPackage,
   resolveContainedPluginPath,
   unscopedPackageName,
-} from "../src/dsh-compat/plugin-package-id.js";
+} from "../src/xrk/plugin-package-id.js";
 
 describe("plugin-package-id", () => {
   it("unscope npm names", () => {

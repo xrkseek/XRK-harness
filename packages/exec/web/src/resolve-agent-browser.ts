@@ -1,10 +1,11 @@
 /**
  * Resolve the Vercel Labs `agent-browser` CLI binary.
- * Precedence: env → native binary under host/cwd node_modules → PATH name.
+ * Precedence: env → native binary under host/cwd/`XRK_HOME/tools` node_modules → PATH name.
  */
 
 import { accessSync, constants as fsConstants } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 
 function isPresent(candidate: string): boolean {
@@ -44,18 +45,28 @@ function nativeNames(binName: string): string[] {
 
 function pushPackageBins(out: string[], packageRoot: string, binName: string): void {
   const binDir = path.join(packageRoot, "bin");
+  // Prefer native .exe before extensionless shims (Windows cannot execFile shims).
+  out.push(path.join(binDir, `${binName}.exe`));
   for (const name of nativeNames(binName)) {
     out.push(path.join(binDir, name));
   }
-  out.push(
-    path.join(binDir, binName),
-    path.join(binDir, `${binName}.exe`),
-    path.join(binDir, `${binName}.js`),
-  );
+  out.push(path.join(binDir, binName), path.join(binDir, `${binName}.js`));
 }
 
-/** Monorepo / Desktop Host roots that ship the CLI under node_modules. */
-function searchRoots(): string[] {
+function isSpawnableCandidate(candidate: string): boolean {
+  if (!isPresent(candidate)) return false;
+  if (process.platform !== "win32") return true;
+  const base = path.basename(candidate).toLowerCase();
+  if (base.endsWith(".exe") || base.endsWith(".cmd") || base.endsWith(".bat")) {
+    return true;
+  }
+  // Extensionless npm shim — not spawnable via execFile on Windows.
+  if (base === "agent-browser" || !path.extname(base)) return false;
+  return true;
+}
+
+/** Monorepo / Desktop Host / user-vendor roots that ship the CLI under node_modules. */
+function searchRoots(env: NodeJS.ProcessEnv = process.env): string[] {
   const cwd = process.cwd();
   const roots = [
     cwd,
@@ -64,11 +75,21 @@ function searchRoots(): string[] {
     path.resolve(cwd, "..", "apps", "desktop-host"),
     path.join(cwd, "desktop-host"),
   ];
+  const xrkHome = String(env.XRK_HOME ?? "").trim();
+  if (xrkHome) {
+    roots.push(
+      path.join(xrkHome, "tools", "agent-browser"),
+      path.join(xrkHome, "tools"),
+    );
+  }
   // Dedupe while preserving order.
   return [...new Set(roots.map((r) => path.normalize(r)))];
 }
 
-function candidates(binName: string): string[] {
+function candidates(
+  binName: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
   const out: string[] = [];
   const packageName = "agent-browser";
   const resourcesPath = (process as NodeJS.Process & {
@@ -77,16 +98,16 @@ function candidates(binName: string): string[] {
   const resources = typeof resourcesPath === "string" ? resourcesPath : "";
   if (resources) {
     const hostMods = path.join(resources, "host", "node_modules");
-    out.push(
-      path.join(hostMods, ".bin", binName),
-      path.join(hostMods, ".bin", `${binName}.cmd`),
-    );
+    // Native package bins BEFORE .bin shims.
     pushPackageBins(out, path.join(hostMods, packageName), binName);
+    out.push(
+      path.join(hostMods, ".bin", `${binName}.cmd`),
+      path.join(hostMods, ".bin", `${binName}.exe`),
+      path.join(hostMods, ".bin", binName),
+    );
   }
-  for (const root of searchRoots()) {
+  for (const root of searchRoots(env)) {
     const mods = path.join(root, "node_modules");
-    // Prefer native package bins over .bin shims (Windows cannot spawn
-    // extensionless npm shims without a shell).
     pushPackageBins(out, path.join(mods, packageName), binName);
     out.push(
       path.join(mods, ".bin", `${binName}.cmd`),
@@ -125,8 +146,32 @@ export function resolveAgentBrowserBin(
 ): string {
   const override = String(env.XRK_AGENT_BROWSER ?? "").trim();
   if (override) return override;
-  for (const candidate of candidates("agent-browser")) {
-    if (isPresent(candidate)) return candidate;
+  for (const candidate of candidates("agent-browser", env)) {
+    if (isSpawnableCandidate(candidate)) return candidate;
   }
   return "agent-browser";
+}
+
+/**
+ * Pin `XRK_AGENT_BROWSER` to an absolute binary when Host/cwd ships it.
+ * Call at composition build so browser_* does not depend on PATH.
+ */
+export function pinAgentBrowserEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const bin = resolveAgentBrowserBin(env);
+  if (bin !== "agent-browser" && path.isAbsolute(bin)) {
+    env.XRK_AGENT_BROWSER = bin;
+  }
+  return bin;
+}
+
+/** Vendor install prefix for CLI users (`xrkh prepare tools`). */
+export function agentBrowserVendorPrefix(
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const home =
+    String(env.XRK_HOME ?? "").trim() ||
+    path.join(os.homedir(), ".xrk");
+  return path.join(path.resolve(home), "tools", "agent-browser");
 }

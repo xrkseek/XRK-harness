@@ -1,11 +1,15 @@
 /**
  * Curated-memory directory layout — one MemoryProvider shape, many zones.
  *
- * Layout under `{XRK_HOME}/memories`:
+ * Default layout under `{XRK_HOME}/memories`:
  * - (root)              global / home-wide MEMORY.md · USER.md
  * - workspaces/{wsId}/  workspace zone
  * - sessions/{sid}/     main-session zone
  * - agents/{agentId}/   roster member / 干员 zone
+ *
+ * Channel desks pass {@link CuratedMemoryScopeIds.memoryRoot} =
+ * `{desk}/.xrk/memories` so workspace zone is the desk root itself (no company
+ * home tree).
  */
 import path from "node:path";
 import { resolveXrkHome } from "@xrkseek/xrk-home-paths";
@@ -35,6 +39,11 @@ export interface CuratedMemoryScopeIds {
   /** Roster member id or spawn role key for a 干员. */
   readonly agentId?: string;
   readonly env?: NodeJS.ProcessEnv;
+  /**
+   * Absolute override for the memories tree root. Channel sandboxes set this
+   * to `{desk}/.xrk/memories` so facts never land under company `{XRK_HOME}`.
+   */
+  readonly memoryRoot?: string;
 }
 
 /** Resolve the on-disk directory for one memory zone. */
@@ -42,11 +51,16 @@ export function curatedMemoryDirFor(
   scope: CuratedMemoryScopeKind,
   ids: CuratedMemoryScopeIds = {},
 ): string {
-  const root = defaultCuratedMemoryDir(ids.env ?? process.env);
+  const deskRoot = ids.memoryRoot?.trim();
+  const root = deskRoot
+    ? path.resolve(deskRoot)
+    : defaultCuratedMemoryDir(ids.env ?? process.env);
   switch (scope) {
     case "global":
       return root;
     case "workspace": {
+      // Desk-local root *is* the workspace zone (already scoped to one channel).
+      if (deskRoot) return root;
       const id = safeSegment(ids.workspaceId ?? "", "ws");
       return path.join(root, "workspaces", id);
     }

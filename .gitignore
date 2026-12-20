@@ -73,6 +73,8 @@ apps/cli/product-web/
 /extensions/*
 !/extensions/example-tools/
 !/extensions/example-tools/**
+!/extensions/example-host/
+!/extensions/example-host/**
 !/extensions/example-channel/
 !/extensions/example-channel/**
 !/extensions/example-prompt/

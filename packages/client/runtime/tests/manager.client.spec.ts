@@ -431,14 +431,34 @@ describe('subagent catalogs', () => {
     expect(api.callsOf('session.history')).toEqual([])
     expect(api.callsOf('session.prompt')).toEqual([])
     const listCalls = api.callsOf('subagent.list').length
-    manager.handleHostEnvelope({
-      rpcId: 'child-complete' as never,
-      payload: { type: 'host/session-status', sessionId: S2, running: false },
-    })
-    expect(manager.getListSnapshot().subagentsByParent[S1]?.entries[0]).toMatchObject({
-      kind: 'child', id: S2, activity: 'inactive',
-    })
-    expect(api.callsOf('subagent.list')).toHaveLength(listCalls)
+    api.onSubagentList = () => Promise.resolve(ok({
+      entries: [{
+        kind: 'child', id: S2, mode: 'continuable', label: 'worker',
+        activity: 'inactive', hasChildren: false,
+        outcome: { kind: 'aborted', cause: 'user' },
+      }] as never[],
+      parentAvailable: true,
+    }))
+    vi.useFakeTimers()
+    try {
+      manager.handleHostEnvelope({
+        rpcId: 'child-complete' as never,
+        payload: { type: 'host/session-status', sessionId: S2, running: false },
+      })
+      expect(manager.getListSnapshot().subagentsByParent[S1]?.entries[0]).toMatchObject({
+        kind: 'child', id: S2, activity: 'inactive',
+      })
+      // Idle rematch pulls parent catalog so the header can paint 「已停止」.
+      await vi.advanceTimersByTimeAsync(50)
+      await Promise.resolve()
+      expect(api.callsOf('subagent.list').length).toBeGreaterThan(listCalls)
+      expect(manager.getListSnapshot().subagentsByParent[S1]?.entries[0]).toMatchObject({
+        kind: 'child', id: S2, activity: 'inactive',
+        outcome: { kind: 'aborted', cause: 'user' },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
 
     manager.handleHostEnvelope({
       rpcId: 'child-detached' as never,
@@ -453,6 +473,52 @@ describe('subagent catalogs', () => {
         address: { parentSessionId: S1, childSessionId: S2, mode: 'continuable' },
       },
     })
+  })
+
+  it('rematches parent catalog outcome when a known child settles while parent is selected', async () => {
+    vi.useFakeTimers()
+    try {
+      const api = new FakeApiClient()
+      api.onList = () => Promise.resolve(ok({ items: [
+        summary(S1),
+        summary(S2, { parentSessionId: S1, origin: 'subagent', running: true }),
+      ] as never[] }))
+      api.onSubagentList = () => Promise.resolve(ok({
+        entries: [{
+          kind: 'child', id: S2, mode: 'continuable', label: 'worker',
+          activity: 'running', hasChildren: false,
+        }] as never[],
+        parentAvailable: true,
+      }))
+      const manager = new SessionManager(api, fakeRemote(), S1)
+      await manager.refreshList()
+      await manager.refreshSubagents(S1)
+      manager.select(S1)
+      const listCalls = api.callsOf('subagent.list').length
+      api.onSubagentList = () => Promise.resolve(ok({
+        entries: [{
+          kind: 'child', id: S2, mode: 'continuable', label: 'worker',
+          activity: 'inactive', hasChildren: false,
+          outcome: { kind: 'completed' },
+        }] as never[],
+        parentAvailable: true,
+      }))
+
+      manager.handleHostEnvelope({
+        rpcId: 'child-done' as never,
+        payload: { type: 'host/session-status', sessionId: S2, running: false },
+      })
+      await vi.advanceTimersByTimeAsync(50)
+      await Promise.resolve()
+
+      expect(api.callsOf('subagent.list').length).toBeGreaterThan(listCalls)
+      expect(manager.getListSnapshot().subagentsByParent[S1]?.entries[0]).toMatchObject({
+        activity: 'inactive',
+        outcome: { kind: 'completed' },
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('purged session-removed drops half-made subagent catalog and lineage ghosts', async () => {
@@ -902,6 +968,150 @@ describe('subagent catalogs', () => {
 
     expect(manager.getListSnapshot().subagentsByParent[root]?.parentAvailable).toBe(false)
     expect(manager.get(S2).getSnapshot().subagent).toMatchObject({ parentAvailable: false })
+  })
+
+  it('cold sidebar select of a listed subagent child retains list-derived address transport', async () => {
+    // Daily path: child is on the session list with origin/parentSessionId, but
+    // no catalog has loaded and nothing retained an address. open(child) used
+    // to clear transport → session.prompt / session.cancel instead of subagent.*.
+    const api = new FakeApiClient()
+    const childRow = {
+      kind: 'child' as const, id: S2, mode: 'continuable' as const, label: 'worker',
+      activity: 'inactive' as const, hasChildren: false,
+    }
+    api.onList = () => Promise.resolve(ok({ items: [
+      summary(S1),
+      summary(S2, { parentSessionId: S1, origin: 'subagent' }),
+    ] as never[] }))
+    api.onSubagentList = () => Promise.resolve(ok({
+      entries: [childRow] as never[],
+      parentAvailable: true,
+    }))
+    const manager = new SessionManager(api, fakeRemote())
+    await manager.refreshList()
+    expect(manager.navigationAddress(S2)).toEqual({
+      parentSessionId: S1, childSessionId: S2, mode: 'continuable',
+    })
+    manager.select(S2)
+    expect(manager.subagentAddress(S2)).toEqual({
+      parentSessionId: S1, childSessionId: S2, mode: 'continuable',
+    })
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({
+      address: { parentSessionId: S1, childSessionId: S2, mode: 'continuable' },
+      parentAvailable: true,
+    })
+    await manager.refreshSubagents(S1)
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({
+      address: { parentSessionId: S1, childSessionId: S2, mode: 'continuable' },
+      parentAvailable: true,
+    })
+  })
+
+  it('session-added heals transport when the selected child had no address yet', async () => {
+    // Child selected from a plain list row before origin/parent arrived; spawn
+    // frame must install subagent transport without forcing a re-click.
+    const api = new FakeApiClient()
+    api.onList = () => Promise.resolve(ok({ items: [summary(S2)] as never[] }))
+    const manager = new SessionManager(api, fakeRemote())
+    await manager.refreshList()
+    manager.select(S2)
+    expect(manager.subagentAddress(S2)).toBeUndefined()
+    expect(manager.get(S2).getSnapshot().subagent).toBeNull()
+
+    manager.handleHostEnvelope({
+      rpcId: 'spawn' as never,
+      payload: {
+        type: 'host/session-added',
+        sessionId: S2,
+        parentSessionId: S1,
+        origin: 'subagent',
+        blank: false,
+      },
+    })
+    expect(manager.subagentAddress(S2)).toEqual({
+      parentSessionId: S1, childSessionId: S2, mode: 'continuable',
+    })
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({
+      address: { parentSessionId: S1, childSessionId: S2, mode: 'continuable' },
+    })
+  })
+
+  it('catalog refresh corrects list-default continuable mode when the child is one-shot', async () => {
+    const api = new FakeApiClient()
+    const oneShotRow = {
+      kind: 'child' as const, id: S2, mode: 'one-shot' as const, label: 'once',
+      activity: 'running' as const, hasChildren: false,
+    }
+    api.onList = () => Promise.resolve(ok({ items: [
+      summary(S1),
+      summary(S2, { parentSessionId: S1, origin: 'subagent' }),
+    ] as never[] }))
+    api.onSubagentList = () => Promise.resolve(ok({
+      entries: [oneShotRow] as never[],
+      parentAvailable: true,
+    }))
+    const manager = new SessionManager(api, fakeRemote())
+    await manager.refreshList()
+    manager.select(S2)
+    expect(manager.subagentAddress(S2)?.mode).toBe('continuable')
+    await manager.refreshSubagents(S1)
+    expect(manager.subagentAddress(S2)).toEqual({
+      parentSessionId: S1, childSessionId: S2, mode: 'one-shot',
+    })
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({
+      address: { mode: 'one-shot' },
+      parentAvailable: true,
+    })
+  })
+
+  it('sidebar select of a continuable child refreshes the parent catalog for parentAvailable', async () => {
+    // Selecting the child used to refresh only the child's catalog; a missing
+    // parent catalog left parentAvailable false (composer 「父会话已离线」)
+    // until some other path pulled the parent list.
+    const api = new FakeApiClient()
+    const parentList = deferred<Awaited<ReturnType<FakeApiClient['onSubagentList']>>>()
+    const childRow = {
+      kind: 'child' as const, id: S2, mode: 'continuable' as const, label: 'worker',
+      activity: 'inactive' as const, hasChildren: false,
+    }
+    api.onList = () => Promise.resolve(ok({ items: [
+      summary(S1),
+      summary(S2, { parentSessionId: S1, origin: 'subagent' }),
+    ] as never[] }))
+    api.onSubagentList = () => Promise.resolve(ok({
+      entries: [childRow] as never[],
+      parentAvailable: true,
+    }))
+    const manager = new SessionManager(api, fakeRemote())
+    await manager.refreshList()
+    await manager.refreshSubagents(S1)
+    manager.selectSubagent({ parentSessionId: S1, childSessionId: S2, mode: 'continuable' })
+    // Drain selectSubagent's fire-and-forget parent refresh before we drop the
+    // catalog — otherwise select() would join that in-flight promise and skip
+    // a new list RPC.
+    await manager.refreshSubagents(S1)
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({ parentAvailable: true })
+
+    // Drop the parent catalog while keeping the retained child address — the
+    // daily path after a cold reopen / prune. select() must unlock from the
+    // still-listed parent and pull that catalog again.
+    ;(manager as unknown as { catalogs: Map<SessionId, unknown> }).catalogs.delete(S1)
+    api.onSubagentList = (payload) => {
+      const parentSessionId = (payload as { parentSessionId?: SessionId }).parentSessionId
+      if (parentSessionId === S1) return parentList.promise
+      return Promise.resolve(ok({ entries: [], parentAvailable: true }))
+    }
+    const listCallsBefore = api.callsOf('subagent.list').filter(
+      (call) => (call as { parentSessionId?: SessionId }).parentSessionId === S1,
+    ).length
+    manager.select(S2)
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({ parentAvailable: true })
+    expect(api.callsOf('subagent.list').filter(
+      (call) => (call as { parentSessionId?: SessionId }).parentSessionId === S1,
+    ).length).toBeGreaterThan(listCallsBefore)
+    parentList.resolve(ok({ entries: [childRow] as never[], parentAvailable: true }))
+    await manager.refreshSubagents(S1)
+    expect(manager.get(S2).getSnapshot().subagent).toMatchObject({ parentAvailable: true })
   })
 })
 

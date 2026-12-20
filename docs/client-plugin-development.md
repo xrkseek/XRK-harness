@@ -187,6 +187,8 @@ Owner 份额（父级 `renderSlot` 传入）另有 `InputZone`：`{ session, inp
 
 组件**内部**局部堆叠（同 stacking context 的 0–3）可保留裸数字；跨层浮层与 sticky 必须用上表 token。
 
+键盘 focus 环也只在 `interaction.css`（`--ds-focus-outline-color` / `-width` / `-offset`）：**仅** `:focus-visible`（Tab），鼠标点击不画环。组件 sheet **不要**再写 `outline: none` + 自造 `box-shadow` 光晕；输入框可用 `:focus` 改边框颜色，但别盖掉 outline。
+
 ## 侧栏扩展点（第一方）
 
 装了 **`xrkh-better-sidebar`** 后，其它 client 可 `inject: ['betterSidebar']`，调用：
@@ -426,6 +428,8 @@ Shell z-index ladder (`interaction.css`; do not invent naked integers):
 | `--ds-z-scrim` / `--ds-z-surface` | 1000 / 1100 | Scrim / dialogs & toasts |
 
 Local stacking inside one component (0–3 in the same stacking context) may stay naked; cross-layer floats and sticky chrome must use the table above.
+
+Keyboard focus rings also live only in `interaction.css` (`--ds-focus-outline-color` / `-width` / `-offset`): **`:focus-visible` only** (Tab). Do not invent `outline: none` + soft `box-shadow` glows in component sheets; text fields may change `border-color` on `:focus` without killing the outline.
 
 ## Sidebar extension points (first-party)
 

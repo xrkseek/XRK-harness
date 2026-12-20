@@ -26,6 +26,10 @@ export {
 } from "./home.js";
 export type { ResolveMcpStdioCwdInput } from "./home.js";
 export {
+  sanitizeExtraWritableRoot,
+  sanitizeExtraWritableRoots,
+} from "./permission-extra-roots.js";
+export {
   mcpServersContainEnv,
   mcpServersForbiddenEnvMessage,
   mcpServersObjectMap,
@@ -56,7 +60,7 @@ export const HOST_RUNTIME_PRESET_IDS = [
   "shallow",
   "harness",
   "server",
-  // Legacy alias → harness tools; use `/plan` for plan mode.
+  // Legacy alias → harness tools.
   "plan",
 ] as const;
 

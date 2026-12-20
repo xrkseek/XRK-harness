@@ -4,7 +4,7 @@
 
 **可选桥**：写原生壳扩展（输入框、主题 token、进程 `tools`）请先读 [client-plugin-development.md](./client-plugin-development.md) · [plugin-development.md](./plugin-development.md)。本页描述**社区** `client.js` / `host.mjs` 形状与 Host 兼容面。
 
-产品壳可加载社区 `client.js`。Host 侧由内置适配器 `extensions/dsh-compat` 与 `@xrkseek/server-http/dsh-compat` 按 **路径与 RPC 形状**接线，落盘与会话走 `~/.xrk`。实现笔记：[dsh-compat/README.md](../packages/server/http/src/dsh-compat/README.md) · 发包边界：[PACKAGE.md](../packages/server/http/src/dsh-compat/PACKAGE.md)（目标窗口 **0.9** 整夹迁出独立 npm **`@xrkseek/dsh-compat`**）· 发现：[plugin-loader.md](./plugin-loader.md)。  
+产品壳可加载社区 `client.js`。Host 侧由独立 npm **`@xrkseek/dsh-compat`**（设置推荐 / `plugin add`；产品图无硬依赖）按 **路径与 RPC 形状**接线，落盘与会话走 `~/.xrk`。实现笔记：[dsh-compat/README.md](../packages/dsh-compat/README.md) · 发包边界：[PACKAGE.md](../packages/dsh-compat/PACKAGE.md)（**已迁出** · `pnpm release:compat` 单发）· 发现：[plugin-loader.md](./plugin-loader.md)。  
 **逐表面兼容矩阵**：[community-plugin-compat.md](./community-plugin-compat.md)。
 
 ## 怎么安装与使用
@@ -72,8 +72,8 @@ community client.js
 | 检索与记忆 | 本地 rg · keyword · **`embedding.search` embedded host** · optional `XRK_MEMORY_EMBED_*` sidecar · **Mnemon 文档引擎**（keyword search · mention graph · bodies） | — |
 | 自动审阅 | 启发式 classify（默认）· **可替换 classifier**（`options.classifier` / `XRK_AUTO_REVIEW_CLASSIFIER_URL`）· slash | — |
 | 上下文浏览器 | Face **`contextTimeline`**（requests 分项 · usage 盖章 · events）/ **`contextHeaders`** · **`costUsage`** 计价 | — |
-| 移动访问 | 配对 · LAN/WAN PIN · 隧道 HTTP+WS | — |
-| **侧栏（第一方原生 `xrkh-better-sidebar`）** | Host 原生 `createSidebarPublicHandler`（见下节；非 dsh-compat 能力表）；含 `git.worktrees` · `changes.ops` · agent-opens/terminals 真推送。包本身是 XRK 产品插件，不是第三方社区包 | prefs 默认关；**仅当 boot 图已启用 better-sidebar** 时，**设置 → 通用** 才出现 `agentOpenTools` / `agentTerminalTools`（写 `~/.xrk/sidebar/prefs.json`），开后模型可 `sidebar_open` / `terminal_create` |
+| 移动访问 | 配对 · LAN/WAN PIN · 隧道 HTTP+WS（**需已装**本兼容器） | Desktop 未装兼容器时 Host **fail-closed**（仅本机 / shell mark）；见 [security-checklist](./security-checklist.md) |
+| **侧栏（第一方原生 `xrkh-better-sidebar`）** | Host 原生 `createSidebarPublicHandler`（见下节；非 dsh-compat 能力表）；含 `git.worktrees` · `changes.ops` · agent-opens/terminals 真推送。包本身是 XRK 产品插件，不是第三方社区包 | prefs 默认关；**仅当 boot 图已启用 better-sidebar** 时，**设置 → 通用** 才出现 `agentOpenTools` / `agentTerminalTools`（写 `~/.xrk/sidebar/prefs.json`），开后模型可 `sidebar_open` / `sidebar_terminal_create`（与 badge `terminal_open` 分开） |
 | **ModLens（`@liustack/modlens`）** | `GET/POST /modlens/config`（DSH engineSummary：`engines.*.hasKey` · `keyless` · `discovery`；密钥不进浏览器）· `GET /modlens/paste` → `{ takeover: true }`（关 `pasteToPath` 时 404）· 二进制 `POST /modlens/paste` → `{ path }`；Settings → Plugins 配置卡（`settings.plugin.item` 键 `modlens`） | Cordis 视觉包装路由（选择器 `(modlens vision)`）· `modlens_read_image` 工具半包 |
 | **牛来桌宠（`dsh-niulai-pet`）** | client `createRoot` 挂 body；Settings 卡 `niulai-pet`；`GET /niulai-kws/*` 白名单伺服 staged `kws/`（装包拷贝资产目录） | 全量 host.mjs Cordis settings 节（桌宠本体不依赖） |
 | **皮肤** | `/skin-assets/<id>/<hash>` · `/api/dsh/skins` · `/api/skin-manager` · `/api/skin-center/v2|*` · `/dsh-skin-market` · `/dream-skin/api` · `/wallpaper-engine`；装包拷贝 `assets/` · `preview/` · `locale/` · `skins/` · `skin.json` | Cordis profile 互斥启停区段（XRK 持久化偏好 + 重载；不改写第三方 patch YAML） |
@@ -145,7 +145,7 @@ Web 与 Desktop 共用 `xrkh plugin add` 装包 + Host `prewarm` / dsh-compat；
 | `dsh-code-server-app` | partial | `/code-server/*` · `/api/code-server/*` 同形离线状态 · `ui-mode` 持久化 · `/ask/state`；进程 start/stop 仍 deferred |
 | `@nanmicoder/dsh-agent-teams` | full | `/plugins/dsh-agent-teams/state|plan|halt` 团队目录持久化 |
 | `dsh-workbuddy-connect` | full | web/Desktop：stage `lib/` Cordis apply · `/plugins/dsh-workbuddy-connect/status|probe|update` · loopback shim · 统一 `createCommunityLoopbackLlmBridge` → Face；共享 `connection`（admit/fetch）· `credentials` 落盘；装后需重启 Host |
-| `dsh-our-free-model`（含任意 `@scope/dsh-our-free-model` 再发行） | full | web/Desktop：stage `index.js`+`src/` Cordis apply · `/api/our-free-model` · `/api/channel-pack`（`connection.fetch`）· trust fence `connection.admit` · channel-pack `credentials`（`describe`/`unset`）· `profileContext`（EAC）· `attachments`（vision）· forward 默认开 · 同桥 Face sync（含 ephemeral `actualPort`）；`distribution: managed`；装后需重启 Host。Magpie 工作台仅 win32 |
+| `dsh-our-free-model`（含任意 `@scope/dsh-our-free-model` 再发行） | full | web/Desktop/手机 guest：stage `index.js`+`src/` Cordis apply · `/api/our-free-model` · `/api/channel-pack`（`connection.fetch`）· trust fence `connection.admit` · channel-pack `credentials`（`describe`/`unset`）· `profileContext`（EAC：`XRK_SURFACE=desktop` → `web-desktop`，browser · **mobile** · headless → `web`，不另造手机 sealed 名）· `attachments`（vision）· forward 默认开 · 同桥 Face sync（含 ephemeral `actualPort`）；`distribution: managed`；装后需重启 Host。Magpie 工作台仅 win32 |
 
 **Loopback OpenAI → Face 同族**（Cordis `registerAdapter` + 本机 `/v1`）：OFM · WorkBuddy Connect · 对照仓如 `workbuddy-to-dsh`。Host 只走共享桥，不为每个 npm 名抄一套 sync。产品内置向日葵免费见 [configuration.md](./configuration.md)「向日葵免费」（非社区包）。
 | `dsh-token-usage-stats` | full | `/token-usage-stats` HTML · `/api/token-usage-stats` JSON |
@@ -299,7 +299,7 @@ node scripts/dsh-community-mirror.mjs --search=skin
 
 **Optional bridge**: for native shell extensions (composer, theme tokens, process `tools`) start with [client-plugin-development.md](./client-plugin-development.md) · [plugin-development.md](./plugin-development.md). This page covers **community** `client.js` / `host.mjs` shapes and Host compatibility.
 
-The product shell may load community `client.js`. The Host side is wired by the built-in adapter `extensions/dsh-compat` and `@xrkseek/server-http/dsh-compat` according to **path and RPC shape**, with persistence under `~/.xrk`. Implementation notes: [dsh-compat/README.md](../packages/server/http/src/dsh-compat/README.md) · Package boundary: [PACKAGE.md](../packages/server/http/src/dsh-compat/PACKAGE.md) (target window **0.9**: whole-folder extract to standalone npm **`@xrkseek/dsh-compat`**) · Discover: [plugin-loader.md](./plugin-loader.md).  
+The product shell may load community `client.js`. The Host side is wired by standalone npm **`@xrkseek/dsh-compat`** (Settings recommend / `plugin add`; no product hard dep) according to **path and RPC shape**, with persistence under `~/.xrk`. Implementation notes: [dsh-compat/README.md](../packages/dsh-compat/README.md) · Package boundary: [PACKAGE.md](../packages/dsh-compat/PACKAGE.md) (**extracted** · `pnpm release:compat` alone) · Discover: [plugin-loader.md](./plugin-loader.md).  
 **Per-surface compatibility matrix**: [community-plugin-compat.md](./community-plugin-compat.md).
 
 ## Install and use
@@ -367,8 +367,8 @@ Source of truth: `dsh-compat-matrix.ts`.
 | Search & memory | Local rg · keyword · **`embedding.search` embedded host** · optional `XRK_MEMORY_EMBED_*` sidecar · **Mnemon document engine** (keyword search · mention graph · bodies) | — |
 | Auto-review | Heuristic classify (default) · **replaceable classifier** (`options.classifier` / `XRK_AUTO_REVIEW_CLASSIFIER_URL`) · slash | — |
 | Context browser | Face **`contextTimeline`** (per-request items · usage stamps · events) / **`contextHeaders`** · **`costUsage`** pricing | — |
-| Mobile access | Pairing · LAN/WAN PIN · tunnel HTTP+WS | — |
-| **Sidebar (first-party native `xrkh-better-sidebar`)** | Host owns `/sidebar/*` (see below); includes `git.worktrees` · `changes.ops` · real agent-opens/terminals push. The package is an XRK product plugin, not a third-party community package | Prefs default off; **Settings → General** shows `agentOpenTools` / `agentTerminalTools` **only when better-sidebar is in the boot graph** (`~/.xrk/sidebar/prefs.json`); then model may `sidebar_open` / `terminal_create` |
+| Mobile access | Pairing · LAN/WAN PIN · tunnel HTTP+WS (**requires** this compat package) | Desktop without compat is Host **fail-closed** (local / shell mark only); see [security-checklist](./security-checklist.md) |
+| **Sidebar (first-party native `xrkh-better-sidebar`)** | Host owns `/sidebar/*` (see below); includes `git.worktrees` · `changes.ops` · real agent-opens/terminals push. The package is an XRK product plugin, not a third-party community package | Prefs default off; **Settings → General** shows `agentOpenTools` / `agentTerminalTools` **only when better-sidebar is in the boot graph** (`~/.xrk/sidebar/prefs.json`); then model may `sidebar_open` / `sidebar_terminal_create` (separate from badge `terminal_open`) |
 | **ModLens (`@liustack/modlens`)** | `GET/POST /modlens/config` (DSH engineSummary: `engines.*.hasKey` · `keyless` · `discovery`; secrets stay off the wire) · `GET /modlens/paste` → `{ takeover: true }` (404 when `pasteToPath` off) · binary `POST /modlens/paste` → `{ path }`; Settings → Plugins config card (`settings.plugin.item` key `modlens`) | Cordis vision wrapper routes (picker `(modlens vision)`) · `modlens_read_image` tool half |
 | **Niulai pet (`dsh-niulai-pet`)** | client `createRoot` on `document.body`; Settings card `niulai-pet`; `GET /niulai-kws/*` allowlist serves staged `kws/` (install copies asset dirs) | Full Cordis host settings section (pet UI does not require it) |
 | **Skins** | `/skin-assets/<id>/<hash>` · `/api/dsh/skins` · `/api/skin-manager` · `/api/skin-center/v2|*` · `/dsh-skin-market` · `/dream-skin/api` · `/wallpaper-engine`; install stages `assets/` · `preview/` · `locale/` · `skins/` · `skin.json` | Cordis exclusive profile patch blocks (XRK stores preference + reload; does not rewrite third-party patch YAML) |

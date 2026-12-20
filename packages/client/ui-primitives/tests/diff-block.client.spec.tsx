@@ -89,6 +89,29 @@ describe('DiffBlock structure', () => {
     expect(container.querySelectorAll('[class*="_gap_"]').length).toBe(0)
   })
 
+  it('aligns old/new lines so unchanged context is neither removed nor added', () => {
+    const diffs: DiffHunk[] = [{
+      path: 'a.ts',
+      oldText: 'alpha\nbeta\ngamma',
+      newText: 'alpha\nBETA\ngamma',
+    }]
+    const { container } = render(<DiffBlock diffs={diffs} />)
+    expect(bodyRows(container).filter(text => text !== 'a.ts')).toEqual(['alpha', 'beta', 'BETA', 'gamma'])
+    expect(changeRows(container)).toEqual(['beta', 'BETA'])
+    expect(container.querySelectorAll('[class*="_del_"]').length).toBe(1)
+    expect(container.querySelectorAll('[class*="_add_"]').length).toBe(1)
+    expect(screen.getByText('└ +1 -1 · 1 file')).toBeTruthy()
+  })
+
+  it('shows a pure insertion as one added row while keeping surrounding context', () => {
+    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: 'a\nb', newText: 'a\nx\nb' }]
+    const { container } = render(<DiffBlock diffs={diffs} />)
+    expect(bodyRows(container).filter(text => text !== 'a.ts')).toEqual(['a', 'x', 'b'])
+    expect(changeRows(container)).toEqual(['x'])
+    expect(container.querySelectorAll('[class*="_del_"]').length).toBe(0)
+    expect(screen.getByText('└ +1 -0 · 1 file')).toBeTruthy()
+  })
+
   it('renders nothing for empty diffs', () => {
     const { container } = render(<DiffBlock diffs={[]} />)
     expect(container.firstChild).toBeNull()
@@ -127,12 +150,12 @@ describe('DiffBlock wrap', () => {
     expect(root.getAttribute('data-diff-wrap')).toBeNull()
   })
 
-  it('shows 1-based line numbers in the gutter for del/add rows', () => {
+  it('shows 1-based line numbers in the gutter: context keeps its number, changes carry +/-', () => {
     const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: 'one\ntwo', newText: 'one\nthree' }]
     const { container } = render(<DiffBlock diffs={diffs} />)
     const gutters = [...container.querySelectorAll('[data-diff-gutter]')]
-    // Sign rides in the gutter next to the number (`1-`, `2+`, …).
-    expect(gutters.map(node => node.textContent)).toEqual(['1-', '2-', '1+', '2+'])
+    // The unchanged `one` is context (number + blank sign); only `two`/`three` change.
+    expect(gutters.map(node => node.textContent)).toEqual(['1 ', '2-', '2+'])
   })
 })
 
@@ -217,6 +240,17 @@ describe('DiffBlock copy', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制成功' })) })
     expect(writeText).toHaveBeenCalledTimes(1)
   })
+
+  it('copies context rows with the two-space unified indent', async () => {
+    vi.useFakeTimers()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: 'a\nold\nc', newText: 'a\nnew\nc' }]
+    render(<DiffBlock diffs={diffs} />)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制' })) })
+    expect(writeText).toHaveBeenCalledWith('a.ts\n  a\n- old\n+ new\n  c')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+  })
 })
 
 describe('DiffBlock split layout', () => {
@@ -229,5 +263,22 @@ describe('DiffBlock split layout', () => {
     expect(container.querySelectorAll('[data-side="new"]').length).toBe(1)
     fireEvent.click(screen.getByRole('button', { name: '切换为统一视图' }))
     expect(container.querySelector('[data-diff-layout="unified"]')).toBeTruthy()
+  })
+
+  it('pairs context and changed lines from the same alignment', () => {
+    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: 'keep\nold\ntail', newText: 'keep\nnew\ntail' }]
+    const { container } = render(<DiffBlock diffs={diffs} />)
+    fireEvent.click(screen.getByRole('button', { name: '切换为分栏视图' }))
+    const sideTexts = (side: 'old' | 'new') =>
+      [...container.querySelectorAll(`[data-side="${side}"] [class*="_lineText_"]`)].map(n => n.textContent)
+    expect(sideTexts('old')).toEqual(['keep', 'old', 'tail'])
+    expect(sideTexts('new')).toEqual(['keep', 'new', 'tail'])
+    const oldPane = container.querySelector('[data-side="old"]')!
+    const newPane = container.querySelector('[data-side="new"]')!
+    expect(oldPane.querySelectorAll('[class*="_del_"]').length).toBe(1)
+    expect(newPane.querySelectorAll('[class*="_add_"]').length).toBe(1)
+    // Context rows fill both columns with a blank sign.
+    const oldGutters = [...oldPane.querySelectorAll('[data-diff-gutter]')]
+    expect(oldGutters.map(node => node.textContent)).toEqual(['1 ', '2-', '3 '])
   })
 })

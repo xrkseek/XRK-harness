@@ -31,11 +31,22 @@ import {
   type ArchiveViewMode, type SessionListFacts, type SessionNode, type SessionOrderBy,
 } from './tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './rows/Rows.tsx'
-import { DEFAULT_SIDEBAR_SPLIT_RATIO, FLAT_SESSION_ORDER_KEY } from './stores.ts'
+import {
+  DEFAULT_LOWER_SPLIT_RATIO,
+  DEFAULT_SIDEBAR_SPLIT_RATIO,
+  FLAT_SESSION_ORDER_KEY,
+} from './stores.ts'
 import { WorkspacePickFlow } from './WorkspacePicker.tsx'
-import { TeamRoster } from './TeamRoster.tsx'
+import { TeamRoster, type TeamRosterLane } from './TeamRoster.tsx'
 import { AddAgentPanel } from './AddAgentPanel.tsx'
+import { AddChannelPanel, type ChannelCreateDraft } from './AddChannelPanel.tsx'
 import { bindAddAgentHomeOpener } from './add-agent-home.ts'
+import {
+  CHANNEL_MINT_TEMPLATES,
+  channelCreateFromMintDraft,
+  DEFAULT_CHANNEL_MINT_TEMPLATE,
+  seedToolNamesForMode,
+} from './channel-create-presets.ts'
 import { useSeatTitles } from './dressing-scope.ts'
 import css from './WorkspaceBrowser.module.css'
 
@@ -53,7 +64,8 @@ const COLLAPSED_SESSION_LIMIT = 5
 /** Matches AppFrame phone inset stamp — avoid value-importing ui-layout. */
 const PHONE_LAYOUT_ATTR = 'data-xrk-layout-phone'
 
-type PhoneSidebarLane = 'workspaces' | 'agents'
+/** Phone drawer lanes — one pane at a time (经理 / 干员 / 外包). */
+type PhoneSidebarLane = 'workspaces' | 'agents' | 'channel'
 
 function subscribePhoneShell(onChange: () => void): () => void {
   if (typeof document === 'undefined') return () => {}
@@ -359,6 +371,8 @@ type SessionTreeProps = Pick<
   memberReadyById?: ReadonlyMap<string, boolean>
   /** Toast when the user tries to create a session on a not-ready agent-home. */
   onNotReadyCreate?: () => void
+  /** Surface archive/pin/reorder/fork failures outside modal flows. */
+  onActionFailed?: (reason: unknown) => void
 }
 
 /** The scrolling session tree; unmounting drops the sessions subscription and expand-all state. */
@@ -377,6 +391,7 @@ function SessionTree({
   excludeFromUngrouped,
   ungroupedOrderKey = UNGROUPED_KEY,
   showEmpty = true,
+  onActionFailed,
 }: SessionTreeProps) {
   const list = useSessionListFacts(useSessions)
   const phase = useSessions(s => s.phase)
@@ -519,10 +534,13 @@ function SessionTree({
     const nextOrder = accountSessionIds.filter(id => id !== activeDrag.sessionId)
     const insertAt = anchor === undefined ? nextOrder.length : nextOrder.indexOf(anchor)
     nextOrder.splice(insertAt === -1 ? nextOrder.length : insertAt, 0, activeDrag.sessionId)
+    const previousOrder = [...accountSessionIds]
     setSessionOrder(orderAccountKey, nextOrder.map(id => id as string))
     if (orderBy === 'updated' || activeDrag.accountKey === UNGROUPED_KEY) return
     insertSessionBefore(activeDrag.accountKey as WorkspaceId, activeDrag.sessionId, anchor).catch((reason: unknown) => {
+      setSessionOrder(orderAccountKey, previousOrder.map(id => id as string))
       console.warn('session reorder rejected:', reason)
+      onActionFailed?.(reason)
     })
   }
   /**
@@ -578,6 +596,7 @@ function SessionTree({
     if (sourceIndex !== -1 && (anchorIndex === sourceIndex || anchorIndex === sourceIndex + 1)) return
     insertWorkspaceBefore(activeDrag.workspaceId, anchor).catch((reason: unknown) => {
       console.warn('workspace reorder rejected:', reason)
+      onActionFailed?.(reason)
     })
   }
   /** Workspace-row counterpart of {@link commitSessionDragRef}. */
@@ -979,7 +998,9 @@ function SearchResults({
             {t('search.unavailable')}
           </div>
         )}
-        {!pending && results.items.length === 0 && (
+        {/* When content search failed, the warning already explains the empty
+            name-match set — do not also paint "No matching sessions". */}
+        {!pending && !failed && results.items.length === 0 && (
           <div className={css.empty}>{t('search.noMatches')}</div>
         )}
         {results.hasMore && (
@@ -1020,6 +1041,8 @@ export function WorkspaceBrowser({
   unpinWorkspace,
   insertSessionBefore,
   createWorkspace,
+  createChannel,
+  patchChannel,
   searchSessions,
   searchResultLimit,
   useDirectoryFlow,
@@ -1031,11 +1054,13 @@ export function WorkspaceBrowser({
   removeTeamMember,
   exportTeamMember,
   importTeamPack,
+  listSessionTools,
 }: WorkspaceBrowserProps) {
   // Section chrome uses Settings seat titles (titleManager / titleAgent) — never hardcode 经理/干员.
   const seatTitles = useSeatTitles()
   const workspacesSection = t('section.workspaces', { manager: seatTitles.manager })
   const agentsSection = t('section.agents', { agent: seatTitles.agent })
+  const channelSection = t('channel.group', { outsource: seatTitles.outsource })
   const workspaces = useWorkspaces(state => state.items)
   const workspacePhase = useWorkspaces(state => state.phase)
   const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
@@ -1045,6 +1070,7 @@ export function WorkspaceBrowser({
   const teamAvailable = listTeam !== undefined
     && upsertTeamMember !== undefined
   const [teamOpen, setTeamOpen] = useState(false)
+  const [teamLane, setTeamLane] = useState<TeamRosterLane>('agents')
   const [addAgentOpen, setAddAgentOpen] = useState(false)
   // Live occupancy of this surface's directory-flow hole (the same source the
   // flow reads): a composition without a picking affordance can add nothing.
@@ -1057,6 +1083,7 @@ export function WorkspaceBrowser({
   const sessionOrderByAccount = useStore(s => s.sessionOrderByAccount)
   const sessionUpdatedAtByAccount = useStore(s => s.sessionUpdatedAtByAccount)
   const splitRatio = useStore(s => s.splitRatio ?? DEFAULT_SIDEBAR_SPLIT_RATIO)
+  const lowerSplitRatio = useStore(s => s.lowerSplitRatio ?? DEFAULT_LOWER_SPLIT_RATIO)
   const phoneShell = usePhoneShell()
   const [phoneLane, setPhoneLane] = useState<PhoneSidebarLane>('workspaces')
   // The query outlives the tree and the input (both wide-only) so collapsing
@@ -1069,9 +1096,46 @@ export function WorkspaceBrowser({
   const normalizedAgentQuery = sanitizeSearchQuery(agentQuery).trim().toLowerCase()
   const agentSearchRoot = useRef<HTMLDivElement>(null)
   const agentSearchInput = useRef<HTMLInputElement>(null)
-  const projectWorkspaces = useMemo(
-    () => workspaces.filter(row => row.kind !== 'agent-home'),
+  // Upper pane: coding / 向阳 under 经理工作区. Lower pane: 干员 + 外包 with
+  // its own drag bar (lowerSplitRatio). Phone: three exclusive lanes.
+  const codingWorkspaces = useMemo(
+    () => workspaces.filter(row => row.kind !== 'agent-home' && row.kind !== 'channel'),
     [workspaces],
+  )
+  const channelWorkspaces = useMemo(
+    () => workspaces.filter(row => row.kind === 'channel'),
+    [workspaces],
+  )
+  /**
+   * Occupied mint templates for「添加外包沙盒」— same idea as boundMemberIds
+   * for 干员. Product seed desk ids cover list rows that omit `channel.template`.
+   */
+  const occupiedChannelTemplateIds = useMemo(() => {
+    const PRODUCT: Readonly<Record<string, string>> = {
+      ws_outsource_chat: 'chat',
+      ws_outsource_research: 'research',
+      ws_outsource_light: 'lightTools',
+    }
+    const occupied = new Set<string>()
+    for (const desk of channelWorkspaces) {
+      const id = String(desk.workspaceId)
+      if (id === 'ws_a2a' || id === 'ws_acp' || id === 'ws_opencode_compat') continue
+      const byId = PRODUCT[id]
+      if (byId) occupied.add(byId)
+      const hint = desk.channel?.hintKey
+      if (hint === 'lightTools') occupied.add('lightTools')
+      const meta = desk.channel as { template?: string } | undefined
+      const tpl = meta?.template
+      if (tpl === 'chat' || tpl === 'research' || tpl === 'lightTools') {
+        occupied.add(tpl)
+      }
+    }
+    return occupied
+  }, [channelWorkspaces])
+  /** Search / flat still span the whole upper pane (coding + 驻外). */
+  const projectWorkspaces = useMemo(
+    () => [...codingWorkspaces, ...channelWorkspaces],
+    [codingWorkspaces, channelWorkspaces],
   )
   const agentWorkspacesAll = useMemo(
     () => workspaces.filter(row => row.kind === 'agent-home' && Boolean(row.boundMemberId)),
@@ -1084,8 +1148,11 @@ export function WorkspaceBrowser({
   const notReadyToastSeq = useRef(0)
   const showNotReadyToast = useCallback(() => {
     notReadyToastSeq.current += 1
-    setNotReadyToast({ seq: notReadyToastSeq.current, text: t('actions.newSession.notReady') })
-  }, [t])
+    setNotReadyToast({
+      seq: notReadyToastSeq.current,
+      text: t('actions.newSession.notReady', { agent: seatTitles.agent }),
+    })
+  }, [t, seatTitles.agent])
   // Refresh ready flags for agent-home rows (badge + new-session gate).
   useEffect(() => {
     if (!listTeam || currentSessionId === undefined || agentWorkspacesAll.length === 0) {
@@ -1113,6 +1180,13 @@ export function WorkspaceBrowser({
     }
     return ids
   }, [agentWorkspacesAll])
+  const channelSessionIds = useMemo(() => {
+    const ids = new Set<SessionId>()
+    for (const row of channelWorkspaces) {
+      for (const id of row.sessionIds) ids.add(id)
+    }
+    return ids
+  }, [channelWorkspaces])
   const projectSessionIds = useMemo(() => {
     const ids = new Set<SessionId>()
     for (const row of projectWorkspaces) {
@@ -1120,6 +1194,12 @@ export function WorkspaceBrowser({
     }
     return ids
   }, [projectWorkspaces])
+  /** Flat upper list: manager coding sessions only (agents + channels live below). */
+  const upperFlatExclude = useMemo(() => {
+    const ids = new Set<SessionId>(agentSessionIds)
+    for (const id of channelSessionIds) ids.add(id)
+    return ids
+  }, [agentSessionIds, channelSessionIds])
   const sessionListFacts = useSessionListFacts(useSessions)
   /** Roster-bound sessions (incl. unbound after agent-home delete) → 干员「未分组」. */
   const agentIdentitySessionIds = useMemo(() => {
@@ -1136,23 +1216,28 @@ export function WorkspaceBrowser({
     for (const id of agentIdentitySessionIds) ids.add(id)
     return ids
   }, [agentSessionIds, agentIdentitySessionIds])
-  /** Project pane must not claim agent-home / identity orphans. */
+  /** Project pane must not claim agent-home / identity / channel orphans. */
   const projectExcludeFromUngrouped = useMemo(() => {
     const ids = new Set<SessionId>(agentSessionIds)
     for (const id of agentIdentitySessionIds) ids.add(id)
+    for (const id of channelSessionIds) ids.add(id)
     return ids
-  }, [agentSessionIds, agentIdentitySessionIds])
-  /** Agent pane must not claim project-grouped or project-orphan (no memberId) rows. */
+  }, [agentSessionIds, agentIdentitySessionIds, channelSessionIds])
+  /** Agent pane must not claim project / channel / project-orphan (no memberId) rows. */
   const agentExcludeFromUngrouped = useMemo(() => {
     const ids = new Set<SessionId>(projectSessionIds)
+    for (const id of channelSessionIds) ids.add(id)
     for (const id of sessionListFacts.ids) {
       const memberId = sessionListFacts.byId[id]?.memberId
       if (typeof memberId !== 'string' || memberId.trim() === '') ids.add(id)
     }
     return ids
-  }, [projectSessionIds, sessionListFacts])
+  }, [projectSessionIds, channelSessionIds, sessionListFacts])
   const splitColumnRef = useRef<HTMLDivElement>(null)
   const splitDragRef = useRef<{ startY: number; startRatio: number } | null>(null)
+  const lowerPaneRef = useRef<HTMLDivElement>(null)
+  const agentsBandRef = useRef<HTMLDivElement>(null)
+  const lowerSplitDragRef = useRef<{ startY: number; startRatio: number } | null>(null)
   useEffect(() => {
     if (workspacePhase !== 'ready') return
     actions.retainAccountKeys([
@@ -1179,7 +1264,52 @@ export function WorkspaceBrowser({
   // Section-header ＋ opens the picker menu (same popover in wide and rail
   // states; the menu anchors on this button).
   const [wsPickerOpen, setWsPickerOpen] = useState(false)
+  /** Directory-flow hole for project add (channel mint no longer picks a folder). */
+  const [wsPickerKind, setWsPickerKind] = useState<'project' | 'channel'>('project')
+  /** Outsource mint panel (template balls) — Host allocates default desk path. */
+  const [addChannelOpen, setAddChannelOpen] = useState(false)
   const wsPlusRef = useRef<HTMLButtonElement>(null)
+  const channelPlusRef = useRef<HTMLButtonElement>(null)
+  const openProjectPicker = useCallback((): void => {
+    setAddChannelOpen(false)
+    setWsPickerKind('project')
+    setWsPickerOpen(true)
+  }, [])
+  const openChannelCreatePanel = useCallback((): void => {
+    setWsPickerOpen(false)
+    setAddChannelOpen(true)
+  }, [])
+  /** Same shape as 添加干员：选模板 → 创建（默认 `{XRK_HOME}/channel-sandboxes/`）. */
+  const mintChannelFromDraft = useCallback(async (draft: ChannelCreateDraft): Promise<void> => {
+    const template = CHANNEL_MINT_TEMPLATES.find(
+      (row) => row.id === draft.templateId,
+    ) ?? DEFAULT_CHANNEL_MINT_TEMPLATE
+    // Template seed surfaces → allow-list from the live general catalog
+    // (null seedSurfaces = inherit full general; edit later in 外包沙盒).
+    let toolNames: string[] = []
+    if (listSessionTools && currentSessionId) {
+      try {
+        const { tools: catalog } = await listSessionTools(currentSessionId)
+        toolNames = seedToolNamesForMode(template, catalog)
+      } catch {
+        toolNames = []
+      }
+    }
+    const workspace = await createChannel(channelCreateFromMintDraft({
+      template,
+      title: draft.title,
+      ...(draft.toolSurface ? { toolSurface: draft.toolSurface } : {}),
+      ...(draft.injectProfile ? { injectProfile: draft.injectProfile } : {}),
+      ...(toolNames.length > 0 ? { toolNames } : {}),
+    }))
+    setAddChannelOpen(false)
+    setTeamOpen(false)
+    startSession(workspace.workspaceId)
+  }, [createChannel, startSession, listSessionTools, currentSessionId])
+  const adoptPickedWorkspace = useCallback(
+    async (input: { path: string }): Promise<WorkspaceView> => createWorkspace(input),
+    [createWorkspace],
+  )
   const composingRef = useRef(false)
 
   // Rail search = expand + land in the search box: the flag arms before the
@@ -1440,18 +1570,21 @@ export function WorkspaceBrowser({
     if (forkingRef.current) return
     forkingRef.current = true
     setForking(true)
-    void Promise.resolve(forkSession(sessionId)).finally(() => {
+    void Promise.resolve(forkSession(sessionId)).then(
+      () => undefined,
+      showActionToast,
+    ).finally(() => {
       forkingRef.current = false
       setForking(false)
     })
-  }, [forkSession])
+  }, [forkSession, showActionToast])
 
   // Delete dialog is separate from the row so a successful removal can
   // unmount that row without tearing down the in-flight confirmation state.
   const [deleteTarget, setDeleteTarget] = useState<{
     workspaceId: WorkspaceId
     title: string
-    kind?: 'project' | 'agent-home'
+    kind?: 'project' | 'agent-home' | 'channel'
   } | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteCommittedId, setDeleteCommittedId] = useState<WorkspaceId | null>(null)
@@ -1496,14 +1629,17 @@ export function WorkspaceBrowser({
     setDeleteTarget({
       workspaceId,
       title,
-      ...(kind === 'agent-home' || kind === 'project' ? { kind } : {}),
+      ...(kind === 'agent-home' || kind === 'project' || kind === 'channel'
+        ? { kind }
+        : {}),
     })
     setDeleteError(null)
   }, [workspaces])
 
-  const openTeamRoster = useCallback((): void => {
+  const openTeamRoster = useCallback((lane: TeamRosterLane): void => {
     if (!teamAvailable) return
-    if (currentSessionId === undefined) startSession()
+    if (lane !== 'channel' && currentSessionId === undefined) startSession()
+    setTeamLane(lane)
     setTeamOpen(true)
   }, [teamAvailable, currentSessionId, startSession])
 
@@ -1568,6 +1704,92 @@ export function WorkspaceBrowser({
     }
   }, [actions, splitRatio])
 
+  const onLowerSplitPointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
+    const pane = lowerPaneRef.current
+    const band = agentsBandRef.current
+    if (!pane) return
+    event.preventDefault()
+    // Shrink-wrap mode can lag the stored ratio — seed drag from live band
+    // height so the first pixel of motion does not jump.
+    const paneH = pane.getBoundingClientRect().height
+    const bandH = band?.getBoundingClientRect().height ?? 0
+    const liveRatio = paneH > 0 && bandH > 0
+      ? Math.min(0.85, Math.max(0.15, bandH / paneH))
+      : lowerSplitRatio
+    lowerSplitDragRef.current = { startY: event.clientY, startRatio: liveRatio }
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // Pointer already released / non-capturable — drag still tracks via move.
+    }
+  }, [lowerSplitRatio])
+
+  const onLowerSplitPointerMove = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
+    const drag = lowerSplitDragRef.current
+    const pane = lowerPaneRef.current
+    if (!drag || !pane) return
+    const height = pane.getBoundingClientRect().height
+    if (height <= 0) return
+    const next = drag.startRatio + (event.clientY - drag.startY) / height
+    actions.setLowerSplitRatio(next)
+  }, [actions])
+
+  const onLowerSplitPointerUp = useCallback((event: ReactPointerEvent<HTMLButtonElement>): void => {
+    lowerSplitDragRef.current = null
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+    } catch {
+      // Capture already cleared.
+    }
+  }, [])
+
+  const onLowerSplitKeyDown = useCallback((event: ReactKeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      actions.setLowerSplitRatio(lowerSplitRatio - 0.03)
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      actions.setLowerSplitRatio(lowerSplitRatio + 0.03)
+    }
+  }, [actions, lowerSplitRatio])
+
+  // Fixed flex basis — default ratios are equal thirds (经理 ⅓ · 干员 ⅓ · 外包 ⅓).
+  const agentsBandStyle = phoneShell
+    ? undefined
+    : { flex: `0 0 ${Math.round(lowerSplitRatio * 1000) / 10}%` as const }
+
+  const upperTreeShared = {
+    useSessions,
+    onSessionRename,
+    onSessionArchive,
+    onSessionUnarchive,
+    onSessionPinToggle,
+    forkSession: runFork,
+    groupExpansion,
+    setGroupExpanded: actions.setGroupExpanded,
+    sessionOrderByAccount,
+    sessionUpdatedAtByAccount,
+    syncSessionOrderAccount: actions.syncSessionOrderAccount,
+    setSessionOrder: actions.setSessionOrder,
+    archivedSessionIds,
+    pinnedSessionIds,
+    pinnedWorkspaceIds,
+    archiveMode,
+    startSession,
+    open,
+    insertWorkspaceBefore,
+    insertSessionBefore,
+    orderBy,
+    home,
+    t,
+    onRenameRequest: onWorkspaceRenameRequest,
+    onDeleteRequest: onWorkspaceDeleteRequest,
+    onWorkspacePinToggle,
+    onActionFailed: showActionToast,
+  } as const
+
   const projectList = wide && (normalizedQuery !== ''
     ? (
       <SearchResults
@@ -1597,43 +1819,42 @@ export function WorkspaceBrowser({
           sessionUpdatedAtByAccount={sessionUpdatedAtByAccount}
           syncSessionOrderAccount={actions.syncSessionOrderAccount}
           setSessionOrder={actions.setSessionOrder}
-          excludeSessionIds={agentSessionIds}
+          excludeSessionIds={upperFlatExclude}
           t={t}
         />
       )
       : (
         <SessionTree
-          useSessions={useSessions}
-          onSessionRename={onSessionRename}
-          onSessionArchive={onSessionArchive}
-          onSessionUnarchive={onSessionUnarchive}
-          onSessionPinToggle={onSessionPinToggle}
-          forkSession={runFork}
-          workspaces={projectWorkspaces}
-          groupExpansion={groupExpansion}
-          setGroupExpanded={actions.setGroupExpanded}
-          sessionOrderByAccount={sessionOrderByAccount}
-          sessionUpdatedAtByAccount={sessionUpdatedAtByAccount}
-          syncSessionOrderAccount={actions.syncSessionOrderAccount}
-          setSessionOrder={actions.setSessionOrder}
-          archivedSessionIds={archivedSessionIds}
-          pinnedSessionIds={pinnedSessionIds}
-          pinnedWorkspaceIds={pinnedWorkspaceIds}
-          archiveMode={archiveMode}
-          startSession={startSession}
-          open={open}
-          insertWorkspaceBefore={insertWorkspaceBefore}
-          insertSessionBefore={insertSessionBefore}
-          orderBy={orderBy}
-          home={home}
-          t={t}
-          onRenameRequest={onWorkspaceRenameRequest}
-          onDeleteRequest={onWorkspaceDeleteRequest}
-          onWorkspacePinToggle={onWorkspacePinToggle}
+          {...upperTreeShared}
+          workspaces={codingWorkspaces}
           includeUngrouped
           excludeFromUngrouped={projectExcludeFromUngrouped}
         />
       ))
+
+  const channelList = wide && (
+    channelWorkspaces.length === 0
+      ? (
+        <div className={clsx(css.treeBody, css.wide)}>
+          <div className={css.list}>
+            <div className={css.agentEmpty}>
+              <span className={css.agentEmptyTitle}>
+                {t('channel.empty', { outsource: seatTitles.outsource })}
+              </span>
+              <span className={css.agentEmptyHint}>{t('channel.emptyHint')}</span>
+            </div>
+          </div>
+        </div>
+      )
+      : (
+        <SessionTree
+          {...upperTreeShared}
+          workspaces={channelWorkspaces}
+          includeUngrouped={false}
+          showEmpty={false}
+        />
+      )
+  )
 
   // Empty / no-match must sit inside `.list` — same trailing inset as rows.
   // Rendering beside an empty SessionTree put the copy in bare `.listArea`,
@@ -1669,6 +1890,7 @@ export function WorkspaceBrowser({
                     agent: seatTitles.agent,
                     boss: seatTitles.boss,
                     manager: seatTitles.manager,
+                    outsource: seatTitles.outsource,
                   })}
                 </span>
               </div>
@@ -1710,6 +1932,7 @@ export function WorkspaceBrowser({
             showEmpty={false}
             memberReadyById={memberReadyById}
             onNotReadyCreate={showNotReadyToast}
+            onActionFailed={showActionToast}
           />
         )
   )
@@ -1743,7 +1966,11 @@ export function WorkspaceBrowser({
                 className={css.iconButton}
                 aria-label={t('workspace.add')}
                 onClick={() => {
-                  setWsPickerOpen(v => !v)
+                  if (wsPickerOpen && wsPickerKind === 'project') {
+                    setWsPickerOpen(false)
+                    return
+                  }
+                  openProjectPicker()
                 }}
               >
                 <IconProjectAddOutlineRegular size={18} />
@@ -1760,7 +1987,15 @@ export function WorkspaceBrowser({
           {...(phoneShell ? { 'data-phone-lane': phoneLane } : {})}
         >
           {phoneShell ? (
-            <div className={css.phoneLaneTabs} role="tablist" aria-label={t('splitter.aria', { agent: seatTitles.agent })}>
+            <div
+              className={css.phoneLaneTabs}
+              role="tablist"
+              aria-label={t('phone.lanes.aria', {
+                manager: seatTitles.manager,
+                agent: seatTitles.agent,
+                outsource: seatTitles.outsource,
+              })}
+            >
               <button
                 type="button"
                 role="tab"
@@ -1778,6 +2013,15 @@ export function WorkspaceBrowser({
                 onClick={() => { setPhoneLane('agents') }}
               >
                 {agentsSection}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className={css.phoneLaneTab}
+                aria-selected={phoneLane === 'channel'}
+                onClick={() => { setPhoneLane('channel') }}
+              >
+                {channelSection}
               </button>
             </div>
           ) : null}
@@ -1858,12 +2102,21 @@ export function WorkspaceBrowser({
                   t={t}
                 />
                 {teamAvailable && (
-                  <Tooltip label={t('team.title', { agent: seatTitles.agent })} side="bottom">
+                  <Tooltip
+                    label={t('team.title.manager', {
+                      boss: seatTitles.boss,
+                      manager: seatTitles.manager,
+                    })}
+                    side="bottom"
+                  >
                     <button
                       type="button"
                       className={css.iconButton}
-                      aria-label={t('team.title', { agent: seatTitles.agent })}
-                      onClick={openTeamRoster}
+                      aria-label={t('team.aria.manager', {
+                        boss: seatTitles.boss,
+                        manager: seatTitles.manager,
+                      })}
+                      onClick={() => { openTeamRoster('manager') }}
                     >
                       <IconUsersOutlineRegular size={16} />
                     </button>
@@ -1876,29 +2129,19 @@ export function WorkspaceBrowser({
                       type="button"
                       className={css.iconButton}
                       aria-label={t('workspace.add')}
-                      onClick={() => { setWsPickerOpen(v => !v) }}
+                      onClick={() => {
+                        if (wsPickerOpen && wsPickerKind === 'project') {
+                          setWsPickerOpen(false)
+                          return
+                        }
+                        openProjectPicker()
+                      }}
                     >
                       <IconProjectAddOutlineRegular size={16} />
                     </button>
                   </Tooltip>
                 )}
               </div>
-              <WorkspacePickFlow
-                t={t}
-                open={wsPickerOpen}
-                anchorRef={wsPlusRef}
-                useWorkspaces={useWorkspaces}
-                createWorkspace={createWorkspace}
-                useDirectoryFlow={useDirectoryFlow}
-                renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
-                addOnly
-                side="right"
-                onPick={(workspaceId) => {
-                  setWsPickerOpen(false)
-                  startSession(workspaceId)
-                }}
-                onClose={() => { setWsPickerOpen(false) }}
-              />
             </div>
             <div className={css.listArea} data-pane="project">{projectList}</div>
           </div>
@@ -1916,116 +2159,213 @@ export function WorkspaceBrowser({
               onPointerMove={onSplitPointerMove}
               onPointerUp={onSplitPointerUp}
               onPointerCancel={onSplitPointerUp}
+              onLostPointerCapture={onSplitPointerUp}
               onKeyDown={onSplitKeyDown}
             />
           )}
 
           <div
+            ref={lowerPaneRef}
             className={clsx(css.splitPane, css.splitPaneLower)}
-            data-phone-pane="agents"
           >
-            <div className={css.sectionHeader} data-phone-section-chrome="">
-              <span className={clsx(css.sectionLabel, css.wide, agentSearchExpanded && css.sectionLabelHidden)}>
-                {agentsSection}
-              </span>
-              <div className={clsx(css.searchSlot, agentSearchExpanded && css.searchSlotExpanded)}>
-                <div
-                  ref={agentSearchRoot}
-                  className={clsx(css.search, agentSearchExpanded && css.searchExpanded)}
-                  onClick={() => {
-                    setAgentSearchExpanded(true)
-                    agentSearchInput.current?.focus()
-                  }}
-                >
-                  <Tooltip label={t('search')} side="bottom" disabled={agentSearchExpanded}>
-                    <button
-                      type="button"
-                      className={css.searchButton}
-                      aria-label={t('search.sessions.aria')}
-                      aria-expanded={agentSearchExpanded}
-                      onClick={() => { setAgentSearchExpanded(true) }}
-                    >
-                      <IconSearchOutlineRegular size={agentSearchExpanded ? 11 : 14} />
-                    </button>
-                  </Tooltip>
-                  <input
-                    ref={agentSearchInput}
-                    className={css.searchInput}
-                    type="text"
-                    placeholder={t('search.placeholder')}
-                    maxLength={SEARCH_QUERY_MAX_CODE_UNITS}
-                    value={agentQuery}
-                    tabIndex={agentSearchExpanded ? 0 : -1}
-                    onChange={(e) => { setAgentQuery(sanitizeSearchQuery(e.target.value)) }}
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Escape') return
-                      setAgentQuery('')
-                      setAgentSearchExpanded(false)
+            <div
+              ref={agentsBandRef}
+              className={css.agentsBand}
+              style={agentsBandStyle}
+              data-phone-pane="agents"
+            >
+              <div className={css.sectionHeader} data-phone-section-chrome="">
+                <span className={clsx(css.sectionLabel, css.wide, agentSearchExpanded && css.sectionLabelHidden)}>
+                  {agentsSection}
+                </span>
+                <div className={clsx(css.searchSlot, agentSearchExpanded && css.searchSlotExpanded)}>
+                  <div
+                    ref={agentSearchRoot}
+                    className={clsx(css.search, agentSearchExpanded && css.searchExpanded)}
+                    onClick={() => {
+                      setAgentSearchExpanded(true)
+                      agentSearchInput.current?.focus()
                     }}
-                  />
-                  {agentSearchExpanded && (
-                    <button
-                      type="button"
-                      className={css.clearButton}
-                      aria-label={t('search.clear')}
-                      onClick={(e) => {
-                        e.stopPropagation()
+                  >
+                    <Tooltip label={t('search')} side="bottom" disabled={agentSearchExpanded}>
+                      <button
+                        type="button"
+                        className={css.searchButton}
+                        aria-label={t('search.agents.aria', { agent: seatTitles.agent })}
+                        aria-expanded={agentSearchExpanded}
+                        onClick={() => { setAgentSearchExpanded(true) }}
+                      >
+                        <IconSearchOutlineRegular size={agentSearchExpanded ? 11 : 14} />
+                      </button>
+                    </Tooltip>
+                    <input
+                      ref={agentSearchInput}
+                      className={css.searchInput}
+                      type="text"
+                      placeholder={t('search.agents.placeholder', { agent: seatTitles.agent })}
+                      maxLength={SEARCH_QUERY_MAX_CODE_UNITS}
+                      value={agentQuery}
+                      tabIndex={agentSearchExpanded ? 0 : -1}
+                      onChange={(e) => { setAgentQuery(sanitizeSearchQuery(e.target.value)) }}
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Escape') return
                         setAgentQuery('')
                         setAgentSearchExpanded(false)
                       }}
-                    >
-                      <IconCloseFillRegular />
-                    </button>
+                    />
+                    {agentSearchExpanded && (
+                      <button
+                        type="button"
+                        className={css.clearButton}
+                        aria-label={t('search.clear')}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setAgentQuery('')
+                          setAgentSearchExpanded(false)
+                        }}
+                      >
+                        <IconCloseFillRegular />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className={clsx(css.headerActions, agentSearchExpanded && css.headerActionsHidden)}>
+                  <ViewOptionsMenu
+                    groupBy={groupBy}
+                    orderBy={orderBy}
+                    archiveMode={archiveMode}
+                    onGroupPick={(mode) => { actions.setGroupBy(mode) }}
+                    onOrderPick={(mode) => { actions.setOrderBy(mode) }}
+                    onArchivePick={(mode) => { actions.setArchiveMode(mode) }}
+                    t={t}
+                  />
+                  {teamAvailable && (
+                    <Tooltip label={t('team.title', { agent: seatTitles.agent })} side="bottom">
+                      <button
+                        type="button"
+                        className={css.iconButton}
+                        aria-label={t('team.title', { agent: seatTitles.agent })}
+                        onClick={() => { openTeamRoster('agents') }}
+                      >
+                        <IconUsersOutlineRegular size={16} />
+                      </button>
+                    </Tooltip>
+                  )}
+                  {teamAvailable && (
+                    <Tooltip label={t('agent.addWorkspace', { agent: seatTitles.agent })} side="bottom">
+                      <button
+                        type="button"
+                        className={css.iconButton}
+                        aria-label={t('agent.addWorkspace', { agent: seatTitles.agent })}
+                        onClick={openAddAgent}
+                      >
+                        <IconProjectAddOutlineRegular size={16} />
+                      </button>
+                    </Tooltip>
                   )}
                 </div>
               </div>
-              <div className={clsx(css.headerActions, agentSearchExpanded && css.headerActionsHidden)}>
-                <ViewOptionsMenu
-                  groupBy={groupBy}
-                  orderBy={orderBy}
-                  archiveMode={archiveMode}
-                  onGroupPick={(mode) => { actions.setGroupBy(mode) }}
-                  onOrderPick={(mode) => { actions.setOrderBy(mode) }}
-                  onArchivePick={(mode) => { actions.setArchiveMode(mode) }}
-                  t={t}
-                />
-                {teamAvailable && (
-                  <Tooltip label={t('agent.addWorkspace', { agent: seatTitles.agent })} side="bottom">
+              <div className={css.listArea} data-pane="agents">{agentList}</div>
+            </div>
+
+            {phoneShell ? null : (
+              <button
+                type="button"
+                className={css.splitHandle}
+                aria-label={t('channel.seam.aria', {
+                  agent: seatTitles.agent,
+                  outsource: seatTitles.outsource,
+                })}
+                aria-orientation="horizontal"
+                aria-valuemin={15}
+                aria-valuemax={85}
+                aria-valuenow={Math.round(lowerSplitRatio * 100)}
+                onPointerDown={onLowerSplitPointerDown}
+                onPointerMove={onLowerSplitPointerMove}
+                onPointerUp={onLowerSplitPointerUp}
+                onPointerCancel={onLowerSplitPointerUp}
+                onLostPointerCapture={onLowerSplitPointerUp}
+                onKeyDown={onLowerSplitKeyDown}
+              />
+            )}
+
+            <div
+              className={css.channelBlock}
+              data-pane-block="channel"
+              data-phone-pane="channel"
+            >
+              {/* Same header chrome as 经理 / 干员 — one section rhythm for all three. */}
+              <div className={css.sectionHeader} data-phone-section-chrome="">
+                <span className={clsx(css.sectionLabel, css.wide)} title={t('channel.hint')}>
+                  {channelSection}
+                </span>
+                <div className={css.headerActions}>
+                  {teamAvailable && (
+                    <Tooltip
+                      label={t('team.title.channel', { outsource: seatTitles.outsource })}
+                      side="bottom"
+                    >
+                      <button
+                        type="button"
+                        className={css.iconButton}
+                        aria-label={t('team.aria.channel', {
+                          outsource: seatTitles.outsource,
+                        })}
+                        onClick={() => { openTeamRoster('channel') }}
+                      >
+                        <IconUsersOutlineRegular size={16} />
+                      </button>
+                    </Tooltip>
+                  )}
+                  <Tooltip
+                    label={t('channel.add', { outsource: seatTitles.outsource })}
+                    side="bottom"
+                  >
                     <button
+                      ref={channelPlusRef}
                       type="button"
                       className={css.iconButton}
-                      aria-label={t('agent.addWorkspace', { agent: seatTitles.agent })}
-                      onClick={openAddAgent}
+                      aria-label={t('channel.add', {
+                        outsource: seatTitles.outsource,
+                      })}
+                      aria-haspopup="dialog"
+                      aria-expanded={addChannelOpen}
+                      onClick={() => {
+                        if (addChannelOpen) {
+                          setAddChannelOpen(false)
+                          return
+                        }
+                        openChannelCreatePanel()
+                      }}
                     >
                       <IconProjectAddOutlineRegular size={16} />
                     </button>
                   </Tooltip>
-                )}
+                </div>
               </div>
+              <div className={css.listArea} data-pane="channel">{channelList}</div>
             </div>
-            <div className={css.listArea} data-pane="agents">{agentList}</div>
           </div>
         </div>
       )}
 
-      {!wide && (
-        <WorkspacePickFlow
-          t={t}
-          open={wsPickerOpen}
-          anchorRef={wsPlusRef}
-          useWorkspaces={useWorkspaces}
-          createWorkspace={createWorkspace}
-          useDirectoryFlow={useDirectoryFlow}
-          renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
-          addOnly
-          side="right"
-          onPick={(workspaceId) => {
-            setWsPickerOpen(false)
-            startSession(workspaceId)
-          }}
-          onClose={() => { setWsPickerOpen(false) }}
-        />
-      )}
+      <WorkspacePickFlow
+        t={t}
+        open={wsPickerOpen}
+        anchorRef={wsPlusRef}
+        useWorkspaces={useWorkspaces}
+        createWorkspace={adoptPickedWorkspace}
+        useDirectoryFlow={useDirectoryFlow}
+        renderDirectoryFlow={owner => renderSlot('sidebar.workspaces.directoryFlow', owner)}
+        addOnly
+        side="right"
+        listKind="project"
+        onPick={(workspaceId) => {
+          setWsPickerOpen(false)
+          startSession(workspaceId)
+        }}
+        onClose={() => { setWsPickerOpen(false) }}
+      />
 
       <Modal
         open={renameTarget !== null}
@@ -2105,7 +2445,11 @@ export function WorkspaceBrowser({
           ? {}
           : {
               description: t(
-                deleteTarget.kind === 'agent-home' ? 'delete.descAgentHome' : 'delete.desc',
+                deleteTarget.kind === 'agent-home'
+                  ? 'delete.descAgentHome'
+                  : deleteTarget.kind === 'channel'
+                    ? 'delete.descChannel'
+                    : 'delete.desc',
                 {
                   name: deleteTarget.title,
                   ...(deleteTarget.kind === 'agent-home'
@@ -2181,6 +2525,7 @@ export function WorkspaceBrowser({
             open={teamOpen}
             onClose={() => { setTeamOpen(false) }}
             sessionId={currentSessionId}
+            lane={teamLane}
             t={t}
             useWorkspaces={useWorkspaces}
             createWorkspace={createWorkspace}
@@ -2192,6 +2537,9 @@ export function WorkspaceBrowser({
             removeTeamMember={removeTeamMember}
             exportTeamMember={exportTeamMember}
             importTeamPack={importTeamPack}
+            {...(patchChannel ? { patchChannel } : {})}
+            {...(listSessionTools ? { listSessionTools } : {})}
+            createChannel={createChannel}
           />
           <AddAgentPanel
             open={addAgentOpen}
@@ -2203,10 +2551,30 @@ export function WorkspaceBrowser({
             listTeam={listTeam}
             upsertTeamMember={upsertTeamMember}
             startSession={startSession}
-            onOpenTeam={() => { setAddAgentOpen(false); setTeamOpen(true) }}
+            onOpenTeam={() => {
+              setAddAgentOpen(false)
+              setTeamLane('agents')
+              setTeamOpen(true)
+            }}
           />
         </>
       )}
+      <AddChannelPanel
+        open={addChannelOpen}
+        onClose={() => { setAddChannelOpen(false) }}
+        sessionId={currentSessionId}
+        t={t}
+        occupiedTemplateIds={occupiedChannelTemplateIds}
+        {...(listSessionTools ? { listSessionTools } : {})}
+        onContinue={(draft) => {
+          void mintChannelFromDraft(draft)
+        }}
+        onOpenTeam={() => {
+          setAddChannelOpen(false)
+          setTeamLane('channel')
+          setTeamOpen(true)
+        }}
+      />
       {forking && (
         <div className={css.forkOverlay} role="status" aria-live="polite" aria-busy="true">
           <span className={css.forkSpinner} aria-hidden="true" />

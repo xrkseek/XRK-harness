@@ -271,6 +271,17 @@ export interface SessionSummary {
    * the deployment currently defaults to.
    */
   agentPreset?: string
+  /**
+   * Inject profile this session reads its handbook/skills under (header
+   * passthrough): company / seat / sandbox-thin / sandbox-zero. The session
+   * header labels what the session actually injects rather than what the
+   * deployment defaults to.
+   */
+  injectProfile?: string
+  /** Channel desk tool surface id (outsource workspace sessions only). */
+  channelSurface?: string
+  /** Mint template id when the desk came from a preset ball; absent for hand-minted desks. */
+  channelTemplate?: string
   /** Workspace 主线 title this session is attached to; list rows prefer it over `title`. */
   mainline?: string
   /** Workspace 主线 id (`th_*`). */
@@ -570,16 +581,23 @@ export type SessionToolSurface =
   | 'workspace'
   | 'other'
 
+/** Manager assignment catalog locale (干员 company vs 外包 general). */
+export type SessionToolAssignLocale = 'company' | 'general'
+
 /** One row of `session.tools`. */
 export interface SessionToolEntry {
   readonly name: string
   readonly description: string
   readonly group: 'preset' | 'mcp'
   readonly surface: SessionToolSurface
+  /** Manager mint/edit catalog split — MCP is always `general`. */
+  readonly assignLocale: SessionToolAssignLocale
   readonly mcpServer?: string
   readonly exposure: 'direct' | 'deferred' | 'hidden'
   /** True when currently on the model wire (direct, or deferred after tool_search). */
   readonly onModel: boolean
+  /** Approx chars of name + description + parameters JSON on the wire. */
+  readonly schemaChars: number
 }
 
 /** Progressive-disclosure counts on `session.tools`. */
@@ -589,11 +607,25 @@ export interface SessionToolsDisclosure {
   readonly expanded: number
 }
 
+/** Tool-schema context ledger (Runtime only — not Inject prompt text). */
+export interface SessionToolsContextCost {
+  readonly onModelChars: number
+  /** Same estimator as Overview tool-definition bucket. */
+  readonly onModelTokens: number
+  readonly deferredOffModelChars: number
+  /** Parked schemas in token units (not billed until expanded). */
+  readonly deferredOffModelTokens: number
+  readonly deferredNameIndexChars: number
+  readonly listedChars: number
+  readonly onModelBySurface: Readonly<Record<string, number>>
+}
+
 /** `session.tools` response value. */
 export interface SessionToolsValue {
   readonly agentPreset: string
   readonly cwd: string
   readonly workspaceLabel: string
   readonly disclosure: SessionToolsDisclosure
+  readonly contextCost: SessionToolsContextCost
   readonly tools: readonly SessionToolEntry[]
 }

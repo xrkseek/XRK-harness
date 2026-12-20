@@ -186,6 +186,44 @@ describe('reference submission', () => {
 })
 
 describe('submit transaction hardening', () => {
+  it('skips the async staged gate when hasStagedEdit is false so rapid Send is not latched', async () => {
+    const sink = vi.fn(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
+    const tryStaged = vi.fn(async () => false)
+    const shell = new SessionInputShell({
+      actx: {} as ClientContext,
+      defaultSink: sink,
+      tryStagedEditSubmit: tryStaged,
+      hasStagedEdit: () => false,
+      commandImages,
+    })
+    shell.setDraft('第一句')
+    shell.submit('queue')
+    expect(tryStaged).not.toHaveBeenCalled()
+    expect(sink).toHaveBeenCalledTimes(1)
+
+    // Legacy path (no hasStagedEdit): busy latches across the pending tryStaged
+    // promise and silently drops the next chord — the intermittent "Send lit,
+    // click does nothing" under stream load.
+    let release!: (handled: boolean) => void
+    const blocked = vi.fn(() => new Promise<boolean>((resolve) => { release = resolve }))
+    const sink2 = vi.fn(() => Promise.resolve<SubmitOutcome>({ kind: 'success' }))
+    const stuck = new SessionInputShell({
+      actx: {} as ClientContext,
+      defaultSink: sink2,
+      tryStagedEditSubmit: blocked,
+      commandImages,
+    })
+    stuck.setDraft('卡死窗')
+    stuck.submit('queue')
+    stuck.submit('queue')
+    expect(blocked).toHaveBeenCalledTimes(1)
+    expect(sink2).toHaveBeenCalledTimes(0)
+    release(false)
+    await vi.waitFor(() => {
+      expect(sink2).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('sends one image-only prompt per settlement, ignoring Enter during the round-trip', async () => {
     let settle!: (outcome: SubmitOutcome) => void
     const sink = vi.fn(() => new Promise<SubmitOutcome>((resolve) => { settle = resolve }))

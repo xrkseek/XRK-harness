@@ -52,6 +52,74 @@ it("readEventsTail returns a cold suffix with absolute baseIndex", () => {
   expect(store.isLoaded?.(id)).toBe(false);
 });
 
+it("readEventsTail refuses a cold suffix with an open turn or dangling tool call", () => {
+  // Crash-killed Host: an open turn + dangling tool call reached SQLite, then
+  // the process died. Reopening the directory is the restart cold read.
+  const seed = createPersistentSessionStore(dir);
+  const id = seed.create("s").id;
+  seed.append(id, { type: "turn/start", ts: 1, turnId: "t1" });
+  seed.append(id, {
+    type: "step/start",
+    ts: 2,
+    turnId: "t1",
+    stepId: "s1",
+  });
+  seed.append(id, {
+    type: "tool/call",
+    ts: 3,
+    turnId: "t1",
+    stepId: "s1",
+    call: { id: "call1", name: "bash", arguments: {} },
+  });
+  seed.flush(id);
+  seed.close();
+
+  const store = createPersistentSessionStore(dir);
+  openStores.push(store);
+  expect(store.isLoaded?.(id)).toBe(false);
+
+  // Cold suffix would skip crash repair -> must fall back to the full read.
+  expect(store.readEventsTail?.(id, 20)).toBeUndefined();
+
+  // Full read runs repairOpenTurnEvents: settled tool + interrupted turn/end.
+  const repaired = store.readEvents(id);
+  const result = repaired.find((event) => event.type === "tool/result");
+  expect(result?.type === "tool/result" && result.result.isError).toBe(true);
+  const end = repaired.find((event) => event.type === "turn/end");
+  expect(end?.type === "turn/end" && end.reason).toEqual({
+    kind: "interrupted",
+  });
+});
+
+it("readEventsTail refuses a cut suffix that cannot prove turn closure", () => {
+  const seed = createPersistentSessionStore(dir);
+  const id = seed.create("s").id;
+  seed.append(id, { type: "turn/start", ts: 1, turnId: "t1" });
+  for (let i = 0; i < 6; i++) {
+    seed.append(id, {
+      type: "step/start",
+      ts: i * 2 + 2,
+      turnId: "t1",
+      stepId: `s${String(i)}`,
+    });
+    seed.append(id, {
+      type: "step/end",
+      ts: i * 2 + 3,
+      turnId: "t1",
+      stepId: `s${String(i)}`,
+    });
+  }
+  seed.flush(id);
+  seed.close();
+
+  const store = createPersistentSessionStore(dir);
+  openStores.push(store);
+  expect(store.isLoaded?.(id)).toBe(false);
+  // 4-event suffix: no turn/start and no turn/end visible -> cannot prove
+  // closed; fall back to full read (repair closes the open turn).
+  expect(store.readEventsTail?.(id, 4)).toBeUndefined();
+});
+
 it("scanDurableSingles visits turn/start without installing a resident", () => {
   const store = createPersistentSessionStore(dir);
   openStores.push(store);

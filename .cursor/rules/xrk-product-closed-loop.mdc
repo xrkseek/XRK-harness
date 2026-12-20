@@ -1,0 +1,84 @@
+---
+description: 产品设计合理化与闭合回路——席位自改、目录种、外包必带工具；改 Face/名册/工具面先读。
+alwaysApply: true
+---
+
+# 产品设计合理化 · 闭合回路（开发笔记）
+
+面向**本仓 Coding Agent**。主人反复强调：设计必须**合理化、逻辑闭合**；用户常用才留，一个月没用的功能不该加。本笔记钉死口径，避免下一轮会话又「好心」改错。
+
+## 三层编制（谁改谁）
+
+| 席 | 加/改/删干员与外包 | 自改工具面 / 提示词 |
+|----|--------------------|---------------------|
+| 老板 · 经理（经理工作区对接） | 全量 UI + `team_*` / `patchChannel` | — |
+| **自定义**干员家 / `member_id` 子会话 | 否 | **`team_self`**（有工具） |
+| **目录种子** `mem_seed_*`（预制） | 否 | **无 `team_self`**（模板前身，不是可进化个体） |
+| 外包沙盒（非 IM） | 经理在「外包沙盒」面板 | **`desk_self`**（最轻面也必带；Deferred） |
+
+## 目录种子 vs 自定义（易忘红线）
+
+- 预制干员 = 社区自定义干员的**模板前身**，**不能**更新自己。
+- 实现必须合理化：**不要注册** `team_self`（不是挂了再 execute 报错）。
+- 绑定真源：`resolveOfficeSelfMemberId` → 仅当 `!isCatalogSeedMemberId` 才传 `selfMemberId`；`bindAgentRosterTools` 再滤一次。
+- 施工员等目录种自带 Host 能力（如 `image_generate`）；社区自定义包若 **deny** 了某工具，用 **`team_self tools=null` / 改写 deny** 解开，本席 remount。
+- 白名单裁切**不得**裁掉 `team_list` / `team_self`（自定义席）/ `desk_self`（否则自锁死）。目录种只有 `team_list`，无自改工具可裁。
+
+## 闭合回路（用户体验）
+
+席位缺工具 → 自改（`team_self` / `desk_self`）→ 本席 remount → 继续干活。  
+**禁止**逼用户：换隔壁工作区、绕向日葵重开长上下文、或「下一次 spawn 才生效」却身份席不 remount。
+
+寸土寸金：站立注入只加**必要一句**；工具 Deferred + `tool_search`，不灌全表。
+
+## 子代理派活（干员厚 / 外包薄）
+
+- **人来调用人的工地**：`member_id` 与 `channel_id` 子会话 cwd · 路径 · MCP 都跟父；不要把 membership 挪进干员家或外包桌。
+- **干员厚**：playbook / seat 手册 / `team_self`（自定义）；目录种无 `team_self`。
+- **外包薄**：`channel_id` 穿已添加桌的 DeployManifest（inject · toolSurface · tools · `desk_self`）；与 `member_id` 互斥。
+- **`workspace_id` 只给 IM 换仓**，禁止复用成「穿面」双义。
+- 协议预留桌不可派；轻工具面先「添加外包」。侧栏坐本席仍走桌隔离。
+
+## 工具两层本地化（公司 vs 外包）
+
+| 层 | 谁 | 例子 |
+|----|----|------|
+| **公司本地化** | 老板 · 经理 · 干员 | `team_*` · 主线/支线 `thread_*`/`presence_*` · 名册味 `subagent(member_id/channel_id)` · `propose_skill` · `team_graph` |
+| **通用能力** | 公司与外包都可 | `bash` · `image_generate` · web/LSP… · **MCP `mcp__*`**（看 DeployManifest / badge） |
+| **外包 / 异平台** | `kind=channel` 本席或穿面子会话 | **不**挂公司 office；有 spawn 则 **thin** `subagent`（无 member_id/channel_id/名册文案）；`desk_self` |
+
+真源谓词：`isOutsourceToolLocale`。外包桌要像「别家平台的 AI」（Codex 味工具面），不是把公司编排工具换皮拷过去。
+
+### 经理分配工具列表（必须分开）
+
+| UI | `assignLocale` | 说明 |
+|----|----------------|------|
+| 「干员团队」允许/再禁 | `company` + `general` | 公司编排 + 通用；MCP 显示为默认挂载，不进允许名单差集 |
+| 「外包沙盒」允许名单 | **仅** `general` | 公司工具名在 `createChannel` / `patchChannel` / `desk_self` 会被剥掉 |
+
+真源：`classifyToolAssignLocale` · `sanitizeOutsourceToolPolicy`；`session.tools` 行带 `assignLocale`。
+
+### MCP = 通用能力
+
+- **默认挂载**：全局 Host MCP（`isConfigMountToolName` — allow 名单不得卸 `mcp__*`）
+- **分工作区**：项目 / 外包桌 `{path}/.xrk/mcp.json`（`mcp.workspace.*`）；向阳 / agent-home 不用桌面 mcp.json
+
+## 加功能前自问
+
+1. 用户每周会不会碰到？C 端用不到 → **不加**（别留一个月后删的半残）。
+2. 三层权限是否自洽？目录种有没有「假能力」？
+3. 自改链路是否闭合（挂工具 → 能改 → remount → 真生效）？
+4. CLI / B 端契约仍要诚实，但不能用假产品面冒充常用路径。
+
+## 反模式
+
+- 给目录种挂 `team_self` 再拒（逻辑不闭合）
+- 只落盘不 remount（用户以为改好了）
+- 为「完整」加发现面 / 解锁总目录而无人用
+- 把笔记禁令抄进用户教科书；冲突以代码为准，过期改笔记
+
+## 相关
+
+- 手感：`xrk-best-product`
+- 身份席：`docs/session-identity.md`
+- 外包：`docs/channel-sandbox.md`

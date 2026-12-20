@@ -59,6 +59,7 @@ const RECOMMENDED_PLUGINS: readonly {
 }[] = [
   { spec: 'xrkh-better-sidebar', hintKey: 'installRecommendedHint' },
   { spec: 'xrkh-better-sidebar-plugin-office', hintKey: 'installRecommendedOfficeHint' },
+  { spec: '@xrkseek/dsh-compat', hintKey: 'installRecommendedCompatHint' },
 ]
 
 /** One row from `pluginInventory.checkUpdates`. */
@@ -670,6 +671,21 @@ export function PluginInventorySettingsTab({
     logEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [installBusy])
 
+  /** Paint managed enable flips before Host RTT — Switch is controlled by list. */
+  const patchEntryEnabled = (entryId: PluginInventoryEntry['entryId'], enabled: boolean): void => {
+    setState((prev) => {
+      if (prev.status !== 'ready') return prev
+      const entries = prev.snapshot.entries
+      const index = entries.findIndex((row) => row.entryId === entryId)
+      if (index < 0 || entries[index]!.enabled === enabled) return prev
+      const nextEntries = entries.slice()
+      nextEntries[index] = { ...entries[index]!, enabled }
+      const snapshot = { ...prev.snapshot, entries: nextEntries }
+      writeInventoryCache(snapshot)
+      return { status: 'ready', snapshot }
+    })
+  }
+
   const runManaged = async (
     entryId: PluginInventoryEntry['entryId'],
     action: () => Promise<void>,
@@ -687,6 +703,29 @@ export function PluginInventorySettingsTab({
         setRequest(value => value + 1)
       }
     } catch (error) {
+      setActionError(error instanceof Error ? error.message : t('actionFailed'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const runSetEnabled = async (
+    entry: PluginInventoryEntry,
+    next: boolean,
+  ): Promise<void> => {
+    const prior = entry.enabled
+    const name = moduleShortName(entry.moduleName)
+    patchEntryEnabled(entry.entryId, next)
+    setBusyId(entry.entryId)
+    setActionError(null)
+    try {
+      await setEnabled(entry.entryId, next)
+      setRemoveTarget(null)
+      setMenuEntryId(null)
+      showToast(t(next ? 'toastEnabled' : 'toastDisabled', { name }))
+      setRequest(value => value + 1)
+    } catch (error) {
+      patchEntryEnabled(entry.entryId, prior)
       setActionError(error instanceof Error ? error.message : t('actionFailed'))
     } finally {
       setBusyId(null)
@@ -750,11 +789,21 @@ export function PluginInventorySettingsTab({
 
   const isRecommendedInstalled = (spec: string): boolean =>
     state.status === 'ready'
-    && state.snapshot.entries.some((entry) =>
-      entry.moduleName === spec
-      || entry.source?.includes(spec) === true
-      || String(entry.entryId).includes(spec),
-    )
+    && state.snapshot.entries.some((entry) => {
+      const id = String(entry.entryId)
+      if (
+        entry.moduleName === spec
+        || entry.source?.includes(spec) === true
+        || id.includes(spec)
+      ) {
+        return true
+      }
+      // Staged Host adapter id after `plugin add @xrkseek/dsh-compat`.
+      if (spec === '@xrkseek/dsh-compat') {
+        return id === 'dsh-compat-host' || id.includes('dsh-compat')
+      }
+      return false
+    })
 
   const pendingRecommended = RECOMMENDED_PLUGINS.filter((item) => !isRecommendedInstalled(item.spec))
   /** First-run density: keep live install log + refresh near the proxy when the sidebar package is still missing. */
@@ -1375,13 +1424,7 @@ export function PluginInventorySettingsTab({
                             aria-label={t(entry.enabled ? 'switchDisable' : 'switchEnable', { name: title })}
                             disabled={busy || installBusy}
                             onCheckedChange={(next) => {
-                              void runManaged(
-                                entry.entryId,
-                                () => setEnabled(entry.entryId, next),
-                                {
-                                  notice: t(next ? 'toastEnabled' : 'toastDisabled', { name: title }),
-                                },
-                              )
+                              void runSetEnabled(entry, next)
                             }}
                           />
                         </div>
@@ -1432,14 +1475,7 @@ export function PluginInventorySettingsTab({
                                 return
                               }
                               if (id === 'enable' || id === 'disable') {
-                                const next = id === 'enable'
-                                void runManaged(
-                                  entry.entryId,
-                                  () => setEnabled(entry.entryId, next),
-                                  {
-                                    notice: t(next ? 'toastEnabled' : 'toastDisabled', { name }),
-                                  },
-                                )
+                                void runSetEnabled(entry, id === 'enable')
                                 return
                               }
                               if (id === 'check-updates') {

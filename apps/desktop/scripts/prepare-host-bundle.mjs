@@ -103,4 +103,14 @@ if (!existsSync(harnessCliBin)) {
   process.exit(1);
 }
 
+// Collapse ~1000 workspace ESM files into one cold-start entry. Without this,
+// every Desktop process start re-walks the monorepo graph (~1.5s even with
+// NODE_COMPILE_CACHE). QQ-class cold open needs a single sequential read.
+const cold = spawnSync(
+  process.execPath,
+  [path.join(APP_ROOT, "scripts", "bundle-host-cold.mjs"), out],
+  { cwd: ROOT, stdio: "inherit", env: process.env },
+);
+if ((cold.status ?? 1) !== 0) process.exit(cold.status ?? 1);
+
 process.stdout.write(`prepare-host-bundle: ${path.relative(ROOT, out)}\n`);

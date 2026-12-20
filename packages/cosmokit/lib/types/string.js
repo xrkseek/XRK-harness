@@ -10,13 +10,19 @@ export function uncapitalize(source) {
 export function camelCase(source) {
     return source.replace(/[_-][a-z]/g, str => str.slice(1).toUpperCase());
 }
+var State;
+(function (State) {
+    State[State["DELIM"] = 0] = "DELIM";
+    State[State["UPPER"] = 1] = "UPPER";
+    State[State["LOWER"] = 2] = "LOWER";
+})(State || (State = {}));
 function tokenize(source, delimiters, delimiter) {
     const output = [];
-    let state = 0 /* State.DELIM */;
+    let state = State.DELIM;
     for (let i = 0; i < source.length; i++) {
         const code = source.charCodeAt(i);
         if (code >= 65 && code <= 90) {
-            if (state === 1 /* State.UPPER */) {
+            if (state === State.UPPER) {
                 const next = source.charCodeAt(i + 1);
                 if (next >= 97 && next <= 122) {
                     output.push(delimiter);
@@ -24,22 +30,22 @@ function tokenize(source, delimiters, delimiter) {
                 output.push(code + 32);
             }
             else {
-                if (state !== 0 /* State.DELIM */) {
+                if (state !== State.DELIM) {
                     output.push(delimiter);
                 }
                 output.push(code + 32);
             }
-            state = 1 /* State.UPPER */;
+            state = State.UPPER;
         }
         else if (code >= 97 && code <= 122) {
             output.push(code);
-            state = 2 /* State.LOWER */;
+            state = State.LOWER;
         }
         else if (delimiters.includes(code)) {
-            if (state !== 0 /* State.DELIM */) {
+            if (state !== State.DELIM) {
                 output.push(delimiter);
             }
-            state = 0 /* State.DELIM */;
+            state = State.DELIM;
         }
         else {
             output.push(code);

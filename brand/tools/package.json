@@ -1,0 +1,9 @@
+{
+  "name": "xrk-brand-tools",
+  "private": true,
+  "type": "module",
+  "description": "Local SVG→PNG renderer for brand/ art kit (not part of product npm).",
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2"
+  }
+}

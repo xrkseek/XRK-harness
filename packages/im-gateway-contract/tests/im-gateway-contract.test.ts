@@ -7,6 +7,7 @@ import {
   assertRelayAuthorized,
   imGatewayStateFromProbe,
   interpretSidecarHealthBody,
+  isDirectLoopbackRemote,
   parseRelayBody,
   readImGatewaySidecarConfig,
   sidecarHealthResponse,
@@ -31,6 +32,27 @@ describe("im-gateway-contract", () => {
     });
     expect(parseRelayBody({ text: "nope" }).ok).toBe(false);
     expect(parseRelayBody(null).ok).toBe(false);
+  });
+
+  it("treats share-proxy / XFF hops as non-direct even when peer is 127", () => {
+    expect(
+      isDirectLoopbackRemote({ remoteAddress: "127.0.0.1" }),
+    ).toBe(true);
+    expect(
+      isDirectLoopbackRemote({
+        remoteAddress: "127.0.0.1",
+        shareProxyHeader: "1",
+      }),
+    ).toBe(false);
+    expect(
+      isDirectLoopbackRemote({
+        remoteAddress: "127.0.0.1",
+        forwardedFor: "203.0.113.9",
+      }),
+    ).toBe(false);
+    expect(
+      isDirectLoopbackRemote({ remoteAddress: "203.0.113.9" }),
+    ).toBe(false);
   });
 
   it("authorizes loopback TCP without token and bearer with token", () => {

@@ -94,11 +94,10 @@ describe("inject boundary regressions", () => {
       audience: "minimal",
       extraSkillDirs: [brief],
     }).inject();
-    // audience no longer thins workspace skill trees (badge/tools ≠ context).
+    // seat profile (minimal/subagent): workspace + extra packs; no company ~/.xrk skills.
     expect(min.skillCatalog?.source.entries.map((e) => e.name).sort()).toEqual([
       "pack",
       "proj",
-      "seeded",
     ]);
 
     const toolRoots = await listSkills(
@@ -106,13 +105,16 @@ describe("inject boundary regressions", () => {
         workspaceRoot: root,
         homeDir: home,
         audience: "minimal",
+        // seat profile gates — standingSkillToolSourceOptions does not map
+        // audience alone; callers (Face) pass include* from injectProfilePolicy.
+        includeUserHome: false,
+        includeUserHomeSkills: false,
         extraSkillDirs: [brief],
       }),
     );
     expect(toolRoots.map((e) => e.name).sort()).toEqual([
       "pack",
       "proj",
-      "seeded",
     ]);
 
     const sub = await createWorkspaceInjector({
@@ -122,11 +124,10 @@ describe("inject boundary regressions", () => {
     }).inject();
     expect(sub.skillCatalog?.source.entries.map((e) => e.name).sort()).toEqual([
       "proj",
-      "seeded",
     ]);
   });
 
-  it("subagent still injects home convention including ~/.claude and ~/.agents", async () => {
+  it("subagent seat skips company home standing and OS-home convention", async () => {
     const root = await tmp("xrk-conv-");
     const home = await tmp("xrk-convh-");
     await mkdir(path.join(home, ".claude"), { recursive: true });
@@ -154,8 +155,10 @@ describe("inject boundary regressions", () => {
         audience: "subagent",
       }).inject()
     ).instructionBlocks.join("\n");
-    expect(sub).toContain("PRODUCT_STANDING");
-    expect(sub).toContain("HOME_AGENTS_CONV");
-    expect(sub).toContain("HOME_CLAUDE");
+    // seat injectProfile: no ~/.xrk encyclopedia, no ~/.agents / ~/.claude.
+    expect(sub).not.toContain("PRODUCT_STANDING");
+    expect(sub).not.toContain("HOME_AGENTS_CONV");
+    expect(sub).not.toContain("HOME_CLAUDE");
   });
 });
+

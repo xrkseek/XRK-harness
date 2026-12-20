@@ -181,6 +181,15 @@ export class FakeApiClient implements IApiClient {
       cwd: '/',
       workspaceLabel: 'workspace',
       disclosure: { direct: 0, deferred: 0, expanded: 0 },
+      contextCost: {
+        onModelChars: 0,
+        onModelTokens: 0,
+        deferredOffModelChars: 0,
+        deferredOffModelTokens: 0,
+        deferredNameIndexChars: 0,
+        listedChars: 0,
+        onModelBySurface: {},
+      },
       tools: [],
     }))),
     pressBand: (payload: unknown) => this.record('session.pressBand', payload, Promise.resolve(ok({
@@ -308,6 +317,22 @@ export class FakeApiClient implements IApiClient {
         : response
     )) as ReturnType<IApiClient['workspace']['list']>),
     create: (payload: unknown) => this.record('workspace.create', payload, this.onWorkspaceCreate(payload)),
+    createChannel: (payload: unknown) =>
+      this.record(
+        'workspace.createChannel',
+        payload,
+        Promise.resolve(
+          err({ code: 'not-implemented', message: 'fake: createChannel not stubbed' }),
+        ),
+      ),
+    patchChannel: (payload: unknown) =>
+      this.record(
+        'workspace.patchChannel',
+        payload,
+        Promise.resolve(
+          err({ code: 'not-implemented', message: 'fake: patchChannel not stubbed' }),
+        ),
+      ),
     rename: (payload: unknown) => this.record('workspace.rename', payload, this.onWorkspaceRename(payload)),
     delete: (payload: unknown) => this.record('workspace.delete', payload, this.onWorkspaceDelete(payload)),
     insertBefore: (payload: unknown) =>

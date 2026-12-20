@@ -4,14 +4,18 @@
  */
 
 import path from "node:path";
+import { isBuiltInChannelId } from "./channel-workspace.js";
 import { defaultWorkspaceTitle } from "./workspace-paths.js";
 import {
   XIANGYANG_WORKSPACE_ID,
   XIANGYANG_WORKSPACE_TITLE,
 } from "./xiangyang-workspace.js";
 
-/** Project trees vs 干员 home directories (sidebar upper / lower panes). */
-export type FaceWorkspaceKind = "project" | "agent-home";
+/**
+ * Project trees vs 干员 homes vs outsource sandboxes (channel).
+ * Sidebar: project (coding/向阳) · channel (驻外) · agent-home (干员).
+ */
+export type FaceWorkspaceKind = "project" | "agent-home" | "channel";
 
 export interface FaceWorkspaceView {
   readonly workspaceId: string;
@@ -137,6 +141,47 @@ export class FaceWorkspaceRegistry {
     return { cwd: this.root };
   }
 
+  /**
+   * Mint a user-built channel sandbox (outsource desk). Not an agent-home.
+   * Callers should also write a DeployManifest via channel-deploy-store.
+   */
+  createChannel(opts: {
+    readonly absPath: string;
+    readonly title: string;
+  }): { workspace: FaceWorkspaceView; created: boolean } {
+    const abs = path.resolve(opts.absPath);
+    const title = opts.title.trim() || defaultWorkspaceTitle(abs);
+    const byPath = this.findByPath(abs);
+    if (byPath) {
+      const row = this.workspaces.get(byPath.workspaceId)!;
+      if (row.kind !== "channel") {
+        throw new Error(
+          `workspace path already belongs to a ${row.kind ?? "project"} workspace: ${byPath.workspaceId}`,
+        );
+      }
+      this.workspaces.set(byPath.workspaceId, {
+        ...row,
+        title,
+        updatedAt: new Date().toISOString(),
+      });
+      return { workspace: this.view(byPath.workspaceId)!, created: false };
+    }
+    this.seq += 1;
+    const id = `ws_${this.seq}`;
+    const now = new Date().toISOString();
+    this.workspaces.set(id, {
+      workspaceId: id,
+      path: abs,
+      title,
+      createdAt: now,
+      updatedAt: now,
+      kind: "channel",
+    });
+    this.order.push(id);
+    this.sessionOrder.set(id, []);
+    return { workspace: this.view(id)!, created: true };
+  }
+
   create(absPath: string): { workspace: FaceWorkspaceView; created: boolean } {
     const abs = path.resolve(absPath);
     const existing = this.findByPath(abs);
@@ -258,20 +303,29 @@ export class FaceWorkspaceRegistry {
     workspaceId: string,
     absPath: string,
     title: string,
+    options?: { readonly kind?: FaceWorkspaceKind },
   ): { workspace: FaceWorkspaceView; created: boolean } {
     const id = workspaceId.trim();
     const abs = path.resolve(absPath);
     const trimmedTitle = title.trim() || defaultWorkspaceTitle(abs);
+    const wantKind = options?.kind;
     const existing = this.workspaces.get(id);
     if (existing) {
+      // Migrate legacy ws_im (and other seeds) that were persisted as project.
+      const kind =
+        wantKind ??
+        existing.kind ??
+        (id.startsWith("ws_") && id !== XIANGYANG_WORKSPACE_ID
+          ? ("channel" as const)
+          : ("project" as const));
       this.workspaces.set(id, {
         workspaceId: id,
         path: abs,
         title: trimmedTitle || existing.title,
         createdAt: existing.createdAt,
         updatedAt: new Date().toISOString(),
-        kind: existing.kind ?? "project",
-        ...(existing.boundMemberId
+        kind: kind === "agent-home" ? "agent-home" : kind === "channel" ? "channel" : "project",
+        ...(existing.boundMemberId && kind === "agent-home"
           ? { boundMemberId: existing.boundMemberId }
           : {}),
       });
@@ -280,13 +334,14 @@ export class FaceWorkspaceRegistry {
       return { workspace: this.view(id)!, created: false };
     }
     const now = new Date().toISOString();
+    const kind = wantKind ?? "project";
     this.workspaces.set(id, {
       workspaceId: id,
       path: abs,
       title: trimmedTitle,
       createdAt: now,
       updatedAt: now,
-      kind: "project",
+      kind,
     });
     this.order.push(id);
     this.sessionOrder.set(id, []);
@@ -725,8 +780,19 @@ export class FaceWorkspaceRegistry {
 
     const rowKind = (
       raw: { kind?: string; boundMemberId?: string },
+      workspaceId?: string,
     ): { kind: FaceWorkspaceKind; boundMemberId?: string } => {
-      const kind = raw.kind === "agent-home" ? "agent-home" : "project";
+      const rawKind = typeof raw.kind === "string" ? raw.kind.trim() : "";
+      let kind: FaceWorkspaceKind =
+        rawKind === "agent-home"
+          ? "agent-home"
+          : rawKind === "channel"
+            ? "channel"
+            : "project";
+      // Legacy built-in channel seeds persisted as project before 0.9.
+      if (kind === "project" && workspaceId && isBuiltInChannelId(workspaceId)) {
+        kind = "channel";
+      }
       const bound =
         kind === "agent-home" && typeof raw.boundMemberId === "string"
           ? raw.boundMemberId.trim()
@@ -741,7 +807,7 @@ export class FaceWorkspaceRegistry {
       if (id === defaultId) continue;
       const row = doc.entries[id];
       if (!row) continue;
-      const meta = rowKind(row);
+      const meta = rowKind(row, id);
       this.workspaces.set(id, {
         workspaceId: id,
         path: path.resolve(row.path),
@@ -756,7 +822,7 @@ export class FaceWorkspaceRegistry {
 
     for (const [id, row] of Object.entries(doc.entries)) {
       if (id === defaultId || this.workspaces.has(id)) continue;
-      const meta = rowKind(row);
+      const meta = rowKind(row, id);
       this.workspaces.set(id, {
         workspaceId: id,
         path: path.resolve(row.path),

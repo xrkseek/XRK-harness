@@ -11,7 +11,12 @@ import {
   parseJsonText,
   parseMcpServersValue,
   pickMcpAllowedEnv,
+  sanitizeExtraWritableRoots,
 } from "@xrkseek/server-config";
+import {
+  coalesceExtraStandingRoots,
+  workspacePathsOf,
+} from "@xrkseek/workspace";
 import Schema from "@xrkseek/schemastery";
 import type { FaceRuntime } from "./context.js";
 import type { FaceRpcResult } from "./types.js";
@@ -29,6 +34,7 @@ import {
   readBossStatusFields,
   scheduleBossStatusBroadcast,
 } from "./boss-status-broadcast.js";
+import { coerceRetiredPresenceUserFields } from "./agent-roster-store.js";
 import {
   ConfigParseError,
   ensureSettingsDocument,
@@ -503,6 +509,7 @@ export async function settingsGet(
         "preset",
         "corsOrigin",
         "rateLimitPerMinute",
+        "xrkHome",
         "pluginsDir",
         "webDistConfigured",
       ] as const,
@@ -932,7 +939,17 @@ export class FaceSettingsNamespaces {
       ns,
       schema: slot.schema,
       // Edge blank voice rows → 晓晓 / Aria for Settings paint; never wipe picks.
-      value: ns === "tts" ? normalizeTtsViewValue(merged) : merged,
+      // Permission roots: show only absolute dedicated dirs (Host / mutate same filter).
+      value:
+        ns === "tts"
+          ? normalizeTtsViewValue(merged)
+          : ns === "permission"
+            ? normalizePermissionViewValue(merged)
+            : ns === "workspace-inject"
+              ? normalizeWorkspaceInjectViewValue(merged)
+              : ns === "ui-conversation"
+                ? normalizeUiConversationViewValue(merged)
+                : merged,
       base: { ...slot.base },
       user: { ...slot.user },
       applies: slot.applies,
@@ -975,6 +992,24 @@ export class FaceSettingsNamespaces {
         setAtPath(nextUser, op.path, value);
       } else unsetAtPath(nextUser, op.path);
     }
+    // Coerce before validate so a stale `color: ice` does not reject `enabled`.
+    if (ns === "ui-presence") coerceRetiredPresenceUserFields(nextUser);
+    // Drop relative / drive-root writable roots so settings.yaml never stores
+    // junk that widens the jail (Host also sanitizes on read).
+    if (ns === "permission" && Array.isArray(nextUser.extraWritableRoots)) {
+      nextUser.extraWritableRoots = [
+        ...sanitizeExtraWritableRoots(nextUser.extraWritableRoots),
+      ];
+    }
+    // Extra standing roots: keep only portable relative paths (reject `..` /
+    // outside-home absolutes) so Settings paint matches inject readers.
+    if (ns === "workspace-inject") {
+      sanitizeWorkspaceInjectUserRoots(nextUser);
+    }
+    // Retired `compact` → `standard` (same migration as client ConversationSettings).
+    if (ns === "ui-conversation" && nextUser.transcriptView === "compact") {
+      nextUser.transcriptView = "standard";
+    }
     const merged = mergeLayers(
       slot.base,
       nextUser,
@@ -986,6 +1021,77 @@ export class FaceSettingsNamespaces {
     slot.user = nextUser;
     slot.revision += 1;
     return { ok: true, view: this.view(ns) };
+  }
+}
+
+/** Paint-time filter: chips never show relative / drive-root junk still on disk. */
+function normalizePermissionViewValue(
+  merged: Record<string, unknown>,
+): Record<string, unknown> {
+  const roots = merged.extraWritableRoots;
+  if (!Array.isArray(roots)) return merged;
+  return {
+    ...merged,
+    extraWritableRoots: [...sanitizeExtraWritableRoots(roots)],
+  };
+}
+
+/**
+ * Drop invalid / absolute-outside-home standing roots from the merged view so
+ * Settings chips match what inject readers will actually load.
+ */
+function normalizeWorkspaceInjectViewValue(
+  merged: Record<string, unknown>,
+): Record<string, unknown> {
+  const standing = coalesceExtraStandingRoots({
+    extraStandingRoots: merged.extraStandingRoots,
+    extraWorkspaceRoots: merged.extraWorkspaceRoots,
+  });
+  return {
+    ...merged,
+    extraStandingRoots: standing.map((r) => ({
+      scope: r.scope,
+      path: r.path,
+    })),
+    extraWorkspaceRoots: [...workspacePathsOf(standing)],
+  };
+}
+
+/** Paint-time: retired `compact` → `standard` so client schema decode succeeds. */
+function normalizeUiConversationViewValue(
+  merged: Record<string, unknown>,
+): Record<string, unknown> {
+  if (merged.transcriptView !== "compact") return merged;
+  return { ...merged, transcriptView: "standard" };
+}
+
+/** Rewrite user-layer standing roots before validate + persist. */
+function sanitizeWorkspaceInjectUserRoots(
+  user: Record<string, unknown>,
+): void {
+  if (Array.isArray(user.extraStandingRoots)) {
+    const standing = coalesceExtraStandingRoots({
+      extraStandingRoots: user.extraStandingRoots,
+      extraWorkspaceRoots: user.extraWorkspaceRoots,
+    });
+    user.extraStandingRoots = standing.map((r) => ({
+      scope: r.scope,
+      path: r.path,
+    }));
+    if (Object.hasOwn(user, "extraWorkspaceRoots")) {
+      delete user.extraWorkspaceRoots;
+    }
+    return;
+  }
+  if (Array.isArray(user.extraWorkspaceRoots)) {
+    const standing = coalesceExtraStandingRoots({
+      extraWorkspaceRoots: user.extraWorkspaceRoots,
+    });
+    user.extraStandingRoots = standing.map((r) => ({
+      scope: r.scope,
+      path: r.path,
+    }));
+    delete user.extraWorkspaceRoots;
   }
 }
 
@@ -1113,19 +1219,15 @@ function validateMcpServersValue(raw: unknown): string | undefined {
 }
 
 const MCP_SETTINGS_NOTE_RESTART =
-  "Servers and Allow connect save to ~/.xrk/host-settings.json and apply on the next Host spawn.";
-
-const MCP_SETTINGS_NOTE_LIVE =
-  "Save with Allow connect mounts servers one-by-one (row status shows Connecting). Allow already on remounts live (Host boot / Settings open) — turn Allow off and save to keep the list only.";
+  "Saved to ~/.xrk/host-settings.json — applies on next Host spawn.";
 
 function mcpApplies(runtime: FaceRuntime): "live" | "restart" {
   return typeof runtime.syncMcpServers === "function" ? "live" : "restart";
 }
 
+/** Live Hosts need no note — Settings MCP card copy already covers remount. */
 function mcpSettingsNote(runtime: FaceRuntime): string {
-  return mcpApplies(runtime) === "live"
-    ? MCP_SETTINGS_NOTE_LIVE
-    : MCP_SETTINGS_NOTE_RESTART;
+  return mcpApplies(runtime) === "live" ? "" : MCP_SETTINGS_NOTE_RESTART;
 }
 
 function mcpHealthOf(plugin: { mcpHealth?: unknown }): "connected" | "reconnecting" | "gave-up" {
@@ -1193,8 +1295,45 @@ export function ensureMcpLiveIfIdle(runtime: FaceRuntime): void {
   // Claim the gate before awaiting so concurrent describe/boot cannot start a
   // second remount. Host onConnectProgress owns the connecting overlay.
   const sync = runtime.syncMcpServers;
+  const quietUntil = runtime.mcpBootQuietUntilMs;
+  const quietDelayMs =
+    typeof quietUntil === "number" ? Math.max(0, quietUntil - Date.now()) : 0;
   const run = (async () => {
     try {
+      if (quietDelayMs > 0) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, quietDelayMs);
+          timer.unref?.();
+        });
+        // Re-check after quiet: mutate may have already connected / parked.
+        if (typeof runtime.syncMcpServers !== "function") return;
+        if (!mcpAllowFromRuntime(runtime)) return;
+        let nextServers: FaceMcpServerDraft[];
+        try {
+          nextServers = mcpServersFromRuntime(runtime);
+        } catch {
+          return;
+        }
+        if (nextServers.length === 0) return;
+        const nextOverlay = runtime.mcpSyncOverlay;
+        if ((nextOverlay.connecting ?? []).length > 0) return;
+        const nextConnected = new Set(
+          mcpConnected(runtime).map((c) => c.serverName),
+        );
+        const nextParked = new Set(nextOverlay.parked);
+        const nextFailed = new Set(
+          nextOverlay.connectFailures.map((f) => f.serverName),
+        );
+        const nextDesired = nextServers.map((s) => s.serverName);
+        const stillIdle = nextDesired.every(
+          (name) =>
+            !nextConnected.has(name) &&
+            !nextParked.has(name) &&
+            !nextFailed.has(name),
+        );
+        if (!stillIdle) return;
+        servers = nextServers;
+      }
       await sync(servers, { allowConnect: true });
     } catch (err) {
       runtime.mcpSyncOverlay = {
@@ -1537,6 +1676,7 @@ export async function settingsMutateFace(
         || key === "titleBoss"
         || key === "titleManager"
         || key === "titleAgent"
+        || key === "titleOutsource"
       );
     });
     if (titlePathTouched) {

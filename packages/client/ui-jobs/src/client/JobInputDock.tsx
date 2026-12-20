@@ -1,14 +1,26 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from 'react'
 import type { JobView } from '@xrkseek/client-runtime/client'
 import type { PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from '@xrkseek/client-ui-primitives'
 import { isLiveJob, orderedJobs, type JobListActions } from './job-list-shared.ts'
+import { fitJobSheet } from './job-sheet-fit.ts'
 import { JobOutputPanel, JobRows, KillAllButton } from './JobRows.tsx'
 import type { JobListInjected } from './JobListAction.tsx'
 import { useJobClock } from './use-job-clock.ts'
 import { NS } from './locales.ts'
 import css from './JobInputDock.module.css'
 import headerCss from './JobListAction.module.css'
+
+function isPhoneLayout(): boolean {
+  if (typeof document === 'undefined') return false
+  if (document.documentElement.hasAttribute('data-xrk-layout-phone')) return true
+  try {
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 767px)').matches
+  } catch {
+    return false
+  }
+}
 
 /** Stable empty list so a session with no jobs keeps one array identity. */
 const NO_TASKS: readonly JobView[] = []
@@ -34,13 +46,40 @@ export function JobInputDock({ sessionId, useSessions, killJob, backgroundJob, t
   const liveJobs = useMemo(() => jobs.filter(isLiveJob), [jobs])
   const [collapsed, setCollapsed] = useState(true)
   const [expandedId, setExpandedId] = useState<string | undefined>(undefined)
+  const [sheetFit, setSheetFit] = useState<ReturnType<typeof fitJobSheet> | undefined>(undefined)
   const now = useJobClock(liveJobs.length > 0)
   const rows = useMemo(() => orderedJobs(liveJobs), [liveJobs])
+  const outputOpen = expandedId !== undefined
 
   useEffect(() => {
     if (expandedId === undefined) return
     if (!rows.some((job) => job.id === expandedId)) setExpandedId(undefined)
   }, [rows, expandedId])
+
+  useLayoutEffect(() => {
+    if (!outputOpen) {
+      setSheetFit(undefined)
+      return
+    }
+    const fit = (): void => {
+      const vv = window.visualViewport
+      setSheetFit(fitJobSheet({
+        viewportHeight: vv?.height ?? window.innerHeight,
+        triggerBottom: 0,
+        outputOpen: true,
+        phone: isPhoneLayout(),
+        dock: true,
+      }))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', fit)
+    return () => {
+      window.removeEventListener('resize', fit)
+      vv?.removeEventListener('resize', fit)
+    }
+  }, [outputOpen])
 
   if (liveJobs.length === 0) return null
 
@@ -56,10 +95,19 @@ export function JobInputDock({ sessionId, useSessions, killJob, backgroundJob, t
     setExpandedId((current) => (current === jobId ? undefined : jobId))
   }
 
+  const bodyStyle: CSSProperties | undefined = sheetFit === undefined
+    ? undefined
+    : {
+        maxHeight: sheetFit.menuMaxHeight,
+        ['--xrk-job-list-max-height' as string]: `${sheetFit.listMaxHeight}px`,
+        ['--xrk-job-terminal-height' as string]: `${sheetFit.terminalHeight}px`,
+      }
+
   return (
     <section className={css.root} data-testid="job-input-dock" aria-label={t('dock.aria')}>
       <div
         className={css.body}
+        style={bodyStyle}
         data-output-open={expandedJob !== undefined ? '' : undefined}
       >
         {!single

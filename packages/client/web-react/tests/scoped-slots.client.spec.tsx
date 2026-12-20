@@ -129,6 +129,12 @@ function makeHost() {
       abdicated.add(entry)
       bump(key)
     },
+    reviveEntry: (key, entry) => {
+      if (!abdicated.has(entry)) return false
+      abdicated.delete(entry)
+      bump(key)
+      return true
+    },
     specOf: key => specs.get(key),
     isLive: entry => live.has(entry),
     storeOf: (entry, scopeKey) => {
@@ -380,6 +386,38 @@ describe('child outlets and the renderSlot binding', () => {
     expect(face).not.toBeNull()
     expect(face?.getAttribute('data-slot-entry')).toBe('turn-tail')
     expect(face?.textContent).toContain('kind boom')
+  })
+
+  it('Retry on a dry keyed cell revives the abdicated entry', async () => {
+    const h = makeHost()
+    h.declare('k.keyed', { kind: 'keyed', scope: 'root' })
+    // Stay crashed until reviveEntry runs — StrictMode may re-invoke render,
+    // so a one-shot blow counter can accidentally succeed before the dry face.
+    let allow = false
+    const revive = h.host.reviveEntry.bind(h.host)
+    h.host.reviveEntry = (key, entry) => {
+      const ok = revive(key, entry)
+      if (ok) allow = true
+      return ok
+    }
+    h.add('k.keyed', {
+      component: () => {
+        if (!allow) throw new Error('transient boom')
+        return <span data-testid="revived">ok</span>
+      },
+      options: { key: 'turn-tail' },
+    })
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { view } = mountRoot(h, { 'k.keyed': { kind: 'keyed', scope: 'root' } },
+      renderSlot => renderSlot('k.keyed', {}, { entryKey: 'turn-tail' }))
+    spy.mockRestore()
+    const face = view.container.querySelector('[data-slot-error]')
+    expect(face).not.toBeNull()
+    const retry = view.container.querySelector('[data-slot-retry]') as HTMLButtonElement | null
+    expect(retry).not.toBeNull()
+    await act(async () => { fireEvent.click(retry!) })
+    expect(view.queryByTestId('revived')?.textContent).toBe('ok')
+    expect(view.container.querySelector('[data-slot-error]')).toBeNull()
   })
 })
 

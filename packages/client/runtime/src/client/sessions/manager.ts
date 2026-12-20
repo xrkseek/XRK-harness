@@ -216,13 +216,15 @@ export class SessionManager {
     if (address !== undefined) this.addresses.set(sessionId, address)
     this.sessions.get(sessionId)?.configureSubagent(
       address,
-      address === undefined
-        ? false
-        : this.catalogs.get(address.parentSessionId)?.parentAvailable ?? false,
+      address === undefined ? false : this.parentAvailableHint(address.parentSessionId),
     )
     this.selected = sessionId
     // Looking at the session consumes its completion reminder (dot clears).
     this.completedNotifications.delete(sessionId)
+    // Continuable Send locks on parentAvailable — that bit lives on the *parent*
+    // catalog. Refreshing only the child left "父会话已离线" stuck after a
+    // sidebar open that never pulled the parent list.
+    if (address !== undefined) void this.refreshSubagents(address.parentSessionId)
     void this.refreshSubagents(sessionId)
     this.notifier.notifyNow()
   }
@@ -238,7 +240,9 @@ export class SessionManager {
       throw new Error(`sessions.selectSubagent: ${address.childSessionId} is not a healthy catalog child`)
     }
     this.addresses.set(address.childSessionId, address)
-    this.sessions.get(address.childSessionId)?.configureSubagent(address, catalog?.parentAvailable ?? false)
+    // Catalog row is required above — use its bit directly. parentAvailableHint
+    // is for select() when the parent catalog is still missing / mid-flight.
+    this.sessions.get(address.childSessionId)?.configureSubagent(address, catalog.parentAvailable)
     this.selected = address.childSessionId
     this.completedNotifications.delete(address.childSessionId)
     void this.refreshSubagents(address.childSessionId)
@@ -261,9 +265,13 @@ export class SessionManager {
   }
 
   /**
-   * Resolve an address for breadcrumb navigation without retaining transport authority.
-   * @param sessionId - possible child id in an already-loaded catalog.
-   * @returns A retained or catalog-derived direct-parent address.
+   * Resolve an address for breadcrumb navigation and sidebar open transport.
+   * List summaries carry `origin`/`parentSessionId` before any catalog RPC —
+   * without that fallback, cold `sessions.open(child)` cleared address and
+   * routed Send/Stop through `session.prompt` / `session.cancel`.
+   * @param sessionId - possible child id in a retained address, loaded catalog,
+   *   or list summary with subagent lineage.
+   * @returns A retained, catalog-derived, or list-derived direct-parent address.
    */
   navigationAddress(sessionId: SessionId): SubagentAddress | undefined {
     const retained = this.addresses.get(sessionId)
@@ -274,7 +282,32 @@ export class SessionManager {
         return { parentSessionId, childSessionId: sessionId, mode: child.mode }
       }
     }
+    const summary = this.summaries.find(row => row.sessionId === sessionId)
+    if (summary?.origin === 'subagent' && summary.parentSessionId !== undefined) {
+      // Same default as {@link noteCatalogChild}: list wire has no mode bit;
+      // catalog refresh corrects one-shot rows when the parent list returns.
+      return {
+        parentSessionId: summary.parentSessionId,
+        childSessionId: sessionId,
+        mode: 'continuable',
+      }
+    }
     return undefined
+  }
+
+  /**
+   * Whether a continuable child's parent is live enough to accept human input.
+   * Ready/error catalogs are authoritative. Absent or still-loading catalogs
+   * (first paint defaults `parentAvailable: false`) stay optimistic when the
+   * parent is still on the session list — otherwise sidebar open locked Send
+   * as 「父会话已离线」 until some other path finished the parent list RPC.
+   */
+  private parentAvailableHint(parentSessionId: SessionId): boolean {
+    const catalog = this.catalogs.get(parentSessionId)
+    if (catalog !== undefined && (catalog.state === 'ready' || catalog.state === 'error')) {
+      return catalog.parentAvailable
+    }
+    return this.summaries.some(summary => summary.sessionId === parentSessionId)
   }
 
   // ---- Instance management ----
@@ -333,10 +366,12 @@ export class SessionManager {
 
   private createSession(sessionId: SessionId): Session {
     const address = this.addresses.get(sessionId)
+    // Keep create-path parentAvailable aligned with select() — missing catalog
+    // used to default false and lock the continuable composer on first paint.
     return new Session(sessionId, this.api, this.remote, {
       ...(address === undefined ? {} : {
         address,
-        parentAvailable: this.catalogs.get(address.parentSessionId)?.parentAvailable ?? false,
+        parentAvailable: this.parentAvailableHint(address.parentSessionId),
       }),
       // The sender's local first-send flip mirrors into the list row so the
       // session surfaces (lists filter on blank) before any host frame lands.
@@ -386,7 +421,10 @@ export class SessionManager {
     const activityRows = new Map<SessionId, 'running' | 'inactive'>()
     this.catalogs.set(parentSessionId, {
       entries: previous?.entries ?? [],
-      parentAvailable: previous?.parentAvailable ?? false,
+      // Keep a known bit; first load with a still-listed parent stays optimistic
+      // so select→refresh does not flash 「父会话已离线」 mid-flight.
+      parentAvailable: previous?.parentAvailable
+        ?? this.summaries.some(summary => summary.sessionId === parentSessionId),
       state: 'loading',
       error: null,
     })
@@ -406,6 +444,22 @@ export class SessionManager {
           })
           for (const [childId, address] of this.addresses) {
             if (address.parentSessionId !== parentSessionId) continue
+            const listed = (result.value.entries ?? []).find(
+              entry => entry.kind === 'child' && entry.id === childId,
+            )
+            // List-summary open defaults mode to continuable; once the parent
+            // catalog lands, pin the authoritative mode onto the retained address
+            // so one-shot Stop/Send gates match Face.
+            if (listed?.kind === 'child' && listed.mode !== address.mode) {
+              const next = {
+                parentSessionId,
+                childSessionId: childId,
+                mode: listed.mode,
+              } as const
+              this.addresses.set(childId, next)
+              this.sessions.get(childId)?.configureSubagent(next, parentAvailable)
+              continue
+            }
             this.sessions.get(childId)?.handleSubagentParentAvailable(parentAvailable)
           }
         } else {
@@ -992,6 +1046,19 @@ export class SessionManager {
           // list RPC returns (and when a delayed refresh would otherwise leave
           // the surface empty until the user re-selects the parent).
           this.noteCatalogChild(frame.parentSessionId, frame.sessionId)
+          // Heal transport when the child is already selected without an
+          // address (spawn landed while the row was open from a plain list
+          // click before origin/parent bits arrived).
+          if (this.selected === frame.sessionId && !this.addresses.has(frame.sessionId)) {
+            const healed = this.navigationAddress(frame.sessionId)
+            if (healed !== undefined) {
+              this.addresses.set(frame.sessionId, healed)
+              this.sessions.get(frame.sessionId)?.configureSubagent(
+                healed,
+                this.parentAvailableHint(healed.parentSessionId),
+              )
+            }
+          }
         }
         if (frame.parentSessionId !== undefined
           && (this.selected === frame.parentSessionId || this.openCatalogs.has(frame.parentSessionId))) {
@@ -1025,6 +1092,9 @@ export class SessionManager {
           // An Activation detaching is not durable child deletion:
           // keep its lineage and conversation while returning it to idle.
           this.sessions.get(frame.sessionId)?.handleRunning(false)
+          // Activity flip alone cannot invent the terminal verdict the header
+          // paints as 「已停止」/「已完成」— rematch the parent catalog.
+          this.scheduleParentCatalogRematch(frame.sessionId, 'outcome')
         } else {
           this.sessions.get(frame.sessionId)?.handleRemoved()
         }
@@ -1088,33 +1158,29 @@ export class SessionManager {
         this.recordMutation({ kind: 'status', sessionId: frame.sessionId, running: frame.running })
         this.sessions.get(frame.sessionId)?.handleRunning(frame.running)
         this.updateCatalogActivity(frame.sessionId, frame.running)
-        // Parent turn settled: rematch catalog (covers missed session-added on
-        // Desktop / host-stream races — select alone was the prior workaround).
+        // Own nested catalog: rematch when this session settles (missed
+        // session-added on Desktop / host-stream races).
         if (!frame.running && this.selected === frame.sessionId) {
           this.scheduleCatalogRefresh(frame.sessionId)
         }
-        // New child may appear in summaries before any catalog row exists;
-        // activity-only updates cannot invent membership.
-        const childSummary = this.summaries.find(s => s.sessionId === frame.sessionId)
-        if (childSummary?.origin === 'subagent' && childSummary.parentSessionId !== undefined
-          && (this.selected === childSummary.parentSessionId
-            || this.openCatalogs.has(childSummary.parentSessionId))) {
-          const parentCatalog = this.catalogs.get(childSummary.parentSessionId)
-          const known = parentCatalog?.entries.some(
-            entry => entry.kind === 'child' && entry.id === frame.sessionId,
-          ) ?? false
-          if (!known) this.scheduleCatalogRefresh(childSummary.parentSessionId)
-        }
-        // Missed host/session-added (Desktop host-stream race): a foreign session
-        // starts running while we are looking at a parent that does not yet list
-        // it — pull that parent's catalog mid-turn so the header chip / Overview
-        // do not wait for parent idle.
-        if (frame.running && this.selected !== undefined && frame.sessionId !== this.selected) {
-          const parentCatalog = this.catalogs.get(this.selected)
-          const known = parentCatalog?.entries.some(
-            entry => entry.kind === 'child' && entry.id === frame.sessionId,
-          ) ?? false
-          if (!known) this.scheduleCatalogRefresh(this.selected)
+        // Parent catalog: idle → outcome verdict; running → membership only.
+        this.scheduleParentCatalogRematch(
+          frame.sessionId,
+          frame.running ? 'membership' : 'outcome',
+        )
+        // Missed host/session-added: a foreign id starts running while we are
+        // looking at a session that is not its known parent — still probe the
+        // selected catalog (Desktop host-stream race before origin bits land).
+        if (
+          frame.running
+          && this.selected !== undefined
+          && frame.sessionId !== this.selected
+          && !this.catalogListsChild(this.selected, frame.sessionId)
+        ) {
+          const knownParent = this.subagentParentId(frame.sessionId)
+          if (knownParent !== this.selected) {
+            this.scheduleCatalogRefresh(this.selected)
+          }
         }
         return
       }
@@ -1172,6 +1238,43 @@ export class SessionManager {
     for (const session of this.sessions.values()) void session.resync()
   }
 
+  /** Parent id for a subagent child — list lineage first, then retained address. */
+  private subagentParentId(childSessionId: SessionId): SessionId | undefined {
+    const summary = this.summaries.find((row) => row.sessionId === childSessionId)
+    if (summary?.origin === 'subagent') return summary.parentSessionId
+    return this.addresses.get(childSessionId)?.parentSessionId
+  }
+
+  /** Whether a loaded catalog already lists `childSessionId` as a healthy child. */
+  private catalogListsChild(parentSessionId: SessionId, childSessionId: SessionId): boolean {
+    const rows = this.catalogs.get(parentSessionId)?.entries
+    if (rows === undefined) return false
+    for (const entry of rows) {
+      if (entry.kind === 'child' && entry.id === childSessionId) return true
+    }
+    return false
+  }
+
+  /**
+   * Rematch a child's parent catalog when the surface is watching that parent
+   * (selected, open menu, or the child itself — breadcrumb switcher).
+   * `membership` only pulls when the child row is still missing; `outcome`
+   * always pulls so idle activity is not stuck without 「已停止」/「已完成」.
+   */
+  private scheduleParentCatalogRematch(
+    childSessionId: SessionId,
+    mode: 'membership' | 'outcome',
+  ): void {
+    const parentId = this.subagentParentId(childSessionId)
+    if (parentId === undefined) return
+    const watching = this.selected === parentId
+      || this.openCatalogs.has(parentId)
+      || this.selected === childSessionId
+    if (!watching) return
+    if (mode === 'membership' && this.catalogListsChild(parentId, childSessionId)) return
+    this.scheduleCatalogRefresh(parentId)
+  }
+
   /** Debounce membership refetches while one parent catalog is selected or open. */
   private scheduleCatalogRefresh(parentSessionId: SessionId): void {
     // Trailing edge: keep resetting so a burst of session-added frames still
@@ -1199,7 +1302,10 @@ export class SessionManager {
   private noteCatalogChild(parentSessionId: SessionId, childSessionId: SessionId): void {
     const previous = this.catalogs.get(parentSessionId)
     const entries = previous?.entries ?? []
-    if (entries.some(entry => entry.kind === 'child' && entry.id === childSessionId)) return
+    if (this.catalogListsChild(parentSessionId, childSessionId)) return
+    // Optimistic running: session-added merges wire running:false before the
+    // driver starts, and updateCatalogActivity / list RPC settle the bit.
+    // Mode stays continuable until list corrects one-shot (wire has no mode).
     const nextEntry = {
       kind: 'child' as const,
       id: childSessionId,
@@ -1388,6 +1494,9 @@ export class SessionManager {
       if (
         prev !== undefined && prev.updatedAt === entry.updatedAt && prev.running === entry.running
         && prev.blank === entry.blank && prev.agentPreset === entry.agentPreset
+        && prev.injectProfile === entry.injectProfile
+        && prev.channelSurface === entry.channelSurface
+        && prev.channelTemplate === entry.channelTemplate
         && prev.parentSessionId === entry.parentSessionId && prev.cwd === entry.cwd
         && prev.origin === entry.origin && prev.title === entry.title && prev.depth === entry.depth
         && prev.mainline === entry.mainline && prev.mainlineId === entry.mainlineId

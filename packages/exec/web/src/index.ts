@@ -139,11 +139,17 @@ export {
 export type { BrowserRuntimeGetOptions } from "./browser-runtime-registry.js";
 export {
   createAgentBrowserSession,
+  resolveAgentBrowserExecutable,
   resolveBundledChromeExecutable,
   sanitizeAgentBrowserSessionName,
   type AgentBrowserSessionOptions,
+  type BrowserBinaryPreference,
 } from "./agent-browser-session.js";
-export { resolveAgentBrowserBin } from "./resolve-agent-browser.js";
+export {
+  resolveAgentBrowserBin,
+  pinAgentBrowserEnv,
+  agentBrowserVendorPrefix,
+} from "./resolve-agent-browser.js";
 export {
   BROWSER_ERROR,
   createBrowserTools,

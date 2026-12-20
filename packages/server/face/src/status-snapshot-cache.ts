@@ -8,6 +8,11 @@
 
 import { sessionEventCount } from "@xrkseek/core-session";
 import type { FaceRuntime } from "./context.js";
+import {
+  resolveOfficeSelfMemberId,
+  resolvePaintSeatMemberId,
+} from "./agent-home-boundary.js";
+import { costMeterLedgerRevision } from "./cost-meter-store.js";
 import type { SessionStatusSnapshot } from "./session-status.js";
 import { readSessionOpener } from "./session-opener.js";
 
@@ -16,7 +21,21 @@ type CacheEntry = {
   readonly snapshot: SessionStatusSnapshot;
 };
 
+/** Soft-poll keeps Status hot; bound the process map (LRU by insertion touch). */
+const MAX_STATUS_SNAPSHOTS = 64;
 const cache = new Map<string, CacheEntry>();
+
+/** Cheap stable digest — never embed raw sticker/channelLead JSON in the fingerprint. */
+function payloadDigest(raw: string): string {
+  // FNV-1a 32-bit over UTF-16 code units (Node strings). Length catches
+  // same-hash collisions across tiny payloads without copying the body.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < raw.length; i += 1) {
+    h ^= raw.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `${raw.length.toString(36)}:${(h >>> 0).toString(36)}`;
+}
 
 /**
  * Cheap fingerprint of everything Status can change without appending events
@@ -48,11 +67,12 @@ export function statusSnapshotRevision(
     .map((t) => `${t.id}:${t.status}:${t.revision}`)
     .join(",");
   // Whole delegated subtree — a grandchild drain must bust the parent's cache.
+  // Index walk (not queue.shift) keeps fingerprint O(n) on deep trees.
   let childLive = "";
   const seen = new Set<string>([sessionId]);
   const queue = [sessionId];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const id = queue[qi]!;
     for (const link of runtime.subagents.listDelegated(id)) {
       const child = link.childSessionId;
       if (seen.has(child)) continue;
@@ -87,8 +107,10 @@ export function statusSnapshotRevision(
   const homeFp = [...sourceIds]
     .map((id) => {
       const row = runtime.presence.get(id);
+      // eventCount: parentDelivery / parents[].delivery fold from the durable log.
       return [
         id,
+        Number(sessionEventCount(runtime.store, id)),
         runtime.drain.isActive(id) ? "1" : "0",
         runtime.isTurnUiIdle(id) ? "1" : "0",
         row?.emotionId ?? "",
@@ -99,13 +121,19 @@ export function statusSnapshotRevision(
     .join(";");
   const badge = runtime.sessionAgentPresets.get(sessionId) ?? "";
   // Live roster looks (Team dress edits must bust Status / Overview cache).
+  // Include paint-walk seats (cron / UI fork without sessionIdentities).
   const lookMemberId =
-    (parentLink && parentLink.mode !== "fork" ? parentLink.memberId : undefined)
-    ?? runtime.sessionIdentities.get(sessionId)?.memberId
-    ?? "";
+    (parentLink && parentLink.mode !== "fork"
+      ? (typeof parentLink.memberId === "string"
+        ? parentLink.memberId.trim()
+        : "")
+      : "")
+    || resolveOfficeSelfMemberId(runtime, sessionId)
+    || resolvePaintSeatMemberId(runtime, sessionId)
+    || "";
   const parentLookMemberId =
     parentLink && parentLink.mode !== "fork"
-      ? (runtime.subagents.getByChild(parentLink.parentSessionId)?.memberId ?? "")
+      ? (resolvePaintSeatMemberId(runtime, parentLink.parentSessionId) ?? "")
       : "";
   const rosterLookFp = [lookMemberId, parentLookMemberId]
     .filter(Boolean)
@@ -120,6 +148,9 @@ export function statusSnapshotRevision(
         id,
         a.shape,
         a.color,
+        a.bodyColor ?? "",
+        a.eyeColor ?? "",
+        typeof a.size === "number" ? String(a.size) : "",
         a.kit ?? "",
         a.kitHat ?? "",
         a.kitGlasses ?? "",
@@ -132,20 +163,32 @@ export function statusSnapshotRevision(
     .join(";");
   // Shared Boss presence (ui-presence) paints Overview left seat — mood + look.
   // Outfit edits in 干员团队 must bust Status cache the same way Team dress does.
+  // channelLeads / titleOutsource paint 外包负责人 ball + captions — must hot-switch too.
   const presenceUser = runtime.settingsNamespaces.view("ui-presence")
     .value as Record<string, unknown>;
+  const localeUser = runtime.settingsNamespaces.view("locale")
+    .value as Record<string, unknown>;
+  const localeFp =
+    typeof localeUser.preference === "string" ? localeUser.preference : "";
   const bossPresenceFp = [
     typeof presenceUser.moodId === "string" ? presenceUser.moodId : "",
     typeof presenceUser.statusLine === "string" ? presenceUser.statusLine : "",
     typeof presenceUser.moodAt === "number" ? String(presenceUser.moodAt) : "0",
     typeof presenceUser.bossNickname === "string" ? presenceUser.bossNickname : "",
-    // Three-tier seat titles — Overview / session.status must hot-switch.
+    // Four-tier seat titles — Overview / session.status must hot-switch.
     typeof presenceUser.titleScheme === "string" ? presenceUser.titleScheme : "",
     typeof presenceUser.titleBoss === "string" ? presenceUser.titleBoss : "",
     typeof presenceUser.titleManager === "string" ? presenceUser.titleManager : "",
     typeof presenceUser.titleAgent === "string" ? presenceUser.titleAgent : "",
+    typeof presenceUser.titleOutsource === "string" ? presenceUser.titleOutsource : "",
+    typeof presenceUser.channelLeads === "string"
+      ? payloadDigest(presenceUser.channelLeads)
+      : "",
     typeof presenceUser.shape === "string" ? presenceUser.shape : "",
     typeof presenceUser.color === "string" ? presenceUser.color : "",
+    typeof presenceUser.bodyColor === "string" ? presenceUser.bodyColor : "",
+    typeof presenceUser.eyeColor === "string" ? presenceUser.eyeColor : "",
+    typeof presenceUser.size === "number" ? String(presenceUser.size) : "",
     typeof presenceUser.kit === "string" ? presenceUser.kit : "",
     typeof presenceUser.kitHat === "string" ? presenceUser.kitHat : "",
     typeof presenceUser.kitGlasses === "string" ? presenceUser.kitGlasses : "",
@@ -153,13 +196,17 @@ export function statusSnapshotRevision(
     typeof presenceUser.overlayHat === "string" ? presenceUser.overlayHat : "",
     typeof presenceUser.overlayGlasses === "string" ? presenceUser.overlayGlasses : "",
     typeof presenceUser.overlayHeld === "string" ? presenceUser.overlayHeld : "",
-    typeof presenceUser.stickers === "string" ? presenceUser.stickers : "",
+    typeof presenceUser.stickers === "string"
+      ? payloadDigest(presenceUser.stickers)
+      : "",
   ].join(":");
   // Overview 委派方: opener seat + whether the human boss has spoken.
   const openerFp = opener
     ? `${opener.memberId}:${opener.sourceSessionId}`
     : "";
   const humanSpokeFp = runtime.sessionHumanSpoke.has(sessionId) ? "1" : "0";
+  // Billing strip on Status — mtime only (ledger mem-cache keeps soft-poll cheap).
+  const billingFp = costMeterLedgerRevision();
   // eventCount covers projection cells that fold from the durable log.
   return [
     eventCount,
@@ -174,9 +221,11 @@ export function statusSnapshotRevision(
     homeFp,
     badge,
     rosterLookFp,
+    localeFp,
     bossPresenceFp,
     openerFp,
     humanSpokeFp,
+    billingFp,
   ].join("|");
 }
 
@@ -187,6 +236,9 @@ export function readStatusSnapshotCache(
 ): SessionStatusSnapshot | undefined {
   const hit = cache.get(sessionId);
   if (hit === undefined || hit.revision !== revision) return undefined;
+  // LRU touch — Map preserves insertion order.
+  cache.delete(sessionId);
+  cache.set(sessionId, hit);
   return hit.snapshot;
 }
 
@@ -196,7 +248,13 @@ export function writeStatusSnapshotCache(
   revision: string,
   snapshot: SessionStatusSnapshot,
 ): void {
+  cache.delete(sessionId);
   cache.set(sessionId, { revision, snapshot });
+  while (cache.size > MAX_STATUS_SNAPSHOTS) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined || oldest === sessionId) break;
+    cache.delete(oldest);
+  }
 }
 
 /** Drop one session (store eviction / delete). */

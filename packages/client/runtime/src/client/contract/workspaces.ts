@@ -35,6 +35,40 @@ export interface IWorkspaces {
    */
   create(input: { path: string }): Promise<WorkspaceView>
   /**
+   * Mint an outsource sandbox (`kind=channel`).
+   * @param input - Host createChannel payload. Omit `path` to mint under
+   *   `{XRK_HOME}/channel-sandboxes/` (same shape as 干员 agent-homes).
+   * @returns the created or resolved channel Workspace.
+   */
+  createChannel(input: {
+    path?: string
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    template?: 'chat' | 'research' | 'lightTools' | 'custom'
+    bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    members?: ReadonlyArray<string>
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+    /** Desk-level extra writable dirs (whitelist under workspace-write). */
+    extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<WorkspaceView>
+  /**
+   * Revise an outsource desk DeployManifest (title · tools · inject · hang).
+   * @param input - workspaceId required; other fields optional patches.
+   * @returns the updated Workspace (channel meta refreshed).
+   */
+  patchChannel(input: {
+    workspaceId: WorkspaceId
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> } | null
+    /** Desk-level extra writable dirs; `[]` clears the whitelist. */
+    extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<WorkspaceView>
+  /**
    * Open the Host's native directory picker.
    * @returns the selected path, or null when the user cancelled.
    */

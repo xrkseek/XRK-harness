@@ -147,4 +147,50 @@ describe("session working directory", () => {
     rmSync(productDir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   });
+
+  it("rematerializes a vanished channel desk instead of falling to Host root", async () => {
+    const { existsSync } = await import("node:fs");
+    const root = mkdtempSync(path.join(tmpdir(), "xrk-cwd-host-"));
+    const { runtime, sessionId, productDir } = runtimeAt(root);
+    const desk = path.join(productDir, "acp-workspace");
+    mkdirSync(desk, { recursive: true });
+    const ensuredRow = runtime.workspaces.ensureReserved(
+      "ws_acp",
+      desk,
+      "ACP 协作",
+      { kind: "channel" },
+    );
+    expect(ensuredRow.created).toBe(true);
+    runtime.workspaces.attachSession(sessionId, "ws_acp");
+    runtime.sessionCwds.set(sessionId, desk);
+    rmSync(desk, { recursive: true, force: true });
+    expect(existsSync(desk)).toBe(false);
+
+    const out = await ensureSessionWorkingDirectory(runtime, sessionId);
+    expect(out.ok).toBe(true);
+    if (out.ok) {
+      expect(out.cwd).toBe(path.resolve(desk));
+      expect(out.cwd).not.toBe(path.resolve(root));
+    }
+    expect(existsSync(desk)).toBe(true);
+
+    rmSync(productDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("ensureChannelSeeds does not boot-mint ACP desk (protocol reserve)", async () => {
+    const { existsSync } = await import("node:fs");
+    const { ensureChannelSeeds } = await import(
+      "../src/channel-workspace-ensure.js"
+    );
+    const root = mkdtempSync(path.join(tmpdir(), "xrk-cwd-seed-"));
+    const { runtime, productDir } = runtimeAt(root);
+    const desk = path.join(productDir, "acp-workspace");
+    expect(existsSync(desk)).toBe(false);
+    await ensureChannelSeeds(runtime);
+    expect(existsSync(desk)).toBe(false);
+    expect(runtime.workspaces.get("ws_acp")).toBeUndefined();
+    rmSync(productDir, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true });
+  });
 });

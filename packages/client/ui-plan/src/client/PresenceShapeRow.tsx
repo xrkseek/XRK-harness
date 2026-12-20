@@ -20,14 +20,13 @@ import {
   PRESENCE_TITLE_SCHEMES,
   resolveSeatTitles,
   seatTitlesForScheme,
+  type PresenceSeatKey,
   type PresenceTitleSchemeId,
 } from '../presence-settings.ts'
 import type { createPresencePrefsRowStore } from './presence-settings-store.ts'
 import { getPresenceUiLocale } from './PresenceBall.tsx'
 import { type PlanKey } from './locales.ts'
 import css from './PresenceShapeRow.module.css'
-
-type SeatKey = 'boss' | 'manager' | 'agent'
 
 /** Injected write face — only what this card renders. The companion look
  *  (shape / preset color / custom colors / size / kit / stickers) is owned by
@@ -37,7 +36,7 @@ export interface PresenceShapeRowInjected {
   addStatusPreset: (tip: string) => boolean
   removeStatusPreset: (tip: string) => void
   setTitleScheme: (scheme: PresenceTitleSchemeId) => void
-  setSeatTitle: (seat: SeatKey, raw: string) => void
+  setSeatTitle: (seat: PresenceSeatKey, raw: string) => void
 }
 
 export type PresenceShapeRowComponentProps =
@@ -62,18 +61,21 @@ export function PresenceShapeRow({
   const titleBoss = useStore((s) => s.titleBoss)
   const titleManager = useStore((s) => s.titleManager)
   const titleAgent = useStore((s) => s.titleAgent)
+  const titleOutsource = useStore((s) => s.titleOutsource)
   const uiLocale = getPresenceUiLocale()
   const liveTitles = resolveSeatTitles({
     titleScheme,
     titleBoss,
     titleManager,
     titleAgent,
+    titleOutsource,
     locale: uiLocale,
   })
-  const customBySeat: Record<SeatKey, string> = {
+  const customBySeat: Record<PresenceSeatKey, string> = {
     boss: titleBoss,
     manager: titleManager,
     agent: titleAgent,
+    outsource: titleOutsource,
   }
   const [presetDraft, setPresetDraft] = useState('')
   // Match PluginCard: start collapsed; header disclose owns expand.
@@ -122,7 +124,7 @@ export function PresenceShapeRow({
           <p className={css.hint}>
             {t(
               enabled ? 'presenceDress.teamHint' : 'presenceDress.teamHint.off',
-              { boss: liveTitles.boss },
+              { boss: liveTitles.boss, agent: liveTitles.agent },
             )}
           </p>
           <div className={css.subtitle}>{t('titleScheme.title')}</div>
@@ -133,6 +135,7 @@ export function PresenceShapeRow({
                 && !titleBoss
                 && !titleManager
                 && !titleAgent
+                && !titleOutsource
               return (
                 <button
                   key={id}
@@ -144,7 +147,7 @@ export function PresenceShapeRow({
                 >
                   <span className={css.schemeName}>{t(`titleScheme.${id}` as PlanKey)}</span>
                   <span className={css.schemeTrio}>
-                    {titles.boss} · {titles.manager} · {titles.agent}
+                    {titles.boss} · {titles.manager} · {titles.agent} · {titles.outsource}
                   </span>
                 </button>
               )
@@ -156,6 +159,7 @@ export function PresenceShapeRow({
               ['boss', t('titleScheme.boss'), liveTitles.boss],
               ['manager', t('titleScheme.manager'), liveTitles.manager],
               ['agent', t('titleScheme.agent'), liveTitles.agent],
+              ['outsource', t('titleScheme.outsource'), liveTitles.outsource],
             ] as const).map(([seat, label, fallback]) => (
               <label key={seat} className={css.titleField}>
                 <span className={css.titleFieldLabel}>{label}</span>

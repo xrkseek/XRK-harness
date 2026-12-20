@@ -255,8 +255,27 @@ export function parseAgentMemberPackFiles(
   };
 }
 
-function walkDirFiles(root: string, prefix = ""): Map<string, Buffer> {
+const MAX_PACK_FILES = 512;
+const MAX_PACK_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_PACK_TOTAL_BYTES = 16 * 1024 * 1024;
+
+type PackWalkBudget = { files: number; totalBytes: number };
+
+function assertPackBudget(budget: PackWalkBudget, nextBytes: number, label: string): void {
+  if (budget.files + 1 > MAX_PACK_FILES) {
+    throw new Error(`pack file count exceeds ${MAX_PACK_FILES}: ${label}`);
+  }
+  if (nextBytes > MAX_PACK_FILE_BYTES) {
+    throw new Error(`pack file too large (>${MAX_PACK_FILE_BYTES} bytes): ${label}`);
+  }
+  if (budget.totalBytes + nextBytes > MAX_PACK_TOTAL_BYTES) {
+    throw new Error(`pack total size exceeds ${MAX_PACK_TOTAL_BYTES} bytes: ${label}`);
+  }
+}
+
+function walkDirFiles(root: string, prefix = "", budget?: PackWalkBudget): Map<string, Buffer> {
   const out = new Map<string, Buffer>();
+  const b = budget ?? { files: 0, totalBytes: 0 };
   let entries: string[];
   try {
     entries = readdirSync(root);
@@ -274,9 +293,13 @@ function walkDirFiles(root: string, prefix = ""): Map<string, Buffer> {
     }
     const rel = prefix ? `${prefix}/${name}` : name;
     if (st.isDirectory()) {
-      for (const [k, v] of walkDirFiles(abs, rel)) out.set(k, v);
+      for (const [k, v] of walkDirFiles(abs, rel, b)) out.set(k, v);
     } else if (st.isFile()) {
-      out.set(zipEntryName(rel), readFileSync(abs));
+      const data = readFileSync(abs);
+      assertPackBudget(b, data.byteLength, rel);
+      b.files += 1;
+      b.totalBytes += data.byteLength;
+      out.set(zipEntryName(rel), data);
     }
   }
   return out;
@@ -328,7 +351,11 @@ export function loadAgentMemberPack(sourcePath: string): ParseAgentMemberPackRes
     return { ok: false, error: `cannot stat pack path: ${abs}` };
   }
   if (st.isDirectory()) {
-    return parseAgentMemberPackFiles(walkDirFiles(abs));
+    try {
+      return parseAgentMemberPackFiles(walkDirFiles(abs));
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   }
   if (!st.isFile()) {
     return { ok: false, error: "pack path must be a .zip or directory" };
@@ -503,6 +530,7 @@ export function collectPackSkillFiles(
   | { readonly ok: true; readonly files: ReadonlyMap<string, Buffer> }
   | { readonly ok: false; readonly error: string } {
   const files = new Map<string, Buffer>();
+  const budget: PackWalkBudget = { files: 0, totalBytes: 0 };
   for (const raw of skillPaths) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
@@ -532,8 +560,12 @@ export function collectPackSkillFiles(
     if (!id || id === "." || id === "..") {
       return { ok: false, error: `invalid skill id from path: ${trimmed}` };
     }
-    for (const [rel, data] of walkDirFiles(abs)) {
-      files.set(zipEntryName(`skills/${id}/${rel}`), data);
+    try {
+      for (const [rel, data] of walkDirFiles(abs, "", budget)) {
+        files.set(zipEntryName(`skills/${id}/${rel}`), data);
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
   return { ok: true, files };
@@ -549,6 +581,7 @@ export function collectPackWorkspaceFiles(
   | { readonly ok: true; readonly files: ReadonlyMap<string, Buffer> }
   | { readonly ok: false; readonly error: string } {
   const files = new Map<string, Buffer>();
+  const budget: PackWalkBudget = { files: 0, totalBytes: 0 };
   for (const raw of filePaths) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
@@ -567,7 +600,15 @@ export function collectPackWorkspaceFiles(
       if (!base || base === "." || base === "..") {
         return { ok: false, error: `invalid workspace file: ${trimmed}` };
       }
-      files.set(zipEntryName(`workspace/${base}`), readFileSync(abs));
+      try {
+        const data = readFileSync(abs);
+        assertPackBudget(budget, data.byteLength, base);
+        budget.files += 1;
+        budget.totalBytes += data.byteLength;
+        files.set(zipEntryName(`workspace/${base}`), data);
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
       continue;
     }
     if (!st.isDirectory()) {
@@ -577,8 +618,12 @@ export function collectPackWorkspaceFiles(
     if (!id || id === "." || id === "..") {
       return { ok: false, error: `invalid workspace dir from path: ${trimmed}` };
     }
-    for (const [rel, data] of walkDirFiles(abs)) {
-      files.set(zipEntryName(`workspace/${id}/${rel}`), data);
+    try {
+      for (const [rel, data] of walkDirFiles(abs, "", budget)) {
+        files.set(zipEntryName(`workspace/${id}/${rel}`), data);
+      }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
   return { ok: true, files };
@@ -835,18 +880,30 @@ export function mergeIntoMemberPack(input: {
   return { ok: true, inventory };
 }
 
+/**
+ * Export mode:
+ * - `as-is` — full pack (may include workspace materials / env paths)
+ * - `graduate` — clean 出师: card fields + playbook + optional skills only
+ */
+export type AgentMemberExportMode = "as-is" | "graduate";
+
 /** Build a store-method zip for export (includes marker; no appearance). */
 export function buildAgentMemberPackZip(card: AgentMemberCard, options?: {
   readonly skillsFiles?: ReadonlyMap<string, Buffer>;
   readonly workspaceFiles?: ReadonlyMap<string, Buffer>;
   readonly envPrep?: string;
+  /** Default `as-is`. `graduate` omits workspace/ and env/. */
+  readonly mode?: AgentMemberExportMode;
 }): Buffer {
+  const mode = options?.mode ?? "as-is";
+  const graduate = mode === "graduate";
   const enc = new TextEncoder();
   const manifest = {
     kind: AGENT_MEMBER_PACK_KIND,
     version: AGENT_MEMBER_PACK_VERSION,
     name: card.name,
     role: card.role,
+    exportMode: mode,
     ...(card.brief ? { brief: card.brief } : {}),
     ...(card.inject ? { inject: card.inject } : {}),
     ...(card.tools ? { tools: card.tools } : {}),
@@ -859,7 +916,7 @@ export function buildAgentMemberPackZip(card: AgentMemberCard, options?: {
       data: enc.encode(card.playbook.endsWith("\n") ? card.playbook : `${card.playbook}\n`),
     },
   ];
-  if (options?.envPrep?.trim()) {
+  if (!graduate && options?.envPrep?.trim()) {
     entries.push({
       name: "env/SETUP.md",
       data: enc.encode(
@@ -873,7 +930,7 @@ export function buildAgentMemberPackZip(card: AgentMemberCard, options?: {
       entries.push({ name, data });
     }
   }
-  if (options?.workspaceFiles) {
+  if (!graduate && options?.workspaceFiles) {
     for (const [rel, data] of options.workspaceFiles) {
       const name = zipEntryName(
         rel.startsWith("workspace/") ? rel : `workspace/${rel}`,
@@ -884,10 +941,29 @@ export function buildAgentMemberPackZip(card: AgentMemberCard, options?: {
   return buildStoredZip(entries);
 }
 
+/**
+ * Clean 出师 zip: playbook + optional skill dirs from disk; never workspace/env.
+ * Call after syncing playbook from agent-home / roster.
+ */
+export function buildGraduateMemberPackZip(
+  card: AgentMemberCard,
+  skillsFiles?: ReadonlyMap<string, Buffer>,
+): Buffer {
+  return buildAgentMemberPackZip(card, {
+    mode: "graduate",
+    ...(skillsFiles ? { skillsFiles } : {}),
+  });
+}
+
 /** Zip an on-disk advanced pack directory (must already contain the marker). */
 export function zipMemberPackDir(packDir: string): Buffer | undefined {
   if (!existsSync(packDir) || !statSync(packDir).isDirectory()) return undefined;
-  const files = walkDirFiles(packDir);
+  let files: Map<string, Buffer>;
+  try {
+    files = walkDirFiles(packDir);
+  } catch {
+    return undefined;
+  }
   if (!hasPackMarker(files)) {
     files.set(AGENT_MEMBER_PACK_MARKER, Buffer.from(markerPayload()));
   }

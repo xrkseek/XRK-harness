@@ -153,6 +153,23 @@ export function apply(ctx: ClientContext): void {
       await ctx.workspaces.insertSessionBefore(workspaceId, sessionId, beforeSessionId)
     },
     createWorkspace: input => ctx.workspaces.create(input),
+    createChannel: input => ctx.workspaces.createChannel(input),
+    patchChannel: input => ctx.workspaces.patchChannel(input),
+    listSessionTools: async (sessionId) => {
+      const response = await connection.api.sessions.tools({ sessionId })
+      if (!response.result.ok) {
+        throw new Error(response.result.error.message)
+      }
+      return {
+        tools: response.result.value.tools.map((row) => ({
+          name: row.name,
+          description: row.description,
+          surface: row.surface,
+          group: row.group,
+          assignLocale: row.assignLocale,
+        })),
+      }
+    },
     listThreads: async (sessionId) => {
       const result = await ctx.remote.threads.list({ sessionId })
       if (!result.ok) throw new Error(result.error.message)

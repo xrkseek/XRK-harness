@@ -279,6 +279,47 @@ export class WorkspaceRuntime implements IWorkspaces {
   }
 
   /**
+   * Mint an outsource sandbox. Omit path → Host default under channel-sandboxes.
+   * @param input - Host createChannel payload.
+   * @returns the created or resolved channel Workspace.
+   */
+  async createChannel(input: {
+    path?: string
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    template?: 'chat' | 'research' | 'lightTools' | 'custom'
+    bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    members?: ReadonlyArray<string>
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+    extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<WorkspaceView> {
+    const result = await this.manager.createChannel(input)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  /**
+   * Revise an outsource desk DeployManifest.
+   * @param input - workspaceId + optional patches.
+   * @returns the updated Workspace view.
+   */
+  async patchChannel(input: {
+    workspaceId: WorkspaceId
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> } | null
+    extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<WorkspaceView> {
+    const result = await this.manager.patchChannel(input)
+    if (!result.ok) throw new WorkspaceCreateError(result.error)
+    return result.value.workspace
+  }
+
+  /**
    * Open the Host's native directory picker (the `native` capability).
    * @returns the selected path, or null when the user cancelled.
    */

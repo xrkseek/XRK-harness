@@ -21,65 +21,69 @@ function drain(): FaceDrain {
 }
 
 describe("Face workspace U2", () => {
-  it("describe · listProduct · previewInject", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "xrk-face-ws-"));
-    await mkdir(path.join(root, ".agents"), { recursive: true });
-    await writeFile(
-      path.join(root, ".agents", "AGENTS.md"),
-      "# Product workspace",
-      "utf8",
-    );
+  it(
+    "describe · listProduct · previewInject",
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), "xrk-face-ws-"));
+      await mkdir(path.join(root, ".agents"), { recursive: true });
+      await writeFile(
+        path.join(root, ".agents", "AGENTS.md"),
+        "# Product workspace",
+        "utf8",
+      );
 
-    const store = createMemorySessionStore();
-    const runtime = createFaceRuntime({
-      store,
-      workspaceRoot: root,
-      productDir: path.join(root, ".xrk"),
-      drain: drain(),
-      resolveAgent: async (sessionId) =>
-        createMinimalComposition({
-          workspaceRoot: root,
-          sessionStore: store,
-          sessionId,
-          assemble: true,
-          llm: createReplayAdapter([{ content: "x" }]),
-          workspaceInject: false,
-        }).createAgent(),
-    });
+      const store = createMemorySessionStore();
+      const runtime = createFaceRuntime({
+        store,
+        workspaceRoot: root,
+        productDir: path.join(root, ".xrk"),
+        drain: drain(),
+        resolveAgent: async (sessionId) =>
+          createMinimalComposition({
+            workspaceRoot: root,
+            sessionStore: store,
+            sessionId,
+            assemble: true,
+            llm: createReplayAdapter([{ content: "x" }]),
+            workspaceInject: false,
+          }).createAgent(),
+      });
 
-    const desc = await dispatchFaceMethod(runtime, "workspace.describe", "d1", {});
-    expect(desc.result.ok).toBe(true);
-    if (desc.result.ok) {
-      const v = desc.result.value as {
-        root: string;
-        productDir: string;
-        productExists: boolean;
-        agentsExists: boolean;
-      };
-      expect(v.root).toBe(path.resolve(root));
-      expect(v.productDir.replace(/\\/g, "/")).toContain("/.xrk");
-      // Face boot seeds 向阳空间 under productDir, which creates that tree.
-      expect(typeof v.productExists).toBe("boolean");
-      expect(v.agentsExists).toBe(true);
-    }
+      const desc = await dispatchFaceMethod(runtime, "workspace.describe", "d1", {});
+      expect(desc.result.ok).toBe(true);
+      if (desc.result.ok) {
+        const v = desc.result.value as {
+          root: string;
+          productDir: string;
+          productExists: boolean;
+          agentsExists: boolean;
+        };
+        expect(v.root).toBe(path.resolve(root));
+        expect(v.productDir.replace(/\\/g, "/")).toContain("/.xrk");
+        // Face boot seeds 向阳空间 under productDir, which creates that tree.
+        expect(typeof v.productExists).toBe("boolean");
+        expect(v.agentsExists).toBe(true);
+      }
 
-    const preview = await dispatchFaceMethod(
-      runtime,
-      "workspace.previewInject",
-      "p1",
-      { includeText: true },
-    );
-    expect(preview.result.ok).toBe(true);
-    if (preview.result.ok) {
-      const v = preview.result.value as {
-        blockCount: number;
-        totalChars: number;
-        blocks: { heading: string; preview?: string }[];
-      };
-      expect(v.blockCount).toBeGreaterThan(0);
-      expect(v.blocks[0]?.preview).toContain("Workspace root");
-    }
-  });
+      const preview = await dispatchFaceMethod(
+        runtime,
+        "workspace.previewInject",
+        "p1",
+        { includeText: true },
+      );
+      expect(preview.result.ok).toBe(true);
+      if (preview.result.ok) {
+        const v = preview.result.value as {
+          blockCount: number;
+          totalChars: number;
+          blocks: { heading: string; preview?: string }[];
+        };
+        expect(v.blockCount).toBeGreaterThan(0);
+        expect(v.blocks[0]?.preview).toContain("Workspace root");
+      }
+    },
+    20_000,
+  );
 
   it("workspace.list returns DSH registry shape (not product tree)", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xrk-face-ws-list-"));

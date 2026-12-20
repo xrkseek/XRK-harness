@@ -60,6 +60,8 @@ DSH 的两个坑：① `remote.origin.fetch` 可能被改成**只抓单个 tag**
 
 **本回合终态**：`reference/2026-10-22-status.md`。
 
+**本轮学习（2026-12-16）**：`reference/2026-12-16-delta.md`（DSH `5cbf6b8d61` · Codex `809ed3d5e4` · Hermes `2062388b64`；图 offload 见 `image-*`；通道洞见 `channel-defects`；**整产品面 + 成熟 agent**见 `product-surface`）。参考仓路径仍是桌面 `参考仓库/` — **动手前先 fetch + ff-only**。
+
 **会话底层优化真源（2026-10-27）**：[`docs/session-optimize.md`](../../../docs/session-optimize.md)
 （开放 R6–R12 + 已落地摘要 + 实测摘录）。旧 `docs/dsh-session-ref/*` 对照长文已删。
 `reference/2026-10-25-session-defects.md` 仅作当日修法归档。

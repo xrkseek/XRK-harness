@@ -132,7 +132,7 @@ export const FACE_PERMISSION_SCHEMA: FaceSchemaEnvelope = {
       type: "string",
       meta: {
         description:
-          "Absolute extra writable root. Schema base defaults to product home (`{XRK_HOME}`); relative paths stay under the workspace.",
+          "Absolute dedicated extra writable root (not a drive / FS root). Schema base defaults to product home (`{XRK_HOME}`). Relative / root entries are dropped on mutate and ignored by Host.",
       },
     },
     7: { type: "array", inner: 6 },

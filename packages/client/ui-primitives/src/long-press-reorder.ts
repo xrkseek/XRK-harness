@@ -276,6 +276,11 @@ export function useLongPressReorder(
     armedRef.current = false
     setArmed(false)
     callbacksRef.current.onEnd()
+    // Expire click suppression if no synthetic click arrives (same class of
+    // hole as PresenceDock: missing click left the next tap permanently eaten).
+    window.setTimeout(() => {
+      suppressClickRef.current = false
+    }, 0)
   }, [clearTimer, finishCapture, removeTouchBlock])
 
   const isActivePointer = (pointerId: number): boolean =>

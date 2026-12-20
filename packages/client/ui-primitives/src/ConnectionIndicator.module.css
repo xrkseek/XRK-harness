@@ -43,22 +43,12 @@
   );
 }
 
-.progress:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-
 .warning:active {
   background: color-mix(
     in srgb,
     var(--dsw-alias-state-warn-tertiary),
     var(--dsw-alias-state-warn-primary) 10%
   );
-}
-
-.warning:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-warn-label);
-  outline-offset: 2px;
 }
 
 .success {

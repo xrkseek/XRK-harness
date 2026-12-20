@@ -37,8 +37,17 @@ export type {
 export type { ConversationRuntime } from './sessions/conversation-assembler.ts'
 export type { RootOwnerProps } from './slots.ts'
 export { SessionCreateError, SessionRuntime, scopeOf, workspaceTitleOf, subagentDisplayTitle } from './sessions/service.ts'
-export { indexSubagentDescendants } from './sessions/subagent-lineage.ts'
-export type { SubagentDescendantSummary } from './sessions/subagent-lineage.ts'
+export {
+  countOrphanDirectSubagents,
+  hasRunningDirectSubagent,
+  indexSubagentDescendants,
+  projectSubagentHeaderCounts,
+  runningDirectSubagentCount,
+} from './sessions/subagent-lineage.ts'
+export type {
+  SubagentDescendantSummary,
+  SubagentHeaderCounts,
+} from './sessions/subagent-lineage.ts'
 export { isSessionLineageHop } from './sessions/lineage-hop.ts'
 // The provide channel is shared with the client test runtime (one
 // materialization/projection implementation; no test-side mirror to drift).

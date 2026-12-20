@@ -175,6 +175,16 @@ export function crownInsetCssForShape(shape: string | null | undefined): string 
   return `${pct.toFixed(3)}%`
 }
 
+/**
+ * CSS length for `--dsh-presence-sole-inset` (percent of stage height).
+ * Header-rail bubble sits *below* the ball — `top` subtracts this so the tip
+ * tracks every shape's sole instead of floating under empty viewBox pad.
+ */
+export function soleInsetCssForShape(shape: string | null | undefined): string {
+  const pct = soleEmptyFracForShape(shape) * 100
+  return `${pct.toFixed(3)}%`
+}
+
 function readPresenceShape(stage: HTMLElement): string | null {
   const host = stage.closest('[data-presence-shape]') ?? stage
   const raw = host.getAttribute('data-presence-shape')
@@ -199,13 +209,14 @@ export type FloorAlignResult = {
 
 /**
  * Dock top/left in `anchor` local coords so the ball sole sits on `card`'s
- * top border at {@link FLOOR_X} of the card width.
+ * top border at `xRatio` of the card width (default {@link FLOOR_X}).
  */
 export function computeComposerFloorPlace(
   dock: HTMLElement,
   stage: HTMLElement,
   card: HTMLElement,
   anchor: HTMLElement,
+  xRatio: number = FLOOR_X,
 ): FloorAlignResult {
   const cardRect = card.getBoundingClientRect()
   const anchorRect = anchor.getBoundingClientRect()
@@ -214,10 +225,13 @@ export function computeComposerFloorPlace(
   const soleInset = measurePresenceSoleInset(stage)
   const stageH = stageRect.height > 0 ? stageRect.height : dockRect.height
   const dockW = dockRect.width > 0 ? dockRect.width : stageRect.width
+  const ratio = Number.isFinite(xRatio)
+    ? Math.min(0.92, Math.max(0.08, xRatio))
+    : FLOOR_X
   // stage.bottom - soleInset + FLOOR_DROP_EXTRA_PX = card.top
   // → stage.top = card.top - stageH + soleInset + FLOOR_DROP_EXTRA_PX
   const top = cardRect.top - anchorRect.top - stageH + soleInset + FLOOR_DROP_EXTRA_PX
-  const left = cardRect.left - anchorRect.left + cardRect.width * FLOOR_X - dockW / 2
+  const left = cardRect.left - anchorRect.left + cardRect.width * ratio - dockW / 2
   return { left, top, soleInset }
 }
 
@@ -243,6 +257,11 @@ export function clearComposerFloorPlace(dock: HTMLElement): void {
   dock.style.transform = ''
   delete dock.dataset.floorPlaced
   dock.style.removeProperty('--dsh-presence-sole-inset')
+  // Pair with clearRailFixedPlace when leaving fixed header / mid-drag place.
+  if (dock.dataset.railFixed !== undefined) {
+    delete dock.dataset.railFixed
+    dock.style.position = ''
+  }
 }
 
 const CARD_SEL = '[data-composer-card]'
@@ -269,12 +288,16 @@ export function queryFloorStage(dock: HTMLElement): HTMLElement | null {
 export function syncComposerFloorPlace(
   dock: HTMLElement,
   anchor: HTMLElement,
+  xRatio: number = FLOOR_X,
 ): boolean {
   const stage = queryFloorStage(dock)
   const card = resolveComposerCard(anchor)
   if (stage === null || card === null) return false
   const stageH = stage.getBoundingClientRect().height
   if (!(stageH > 0)) return false
-  applyComposerFloorPlace(dock, computeComposerFloorPlace(dock, stage, card, anchor))
+  applyComposerFloorPlace(
+    dock,
+    computeComposerFloorPlace(dock, stage, card, anchor, xRatio),
+  )
   return true
 }

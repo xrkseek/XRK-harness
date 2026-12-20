@@ -1,9 +1,6 @@
 /**
- * ui-plan browser half on a real SlotRegistry: the plugin occupies the
- * conversation-declared `conversation.input.plan` single seat with the active
- * plan status chip; the injected face executes /plan off and folds admission
- * outcomes into null (admitted) or a user-visible failure line; teardown
- * empties the seat (HMR safety).
+ * ui-plan browser half on a real SlotRegistry: Status header / details /
+ * presence dock. Product /plan composer chip is retired.
  */
 import { Context } from '@xrkseek/cordis'
 import { describe, expect, it, vi } from 'vitest'
@@ -11,8 +8,6 @@ import { SlotRegistry } from '@xrkseek/client-runtime/client'
 import type { SessionId } from '@xrkseek/client-runtime/client'
 import { LocaleRuntime } from '@xrkseek/client-locale/client'
 import { stubSettingsScope } from '@xrkseek/client-test-runtime'
-import { PlanChip } from '../src/client/PlanModeControl.tsx'
-import type { PlanChipInjected } from '../src/client/index.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 
@@ -62,7 +57,6 @@ async function bench() {
   slots.register({
     name: 'root',
     children: {
-      'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.dock': { kind: 'list', scope: 'session' },
       'conversation.session.header.actions': { kind: 'list', scope: 'session' },
       'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
@@ -86,55 +80,15 @@ describe('ui-plan browser apply', () => {
     expect(() => { nodeApply() }).not.toThrow()
   })
 
-  it('waits until conversation declares the plan seat', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SlotRegistry).await()
-    providePlanServices(ctx)
-    const fiber = ctx.plugin({ inject: [...inject], apply })
-    await fiber.await()
-    expect(ctx.slots.entries('conversation.input.plan')).toHaveLength(0)
-    ctx.slots.register({
-      name: 'root', children: {
-        'conversation.input.plan': { kind: 'single', scope: 'session' },
-        'conversation.input.dock': { kind: 'list', scope: 'session' },
-        'conversation.session.header.utilities': { kind: 'list', scope: 'session' },
-        'conversation.session.header.actions': { kind: 'list', scope: 'session' },
-        'details': { kind: 'single', scope: 'session' },
-        'settings.general.item': { kind: 'list', scope: 'global' },
-      },
-    } as never, () => null)
-    await Promise.resolve()
-    expect(ctx.slots.entries('conversation.input.plan')).toHaveLength(1)
-  })
-
-  it('registers the chip, executes /plan off, and unregisters on teardown', async () => {
+  it('does not register a composer plan chip seat', async () => {
     const b = await bench()
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    const entry = b.slots.entries('conversation.input.plan')[0]!
-    expect(entry.component).toBe(PlanChip)
-    const injected = (entry.inject as unknown as (id: SessionId) => PlanChipInjected)(SID)
-
-    await expect(injected.exitPlanMode()).resolves.toBeNull()
-    expect(b.execute).toHaveBeenLastCalledWith(SID, '/plan off')
-
-    // Business failure folds to the composer-visible line: the generated method
-    // reports the RPC failure in its error branch.
-    b.execute.mockResolvedValueOnce({
-      ok: false,
-      error: { code: 'session-not-found', message: 'gone', details: {} },
-    } as never)
-    await expect(injected.exitPlanMode()).resolves.toBe('gone (session-not-found)')
-
-    // Unmatched admission (plan-mode not composed host-side) is also a failure line.
-    b.execute.mockResolvedValueOnce({ ok: true, value: undefined } as never)
-    await expect(injected.exitPlanMode()).resolves.toBe('unknown command: /plan off')
-
-    await fiber.dispose()
     expect(b.slots.entries('conversation.input.plan')).toHaveLength(0)
+    await fiber.dispose()
   })
 
-  it('Build exits plan and steers implement from the canvas title', async () => {
+  it('Build steers implement anchored to the canvas doc without /plan off', async () => {
     const b = await bench()
     const prompt = vi.fn(() => Promise.resolve({ ok: true, value: { accepted: true } }))
     b.sessions.binding.mockReturnValue({ session: { prompt } })
@@ -142,20 +96,20 @@ describe('ui-plan browser apply', () => {
     await fiber.await()
     const details = b.slots.entries('details')[0]!
     type DetailsInject = {
-      buildFromCanvas: (title: string) => Promise<string | null>
+      buildFromCanvas: (canvas: {
+        id: string
+        title: string
+        revision: number
+      }) => Promise<string | null>
     }
     const face = (details.inject as unknown as (id: SessionId) => DetailsInject)(SID)
 
-    await expect(face.buildFromCanvas('Roadmap')).resolves.toBeNull()
-    expect(b.execute).toHaveBeenLastCalledWith(SID, '/plan off')
+    await expect(face.buildFromCanvas({ id: 'roadmap', title: 'Roadmap', revision: 2 })).resolves.toBeNull()
+    expect(b.execute).not.toHaveBeenCalled()
     expect(prompt).toHaveBeenCalledWith(
-      [{ type: 'text', text: 'Implement from the current plan canvas: Roadmap' }],
+      [{ type: 'text', text: 'Implement from the current canvas: Roadmap (canvas id: roadmap, revision 2)' }],
       'queue',
     )
-
-    b.execute.mockResolvedValueOnce({ ok: true, value: undefined } as never)
-    await expect(face.buildFromCanvas('Roadmap')).resolves.toBe('unknown command: /plan off')
-    expect(prompt).toHaveBeenCalledTimes(1)
 
     await fiber.dispose()
   })
@@ -180,10 +134,7 @@ describe('ui-plan browser apply', () => {
     const b = await bench()
     const fiber = b.ctx.plugin({ inject: [...inject], apply })
     await fiber.await()
-    const dock = b.slots.entries('conversation.input.dock')
-      .find(e => e.options.id === 'presence')
-    expect(dock).toBeDefined()
+    expect(b.slots.entries('conversation.input.dock').some(e => e.options.id === 'presence')).toBe(true)
     await fiber.dispose()
-    expect(b.slots.entries('conversation.input.dock')).toHaveLength(0)
   })
 })

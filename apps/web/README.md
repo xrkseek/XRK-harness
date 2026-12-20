@@ -4,7 +4,7 @@
 
 归因：[NOTICE](./NOTICE) · [UPSTREAM](./UPSTREAM)。本仓根 [LICENSE](../../LICENSE)。
 
-品牌在 `public/`：真源 **`logo-plate.png`**；`favicon.svg` / `logo-mark.svg` 由该 PNG 矢量化生成（勿手拼路径）；`logo.png` · `favicon.png` 与 plate 同源。编出到 `dist/`（gitignore）：
+品牌：仓根 **`brand/`** 美术资产（Plan A 矢量 + 4096 母版）；`python brand/generate.py` 派生反色 / 光标 / favicon / 手机 mipmap 并灌入 `public/`。勿用 pack optical-small 光标。编出到 `dist/`（gitignore）：
 
 ```bash
 pnpm web:build

@@ -27,6 +27,12 @@ export interface SessionListEntry {
   cwd?: string
   /** Agent preset the session's agent was composed from (summary passthrough). */
   agentPreset?: string
+  /** Inject profile the session runs under (summary passthrough). */
+  injectProfile?: string
+  /** Channel desk tool surface id (summary passthrough). */
+  channelSurface?: string
+  /** Mint template id when the desk came from a preset ball (summary passthrough). */
+  channelTemplate?: string
   mainline?: string
   mainlineId?: string
   sideline?: string

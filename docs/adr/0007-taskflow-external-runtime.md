@@ -40,7 +40,7 @@ TongFlow 社区画布期望 Host 提供节点 scan · 持久化 · **可选外�
 
 ## 相关
 
-[tongflow-node-runtime.ts](../../packages/server/http/src/dsh-compat/tongflow-node-runtime.ts) · [status.md](../status.md) · [community-plugins.md](../community-plugins.md)
+[tongflow-node-runtime.ts](../../packages/dsh-compat/src/tongflow-node-runtime.ts) · [status.md](../status.md) · [community-plugins.md](../community-plugins.md)
 
 ---
 
@@ -86,4 +86,4 @@ The TongFlow community canvas expects Host scan · persistence · **optional ext
 
 ## Related
 
-[tongflow-node-runtime.ts](../../packages/server/http/src/dsh-compat/tongflow-node-runtime.ts) · [status.md](../status.md) · [community-plugins.md](../community-plugins.md)
+[tongflow-node-runtime.ts](../../packages/dsh-compat/src/tongflow-node-runtime.ts) · [status.md](../status.md) · [community-plugins.md](../community-plugins.md)

@@ -1,6 +1,14 @@
 import type { AgentHandle, AgentRunResult } from "@xrkseek/core-agent";
+import {
+  applyMinimalStandingDeferredExposure,
+  applyStandingDeferredExposure,
+} from "@xrkseek/core-tools";
 import type { LlmAdapter } from "@xrkseek/llm";
-import { createLocalAttachmentStore } from "@xrkseek/attachment-local";
+import {
+  createLocalAttachmentStore,
+  resolveLocalAttachmentCacheRoot,
+  resolveLocalAttachmentsRoot,
+} from "@xrkseek/attachment-local";
 import {
   createMemorySessionStore,
   createPersistentSessionStore,
@@ -30,72 +38,65 @@ import {
   createSpeakTool,
   createVoiceAccess,
 } from "@xrkseek/exec-voice";
-import { runSkillCurator } from "@xrkseek/workspace";
+import {
+  isDesktopShellSurface,
+  isFastQuitSurface,
+  isListenFirstSurface,
+  resolveRuntimeSurface,
+  runSkillCurator,
+} from "@xrkseek/workspace";
 import { resolveSecretStore } from "@xrkseek/secrets";
 import {
   assertSecureHostBind,
   hostSettingsPath,
   defaultSpillDir,
-  expandHomePath,
   resolveXrkHome,
   type HostConfig,
 } from "@xrkseek/server-config";
 import { installOutboundHttpProxy } from "./http-proxy.js";
 import { mountInvariantsFailFast } from "./invariants-fail-fast.js";
+import { sanitizeExtraWritableRoots } from "./permission-extra-roots.js";
 import { watchPolicyFile } from "./policy-file-watch.js";
-import { createA2aInboundPublicHandler } from "./a2a-inbound-public.js";
 import { createCronApiHandler } from "./cron-http.js";
 import { tryMountHostIsolatingWorkflowEngine } from "./workflow-engine-mount.js";
 import {
   applyXrkProductBootPolicy,
   chainPublicHandlers,
-  ensureDshCompatHostPlugin,
   ensureSunflowerFreePlugin,
   remountSunflowerFreePlugin,
   applySunflowerFreeEgressSettings,
-  DSH_COMPAT_HOST_PLUGIN_ID,
   SUNFLOWER_FREE_PLUGIN_ID,
   SUNFLOWER_FREE_BRAND_ID,
   createLiveHostPluginsPublicHandler,
   createHttpServer,
+  createImBridgePublicHandler,
   createXrkPluginPublicHandler,
   createSidebarPublicHandler,
-  prewarmDshCompatAdapters,
-  shutdownDshCompatServices,
-  applyHostPackageByName,
-  stopHostPackage,
-  listHostAppliedPackages,
-  invokeDshCompatRpc,
-  attachDshCompatUpgrades,
-  DSH_SETTINGS_NAMESPACES,
-  DSH_SETTINGS_DEFAULTS,
+  setImFaceAdmitHook,
   runPluginMutate,
   type HarnessHttpServer,
-  type DshCompatOptions,
   type PluginMutateResult,
   ensureXrkPlatformClientBootEntries,
   injectBootIntoHtml,
   injectBootThemeIntoHtml,
   injectCommunityIndexGlobalsIntoHtml,
-  injectMobileAccessShellIntoHtml,
   loadBootManifestFromWebDist,
   mergeWebBootManifests,
   resolveWebBootManifest,
-  createXrkWalletPort,
-  armAccessGateForListen,
-  createMobileAccessGateChecker,
-  createMobileAccessGateHandler,
-  disposeDesktopLanShare,
-  resetDesktopLanShareOnBoot,
   loadSidebarPrefs,
-  createAutoReviewToolPre,
-  setImFaceAdmitHook,
-  listCommunityHostSkillDirs,
-  createCommunityPromptFragmentProvider,
-  listCommunityIndexGlobals,
-  syncCommunityHostToolsOnto,
-  communityHostToolsFingerprint,
 } from "@xrkseek/server-http";
+import {
+  DSH_COMPAT_HOST_PLUGIN_ID,
+  getDshCompat,
+  resetDshCompatCache,
+  tryLoadDshCompat,
+  type DshCompatApi,
+  type DshCompatOptions,
+} from "./dsh-compat-optional.js";
+import {
+  createDesktopFailClosedGateChecker,
+  createDesktopFailClosedGateHandler,
+} from "./desktop-access-fallback.js";
 import {
   attachFaceUpgrades,
   bindSubagentTools,
@@ -105,7 +106,13 @@ import {
   IM_WORKSPACE_ID,
   QICHUANG_AGENT_PRESET_ID,
   XIANGYANG_WORKSPACE_ID,
-  isOrchestrationWorkspaceId,
+  isChannelWorkspaceId,
+  isOutsourceToolLocale,
+  resolveInheritedWornChannelId,
+  toolSurfaceProfile,
+  readChannelDeploy,
+  resolveSessionInjectProfile,
+  isLockedFullAccessWorkspaceId,
   effectiveHostApiKey,
   ensureMcpLiveIfIdle,
   timingSafeStringEqual,
@@ -117,6 +124,7 @@ import {
   ensureSessionWorkingDirectory,
   setSessionWorkingDirectory,
   createSessionWorktree,
+  resolveLinkedWorktreeGitCommonDir,
   canonicalAgentPresetId,
   resolveAgentPresetProfile,
   effectiveSessionAgentPreset,
@@ -155,6 +163,7 @@ import {
   persistWorkspaceDoc,
   publishWorkspaceChanged,
   publishSessionAdded,
+  readWorkspaceInjectConvention,
   type FaceApprovalBroker,
   type FaceQuestionBroker,
   type FaceRuntime,
@@ -171,7 +180,7 @@ import {
 } from "@xrkseek/server-loader";
 import { existsSync } from "node:fs";
 import { access } from "node:fs/promises";
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import path from "node:path";
 import { createHostAgentCache, deferBusyAgentInvalidate } from "./agent-cache.js";
 import { createHostCron, type CronScheduler } from "@xrkseek/server-cron";
@@ -196,6 +205,7 @@ import {
   mcpDraftsToSpecs,
   mergeWorkspaceMcpOverlays,
   parseMcpServersEnv,
+  pluginsWithoutMcpTools,
   readMcpAllowFromHostSettings,
   readMcpServersFromHostSettings,
   readWorkspaceMcpJson,
@@ -212,7 +222,13 @@ import {
   parseSandboxProduct,
   type SandboxService,
 } from "@xrkseek/exec-sandbox";
-import { createBrowserRuntimeRegistry, setOutboundAllowlistAuditObserver } from "@xrkseek/exec-web";
+import {
+  createBrowserRuntimeRegistry,
+  pinAgentBrowserEnv,
+  resolveAgentBrowserExecutable,
+  setOutboundAllowlistAuditObserver,
+} from "@xrkseek/exec-web";
+import { pinAgentDesktopEnv } from "@xrkseek/exec-computer-use";
 import { createLocalSubprocess } from "@xrkseek/exec-subprocess";
 import {
   resolveExecEnvironment,
@@ -235,16 +251,27 @@ export {
   type AgentInvalidateOutcome,
 } from "./agent-cache.js";
 export type { InvalidateAllOpts } from "./agent-cache.js";
+export {
+  sanitizeExtraWritableRoot,
+  sanitizeExtraWritableRoots,
+} from "./permission-extra-roots.js";
 export { createStandingToolRegistry } from "./standing-tools.js";
 export type { AgentResolveOpts, HostAgentCache } from "./agent-cache.js";
 export type { HostLogger, HostSpawnOptions } from "./log.js";
-export {
-  a2aInboundSessionId,
+import {
   createA2aInboundPublicHandler,
   resolveA2aInboundEnabled,
+  syncA2aBridgeHonesty,
+} from "./a2a-inbound-public.js";
+export {
+  a2aInboundSessionId,
+  a2aInboundSlug,
+  createA2aInboundPublicHandler,
+  resolveA2aInboundEnabled,
+  syncA2aBridgeHonesty,
   type A2aInboundProductSettings,
 } from "./a2a-inbound-public.js";
-import { createImFaceAdmitHook } from "./im-face-admit.js";
+import { createImFaceAdmitHook, syncImBridgeHonesty } from "./im-face-admit.js";
 import {
   bindImTools,
   setImToolPorts,
@@ -253,7 +280,12 @@ export {
   admitImInboundToFace,
   createImFaceAdmitHook,
   imInboundContentBlocks,
+  syncImBridgeHonesty,
 } from "./im-face-admit.js";
+export {
+  filterImInboundText,
+  wrapImInboundText,
+} from "./im-inbound-frame.js";
 export {
   bindImTools,
   bindImReplyTool,
@@ -643,15 +675,43 @@ export type AgentFactory = (input: {
   toolResultMaxInlineBytes?: number;
   /** Merged Face web-search + vault keys for `createDefaultWebAccess({ search })`. */
   webSearch?: import("@xrkseek/exec-web").SearchAccessConfig;
-  /** Face `workspace-inject.injectMaxChars` — rules/skills inject budget. */
+  /** Face `workspace-inject` — rules/skills inject budget + vendor allowlists. */
   workspaceInject?: {
     readonly maxChars?: number;
+    /** Settings `homeVendors` (empty = none). */
+    readonly homeVendors?: readonly ("agents" | "claude" | "codex")[];
+    /** Settings `workspaceVendors` (empty = none). */
+    readonly workspaceVendors?: readonly (
+      | "agents"
+      | "claude"
+      | "codex"
+      | "cursor"
+      | "github"
+    )[];
+    /** Settings `extraStandingRoots` (home + workspace overlays). */
+    readonly extraStandingRoots?: readonly {
+      readonly scope: "home" | "workspace";
+      readonly path: string;
+    }[];
     /**
-     * `subagent` / `minimal` skip home **convention** drafts (`~/.agents`) but
-     * keep product standing (`~/.xrk` AGENTS/SOUL). Seat identity still comes
-     * from spawn / playbook; `minimal` thins the skill catalog (公文包).
+     * @deprecated Prefer {@link extraStandingRoots} with `scope: 'workspace'`.
+     */
+    readonly extraWorkspaceRoots?: readonly string[];
+    /** @deprecated Prefer {@link homeVendors}. */
+    readonly includeUserHomeSkills?: boolean;
+    /** @deprecated Prefer {@link workspaceVendors}. */
+    readonly includeWorkspaceConvention?: boolean;
+    /**
+     * Legacy audience (maps to InjectProfile seat when subagent/minimal).
+     * Prefer {@link injectProfile} (0.9 寸土寸金).
      */
     readonly audience?: "user" | "subagent" | "minimal";
+    /** 0.9 — company | seat | sandbox-thin | sandbox-zero. */
+    readonly injectProfile?:
+      | "company"
+      | "seat"
+      | "sandbox-thin"
+      | "sandbox-zero";
   };
   /**
    * Face `session-telemetry` product (Settings SoT).
@@ -744,7 +804,7 @@ export type AgentFactory = (input: {
     | ReturnType<typeof createSessionCapabilityFragmentProvider>
     | ReturnType<typeof createSessionPostureFragmentProvider>
     | ReturnType<typeof createSessionLanesFragmentProvider>
-    | ReturnType<typeof createCommunityPromptFragmentProvider>
+    | ReturnType<DshCompatApi["createCommunityPromptFragmentProvider"]>
   >;
   /** Face-backed working_directory tool (Host wires per session). */
   workingDirectoryTools?: import("@xrkseek/core-tools").WorkingDirectoryToolsOptions;
@@ -771,6 +831,11 @@ export interface HostInstance {
     status: string;
     port?: number;
     plugins?: readonly string[];
+    /**
+     * Listen-first surfaces: process plugins still loading after HTTP ready.
+     * Tip lines should not read `process=0` as “none installed”.
+     */
+    pluginsDeferred?: boolean;
     /** Resolved MCP connect allow (Face Settings and/or env override). */
     mcpAllowConnect?: boolean;
   };
@@ -815,6 +880,17 @@ export function createHostManager(): HostManager {
   return {
     async spawn(config, factory, options) {
       const log = options?.logger;
+      const loadDshCompat = (
+        opts: {
+          searchDirs?: readonly string[];
+          monorepoFallback?: boolean;
+          cwd?: string;
+        } = {},
+      ) =>
+        tryLoadDshCompat({
+          ...opts,
+          onWarn: (message) => log?.warn(message),
+        });
       // Non-loopback bind: require API key + explicit CORS (see security-checklist).
       assertSecureHostBind({ config });
       if (installOutboundHttpProxy()) {
@@ -853,12 +929,28 @@ export function createHostManager(): HostManager {
         ? path.resolve(configuredPluginsDir)
         : path.join(resolveXrkHome(), "plugins");
       const managedPluginsRootReady = () => existsSync(resolvedPluginsDir);
+      // Optional community adapter — resolve before Face so bridges can wire.
+      // Bare import (node_modules) · staged `{pluginsDir}/@xrkseek/dsh-compat`.
+      // Monorepo checkout only with XRK_DSH_COMPAT_MONOREPO=1. Missing = skip.
+      // Register immediately so reconcile's disk `host.mjs` is skipped (same
+      // module instance as tryLoad — no second ESM graph).
+      {
+        const dshBoot = await loadDshCompat({
+          searchDirs: [resolvedPluginsDir],
+        });
+        if (dshBoot) {
+          await dshBoot.ensureDshCompatHostPlugin(loader);
+        }
+      }
 
-      // Desktop shell: listen + IPC ready first; process plugins catch up in
-      // background so the xrk-app:// Fetch bridge can open without waiting for
-      // every extension ESM graph (Cursor-like first paint).
-      const deferManagedPlugins =
-        String(process.env.XRK_SURFACE ?? "").trim() === "desktop";
+      // Product shells (Desktop · `xrkh web` · phone guest): listen / Fetch
+      // ready first; process plugins catch up in background so cold start is
+      // not pinned on every extension ESM graph (Cursor-like first paint).
+      // Predicates live in `@xrkseek/workspace` — do not re-fork string compares
+      // per call site (that is how `mobile` was left as fake `web`).
+      const hostSurface = resolveRuntimeSurface();
+      const deferManagedPlugins = isListenFirstSurface(hostSurface);
+      const desktopShell = isDesktopShellSurface(hostSurface);
       // Built-ins loaded outside pluginsDir (dsh-compat Host fiber + sunflower
       // free LLM). Without preserveIds, Desktop's deferred reconcile unregisters
       // them → dispose clears XRK_SUNFLOWER_SIDECAR_KEY while the brand stays.
@@ -867,25 +959,32 @@ export function createHostManager(): HostManager {
         SUNFLOWER_FREE_PLUGIN_ID,
       ] as const;
       let loadedPluginIds: string[] = [];
+      // Listen-first: health.pluginsDeferred until the first reconcile settles
+      // (including empty inventory / failed reconcile — not “forever zero”).
+      let managedPluginsSettled = !deferManagedPlugins;
       const loadManagedPlugins = async (): Promise<void> => {
-        if (!managedPluginsRootReady()) return;
-        const bootPlugins = await reconcileManagedProcessPlugins(
-          loader,
-          resolvedPluginsDir,
-          { preserveIds: [...builtInPreserveIds] },
-        );
-        loadedPluginIds = [...bootPlugins.ids];
-        for (const failure of bootPlugins.failures) {
-          log?.warn(
-            `plugin load failed (${failure.id}): ${failure.message}`,
+        try {
+          if (!managedPluginsRootReady()) return;
+          const bootPlugins = await reconcileManagedProcessPlugins(
+            loader,
+            resolvedPluginsDir,
+            { preserveIds: [...builtInPreserveIds] },
           );
+          loadedPluginIds = [...bootPlugins.ids];
+          for (const failure of bootPlugins.failures) {
+            log?.warn(
+              `plugin load failed (${failure.id}): ${failure.message}`,
+            );
+          }
+        } finally {
+          managedPluginsSettled = true;
         }
       };
       if (!deferManagedPlugins) {
         await loadManagedPlugins();
       } else if (managedPluginsRootReady()) {
         log?.info(
-          "desktop surface: deferring process-plugin reconcile until after HTTP listen",
+          "deferring process-plugin reconcile until after HTTP listen",
         );
       }
 
@@ -932,6 +1031,8 @@ export function createHostManager(): HostManager {
         rateLimitPerMinute: config.runtime.rateLimitPerMinute,
         // Always absolute so Face inventory / soft-disable match mutate + overlay.
         pluginsDir: resolvedPluginsDir,
+        /** Active product home (`XRK_HOME`) — read-only; Desktop relocates via pref + restart. */
+        xrkHome: resolveXrkHome(),
         webDistConfigured: Boolean(config.runtime.webDist),
         cordisHostApplied: [] as string[],
         cordisHostPackages: [] as Array<{
@@ -1216,13 +1317,32 @@ export function createHostManager(): HostManager {
         if (!value || typeof value !== "object") return [];
         const roots = (value as { extraWritableRoots?: unknown }).extraWritableRoots;
         if (!Array.isArray(roots)) return [];
-        const cleaned = roots
-          .filter((entry): entry is string => typeof entry === "string")
-          .map((entry) => entry.trim())
-          .filter((entry) => entry !== "")
-          .map((entry) => path.resolve(expandHomePath(entry)));
-        // Deduplicate while preserving user-declared order (cosmetic).
-        return [...new Set(cleaned)];
+        // Absolute dedicated dirs only — relative / drive-root must widen nothing.
+        return sanitizeExtraWritableRoots(roots);
+      };
+
+      /**
+       * Channel desk backing this session — its own channel workspace, or a
+       * desk worn by an ancestor via `subagent(channel_id=…)`. Company /
+       * 向阳 / agent-home seats → undefined. Protocol desks (IM included)
+       * return their own id; callers decide whether to clamp.
+       */
+      const channelDeskIdForSession = (
+        sessionId: string | undefined,
+      ): string | undefined => {
+        if (!sessionId) return undefined;
+        const rt = faceBox.runtime;
+        if (!rt) return undefined;
+        const wsId = rt.workspaces.workspaceIdOf(sessionId);
+        const wsKind = wsId ? rt.workspaces.get(wsId)?.kind : undefined;
+        if (wsId && isChannelWorkspaceId(wsId, wsKind)) return wsId;
+        return resolveInheritedWornChannelId(rt, sessionId);
+      };
+
+      /** Desk-level writable whitelist (DeployManifest `extraWritableRoots`). */
+      const channelDeskWritableRoots = (deskId: string): readonly string[] => {
+        const deploy = readChannelDeploy(resolveXrkHome(), deskId);
+        return sanitizeExtraWritableRoots(deploy?.extraWritableRoots ?? []);
       };
 
       // Filled after Face attaches — closures below read it at spawn time.
@@ -1290,24 +1410,73 @@ export function createHostManager(): HostManager {
                 // Same allowlist as fs tools (Settings base / Host fallback
                 // includes product home) ∪ session path-overreach grants.
                 readExtraWritableRoots: (sessionId) => {
+                  // Outsource desks (and worn desk children): the desk's own
+                  // whitelist ∪ session overreach grants — never company
+                  // Settings roots / `{XRK_HOME}` base.
+                  const deskId = channelDeskIdForSession(sessionId);
+                  if (deskId) {
+                    const deskRoots = channelDeskWritableRoots(deskId);
+                    const session =
+                      sessionId && faceBox.runtime
+                        ? faceBox.runtime.pathAllowlist.list(sessionId)
+                        : [];
+                    return session.length > 0
+                      ? [...deskRoots, ...session]
+                      : [...deskRoots];
+                  }
                   const roots = readPermissionExtraWritableRoots();
                   const base =
-                    roots.length > 0 ? roots : [resolveXrkHome()];
+                    roots.length > 0 ? [...roots] : [resolveXrkHome()];
                   const session =
                     sessionId && faceBox.runtime
                       ? faceBox.runtime.pathAllowlist.list(sessionId)
                       : [];
-                  return session.length > 0 ? [...base, ...session] : base;
+                  const out =
+                    session.length > 0 ? [...base, ...session] : base;
+                  // Linked worktree: grant validated git common dir (non-Win).
+                  if (sessionId && faceBox.runtime) {
+                    const wsId =
+                      faceBox.runtime.workspaces.workspaceIdOf(sessionId);
+                    const wsKind = wsId
+                      ? faceBox.runtime.workspaces.get(wsId)?.kind
+                      : undefined;
+                    if (!isChannelWorkspaceId(wsId, wsKind)) {
+                      const cwd = resolveSessionCwd(
+                        faceBox.runtime,
+                        sessionId,
+                      );
+                      const grant = resolveLinkedWorktreeGitCommonDir(cwd, {
+                        alreadyWritableRoots: out,
+                      });
+                      if (grant) out.push(grant);
+                    }
+                  }
+                  return out;
                 },
                 readSandboxMode: (sessionId) => {
                   const rt = faceBox.runtime;
-                  // IM / 向阳空间: shell matches locked full access (no confine).
+                  const wsId = sessionId
+                    ? rt?.workspaces.workspaceIdOf(sessionId)
+                    : undefined;
+                  // Outsource desks (and worn desk children): never
+                  // danger-full-access (legacy pins ignored). Protocol seats
+                  // (IM) keep their locked full-access branch below.
+                  if (sessionId) {
+                    const deskId = channelDeskIdForSession(sessionId);
+                    if (deskId && !isLockedFullAccessWorkspaceId(deskId)) {
+                      const mode = effectiveSandboxMode(
+                        readSessionEvents(store, sessionId),
+                      );
+                      return mode === "danger-full-access"
+                        ? "workspace-write"
+                        : mode;
+                    }
+                  }
+                  // 向阳 / IM only: shell matches locked full access (no confine).
                   if (
                     sessionId &&
                     rt &&
-                    isOrchestrationWorkspaceId(
-                      rt.workspaces.workspaceIdOf(sessionId),
-                    )
+                    isLockedFullAccessWorkspaceId(wsId)
                   ) {
                     return "danger-full-access";
                   }
@@ -1375,9 +1544,18 @@ export function createHostManager(): HostManager {
         const rt = faceBox.runtime;
         const workspaceId = rt?.workspaces.workspaceIdOf(sessionId);
         const treeRoot = rt?.subagents.humanFacingSessionId(sessionId) ?? sessionId;
+        const wsRowMem = workspaceId ? rt?.workspaces.get(workspaceId) : undefined;
+        // Channel desks never inherit company home / roster memory zones.
+        const channelIsolated = Boolean(
+          workspaceId && isChannelWorkspaceId(workspaceId, wsRowMem?.kind),
+        );
         // One resolver for "which person wears this seat" — the same function
         // the seat card uses, so memory and identity can never disagree.
-        const agentId = rt ? sessionSeatMemberId(rt, sessionId) : undefined;
+        const agentId = channelIsolated
+          ? undefined
+          : rt
+            ? sessionSeatMemberId(rt, sessionId)
+            : undefined;
         const agentLabel = sessionAgentTitle(rt);
         const memNs = rt?.settingsNamespaces.view("curated-memory").value as
           | Record<string, unknown>
@@ -1392,6 +1570,7 @@ export function createHostManager(): HostManager {
                 : {}),
             }
           : undefined;
+        const deskPath = wsRowMem?.path?.trim();
         const layered = createLayeredCuratedMemoryStore({
           sessionId: treeRoot,
           ...(workspaceId ? { workspaceId } : {}),
@@ -1399,6 +1578,14 @@ export function createHostManager(): HostManager {
           defaultScope: agentId ? "agent" : "session",
           ...(agentLabel ? { agentLabel } : {}),
           ...(limits ? { limits } : {}),
+          ...(channelIsolated
+            ? {
+                excludeScopes: ["global", "agent"] as const,
+                ...(deskPath
+                  ? { memoryRoot: path.join(deskPath, ".xrk", "memories") }
+                  : {}),
+              }
+            : {}),
         });
         return Object.assign(layered, {
           providerName: "layered",
@@ -1520,7 +1707,27 @@ export function createHostManager(): HostManager {
           webSearch?: import("@xrkseek/exec-web").SearchAccessConfig;
           workspaceInject?: {
             readonly maxChars?: number;
+            readonly homeVendors?: readonly ("agents" | "claude" | "codex")[];
+            readonly workspaceVendors?: readonly (
+              | "agents"
+              | "claude"
+              | "codex"
+              | "cursor"
+              | "github"
+            )[];
+            readonly extraStandingRoots?: readonly {
+              readonly scope: "home" | "workspace";
+              readonly path: string;
+            }[];
+            readonly extraWorkspaceRoots?: readonly string[];
+            readonly includeUserHomeSkills?: boolean;
+            readonly includeWorkspaceConvention?: boolean;
             readonly audience?: "user" | "subagent" | "minimal";
+            readonly injectProfile?:
+              | "company"
+              | "seat"
+              | "sandbox-thin"
+              | "sandbox-zero";
           };
           sessionTelemetry?: import("@xrkseek/session-telemetry").SessionTelemetryProductConfig;
           sandbox?: import("@xrkseek/exec-sandbox").SandboxProductConfig;
@@ -1549,6 +1756,12 @@ export function createHostManager(): HostManager {
       const hostStatusBox: {
         publish?: (sessionId: string, running: boolean) => void;
       } = {};
+      /**
+       * False once stop() begins. Gates deferred drain-idle publishes,
+       * post-listen plugin/warmup work, and MCP boot timers so they cannot
+       * race a closed session store or a torn-down loader.
+       */
+      let hostLive = true;
 
       const lineage: { parentOf: (sessionId: string) => string | undefined } = {
         parentOf: () => undefined,
@@ -1650,9 +1863,18 @@ export function createHostManager(): HostManager {
       const resolveAgent = async (sessionId: string) => {
         // Cache composition binding only — never treat AgentHandle as transcript source (ADR-0003).
         const parentSessionId = lineage.parentOf(sessionId);
-        // Mapped effective cwd (worktree / working_directory): light ensure so a
-        // vanished checkout recovers before composition freezes workspaceRoot.
-        if (faceBox.runtime?.sessionCwds.has(sessionId)) {
+        // Light ensure before composition freezes workspaceRoot: mapped cwd
+        // (worktree / working_directory) and product channel desks (ACP/…) so a
+        // deleted empty desk rematerializes instead of spawning with a missing cwd.
+        const earlyWsId = faceRuntime.workspaces.workspaceIdOf(sessionId);
+        const earlyWsRow = earlyWsId
+          ? faceRuntime.workspaces.get(earlyWsId)
+          : undefined;
+        if (
+          faceBox.runtime &&
+          (faceBox.runtime.sessionCwds.has(sessionId) ||
+            earlyWsRow?.kind === "channel")
+        ) {
           await ensureSessionWorkingDirectory(
             faceBox.runtime,
             sessionId,
@@ -1660,8 +1882,8 @@ export function createHostManager(): HostManager {
         }
         const sessionRoot =
           sessionCwdBox.get?.(sessionId) ?? config.runtime.workspaceRoot;
-        const wsId = faceRuntime.workspaces.workspaceIdOf(sessionId);
-        const wsRow = wsId ? faceRuntime.workspaces.get(wsId) : undefined;
+        const wsId = earlyWsId;
+        const wsRow = earlyWsRow;
         const agentPreset =
           wsId === IM_WORKSPACE_ID
             ? IM_AGENT_PRESET_ID
@@ -1675,7 +1897,10 @@ export function createHostManager(): HostManager {
         // MCP *usage*: global + session workspace `.xrk/mcp.json`, plus the
         // seated member's agent-home overlay when distinct (skills already
         // travel with the member — home MCP rides along the same way).
+        // Channel sandboxes are isolated: desk `.xrk/mcp.json` only — no
+        // company Host MCP, no agent-home overlay.
         // Config/mount Settings tools stay on 奇创 (Face bind).
+        const channelIsolated = isChannelWorkspaceId(wsId, wsRow?.kind);
         let mcpSessionRoot = "";
         let mcpHomeRoot = "";
         let sessionMcpOverlay = emptyWorkspaceMcpOverlay();
@@ -1686,27 +1911,28 @@ export function createHostManager(): HostManager {
             mcpSessionRoot = root;
             sessionMcpOverlay = readWorkspaceMcpJson(mcpSessionRoot);
           }
-          const rt = faceBox.runtime;
-          const memberId = rt ? sessionSeatMemberId(rt, sessionId) : undefined;
-          if (memberId && rt) {
-            const homeRow = rt.workspaces.findAgentHomeByMember(memberId);
-            // Prefer registered agent-home path; else disk agent-homes/<id>.
-            const rosterHome = rt.agentRoster.home?.trim();
-            const homePath =
-              homeRow?.path?.trim() ||
-              (rosterHome
-                ? path.join(rosterHome, "agent-homes", memberId)
-                : "");
-            if (homePath && homePath !== mcpSessionRoot) {
-              mcpHomeRoot = homePath;
-              homeMcpOverlay = readWorkspaceMcpJson(mcpHomeRoot);
+          if (!channelIsolated) {
+            const rt = faceBox.runtime;
+            const memberId = rt ? sessionSeatMemberId(rt, sessionId) : undefined;
+            if (memberId && rt) {
+              const homeRow = rt.workspaces.findAgentHomeByMember(memberId);
+              // Prefer registered agent-home path; else disk agent-homes/<id>.
+              const rosterHome = rt.agentRoster.home?.trim();
+              const homePath =
+                homeRow?.path?.trim() ||
+                (rosterHome
+                  ? path.join(rosterHome, "agent-homes", memberId)
+                  : "");
+              if (homePath && homePath !== mcpSessionRoot) {
+                mcpHomeRoot = homePath;
+                homeMcpOverlay = readWorkspaceMcpJson(mcpHomeRoot);
+              }
             }
           }
         }
-        const workspaceMcpOverlay = mergeWorkspaceMcpOverlays(
-          sessionMcpOverlay,
-          homeMcpOverlay,
-        );
+        const workspaceMcpOverlay = channelIsolated
+          ? sessionMcpOverlay
+          : mergeWorkspaceMcpOverlays(sessionMcpOverlay, homeMcpOverlay);
         {
           const prevMcpFp = workspaceMcpFpBySession.get(sessionId);
           const fpKey = `${wsId ?? ""}\0${mcpSessionRoot}\0${mcpHomeRoot}\0${workspaceMcpOverlay.fingerprint}`;
@@ -1732,25 +1958,27 @@ export function createHostManager(): HostManager {
         }
         {
           // Nekowhale Settings remount flips tools; invalidate when set changes.
-          const fp = communityHostToolsFingerprint();
-          const prev = communityToolsFpBySession.get(sessionId);
-          if (prev !== undefined && prev !== fp) {
-            if (faceBox.runtime?.invalidateAgent) {
-              await faceBox.runtime.invalidateAgent(sessionId);
-            } else {
-              await deferBusyAgentInvalidate({
-                sessionId,
-                drainActive: drainActiveBox.isActive(sessionId),
-                busy: agentCache.isBusy(sessionId),
-                materializing: agentCache.isMaterializing(sessionId),
-                defer: (id) => {
-                  pendingAgentInvalidate.add(id);
-                },
-                invalidate: (id) => agentCache.invalidate(id),
-              });
+          const fp = getDshCompat()?.communityHostToolsFingerprint();
+          if (fp !== undefined) {
+            const prev = communityToolsFpBySession.get(sessionId);
+            if (prev !== undefined && prev !== fp) {
+              if (faceBox.runtime?.invalidateAgent) {
+                await faceBox.runtime.invalidateAgent(sessionId);
+              } else {
+                await deferBusyAgentInvalidate({
+                  sessionId,
+                  drainActive: drainActiveBox.isActive(sessionId),
+                  busy: agentCache.isBusy(sessionId),
+                  materializing: agentCache.isMaterializing(sessionId),
+                  defer: (id) => {
+                    pendingAgentInvalidate.add(id);
+                  },
+                  invalidate: (id) => agentCache.invalidate(id),
+                });
+              }
             }
+            communityToolsFpBySession.set(sessionId, fp);
           }
-          communityToolsFpBySession.set(sessionId, fp);
         }
         // Settings `permission.extraWritableRoots` + session pathAccessMode
         // are live getters inside the composition — /permission and Settings
@@ -1763,7 +1991,12 @@ export function createHostManager(): HostManager {
             // ledger is audience-gated. Advanced pack skills → child catalog.
             let childWorkspaceInject:
               | {
-                  readonly audience: "subagent" | "minimal";
+                  readonly audience?: "subagent" | "minimal";
+                  readonly injectProfile?:
+                    | "company"
+                    | "seat"
+                    | "sandbox-thin"
+                    | "sandbox-zero";
                   readonly extraSkillDirs?: readonly string[];
                 }
               | undefined;
@@ -1776,7 +2009,19 @@ export function createHostManager(): HostManager {
               const extraSkillDirs: string[] = [];
               const memberId = link?.memberId?.trim();
               const rt = faceBox.runtime;
-              if (memberId && rt && link) {
+              // Channel children keep the desk's sandbox inject — do not upgrade
+              // to seat (would pull skill-catalog / workspace convention).
+              // Worn channel children (`subagent(channel_id=…)` on the caller
+              // cwd) are outsource locale too: resolveSessionInjectProfile
+              // checks the worn channel link first, then channel membership,
+              // then falls back to seat for plain member/agent children.
+              const channelChildInject = rt
+                ? resolveSessionInjectProfile(rt, sessionId, {
+                    parentSessionId,
+                    audience,
+                  })
+                : undefined;
+              if (memberId && rt && link && !channelIsolated) {
                 const rosterWs = canvasWorkspaceIdForSession(
                   rt,
                   link.parentSessionId,
@@ -1795,11 +2040,11 @@ export function createHostManager(): HostManager {
               }
               childWorkspaceInject = {
                 audience,
+                injectProfile: channelChildInject ?? "seat",
                 ...(extraSkillDirs.length > 0 ? { extraSkillDirs } : {}),
               };
             } else {
-              // Top-level identity (干员家): same inject as parents minus XRK.md;
-              // seat playbook still lives on cwd AGENTS / roster.
+              // Top-level identity (干员家): seat InjectProfile (no company encyclopedia).
               const identity =
                 faceBox.runtime?.sessionIdentities.get(sessionId);
               if (identity) {
@@ -1825,13 +2070,24 @@ export function createHostManager(): HostManager {
                 }
                 childWorkspaceInject = {
                   audience,
+                  injectProfile: "seat",
                   ...(extraSkillDirs.length > 0 ? { extraSkillDirs } : {}),
                 };
+              } else if (faceBox.runtime) {
+                // Coding / channel / 向阳: DeployManifest or company default.
+                const injectProfile = resolveSessionInjectProfile(
+                  faceBox.runtime,
+                  sessionId,
+                );
+                if (injectProfile !== "company") {
+                  childWorkspaceInject = { injectProfile };
+                }
               }
             }
             const curatedMemoryAgentLabel = sessionAgentTitle(faceBox.runtime);
             // Global (± merged deny) + session overlay plugins + home overlay
             // plugins (session same-name wins when both roots define a server).
+            // Channel: desk overlay only — strip every Host `mcp:*` first.
             const sessionMcpPlugins =
               mcpSessionRoot && sessionMcpOverlay.servers.length > 0
                 ? await workspaceMcpPool.ensure(
@@ -1840,7 +2096,9 @@ export function createHostManager(): HostManager {
                   )
                 : [];
             const homeMcpPlugins =
-              mcpHomeRoot && homeMcpOverlay.servers.length > 0
+              !channelIsolated &&
+              mcpHomeRoot &&
+              homeMcpOverlay.servers.length > 0
                 ? await workspaceMcpPool.ensure(mcpHomeRoot, homeMcpOverlay)
                 : [];
             const overlayById = new Map<string, (typeof sessionMcpPlugins)[number]>();
@@ -1848,13 +2106,17 @@ export function createHostManager(): HostManager {
             for (const plugin of sessionMcpPlugins) {
               overlayById.set(plugin.id, plugin);
             }
+            const basePlugins = channelIsolated
+              ? pluginsWithoutMcpTools(loader.list())
+              : filterPluginsForWorkspaceMcp(
+                  loader.list(),
+                  workspaceMcpOverlay,
+                );
             const pluginsForSession = [
-              ...filterPluginsForWorkspaceMcp(
-                loader.list(),
-                workspaceMcpOverlay,
-              ),
+              ...basePlugins,
               ...overlayById.values(),
             ];
+            const productHome = resolveXrkHome();
             const agent = await factory({
               sessionId,
               store,
@@ -1862,19 +2124,53 @@ export function createHostManager(): HostManager {
               ...(wsRow?.title ? { workspaceDisplayTitle: wsRow.title } : {}),
               plugins: pluginsForSession,
               attachments,
-              // Existing fs options — product home covers spill / attachments / memories.
-              hostReadableRoots: [resolveXrkHome()],
+              // Company seats: product home covers spill / attachments / memories.
+              // Channel desks: desk + spill + attachments only — never whole
+              // `{XRK_HOME}` (would expose company MEMORY / credentials dirs).
+              hostReadableRoots: channelDeskIdForSession(sessionId)
+                ? [
+                    sessionRoot,
+                    defaultSpillDir(),
+                    resolveLocalAttachmentsRoot(productHome),
+                    resolveLocalAttachmentCacheRoot(productHome),
+                  ]
+                : [productHome],
               extraWritableRoots: () => {
+                // Outsource desks (and worn desk children) read the desk's own
+                // whitelist only — never company Settings writable roots.
+                const deskId = channelDeskIdForSession(sessionId);
+                if (deskId) return channelDeskWritableRoots(deskId);
                 const roots = readPermissionExtraWritableRoots();
-                return roots.length > 0 ? roots : [resolveXrkHome()];
+                const base =
+                  roots.length > 0 ? [...roots] : [productHome];
+                // DSH sandbox-policy-git: linked worktree needs the shared
+                // `.git` common dir writable for commit under workspace-write.
+                // Windows process confinement ignores extra roots — skip.
+                const cwd = faceBox.runtime
+                  ? resolveSessionCwd(faceBox.runtime, sessionId)
+                  : sessionRoot;
+                const grant = resolveLinkedWorktreeGitCommonDir(cwd, {
+                  alreadyWritableRoots: [...base, sessionRoot],
+                });
+                if (grant) base.push(grant);
+                return base;
               },
               // Live gate: chip / Settings flip without agent recreate.
-              // IM / 向阳空间 have one locked permission — always path open.
+              // 向阳 / IM: locked path-open. Outsource desks stay jailed even when
+              // an older pin left danger-full-access on the session log.
               pathAccessMode: () => {
+                if (channelDeskIdForSession(sessionId)) {
+                  const mode = effectiveSandboxMode(
+                    readSessionEvents(store, sessionId),
+                  );
+                  return pathAccessModeFromSandbox(
+                    mode === "danger-full-access" ? "workspace-write" : mode,
+                  );
+                }
                 const rt = faceBox.runtime;
                 if (
                   rt &&
-                  isOrchestrationWorkspaceId(
+                  isLockedFullAccessWorkspaceId(
                     rt.workspaces.workspaceIdOf(sessionId),
                   )
                 ) {
@@ -2048,18 +2344,80 @@ export function createHostManager(): HostManager {
                 ? { webSearch: pluginSettings.webSearch }
                 : {}),
               ...(() => {
-                const communitySkills = listCommunityHostSkillDirs();
+                // Channel = independent company: desk `{path}/.xrk` productDir
+                // (not `{XRK_HOME}`), DeployManifest inject profile, global
+                // `~/.agents` via homeConvention — never company Settings
+                // extras / community Host skill dirs / 干员 pack skills.
+                const settingsInject = pluginSettings.workspaceInject as
+                  | {
+                      readonly maxChars?: number;
+                      readonly homeVendors?: readonly (
+                        | "agents"
+                        | "claude"
+                        | "codex"
+                      )[];
+                      readonly workspaceVendors?: readonly (
+                        | "agents"
+                        | "claude"
+                        | "codex"
+                        | "cursor"
+                        | "github"
+                      )[];
+                      readonly extraStandingRoots?: readonly {
+                        readonly scope: "home" | "workspace";
+                        readonly path: string;
+                      }[];
+                      readonly extraWorkspaceRoots?: readonly string[];
+                      readonly includeUserHomeSkills?: boolean;
+                      readonly includeWorkspaceConvention?: boolean;
+                      readonly extraSkillDirs?: readonly string[];
+                    }
+                  | undefined;
+                // Worn channel children (`subagent(channel_id=…)` on the
+                // caller cwd) are outsource locale too: desk productDir +
+                // DeployManifest inject, no company Settings extras /
+                // community Host skill dirs.
+                const wornChannelId = faceBox.runtime
+                  ? resolveInheritedWornChannelId(faceBox.runtime, sessionId)
+                  : undefined;
+                if (channelIsolated || wornChannelId) {
+                  const deskRoot = channelIsolated
+                    ? sessionRoot
+                    : faceBox.runtime?.workspaces
+                        .get(wornChannelId!)
+                        ?.path?.trim() || sessionRoot;
+                  const deskProduct = path.join(deskRoot, ".xrk");
+                  return {
+                    workspaceInject: {
+                      // Whitelist: never spread company Settings extras
+                      // (extraStandingRoots / extraSkillDirs / homeVendors …).
+                      ...(typeof settingsInject?.maxChars === "number"
+                        ? { maxChars: settingsInject.maxChars }
+                        : {}),
+                      ...(childWorkspaceInject ?? {
+                        injectProfile: resolveSessionInjectProfile(
+                          faceBox.runtime!,
+                          sessionId,
+                        ),
+                      }),
+                      productDir: deskProduct,
+                      // 外包 thin：家约定只认业界 `~/.agents`（zero 的
+                      // homeConvention=false 会把此白名单 AND 成空）。
+                      homeVendors: ["agents"] as const,
+                    },
+                  };
+                }
+                const communitySkills =
+                  getDshCompat()?.listCommunityHostSkillDirs() ?? [];
                 const baseExtra = [
-                  ...((pluginSettings.workspaceInject as
-                    | { readonly extraSkillDirs?: readonly string[] }
-                    | undefined)?.extraSkillDirs ?? []),
+                  ...(settingsInject?.extraSkillDirs ?? []),
                   ...((childWorkspaceInject as
                     | { readonly extraSkillDirs?: readonly string[] }
                     | undefined)?.extraSkillDirs ?? []),
                   ...communitySkills,
                 ];
                 if (
-                  !pluginSettings.workspaceInject &&
+                  !settingsInject &&
                   !childWorkspaceInject &&
                   communitySkills.length === 0
                 ) {
@@ -2067,7 +2425,7 @@ export function createHostManager(): HostManager {
                 }
                 return {
                   workspaceInject: {
-                    ...(pluginSettings.workspaceInject ?? {}),
+                    ...(settingsInject ?? {}),
                     ...(childWorkspaceInject ?? {}),
                     ...(baseExtra.length > 0
                       ? { extraSkillDirs: baseExtra }
@@ -2133,7 +2491,10 @@ export function createHostManager(): HostManager {
                       createBossStatusFragmentProvider(faceBox.runtime),
                       createSeatIdentityFragmentProvider(faceBox.runtime),
                       createCollabBoardFragmentProvider(faceBox.runtime),
-                      createCommunityPromptFragmentProvider(),
+                      ...((dsh) =>
+                        dsh
+                          ? [dsh.createCommunityPromptFragmentProvider()]
+                          : [])(getDshCompat()),
                     ],
                     workingDirectoryTools: {
                       get: () => resolveSessionCwd(faceBox.runtime!, sessionId),
@@ -2222,53 +2583,64 @@ export function createHostManager(): HostManager {
                   );
                 },
               },
-              autoReviewPre: createAutoReviewToolPre({
-                xrkHome: resolveXrkHome(),
-                // Plugins master switch + session Auto preset (both required).
-                isEnabled: () => {
-                  const ns = faceRuntime.settingsNamespaces.view("auto-review")
-                    .value as Record<string, unknown>;
-                  return ns.enabled === true;
-                },
-                // Session Auto gate: resolveSessionEvents → folded permission/preset.
-                product: () => {
-                  const ns = faceRuntime.settingsNamespaces.view("auto-review")
-                    .value as Record<string, unknown>;
-                  const classifierUrl =
-                    typeof ns.classifierUrl === "string"
-                      ? ns.classifierUrl.trim()
-                      : "";
-                  const classifierToken =
-                    faceRuntime.credentials
-                      .peek("auto-review.classifier")
-                      ?.trim() ||
-                    process.env.XRK_AUTO_REVIEW_CLASSIFIER_TOKEN?.trim() ||
-                    "";
-                  return {
-                    ...(classifierUrl ? { classifierUrl } : {}),
-                    ...(classifierToken ? { classifierToken } : {}),
-                  };
-                },
-                locale: () => pluginSettings.locale,
-                // Current-session provider/model via Face routing adapter.
-                resolveLlm: () => llmResolverBox.resolve?.(sessionId),
-                resolveCwd: () =>
-                  sessionCwdBox.get?.(sessionId) ??
-                  sessionRoot ??
-                  config.runtime.workspaceRoot,
-                resolveSessionEvents: () =>
-                  readSessionEvents(store, sessionId),
-                // DSH: classifier deny + approval never → final AUTO_REVIEW_DENIED;
-                // under ask (Auto default) → Face defer-ask.
-                resolveDenyAction: () =>
-                  effectiveApprovalPolicy(readSessionEvents(store, sessionId)) ===
-                  "never"
-                    ? "deny"
-                    : "ask",
-                ...(faceRuntime.permissionAuto.lifecycle()
-                  ? { lifecycle: faceRuntime.permissionAuto.lifecycle()! }
-                  : {}),
-              }),
+              ...((dsh) =>
+                dsh
+                  ? {
+                      autoReviewPre: dsh.createAutoReviewToolPre({
+                        xrkHome: resolveXrkHome(),
+                        // Plugins master switch + session Auto preset (both required).
+                        isEnabled: () => {
+                          const ns = faceRuntime.settingsNamespaces.view(
+                            "auto-review",
+                          ).value as Record<string, unknown>;
+                          return ns.enabled === true;
+                        },
+                        // Session Auto gate: resolveSessionEvents → folded permission/preset.
+                        product: () => {
+                          const ns = faceRuntime.settingsNamespaces.view(
+                            "auto-review",
+                          ).value as Record<string, unknown>;
+                          const classifierUrl =
+                            typeof ns.classifierUrl === "string"
+                              ? ns.classifierUrl.trim()
+                              : "";
+                          const classifierToken =
+                            faceRuntime.credentials
+                              .peek("auto-review.classifier")
+                              ?.trim() ||
+                            process.env.XRK_AUTO_REVIEW_CLASSIFIER_TOKEN?.trim() ||
+                            "";
+                          return {
+                            ...(classifierUrl ? { classifierUrl } : {}),
+                            ...(classifierToken ? { classifierToken } : {}),
+                          };
+                        },
+                        locale: () => pluginSettings.locale,
+                        // Current-session provider/model via Face routing adapter.
+                        resolveLlm: () => llmResolverBox.resolve?.(sessionId),
+                        resolveCwd: () =>
+                          sessionCwdBox.get?.(sessionId) ??
+                          sessionRoot ??
+                          config.runtime.workspaceRoot,
+                        resolveSessionEvents: () =>
+                          readSessionEvents(store, sessionId),
+                        // DSH: classifier deny + approval never → final AUTO_REVIEW_DENIED;
+                        // under ask (Auto default) → Face defer-ask.
+                        resolveDenyAction: () =>
+                          effectiveApprovalPolicy(
+                            readSessionEvents(store, sessionId),
+                          ) === "never"
+                            ? "deny"
+                            : "ask",
+                        ...(faceRuntime.permissionAuto.lifecycle()
+                          ? {
+                              lifecycle:
+                                faceRuntime.permissionAuto.lifecycle()!,
+                            }
+                          : {}),
+                      }),
+                    }
+                  : {})(getDshCompat()),
             });
             if (faceBox.approvals) {
               agent.setApprovalHandler(faceBox.approvals.handlerFor(sessionId));
@@ -2277,14 +2649,15 @@ export function createHostManager(): HostManager {
             // Tracked set so Settings remount can unregister dropped tools.
             if (agent.tools) {
               const tracked = new Set<string>();
-              syncCommunityHostToolsOnto(agent.tools, tracked);
+              getDshCompat()?.syncCommunityHostToolsOnto(agent.tools, tracked);
               communityToolsTrackedBySession.set(sessionId, tracked);
             }
-            // ask_user / exit_plan_mode: Face resolveAgent rebinds once.
+            // ask_user: Face resolveAgent rebinds once.
             if (agent.tools && faceBox.runtime) {
               const imSession =
                 faceBox.runtime.workspaces.workspaceIdOf(sessionId) ===
                 IM_WORKSPACE_ID;
+              // Product IM tools — native Host + server-http (no dsh-compat).
               if (imSession) {
                 bindImTools(agent.tools, {
                   sessionId,
@@ -2301,19 +2674,44 @@ export function createHostManager(): HostManager {
                   agentPreset,
                   config.runtime.preset,
                 );
-                if (profile.subagents.mode === "on") {
+                const outsourceLocale = isOutsourceToolLocale(
+                  faceBox.runtime,
+                  sessionId,
+                );
+                let outsourceMaySpawn = false;
+                if (outsourceLocale) {
+                  const deskId =
+                    resolveInheritedWornChannelId(faceBox.runtime, sessionId) ||
+                    faceBox.runtime.workspaces.workspaceIdOf(sessionId) ||
+                    "";
+                  const deploy = deskId
+                    ? readChannelDeploy(resolveXrkHome(), deskId)
+                    : undefined;
+                  outsourceMaySpawn = toolSurfaceProfile(
+                    deploy?.toolSurface,
+                  ).maySpawn;
+                }
+                if (
+                  profile.subagents.mode === "on" ||
+                  (outsourceLocale && outsourceMaySpawn)
+                ) {
                   // No ceilings passed: the tool resolves them live from
                   // Settings ∩ badge, so what `analytics` reports is what spawn
                   // enforces (freezing them here desynced the two).
                   bindSubagentTools(agent.tools, {
                     runtime: faceBox.runtime,
                     parentSessionId: sessionId,
+                    ...(outsourceLocale ? { locale: "outsource" as const } : {}),
                   });
                 }
-                bindSessionQueryTools(agent.tools, {
-                  runtime: faceBox.runtime,
-                  parentSessionId: sessionId,
-                });
+                // Match Face coding branch: session_* only when office is on.
+                // Outsource / Shell / 轻工具面 must not inherit company query catalog.
+                if (!outsourceLocale && profile.tools.office === true) {
+                  bindSessionQueryTools(agent.tools, {
+                    runtime: faceBox.runtime,
+                    parentSessionId: sessionId,
+                  });
+                }
                 const prefs = loadSidebarPrefs(resolveXrkHome()).value;
                 if (
                   prefs.agentOpenTools === true ||
@@ -2383,17 +2781,30 @@ export function createHostManager(): HostManager {
           // Cache hits still need live community tool sync (Settings remount
           // between turns without full agent rebuild when fingerprint matches
           // name set but execute bodies changed — replace in place).
+          // `replace` resets `exposure`; always re-apply disclosure *after*
+          // community sync + TTS so PI / standing Deferred stays honest.
           if (agent.tools) {
             let tracked = communityToolsTrackedBySession.get(sessionId);
             if (!tracked) {
               tracked = new Set();
               communityToolsTrackedBySession.set(sessionId, tracked);
             }
-            syncCommunityHostToolsOnto(agent.tools, tracked);
-            communityToolsFpBySession.set(
-              sessionId,
-              communityHostToolsFingerprint(),
-            );
+            getDshCompat()?.syncCommunityHostToolsOnto(agent.tools, tracked);
+            const communityFp = getDshCompat()?.communityHostToolsFingerprint();
+            if (communityFp !== undefined) {
+              communityToolsFpBySession.set(sessionId, communityFp);
+            }
+            if (faceBox.runtime) {
+              const badge = effectiveSessionAgentPreset(
+                faceBox.runtime,
+                sessionId,
+              );
+              if (badge === "minimal") {
+                applyMinimalStandingDeferredExposure(agent.tools);
+              } else {
+                applyStandingDeferredExposure(agent.tools);
+              }
+            }
           }
           return agent;
         });
@@ -2450,64 +2861,70 @@ export function createHostManager(): HostManager {
               }
             }
           } finally {
-            publishDrainIdle(hub, sessionId, (sid, running) => {
-              if (
-                !running &&
-                "flush" in store &&
-                typeof (store as { flush?: (sessionId?: string) => void }).flush === "function"
-              ) {
-                (store as { flush: (sessionId?: string) => void }).flush(sid);
-              }
-              if (!running) {
-                // Invalidate this session if it was deferred mid-turn, then flush
-                // other pending ids that are idle (incl. parents held only to
-                // protect a nested busy child — see agent-cache onHold).
-                // Always go through Face `invalidateAgent` when present so
-                // rememberedTools / jobs / bands / queue fp are dropped with
-                // the AgentHandle — bare agentCache.invalidate left Face maps
-                // pointing at a disposed agent after soft-defer flush.
-                const disposePending = async (id: string): Promise<void> => {
-                  const faceRt = faceBox.runtime;
-                  if (faceRt?.invalidateAgent) {
-                    await faceRt.invalidateAgent(id, { force: true });
-                    return;
-                  }
-                  await agentCache.invalidate(id);
-                };
-                if (pendingAgentInvalidate.has(sid)) {
-                  pendingAgentInvalidate.delete(sid);
-                  void disposePending(sid).then(() => mcpDeferred.flush());
+            publishDrainIdle(
+              hub,
+              sessionId,
+              (sid, running) => {
+                if (
+                  !running &&
+                  "flush" in store &&
+                  typeof (store as { flush?: (sessionId?: string) => void }).flush ===
+                    "function"
+                ) {
+                  (store as { flush: (sessionId?: string) => void }).flush(sid);
                 }
-                for (const pending of [...pendingAgentInvalidate]) {
-                  if (pending === sid) continue;
-                  if (
-                    drainActiveBox.isActive(pending) ||
-                    agentCache.isBusy(pending) ||
-                    agentCache.isMaterializing(pending)
-                  ) {
-                    continue;
+                if (!running) {
+                  // Invalidate this session if it was deferred mid-turn, then flush
+                  // other pending ids that are idle (incl. parents held only to
+                  // protect a nested busy child — see agent-cache onHold).
+                  // Always go through Face `invalidateAgent` when present so
+                  // rememberedTools / jobs / bands / queue fp are dropped with
+                  // the AgentHandle — bare agentCache.invalidate left Face maps
+                  // pointing at a disposed agent after soft-defer flush.
+                  const disposePending = async (id: string): Promise<void> => {
+                    const faceRt = faceBox.runtime;
+                    if (faceRt?.invalidateAgent) {
+                      await faceRt.invalidateAgent(id, { force: true });
+                      return;
+                    }
+                    await agentCache.invalidate(id);
+                  };
+                  if (pendingAgentInvalidate.has(sid)) {
+                    pendingAgentInvalidate.delete(sid);
+                    void disposePending(sid).then(() => mcpDeferred.flush());
                   }
-                  // Idle parent held only for a nested worker: wait until that
-                  // child is no longer protected, else parent.dispose cascades.
-                  if (
-                    agentCache.hasProtectedNestedChild(pending, (id) =>
-                      pendingAgentInvalidate.has(id) ||
-                      drainActiveBox.isActive(id) ||
-                      agentCache.isBusy(id) ||
-                      agentCache.isMaterializing(id),
-                    )
-                  ) {
-                    continue;
+                  for (const pending of [...pendingAgentInvalidate]) {
+                    if (pending === sid) continue;
+                    if (
+                      drainActiveBox.isActive(pending) ||
+                      agentCache.isBusy(pending) ||
+                      agentCache.isMaterializing(pending)
+                    ) {
+                      continue;
+                    }
+                    // Idle parent held only for a nested worker: wait until that
+                    // child is no longer protected, else parent.dispose cascades.
+                    if (
+                      agentCache.hasProtectedNestedChild(pending, (id) =>
+                        pendingAgentInvalidate.has(id) ||
+                        drainActiveBox.isActive(id) ||
+                        agentCache.isBusy(id) ||
+                        agentCache.isMaterializing(id),
+                      )
+                    ) {
+                      continue;
+                    }
+                    pendingAgentInvalidate.delete(pending);
+                    void disposePending(pending);
                   }
-                  pendingAgentInvalidate.delete(pending);
-                  void disposePending(pending);
+                  if (!pendingAgentInvalidate.has(sid)) {
+                    void mcpDeferred.flush();
+                  }
                 }
-                if (!pendingAgentInvalidate.has(sid)) {
-                  void mcpDeferred.flush();
-                }
-              }
-              hostStatusBox.publish?.(sid, running);
-            });
+                hostStatusBox.publish?.(sid, running);
+              },
+              () => hostLive,
+            );
           }
         },
       });
@@ -2580,6 +2997,20 @@ export function createHostManager(): HostManager {
                         error: `cron workspace not found: ${workspaceId}`,
                         sessionId: session.id,
                       };
+                    }
+                    // 干员家 cron: bind seat identity to boundMember. Without
+                    // this, Overview/floor paint fall through to 经理 look even
+                    // though the session sits under 施工员 in the sidebar.
+                    const homeBound =
+                      workspace.kind === "agent-home"
+                        ? workspace.boundMemberId?.trim() ?? ""
+                        : "";
+                    if (homeBound) {
+                      face.sessionIdentities.bind({
+                        sessionId: session.id,
+                        memberId: homeBound,
+                        workspaceId,
+                      });
                     }
                     const thread = face.sessionThreads.upsert(workspaceId, {
                       id: "th_cron_scheduled",
@@ -2820,13 +3251,173 @@ export function createHostManager(): HostManager {
       faceWebPlugins.push(...liveBoot.current.entries.map((e) => ({ id: e.id })));
       const hostWireRef: { ctx?: DshCompatOptions } = {};
       const syncCordisHostApplied = () => {
-        hostPublic.cordisHostApplied = listHostAppliedPackages().map(
-          (row) => row.packageName,
-        );
-        hostPublic.cordisHostPackages = listHostAppliedPackages().map((row) => ({
+        const applied =
+          (getDshCompat()?.listHostAppliedPackages() as
+            | readonly {
+                readonly packageName: string;
+                readonly rpcChannels: readonly string[];
+              }[]
+            | undefined) ?? [];
+        hostPublic.cordisHostApplied = applied.map((row) => row.packageName);
+        hostPublic.cordisHostPackages = applied.map((row) => ({
           packageName: row.packageName,
           rpcChannels: [...row.rpcChannels],
         }));
+      };
+      // Late `plugin add @xrkseek/dsh-compat` must re-attach upgrades / IM /
+      // wallet wire — attachExtras and hostWireCtx are one-shot at boot.
+      const dshUpgradeBox: {
+        server?: Server;
+        checkAuth?: (req: IncomingMessage) => boolean;
+        closer: { close(): void };
+      } = { closer: { close() {} } };
+      const reattachDshCompatUpgrades = (): void => {
+        if (!dshUpgradeBox.server || !dshUpgradeBox.checkAuth) return;
+        dshUpgradeBox.closer.close();
+        dshUpgradeBox.closer =
+          getDshCompat()?.attachDshCompatUpgrades(dshUpgradeBox.server, {
+            checkAuth: dshUpgradeBox.checkAuth,
+          }) ?? { close() {} };
+      };
+      const seedDshSettingsNamespaces = (
+        runtime: ReturnType<typeof createFaceRuntime>,
+      ): void => {
+        const dshDefaults = getDshCompat()?.DSH_SETTINGS_DEFAULTS as
+          | Record<string, Record<string, unknown>>
+          | undefined;
+        if (!dshDefaults) return;
+        for (const ns of Object.keys(dshDefaults)) {
+          const slot = runtime.settingsNamespaces.ensure(ns);
+          const seed = dshDefaults[ns];
+          if (seed && Object.keys(slot.base).length === 0) {
+            slot.base = { ...seed };
+          }
+        }
+      };
+      const assignCommunityHostWirePorts = (
+        ctx: DshCompatOptions,
+        runtime: ReturnType<typeof createFaceRuntime>,
+        dsh: DshCompatApi,
+      ): void => {
+        Object.assign(ctx, {
+          tokenLedger: {
+            ...createCostMeterUsageBridge(runtime),
+            ...createUsageStatsBridgeFromFace(runtime),
+          },
+          walletPort: dsh.createXrkWalletPort({
+            xrkHome: resolveXrkHome(),
+            face: createWalletFaceBridgeFromFace(runtime),
+          }),
+          resolveCommunityLiveMeter:
+            createCommunityLiveMeterFromFace(runtime),
+        });
+      };
+      // PIN / LAN gate handlers are rebound when dsh appears mid-session
+      // (created after mobileAccessOptions — see pinAccessBox.rebind).
+      const pinAccessBox: {
+        gate: (req: IncomingMessage) => boolean;
+        handler: (
+          req: IncomingMessage,
+          res: ServerResponse,
+        ) => Promise<boolean>;
+        rebind: () => void;
+      } = {
+        // Fail closed until rebind (all surfaces — no open WAN window pre-listen).
+        gate: (_req) => false,
+        handler: async () => false,
+        rebind: () => {},
+      };
+      const dshStagedOnDisk = (): boolean => {
+        const roots = [
+          path.join(resolvedPluginsDir, "@xrkseek", "dsh-compat"),
+          path.join(resolvedPluginsDir, "dsh-compat"),
+        ];
+        return roots.some((root) =>
+          existsSync(path.join(root, "xrk.plugin.json")),
+        );
+      };
+      const detachDshCompatRuntime = async (
+        reason: string,
+      ): Promise<void> => {
+        const dsh = getDshCompat();
+        // Native IM admit stays armed across compat detach — product ws_im
+        // must not depend on optional @xrkseek/dsh-compat.
+        void dsh?.disposeDesktopLanShare();
+        dshUpgradeBox.closer.close();
+        dshUpgradeBox.closer = { close() {} };
+        if (
+          loader.list().some((plugin) => plugin.id === DSH_COMPAT_HOST_PLUGIN_ID)
+        ) {
+          await loader.unregister(DSH_COMPAT_HOST_PLUGIN_ID);
+        }
+        resetDshCompatCache();
+        pinAccessBox.rebind();
+        syncCordisHostApplied();
+        refreshFacePlugins();
+        log?.info(`dsh-compat runtime detached (${reason})`);
+      };
+      const rewireDshCompatAfterLoad = async (
+        reason: string,
+      ): Promise<void> => {
+        const dsh = getDshCompat();
+        if (!dsh) return;
+        const rt = faceBox.runtime;
+        const ctx = hostWireRef.ctx;
+        // Ports before ensure so the first live public-handler rebuild sees them.
+        if (ctx && rt) {
+          assignCommunityHostWirePorts(ctx, rt, dsh);
+        }
+        if (rt) seedDshSettingsNamespaces(rt);
+        // Product IM admit stays native (armed when Face is ready) — compat
+        // rewire must not re-own setImFaceAdmitHook.
+        pinAccessBox.rebind();
+        await dsh.ensureDshCompatHostPlugin(loader);
+        reattachDshCompatUpgrades();
+        if (ctx) {
+          await dsh.prewarmDshCompatAdapters(ctx);
+        }
+        syncCordisHostApplied();
+        refreshFacePlugins();
+        log?.info(`dsh-compat runtime rewired (${reason})`);
+      };
+      /**
+       * After plugin sync: discover staged package, or detach zombie host fiber.
+       * `hadDshBefore` must be sampled **before** any ensure/tryLoad in the
+       * caller — otherwise a pre-reconcile ensure flips the flag and skips
+       * rewire (Desktop PIN stay fail-closed; upgrades/IM never attach).
+       */
+      const syncDshCompatAfterPluginReconcile = async (
+        touchesDshCompat: boolean,
+        hadDshBefore: boolean,
+      ): Promise<void> => {
+        const staged = dshStagedOnDisk();
+        if (!staged) {
+          // Never bare-resolve workspace node_modules after uninstall.
+          resetDshCompatCache();
+          if (
+            hadDshBefore ||
+            loader.list().some(
+              (plugin) => plugin.id === DSH_COMPAT_HOST_PLUGIN_ID,
+            )
+          ) {
+            await detachDshCompatRuntime("plugin-sync-uninstalled");
+          } else {
+            pinAccessBox.rebind();
+            refreshFacePlugins();
+          }
+          return;
+        }
+        if (!hadDshBefore || touchesDshCompat) {
+          if (!hadDshBefore) resetDshCompatCache();
+          await loadDshCompat({ searchDirs: [resolvedPluginsDir] });
+        }
+        if (getDshCompat() && (!hadDshBefore || touchesDshCompat)) {
+          await rewireDshCompatAfterLoad(
+            hadDshBefore ? "plugin-sync-reload" : "plugin-sync-first-load",
+          );
+        } else {
+          refreshFacePlugins();
+        }
       };
       const secretStore = await resolveSecretStore(process.env);
       // Face owns the per-session agent wiring (tool set + job notices), and
@@ -2908,6 +3499,29 @@ export function createHostManager(): HostManager {
         },
         syncManagedProcessPlugins: async (options) => {
           if (!managedPluginsRootReady()) return;
+          const reloadIds = options?.reloadIds ?? [];
+          const touchesDshCompat = reloadIds.some((id) => {
+            const n = id.trim().toLowerCase();
+            return (
+              n === "@xrkseek/dsh-compat" ||
+              n === "dsh-compat" ||
+              n === DSH_COMPAT_HOST_PLUGIN_ID ||
+              n.includes("dsh-compat")
+            );
+          });
+          // Sample before ensure — see syncDshCompatAfterPluginReconcile.
+          const hadDshBefore = Boolean(getDshCompat());
+          // Prefer package-module ensure before disk host.mjs (preserveIds +
+          // live.has). When staged is new, tryLoad first so ensure wins.
+          if (touchesDshCompat || dshStagedOnDisk()) {
+            if (!getDshCompat()) resetDshCompatCache();
+            await loadDshCompat({
+              searchDirs: [resolvedPluginsDir],
+            });
+            if (getDshCompat()) {
+              await getDshCompat()!.ensureDshCompatHostPlugin(loader);
+            }
+          }
           const synced = await reconcileManagedProcessPlugins(
             loader,
             resolvedPluginsDir,
@@ -2919,12 +3533,16 @@ export function createHostManager(): HostManager {
             },
           );
           loadedPluginIds = [...synced.ids];
+          managedPluginsSettled = true;
           for (const failure of synced.failures) {
             log?.warn(
               `plugin load failed (${failure.id}): ${failure.message}`,
             );
           }
-          refreshFacePlugins();
+          await syncDshCompatAfterPluginReconcile(
+            touchesDshCompat,
+            hadDshBefore,
+          );
           await refreshFaceWebPlugins();
           await invalidateAgents();
         },
@@ -2984,12 +3602,22 @@ export function createHostManager(): HostManager {
         clientBootOverlay: () => liveOverlayBoot.current,
         hostPublic,
         cordisHostBridge: {
+          // Community host.mjs / Cordis fiber — optional @xrkseek/dsh-compat.
+          // Process-plugin install still calls apply best-effort; never throw.
           applyHostHalf: async (packageName: string) => {
+            const dsh = getDshCompat();
+            if (!dsh) {
+              return {
+                ok: false,
+                message:
+                  "@xrkseek/dsh-compat not installed — skipping host.mjs apply",
+              };
+            }
             const ctx = hostWireRef.ctx;
             if (!ctx) {
               return { ok: false, message: "Host wire not initialized" };
             }
-            const ok = await applyHostPackageByName(ctx, packageName);
+            const ok = await dsh.applyHostPackageByName(ctx, packageName);
             if (ok) syncCordisHostApplied();
             return ok
               ? { ok: true }
@@ -2999,14 +3627,22 @@ export function createHostManager(): HostManager {
                 };
           },
           invokeRpc: async (channel, endpoint, rpcPayload) => {
+            const dsh = getDshCompat();
+            if (!dsh) {
+              throw new Error(
+                "@xrkseek/dsh-compat not installed — community RPC unavailable",
+              );
+            }
             const ctx = hostWireRef.ctx;
             if (!ctx) {
               throw new Error("Host wire not initialized");
             }
-            return invokeDshCompatRpc(ctx, channel, endpoint, rpcPayload);
+            return dsh.invokeDshCompatRpc(ctx, channel, endpoint, rpcPayload);
           },
           stopHostHalf: async (packageName: string) => {
-            await stopHostPackage(packageName);
+            const dsh = getDshCompat();
+            if (!dsh) return;
+            await dsh.stopHostPackage(packageName);
             syncCordisHostApplied();
           },
         },
@@ -3036,6 +3672,7 @@ export function createHostManager(): HostManager {
           consolidateCuratedMemoryForSession(sessionId);
           sharedBrowser?.drop(sessionId);
         },
+        // Always wire — bridge methods no-op via getDshCompat() until install.
         ...createAutoReviewBridgeFromHost(resolveXrkHome()),
         ...(sharedPty
           ? {
@@ -3070,27 +3707,32 @@ export function createHostManager(): HostManager {
           },
         },
       );
-      // Authorize DSH client settings namespaces so panels do not fail
-      // "Host 未授权设置 RPC" when Cordis Host is absent (empty docs).
-      for (const ns of DSH_SETTINGS_NAMESPACES) {
-        const slot = faceRuntime.settingsNamespaces.ensure(ns);
-        const seed = DSH_SETTINGS_DEFAULTS[ns];
-        if (seed && Object.keys(slot.base).length === 0) {
-          slot.base = { ...seed };
-        }
-      }
+      // Community settings namespaces when dsh-compat already resolved at boot.
+      seedDshSettingsNamespaces(faceRuntime);
       faceForModality.current = faceRuntime;
       faceBox.approvals = faceRuntime.approvals;
       faceBox.questions = faceRuntime.questions;
       faceBox.runtime = faceRuntime;
       signalFaceRuntimeReady();
-      // IM bridge → Face ws_im (messages-only when Face absent / hook cleared).
+      // Native IM bridge → Face **ws_im** (no dsh-compat required).
       setImFaceAdmitHook(
         createImFaceAdmitHook({
           face: faceRuntime,
           xrkHome: resolveXrkHome(),
         }),
       );
+      // A2A AdapterPort honesty from Settings/env (handler also refreshes per request).
+      try {
+        const ns = faceRuntime.settingsNamespaces.view("a2a-inbound")
+          .value as Record<string, unknown>;
+        syncA2aBridgeHonesty(
+          resolveA2aInboundEnabled(process.env, {
+            enabled: ns.enabled === true,
+          }),
+        );
+      } catch {
+        syncA2aBridgeHonesty(resolveA2aInboundEnabled(process.env));
+      }
       // Isolating WorkflowEngine needs Cordis peers (often absent in Desktop
       // installs). Never block HTTP listen on a failed `import()` walk — Desktop
       // already defers process plugins; mount after listen there too.
@@ -3111,8 +3753,10 @@ export function createHostManager(): HostManager {
           });
           return;
         }
-        log?.warn(
-          "Isolating WorkflowEngine not mounted (Cordis stub unavailable under this install)",
+        // Expected on product Host installs without Cordis peers — not a
+        // user-facing failure. info (not warn) so splash logs stay calm.
+        log?.info(
+          "optional workflow engine skipped (Cordis peers absent — normal for product Host)",
         );
       };
       const mountWorkflowEngine = async (): Promise<void> => {
@@ -3126,6 +3770,9 @@ export function createHostManager(): HostManager {
       sessionPresetBox.get = (sessionId) =>
         faceRuntime.sessionAgentPresets.get(sessionId);
       hostStatusBox.publish = (sessionId, running) => {
+        // stop() closes the SQLite store before deferred idle timers fire;
+        // subagent completion delivery must not readEvents after that.
+        if (!hostLive) return;
         faceRuntime.bus.publishHost({
           type: "host/session-status",
           sessionId,
@@ -3145,8 +3792,6 @@ export function createHostManager(): HostManager {
           unknown
         >;
         const webSearchNs = faceRuntime.settingsNamespaces.view("web-search")
-          .value as Record<string, unknown>;
-        const injectNs = faceRuntime.settingsNamespaces.view("workspace-inject")
           .value as Record<string, unknown>;
         const telemetryNs = faceRuntime.settingsNamespaces.view("session-telemetry")
           .value as Record<string, unknown>;
@@ -3278,13 +3923,14 @@ export function createHostManager(): HostManager {
             : {}),
           ...(deepseek ? { deepseekApiKey: deepseek } : {}),
         };
-        const injectMaxCharsRaw = injectNs.injectMaxChars;
-        const injectMaxChars =
-          typeof injectMaxCharsRaw === "number" &&
-          Number.isFinite(injectMaxCharsRaw) &&
-          injectMaxCharsRaw >= 4_000
-            ? Math.min(128_000, Math.floor(injectMaxCharsRaw))
-            : undefined;
+        const injectConvention = readWorkspaceInjectConvention(
+          faceRuntime.settingsNamespaces,
+        );
+        const injectMaxChars = injectConvention.maxChars;
+        const homeVendors = injectConvention.homeVendors;
+        const workspaceVendors = injectConvention.workspaceVendors;
+        const extraStandingRoots = injectConvention.extraStandingRoots;
+        const extraWorkspaceRoots = injectConvention.extraWorkspaceRoots;
         const telModeRaw =
           typeof telemetryNs.mode === "string"
             ? telemetryNs.mode.trim().toLowerCase()
@@ -3367,12 +4013,13 @@ export function createHostManager(): HostManager {
           faceRuntime.credentials.peek("computer.background")?.trim() ||
           process.env.XRK_COMPUTER_USE_BACKGROUND?.trim() ||
           "";
-        const computerUseEnv: NodeJS.ProcessEnv | undefined = backgroundHelper
-          ? {
-              ...process.env,
-              XRK_COMPUTER_USE_BACKGROUND: backgroundHelper,
-            }
-          : undefined;
+        // Always pin absolute agent-* bins (+ overlay-safe desktop image) so a
+        // clean Desktop / Host install does not depend on PATH or shell leftovers.
+        const computerUseEnv: NodeJS.ProcessEnv = { ...process.env };
+        if (backgroundHelper) {
+          computerUseEnv.XRK_COMPUTER_USE_BACKGROUND = backgroundHelper;
+        }
+        pinAgentDesktopEnv(computerUseEnv);
         const browserNs = faceRuntime.settingsNamespaces.view("browser")
           .value as Record<string, unknown>;
         const brModeRaw =
@@ -3436,6 +4083,26 @@ export function createHostManager(): HostManager {
           ...(browserNs.autoConnect === true ? { autoConnect: true } : {}),
           ...(brStatePath ? { statePath: brStatePath } : {}),
         };
+        // Pin agent-browser + system Chrome/Edge onto process.env so browser_*
+        // (which reads process.env) works without PATH on a clean Desktop Host.
+        pinAgentBrowserEnv(process.env);
+        if (brExecutable) {
+          process.env.AGENT_BROWSER_EXECUTABLE_PATH = brExecutable;
+        } else {
+          const chrome = resolveAgentBrowserExecutable(
+            process.env,
+            brBrowserBinary,
+          );
+          if (chrome) {
+            process.env.AGENT_BROWSER_EXECUTABLE_PATH = chrome;
+          }
+        }
+        if (computerUseEnv.XRK_AGENT_DESKTOP) {
+          process.env.XRK_AGENT_DESKTOP = computerUseEnv.XRK_AGENT_DESKTOP;
+        }
+        if (computerUseEnv.AGENT_DESKTOP_HOME) {
+          process.env.AGENT_DESKTOP_HOME = computerUseEnv.AGENT_DESKTOP_HOME;
+        }
         const asrNs = faceRuntime.settingsNamespaces.view("asr")
           .value as Record<string, unknown>;
         const asrEnabled = asrNs.enabled === true;
@@ -3653,9 +4320,9 @@ export function createHostManager(): HostManager {
         return {
           ...(maxParallelToolCalls !== undefined ? { maxParallelToolCalls } : {}),
           ...(maxSteps !== undefined ? { maxSteps } : {}),
-          ...(autoContinueOnMaxTokens
-            ? { autoContinueOnMaxTokens: true }
-            : {}),
+          // Always pass the boolean — omit would look like "unset" and a future
+          // kernel default-on would make Settings Off a no-op again.
+          autoContinueOnMaxTokens,
           ...(autoContinueMaxRounds !== undefined
             ? { autoContinueMaxRounds }
             : {}),
@@ -3697,9 +4364,17 @@ export function createHostManager(): HostManager {
               : {}),
           },
           webSearch,
-          ...(injectMaxChars !== undefined
-            ? { workspaceInject: { maxChars: injectMaxChars } }
-            : {}),
+          workspaceInject: {
+            ...(injectMaxChars !== undefined ? { maxChars: injectMaxChars } : {}),
+            homeVendors,
+            workspaceVendors,
+            ...(extraStandingRoots.length > 0
+              ? { extraStandingRoots }
+              : {}),
+            ...(extraWorkspaceRoots.length > 0
+              ? { extraWorkspaceRoots }
+              : {}),
+          },
           sessionTelemetry,
           sandbox,
           computerUseProduct,
@@ -3829,14 +4504,12 @@ export function createHostManager(): HostManager {
         return [] as string[];
       })();
       // Desktop: Settings may start a LAN share gateway in front of loopback.
-      // CLI / ordinary web leave lanShareEnabled unset (no Settings card either).
-      const isDesktopSurface =
-        String(process.env.XRK_SURFACE ?? "").trim() === "desktop";
+      // CLI / ordinary web / phone leave lanShareEnabled unset.
       const loopbackOriginBox = { current: "" };
       const mobileAccessOptions = {
         xrkHome: resolveXrkHome(),
         ...(ownLanHosts.length > 0 ? { ownLanHosts } : {}),
-        ...(isDesktopSurface
+        ...(desktopShell
           ? {
               lanShareEnabled: true as const,
               // Tunnel sidecars (樱花 / frp / cpolar) often leave Host as
@@ -3847,11 +4520,34 @@ export function createHostManager(): HostManager {
             }
           : {}),
       };
-      if (isDesktopSurface) {
-        resetDesktopLanShareOnBoot(mobileAccessOptions);
+      {
+        const dshGate = getDshCompat();
+        if (desktopShell) {
+          dshGate?.resetDesktopLanShareOnBoot(mobileAccessOptions);
+        }
       }
-      const pinAccessGate = createMobileAccessGateChecker(mobileAccessOptions);
-      const pinAccessHandler = createMobileAccessGateHandler(mobileAccessOptions);
+          pinAccessBox.rebind = () => {
+        const dsh = getDshCompat();
+        if (dsh) {
+          pinAccessBox.gate =
+            dsh.createMobileAccessGateChecker(mobileAccessOptions);
+          pinAccessBox.handler =
+            dsh.createMobileAccessGateHandler(mobileAccessOptions);
+          return;
+        }
+        // No dsh: fail-closed remote; loopback / trusted LAN peer free.
+        pinAccessBox.gate = createDesktopFailClosedGateChecker(ownLanHosts);
+        pinAccessBox.handler =
+          createDesktopFailClosedGateHandler(ownLanHosts);
+      };
+      pinAccessBox.rebind();
+      if (!getDshCompat()) {
+        log?.info(
+          desktopShell
+            ? "desktop PIN fail-closed (dsh-compat not installed — remote denied until plugin add)"
+            : "access gate fail-closed without dsh-compat (remote needs API key or plugin add)",
+        );
+      }
 
       /** Bearer / x-api-key for automation; elevates past PIN on WAN/LAN. */
       const requestHostApiKey = (r: IncomingMessage): string | undefined => {
@@ -3870,27 +4566,32 @@ export function createHostManager(): HostManager {
         if (!expected) return false;
         return timingSafeStringEqual(requestHostApiKey(r), expected);
       };
-      // Two planes — never merge:
-      // · local: loopback / ownLanHosts (127 · Desktop bind) — free, no PIN
-      // · PIN: HttpOnly wan/lan digests or paired device session (Face checkAuth)
-      // `xrk_operator_ui` is SPA UX only and is never consulted here.
-      // Browser after PIN must not also need XRK_API_KEY (shell omits Authorization).
-      const mobileAccessGate = (r: IncomingMessage) =>
-        pinAccessGate(r) || apiKeyElevates(r);
-      const faceCheckAuth = (r: IncomingMessage) => mobileAccessGate(r);
+      // PIN / local peer gate · API key elevates. pinAccessBox rebinds with dsh.
+      const faceCheckAuth = (r: IncomingMessage) =>
+        pinAccessBox.gate(r) || apiKeyElevates(r);
       const mobileAccessPublicHandler = async (
         req: IncomingMessage,
         res: ServerResponse,
       ) => {
         if (apiKeyElevates(req)) return false;
-        return pinAccessHandler(req, res);
+        return pinAccessBox.handler(req, res);
       };
 
-      await ensureDshCompatHostPlugin(loader);
-      // Face inventory reads `facePlugins`, not the loader directly. Refresh
-      // now so `dsh-compat-host` is visible before the post-listen sunflower
-      // warmup finishes (product-shell / Settings must not race that await).
-      refreshFacePlugins();
+      // Product shells: load dsh-compat after listen (same class as deferred
+      // process plugins). CLI/CI keep pre-listen so headless Face inventory is
+      // complete before the first request.
+      if (!deferManagedPlugins) {
+        const dsh = await loadDshCompat({
+          searchDirs: [resolvedPluginsDir],
+        });
+        if (dsh) {
+          await dsh.ensureDshCompatHostPlugin(loader);
+          // Face inventory reads `facePlugins`, not the loader directly.
+          refreshFacePlugins();
+        } else {
+          log?.info("dsh-compat not installed — skipping community host plugin");
+        }
+      }
       // 向日葵免费车道：随产品内置的 LLM 插件。车道不可达时插件返回空
       // `llmBrands`，该 provider 不会进入 registry/catalog，启动不受影响。
       // 出口代理来自 Settings → 向日葵免费（空 = 直连），loader 无参加载
@@ -3931,7 +4632,7 @@ export function createHostManager(): HostManager {
         // Desktop share + PIN gate options must survive dsh-compat wire normalize
         // so `/api/mobile-access/control` starts the 0.0.0.0 gateway (not a fake URL).
         ...(ownLanHosts.length > 0 ? { ownLanHosts } : {}),
-        ...(isDesktopSurface
+        ...(desktopShell
           ? {
               lanShareEnabled: true as const,
               trustProxy: true as const,
@@ -4192,16 +4893,6 @@ export function createHostManager(): HostManager {
             if (watchers.size === 0) communitySettingsWatchers.delete(ns);
           };
         },
-        tokenLedger: {
-          ...createCostMeterUsageBridge(faceRuntime),
-          ...createUsageStatsBridgeFromFace(faceRuntime),
-        },
-        walletPort: createXrkWalletPort({
-          xrkHome: resolveXrkHome(),
-          face: createWalletFaceBridgeFromFace(faceRuntime),
-        }),
-        resolveCommunityLiveMeter:
-          createCommunityLiveMeterFromFace(faceRuntime),
         sidebarFace: createSidebarFaceBridgeFromFace(faceRuntime, {
           ...(sharedShell ? { shell: sharedShell } : {}),
         }),
@@ -4228,6 +4919,12 @@ export function createHostManager(): HostManager {
         },
       };
       hostWireRef.ctx = hostWireCtx;
+      {
+        const dshWire = getDshCompat();
+        if (dshWire) {
+          assignCommunityHostWirePorts(hostWireCtx, faceRuntime, dshWire);
+        }
+      }
 
       // Upgrade/public routes lazy-ensure the registry on first hit; prewarm
       // only avoids a cold first request — scheduled in runOptionalWarmupAfterListen.
@@ -4270,6 +4967,9 @@ export function createHostManager(): HostManager {
             },
           }),
           mobileAccessPublicHandler,
+          createImBridgePublicHandler({
+            xrkHome: () => resolveXrkHome(),
+          }),
           createSidebarPublicHandler({
             xrkHome: resolveXrkHome(),
             defaultCwd: faceRuntime.workspaceRoot,
@@ -4328,19 +5028,21 @@ export function createHostManager(): HostManager {
                     fontRaw <= 17
                       ? fontRaw
                       : 14;
-                  return injectMobileAccessShellIntoHtml(
-                    injectBootThemeIntoHtml(
-                      injectCommunityIndexGlobalsIntoHtml(
-                        injectBootIntoHtml(
-                          html,
-                          liveBoot.current,
-                          faceRuntime.version,
-                        ),
-                        listCommunityIndexGlobals(),
+                  const withBoot = injectBootThemeIntoHtml(
+                    injectCommunityIndexGlobalsIntoHtml(
+                      injectBootIntoHtml(
+                        html,
+                        liveBoot.current,
+                        faceRuntime.version,
                       ),
-                      faceRuntime.uiSettings.theme,
-                      fontSize,
+                      getDshCompat()?.listCommunityIndexGlobals() ?? [],
                     ),
+                    faceRuntime.uiSettings.theme,
+                    fontSize,
+                  );
+                  return (
+                    getDshCompat()?.injectMobileAccessShellIntoHtml(withBoot) ??
+                    withBoot
                   );
                 },
               },
@@ -4366,9 +5068,9 @@ export function createHostManager(): HostManager {
             apiKey: effectiveHostApiKey(faceRuntime),
             checkAuth: faceCheckAuth,
           });
-          const dshUpgrades = attachDshCompatUpgrades(server, {
-            checkAuth: faceCheckAuth,
-          });
+          dshUpgradeBox.server = server;
+          dshUpgradeBox.checkAuth = faceCheckAuth;
+          reattachDshCompatUpgrades();
           // Sidebar interactive PTY is Host-local node-pty — not SSH. Skip when
           // remote so defaultCwd is never a remote POSIX path on the Host disk.
           const sidebarPty = sshWorld
@@ -4392,13 +5094,25 @@ export function createHostManager(): HostManager {
               sidebarPty.close();
               agentPtyRegistry.disposeAll();
               agentOpenRegistry.dispose();
-              dshUpgrades.close();
+              dshUpgradeBox.closer.close();
+              delete dshUpgradeBox.server;
+              delete dshUpgradeBox.checkAuth;
               setImFaceAdmitHook(undefined);
+              syncImBridgeHonesty(false, "IM admit cleared (host stop)");
               setImToolPorts(undefined);
               face.close();
               unregisterPermissionAuto();
-              void disposeDesktopLanShare();
-              shutdownDshCompatServices();
+              // Do not tryLoad on stop — that can re-import after detach and
+              // leave a process-wide cache pointing at a half-torn module.
+              const dshStop = getDshCompat();
+              void dshStop?.disposeDesktopLanShare();
+              try {
+                dshStop?.shutdownDshCompatServices();
+              } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : String(err);
+                log?.warn(`dsh-compat shutdown: ${message}`);
+              }
+              resetDshCompatCache();
             },
           };
         },
@@ -4414,20 +5128,52 @@ export function createHostManager(): HostManager {
       loopbackOriginBox.current = `http://127.0.0.1:${String(addr.port)}`;
       if (shouldListen) {
         log?.info(`listening ${config.runtime.host}:${addr.port}`);
-        const armed = armAccessGateForListen(
+        const armed = getDshCompat()?.armAccessGateForListen(
           mobileAccessOptions,
           String(addr.host),
           addr.port,
         );
-        if (armed.armed) {
+        if (armed?.armed) {
           log?.info(
-            `access gate armed · open ${armed.origin} · PIN ${armed.wanToken} (non-bind / public Host)`,
+            `access gate armed · open ${armed.origin} (non-bind / public Host; PIN in Settings / gate UI — not logged)`,
           );
         }
       } else {
         log?.info("http stack ready (listen disabled — pipe / fetch transport)");
       }
       const runOptionalWarmupAfterListen = async (): Promise<void> => {
+        if (!hostLive) return;
+        // Product shells: post-listen ensure + full rewire (PIN / upgrades /
+        // IM / ports). Early boot may have loaded the module before Face wire
+        // existed — rewire is idempotent and closes the first-paint gap.
+        if (deferManagedPlugins) {
+          const hadDshBefore = Boolean(getDshCompat());
+          const dsh = await loadDshCompat({
+            searchDirs: [resolvedPluginsDir],
+          });
+          if (dsh) {
+            await rewireDshCompatAfterLoad(
+              hadDshBefore ? "post-listen-ensure" : "post-listen-first-load",
+            );
+            if (!hostLive) return;
+            if (shouldListen && !hadDshBefore) {
+              const armed = dsh.armAccessGateForListen(
+                mobileAccessOptions,
+                String(addr.host),
+                addr.port,
+              );
+              if (armed?.armed) {
+                log?.info(
+                  `access gate armed · open ${armed.origin} (post-listen dsh; PIN in Settings / gate UI — not logged)`,
+                );
+              }
+            }
+          } else {
+            log?.info(
+              "dsh-compat not installed — skipping community host plugin",
+            );
+          }
+        }
         // Defense in depth: if preserveIds ever drops sunflower, re-ensure
         // so SIDECAR_KEY / sidecar stay alive for the free lane.
         // After listen: await direct→proxy cascade (does not block HTTP bind).
@@ -4442,9 +5188,16 @@ export function createHostManager(): HostManager {
             process.env.XRK_SUNFLOWER_AWAIT_PROBE = prevAwait;
           }
         }
+        if (!hostLive) return;
         refreshFacePlugins();
         rebuildPolicyEngine();
-        await prewarmDshCompatAdapters(hostWireCtx);
+        {
+          const dsh = await loadDshCompat({
+            searchDirs: [resolvedPluginsDir],
+          });
+          if (dsh) await dsh.prewarmDshCompatAdapters(hostWireCtx);
+        }
+        if (!hostLive) return;
         syncCordisHostApplied();
         // Background npm view for Settings update badges — never blocks listen.
         schedulePluginUpdateProbeWarm(faceRuntime);
@@ -4453,34 +5206,49 @@ export function createHostManager(): HostManager {
         // Desktop: workflow mount is optional Cordis — kick in parallel with
         // process-plugin reconcile so a missing stub never delays HTTP ready.
         void mountWorkflowEngine().catch((err: unknown) => {
+          if (!hostLive) return;
           const message = err instanceof Error ? err.message : String(err);
           log?.warn(`desktop workflow mount failed: ${message}`);
         });
         void loadManagedPlugins()
           .then(async () => {
+            if (!hostLive) return;
             await runOptionalWarmupAfterListen();
+            if (!hostLive) return;
             log?.info(
-              `desktop process plugins ready (${String(loadedPluginIds.length)})`,
+              `process plugins ready (${String(loadedPluginIds.length)})`,
             );
           })
           .catch((err: unknown) => {
+            if (!hostLive) return;
             const message = err instanceof Error ? err.message : String(err);
             log?.warn(`desktop process-plugin reconcile failed: ${message}`);
           });
       } else {
         void runOptionalWarmupAfterListen()
           .then(() => {
+            if (!hostLive) return;
             log?.info("optional boot warmup ready (sunflower · dsh-compat)");
           })
           .catch((err: unknown) => {
+            if (!hostLive) return;
             const message = err instanceof Error ? err.message : String(err);
             log?.warn(`optional boot warmup failed: ${message}`);
           });
       }
+      let mcpBootTimer: ReturnType<typeof setTimeout> | undefined;
       {
         // Env/config specs auto-connect after HTTP (CI/headless).
         // File-sourced Settings share Face `ensureMcpLiveIfIdle` with
         // settings.describe — Allow on remounts without Desktop restart.
+        //
+        // Quiet window after listen: do not spawn N MCP stdio children in the
+        // same tick as Desktop/CLI first paint — Host ready must stay snappy;
+        // MCP may catch up slowly (user-visible Settings "连接中" is fine).
+        // Face `mcpBootQuietUntilMs` also gates describe-triggered ensure so
+        // splash handshake cannot steal the quiet window.
+        const MCP_BOOT_QUIET_MS = 2_500;
+        faceRuntime.mcpBootQuietUntilMs = Date.now() + MCP_BOOT_QUIET_MS;
         if (mcpFileSourced) {
           const mcpUser = faceRuntime.settingsNamespaces.ensure("mcp").user;
           const n = Array.isArray(mcpUser.servers) ? mcpUser.servers.length : 0;
@@ -4497,19 +5265,28 @@ export function createHostManager(): HostManager {
             );
           } else if (n > 0) {
             log?.info(
-              `mcp file-sourced ${n} connecting (allow already on)`,
+              `mcp file-sourced ${n} quiet ${String(MCP_BOOT_QUIET_MS)}ms then connect`,
             );
+            ensureMcpLiveIfIdle(faceRuntime);
           }
-          ensureMcpLiveIfIdle(faceRuntime);
         } else if (mcpSpecs.length > 0) {
-          void enqueueMcpReconcile(
-            "boot",
-            mcpSpecs,
-            mcpAllowConnect,
-          ).catch((err: unknown) => {
-            const message = err instanceof Error ? err.message : String(err);
-            log?.warn(`mcp background connect failed: ${message}`);
-          });
+          log?.info(
+            `mcp boot quiet ${String(MCP_BOOT_QUIET_MS)}ms then connect (${String(mcpSpecs.length)})`,
+          );
+          mcpBootTimer = setTimeout(() => {
+            mcpBootTimer = undefined;
+            if (mcpClosed || !hostLive) return;
+            void enqueueMcpReconcile(
+              "boot",
+              mcpSpecs,
+              mcpAllowConnect,
+            ).catch((err: unknown) => {
+              if (!hostLive) return;
+              const message = err instanceof Error ? err.message : String(err);
+              log?.warn(`mcp background connect failed: ${message}`);
+            });
+          }, MCP_BOOT_QUIET_MS);
+          mcpBootTimer.unref?.();
         }
       }
       let status: HostInstance["status"] = "running";
@@ -4534,6 +5311,9 @@ export function createHostManager(): HostManager {
             status,
             ...(shouldListen ? { port: addr.port } : {}),
             mcpAllowConnect,
+            ...(deferManagedPlugins && !managedPluginsSettled
+              ? { pluginsDeferred: true as const }
+              : {}),
             ...(loadedPluginIds.length
               ? { plugins: loadedPluginIds }
               : {}),
@@ -4541,18 +5321,22 @@ export function createHostManager(): HostManager {
         },
         async stop() {
           if (stopPromise) return stopPromise;
+          // Drop deferred drain-idle / post-listen / MCP boot work before SQLite close.
+          hostLive = false;
           status = "stopped";
           stopPromise = (async () => {
             mcpClosed = true;
+            if (mcpBootTimer !== undefined) {
+              clearTimeout(mcpBootTimer);
+              mcpBootTimer = undefined;
+            }
             cronBox.scheduler?.stop();
             policyFileWatch?.dispose();
-            // Desktop quit budget is ~1.5s graceful (+ SIGTERM/KILL). Hydrating
-            // every session for curated-memory on stop (70+ × large logs) blows
-            // that budget → SIGKILL → stale sessions.write.lock → slow reopen.
-            // CLI/serve keep the full finalize; Desktop relies on archive/idle.
-            const desktopQuitFast =
-              String(process.env.XRK_SURFACE ?? "").trim() === "desktop";
-            if (!desktopQuitFast) {
+            // Desktop / phone quit budgets are tight (SIGKILL / process death).
+            // Hydrating every session for curated-memory on stop (70+ × large
+            // logs) blows the budget → stale sessions.write.lock → slow reopen.
+            // Browser / CLI keep the full finalize; product shells use archive/idle.
+            if (!isFastQuitSurface(hostSurface)) {
               for (const sessionId of store.list()) {
                 consolidateCuratedMemoryForSession(sessionId);
               }
@@ -4614,9 +5398,13 @@ export function createHostManager(): HostManager {
               }
             }
             invariantsRegistry?.dispose();
-            for (const p of loader.list()) {
-              await loader.unregister(p.id);
-            }
+            // Parallel dispose — serial MCP/stdio teardown made quit (and
+            // Desktop reopen while the old child drained) feel multi-second.
+            await Promise.all(
+              loader.list().map((p) =>
+                loader.unregister(p.id).catch(() => undefined),
+              ),
+            );
             instances.delete(id);
           })();
           return stopPromise;

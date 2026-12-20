@@ -52,6 +52,7 @@
     { "path": "packages/util/home-paths" },
     { "path": "packages/util/secrets" },
     { "path": "packages/server/http" },
+    { "path": "packages/dsh-compat" },
     { "path": "packages/server/face" },
     { "path": "packages/server/loader" },
     { "path": "packages/server/cron" },

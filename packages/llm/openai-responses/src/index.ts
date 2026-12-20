@@ -102,6 +102,7 @@ async function userContent(
   modalities: readonly ("text" | "image")[],
 ): Promise<string | InputPart[]> {
   if (typeof content === "string") return content;
+  // Offloaded marks are already text after offloadRequestImages (wire gate).
   if (!contentHasImage(content)) return flattenText(content);
   if (!modalities.includes("image")) {
     throw new UnsupportedContentError(

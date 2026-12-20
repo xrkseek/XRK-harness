@@ -881,7 +881,7 @@ describe('fork', () => {
     expect(b.api.callsOf('session.rename')).toEqual([])
   })
 
-  it('rejects when child rename fails while keeping the published child addressable', async () => {
+  it('keeps the forked child when its title bump fails and reports it on the child', async () => {
     const b = bench()
     b.svc.handleMuxEnvelope({
       rpcId: 'source-title' as never,
@@ -894,8 +894,13 @@ describe('fork', () => {
     }))
 
     await expect(b.svc.fork({ sessionId: sid('source'), increaseTitle: true }))
-      .rejects.toThrow('fork child rename failed: title-invalid: rejected')
-    expect(b.svc.binding(sid('child'))).toBeDefined()
+      .resolves.toBe('child')
+    const child = b.svc.binding(sid('child'))
+    expect(child).toBeDefined()
+    expect(child?.session.getSnapshot().promptError).toMatchObject({
+      op: 'fork',
+      error: { code: 'internal', message: 'fork child rename failed: title-invalid: rejected' },
+    })
   })
 })
 

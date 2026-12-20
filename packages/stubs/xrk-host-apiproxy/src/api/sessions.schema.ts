@@ -72,6 +72,9 @@ export const sessionSummarySchema = z.object({
   origin: sessionOriginSchema,
   cwd: z.string().optional(),
   agentPreset: z.string().optional(),
+  injectProfile: z.string().optional(),
+  channelSurface: z.string().optional(),
+  channelTemplate: z.string().optional(),
   mainline: z.string().optional(),
   mainlineId: z.string().optional(),
   sideline: z.string().optional(),
@@ -533,9 +536,11 @@ const sessionToolEntrySchema = z.object({
     'filesystem', 'shell', 'browser', 'web', 'mcp',
     'agent', 'media', 'settings', 'ui', 'system', 'workspace', 'other',
   ]),
+  assignLocale: z.enum(['company', 'general']),
   mcpServer: z.string().min(1).optional(),
   exposure: z.enum(['direct', 'deferred', 'hidden']),
   onModel: z.boolean(),
+  schemaChars: z.number().int().nonnegative(),
 }) satisfies z.ZodType<Wire<SessionToolEntry>>
 
 /** session.tools response value. */
@@ -547,6 +552,15 @@ export const sessionToolsValueSchema = z.object({
     direct: z.number().int().nonnegative(),
     deferred: z.number().int().nonnegative(),
     expanded: z.number().int().nonnegative(),
+  }),
+  contextCost: z.object({
+    onModelChars: z.number().int().nonnegative(),
+    onModelTokens: z.number().int().nonnegative(),
+    deferredOffModelChars: z.number().int().nonnegative(),
+    deferredOffModelTokens: z.number().int().nonnegative(),
+    deferredNameIndexChars: z.number().int().nonnegative(),
+    listedChars: z.number().int().nonnegative(),
+    onModelBySurface: z.record(z.string(), z.number().int().nonnegative()),
   }),
   tools: z.array(sessionToolEntrySchema),
 }) satisfies z.ZodType<Wire<SessionToolsValue>>

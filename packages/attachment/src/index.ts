@@ -46,7 +46,9 @@ export { sniffImageMediaType, readImageSize } from "./image-meta.js";
 export { attachmentIdForBytes } from "./digest.js";
 export {
   DEFAULT_MAX_REQUEST_IMAGE_BYTES,
+  DEFAULT_MAX_REQUEST_IMAGES,
   REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
+  requestImageOffloadPlaceholder,
   offloadRequestImages,
 } from "./request-image-bound.js";
 export {

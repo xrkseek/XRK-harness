@@ -16,6 +16,7 @@ import { TestRemote } from '@xrkseek/client-test-runtime'
 import type { CommandDecoration } from '@xrkseek/client-ui-commands/client'
 import type { PermissionSelect } from '@xrkseek/xrk-permission-presets/client'
 import {
+  ExtraWritableRootsRow,
   PermissionRow, type PermissionRowInjected,
 } from '../src/client/PermissionRow.tsx'
 import { apply, inject } from '../src/client/index.ts'
@@ -94,6 +95,8 @@ async function bench() {
     decoration: () => decoration,
     permissionRow: () => ctx.slots.entries('settings.general.item')
       .find(entry => entry.component === PermissionRow),
+    extraWritableRootsRow: () => ctx.slots.entries('settings.general.item')
+      .find(entry => entry.component === ExtraWritableRootsRow),
   }
 }
 
@@ -105,10 +108,16 @@ describe('ui-permission browser plugin', () => {
     expect(c.ui.kind).toBe('popupSelect')
     const row = b.permissionRow()!
     expect(row.options).toEqual({ id: 'permission', order: -20 })
+    const roots = b.extraWritableRootsRow()!
+    expect(roots.options).toEqual({ id: 'extra-writable-roots', order: 12 })
     const injected = row.inject?.() as PermissionRowInjected | undefined
     expect(injected?.hooks.permission).toBeDefined()
     expect(typeof injected?.load).toBe('function')
     expect(typeof injected?.select).toBe('function')
+    expect(typeof injected?.saveRoots).toBe('function')
+    const rootsInjected = roots.inject?.() as PermissionRowInjected | undefined
+    expect(rootsInjected?.hooks.permission).toBe(injected?.hooks.permission)
+    expect(typeof rootsInjected?.saveRoots).toBe('function')
     await injected!.load()
     await injected!.select('read-only')
   })

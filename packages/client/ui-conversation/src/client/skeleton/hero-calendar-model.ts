@@ -1,6 +1,11 @@
 /**
  * Pure month / 节气 model for the blank-draft hero calendar.
  * UI lives in HeroCalendar.tsx — keep this file free of React / CSS.
+ *
+ * 节气 starts are derived from apparent solar longitude (Meeus-style),
+ * not a fixed month/day table — Gregorian dates shift ±1 day by year.
+ * Civil boundaries use Asia/Shanghai (UTC+8, no DST), matching the
+ * Chinese solar calendar used for display names.
  */
 
 export type TermKey =
@@ -9,32 +14,40 @@ export type TermKey =
   | 'xiaoshu' | 'dashu' | 'liqiu' | 'chushu' | 'bailu' | 'qiufen'
   | 'hanlu' | 'shuangjiang' | 'lidong' | 'xiaoxue' | 'daxue' | 'dongzhi'
 
-/** Approximate Gregorian starts (month 1–12, day) for the 24 节气 — northern. */
-export const SOLAR_TERMS: readonly { m: number; d: number; key: TermKey }[] = [
-  { m: 1, d: 5, key: 'xiaohan' },
-  { m: 1, d: 20, key: 'dahan' },
-  { m: 2, d: 3, key: 'lichun' },
-  { m: 2, d: 18, key: 'yushui' },
-  { m: 3, d: 5, key: 'jingzhe' },
-  { m: 3, d: 20, key: 'chunfen' },
-  { m: 4, d: 4, key: 'qingming' },
-  { m: 4, d: 19, key: 'guyu' },
-  { m: 5, d: 5, key: 'lixia' },
-  { m: 5, d: 20, key: 'xiaoman' },
-  { m: 6, d: 5, key: 'mangzhong' },
-  { m: 6, d: 21, key: 'xiazhi' },
-  { m: 7, d: 6, key: 'xiaoshu' },
-  { m: 7, d: 22, key: 'dashu' },
-  { m: 8, d: 7, key: 'liqiu' },
-  { m: 8, d: 22, key: 'chushu' },
-  { m: 9, d: 7, key: 'bailu' },
-  { m: 9, d: 22, key: 'qiufen' },
-  { m: 10, d: 8, key: 'hanlu' },
-  { m: 10, d: 23, key: 'shuangjiang' },
-  { m: 11, d: 7, key: 'lidong' },
-  { m: 11, d: 22, key: 'xiaoxue' },
-  { m: 12, d: 6, key: 'daxue' },
-  { m: 12, d: 21, key: 'dongzhi' },
+/** 24 节气 in solar order from 小寒 (longitude 285°) through 冬至 (270°). */
+export const TERM_KEYS = [
+  'xiaohan', 'dahan', 'lichun', 'yushui', 'jingzhe', 'chunfen',
+  'qingming', 'guyu', 'lixia', 'xiaoman', 'mangzhong', 'xiazhi',
+  'xiaoshu', 'dashu', 'liqiu', 'chushu', 'bailu', 'qiufen',
+  'hanlu', 'shuangjiang', 'lidong', 'xiaoxue', 'daxue', 'dongzhi',
+] as const satisfies readonly TermKey[]
+
+/** Rough Gregorian seeds (month 1–12, day) — search windows only, not truth. */
+const TERM_SEED: readonly { readonly m: number; readonly d: number }[] = [
+  { m: 1, d: 5 },
+  { m: 1, d: 20 },
+  { m: 2, d: 4 },
+  { m: 2, d: 19 },
+  { m: 3, d: 6 },
+  { m: 3, d: 21 },
+  { m: 4, d: 5 },
+  { m: 4, d: 20 },
+  { m: 5, d: 6 },
+  { m: 5, d: 21 },
+  { m: 6, d: 6 },
+  { m: 6, d: 21 },
+  { m: 7, d: 7 },
+  { m: 7, d: 23 },
+  { m: 8, d: 8 },
+  { m: 8, d: 23 },
+  { m: 9, d: 8 },
+  { m: 9, d: 23 },
+  { m: 10, d: 8 },
+  { m: 10, d: 23 },
+  { m: 11, d: 7 },
+  { m: 11, d: 22 },
+  { m: 12, d: 7 },
+  { m: 12, d: 22 },
 ]
 
 export const WEEKDAY_KEYS = [
@@ -75,13 +88,102 @@ export function termLocaleKey(key: TermKey): `hero.term.${TermKey}` {
   return `hero.term.${key}`
 }
 
-/** Solar-term key whose start is on or before `date` (wraps year). */
+function deg2rad(deg: number): number {
+  return (deg * Math.PI) / 180
+}
+
+/** Unix ms → Julian Day (UTC). */
+function msToJulianDay(ms: number): number {
+  return ms / 86_400_000 + 2_440_587.5
+}
+
+/**
+ * Apparent geocentric solar longitude (degrees, 0–360).
+ * Meeus-style low-order series — day-level accurate across 1900–2100.
+ */
+function sunLongitudeDeg(jd: number): number {
+  const T = (jd - 2_451_545.0) / 36_525
+  const L0 = 280.46646 + 36_000.76983 * T + 0.0003032 * T * T
+  const M = 357.52911 + 35_999.05029 * T - 0.0001537 * T * T
+  const Mr = deg2rad(M)
+  const C =
+    (1.914602 - 0.004817 * T - 0.000014 * T * T) * Math.sin(Mr)
+    + (0.019993 - 0.000101 * T) * Math.sin(2 * Mr)
+    + 0.000289 * Math.sin(3 * Mr)
+  const omega = 125.04 - 1934.136 * T
+  const lambda = L0 + C - 0.00569 - 0.00478 * Math.sin(deg2rad(omega))
+  return ((lambda % 360) + 360) % 360
+}
+
+/** Signed degrees from `b` to `a` in (-180, 180]. */
+function angleDiffDeg(a: number, b: number): number {
+  return ((a - b + 540) % 360) - 180
+}
+
+/** YYYYMMDD stamp in a fixed calendar (monthIndex 0–11). */
+export function civilDayStamp(year: number, monthIndex: number, day: number): number {
+  return year * 10_000 + (monthIndex + 1) * 100 + day
+}
+
+/** Asia/Shanghai civil day for an instant (UTC+8 year-round). */
+function shanghaiDayStamp(ms: number): number {
+  const shifted = new Date(ms + 8 * 3_600_000)
+  return civilDayStamp(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  )
+}
+
+/**
+ * UTC instant when apparent solar longitude hits the 节气 (index 0=小寒).
+ * Binary-searches a ±3 day window around the month/day seed.
+ */
+export function solarTermStartMs(year: number, termIndex: number): number {
+  if (termIndex < 0 || termIndex > 23) {
+    throw new RangeError(`termIndex out of range: ${termIndex}`)
+  }
+  const targetLon = (285 + termIndex * 15) % 360
+  const seed = TERM_SEED[termIndex]!
+  let lo = Date.UTC(year, seed.m - 1, seed.d - 3)
+  let hi = Date.UTC(year, seed.m - 1, seed.d + 3)
+  for (let i = 0; i < 48; i += 1) {
+    const mid = (lo + hi) / 2
+    const lon = sunLongitudeDeg(msToJulianDay(mid))
+    if (angleDiffDeg(lon, targetLon) < 0) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+
+/** Shanghai civil YYYYMMDD when 节气 `termIndex` begins in `year`. */
+export function solarTermStartDayStamp(year: number, termIndex: number): number {
+  return shanghaiDayStamp(solarTermStartMs(year, termIndex))
+}
+
+const termStampCache = new Map<number, readonly number[]>()
+
+function termStampsForYear(year: number): readonly number[] {
+  const hit = termStampCache.get(year)
+  if (hit) return hit
+  const stamps = TERM_KEYS.map((_, i) => solarTermStartDayStamp(year, i))
+  termStampCache.set(year, stamps)
+  return stamps
+}
+
+/**
+ * Solar-term key whose Shanghai start is on or before the civil day of `date`.
+ * Uses `date`'s Y/M/D fields (hero clock / `?xrkHeroDay=`), not wall-clock TZ.
+ */
 export function solarTermKeyOf(date: Date): TermKey {
-  const md = date.getMonth() * 100 + date.getDate()
-  let current: TermKey = SOLAR_TERMS[SOLAR_TERMS.length - 1]!.key
-  for (const term of SOLAR_TERMS) {
-    const stamp = (term.m - 1) * 100 + term.d
-    if (stamp <= md) current = term.key
+  const year = date.getFullYear()
+  const stamp = civilDayStamp(year, date.getMonth(), date.getDate())
+  const stamps = termStampsForYear(year)
+  // Jan 1 … day before 小寒 → still 冬至 of the previous solar cycle.
+  if (stamp < stamps[0]!) return 'dongzhi'
+  let current: TermKey = TERM_KEYS[0]!
+  for (let i = 0; i < 24; i += 1) {
+    if (stamps[i]! <= stamp) current = TERM_KEYS[i]!
   }
   return current
 }

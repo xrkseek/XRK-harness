@@ -11,7 +11,7 @@
 import { readSessionEvents } from "@xrkseek/core-session";
 import { isHumanUserMessageSource } from "@xrkseek/protocol";
 import type { FaceRuntime } from "./context.js";
-import { sessionSeatMemberId } from "./agent-home-boundary.js";
+import { resolvePaintSeatMemberId } from "./agent-home-boundary.js";
 
 /** Opener seat + the real source session (not a synthetic `:opener` id). */
 export type SessionOpenerRecord = {
@@ -47,7 +47,8 @@ export function rememberSessionOpener(
   if (!id || !source || id === source) return;
   // Ghost inheritFrom must not invent a 委派方 seat (Overview would paint air).
   if (!runtime.store.has(source)) return;
-  const memberId = sessionSeatMemberId(runtime, source)?.trim();
+  // Walk anonymous tool children / fork lineage — memory seat may be empty.
+  const memberId = resolvePaintSeatMemberId(runtime, source)?.trim();
   if (!memberId) return;
   runtime.sessionOpeners.set(id, {
     memberId,

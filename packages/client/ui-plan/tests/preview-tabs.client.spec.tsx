@@ -36,6 +36,7 @@ function useSessionsStub(): PreviewTabsProps['useSessions'] {
     phase: 'ready',
     subagentsByParent: {},
     jobsBySession: {},
+    runningDirectSubagentCounts: {},
     currentAddress: undefined,
   } as never)
 }
@@ -733,6 +734,7 @@ describe('PreviewTabs', () => {
       phase: 'ready',
       subagentsByParent: {},
       jobsBySession: {},
+      runningDirectSubagentCounts: {},
       currentAddress: undefined,
     } as never)
 
@@ -892,6 +894,7 @@ describe('PreviewOpenButton', () => {
     phase: 'ready',
     subagentsByParent: {},
     jobsBySession: {},
+    runningDirectSubagentCounts: {},
     currentAddress: undefined,
   } as never)) as never
 
@@ -943,6 +946,7 @@ describe('PreviewOpenButton', () => {
       phase: 'ready',
       subagentsByParent: {},
       jobsBySession: {},
+      runningDirectSubagentCounts: {},
       currentAddress: undefined,
     } as never)) as never
     const { container } = render(

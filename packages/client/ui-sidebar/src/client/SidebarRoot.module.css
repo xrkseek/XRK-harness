@@ -116,14 +116,6 @@
   color: inherit;
   cursor: pointer;
 }
-
-/* Inset ring — logoRow overflow:hidden clips the global outline-offset ring
-   into a broken open-left box on the rail edge. */
-.brand:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-text-primary);
-}
-
 .iconButton {
   flex: none;
   display: inline-flex;
@@ -143,12 +135,6 @@
 .iconButton:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.iconButton:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-text-primary);
-}
-
 .collapsed .iconButton {
   width: 36px;
   height: 36px;
@@ -303,12 +289,6 @@
 .collapsed .newSession:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.collapsed .newSession:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-text-primary);
-}
-
 .newSessionLabel {
   max-width: 200px;
   overflow: hidden;

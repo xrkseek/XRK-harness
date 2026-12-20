@@ -218,8 +218,8 @@ export interface SessionStatusView {
     readonly parentSessionId: string
     readonly childLabel: string
     readonly parentLabel?: string
-    /** Which Settings seat title prefixes `childLabel` (缺省按经理，兼容旧 Host). */
-    readonly childSeat?: 'manager' | 'agent' | 'sunflower'
+    /** Which Settings seat title prefixes `childLabel` (缺省按干员，兼容旧 Host). */
+    readonly childSeat?: 'manager' | 'agent' | 'sunflower' | 'channel'
     readonly childMemberId?: string
     readonly parentMemberId?: string
     /** N 委派方 (root → … → immediate); UI left stack → 1 child. Cap 4. */
@@ -1033,7 +1033,10 @@ export function parseSessionStatus(body: unknown): SessionStatusView | null {
     const childLabel = str((delegateRaw as { childLabel?: unknown }).childLabel)
     const parentLabel = str((delegateRaw as { parentLabel?: unknown }).parentLabel)
     const childSeatRaw = str((delegateRaw as { childSeat?: unknown }).childSeat)
-    const childSeat = childSeatRaw === 'manager' || childSeatRaw === 'agent' || childSeatRaw === 'sunflower'
+    const childSeat = childSeatRaw === 'manager'
+      || childSeatRaw === 'agent'
+      || childSeatRaw === 'sunflower'
+      || childSeatRaw === 'channel'
       ? childSeatRaw
       : undefined
     const childMemberId = str((delegateRaw as { childMemberId?: unknown }).childMemberId)

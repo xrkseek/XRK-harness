@@ -12,14 +12,24 @@
 
 | 层 | 路径 | 优先级 |
 |----|------|--------|
-| **全局** | `~/.codex/` · `~/.claude/` · `~/.agents/` · `~/.xrk/` | 低 |
-| **工作区** | `{workspace}/` 下同厂商路径 + `.xrk/` | 高 |
+| **全局 · 产品家** | `{XRK_HOME}/`（默认同 `~/.xrk/`；可迁到 `.xrk-smoke` 等，一机可多份；Desktop 可在设置里改路径，偏好写在 Electron userData，**重启后生效**） | 低 |
+| **全局 · 业界家** | `~/.agents/` · `~/.claude/` · `~/.codex/`（**始终** OS 家目录，不跟 `XRK_HOME` 迁） | 低 |
+| **工作区** | `{workspace}/` 下同厂商路径 + `.xrk/`（含 `.cursor/rules`；家目录 `~/.cursor` **不**注） | 高 |
 
 Inject 按节顺序追加；同名正文 dedupe；**后出现的节更接近当轮任务**。Skills catalog 同样：home 低优先级，项目内高优先级。节渲染带 `> source: <path>` 溯源行（压缩后仍可辨来源）。
 
-**Audience**：只闸 **经理 ledger `XRK.md`**（`audience=user`；干员家 / 委派子会话不注）。产品站立、家约定、工作区约定、skill catalog **全席同注**。徽章 / 权限只管工具面，不管上下文。渐进披露：catalog 仅名 → `skill_search` → `skill` 正文。权威车道 `<instruction_authority>`；席位 / MCP / ask 看 `<seat_identity>` · `<session_capability>`（含 `mcp_mount`）。
+**InjectProfile（0.9 寸土寸金）**：徽章只管工具面；手册重量由 `InjectProfile` 决定（真源 `packages/workspace/src/inject-profile.ts`）。
 
-**真源**：`packages/workspace/src/inject-sources.ts`（`HOME_CONVENTION_INJECT` · `WORKSPACE_CONVENTION_INJECT` · skill 根列表）· `ecosystem-instructions.ts` · `workspace-anchor.ts`。
+| Profile | 何时 | 家站立 `~/.xrk` | 家约定 `~/.agents` | 经理 XRK.md | 工作区约定 / rules | skill catalog |
+|---------|------|-----------------|---------------------|-------------|-------------------|---------------|
+| `company` | 编码经理 / 向阳 | 是 | 是 | 是 | 是 | 是 |
+| `seat` | 干员家 / 子代理 | 否 | 否 | 否 | 是（无 `.cursor/rules`） | 是 |
+| `sandbox-thin` | 外包沙盒（独立公司） | 否 | 是（`~/.agents`） | 否 | 是（本桌） | 是（本桌，无公司 skills） |
+| `sandbox-zero` | 轻工具面外包（真·零） | 否 | **否** | 否 | 是（本桌，有文件才灌） | 否 |
+
+遗留 `audience=subagent|minimal` 映射到 `seat`。外包沙盒见 [channel-sandbox.md](./channel-sandbox.md)。渐进披露：catalog 仅名 → `skill_search` → `skill` 正文。权威车道 `<instruction_authority>`；席位 / MCP / ask 看 `<seat_identity>` · `<session_capability>`（含 `mcp_mount`）。
+
+**真源**：`inject-profile.ts` · `inject-sources.ts` · `ecosystem-instructions.ts` · `workspace-anchor.ts`。
 
 ## 注入策略（Codex 对齐）
 
@@ -27,12 +37,12 @@ Inject 按节顺序追加；同名正文 dedupe；**后出现的节更接近当�
 
 | 种类 | 全局 `~/…` | 工作区 `{root}/…` |
 |------|------------|-------------------|
-| **产品站立** | **`~/.xrk/`**（AGENTS/SOUL/USER/IDENTITY/TOOLS …；全席） | `{workspace}/.xrk/` 同形 overlay |
-| **约定 Instructions** | `.codex/AGENTS.md` · `.claude/*` · `.agents` AGENTS/rules（**全席**） | **存在都尝试注入**（多智能体同仓）：`.codex/` · `CODEX.md` · `.claude/` · `.agents/` AGENTS+rules · `.cursor/rules/**`（经理席；子代理/`minimal` 跳过） · `.github/*` · 根 `AGENTS.md`/`CLAUDE.md` · 与 `.xrk/` **并行**（内容去重；单文件 `xrk-inject: false` 跳过）。**`.agents/context/**` 不站立注入**（按需 `skill` / AGENTS 指针，对齐 Codex 渐进披露） |
+| **产品站立** | **`~/.xrk/`**（AGENTS/SOUL/USER/IDENTITY/TOOLS · `rules.md` · **`rules/**`** …；**仅 `company`**；`seat`/`sandbox-*` 见上表） | `{workspace}/.xrk/` 同形 overlay |
+| **约定 Instructions** | `.codex/AGENTS.md` · `.claude/*` · `.agents` AGENTS/rules（**`company` + sandbox 家约定；`seat` 跳过家约定**） | **存在都尝试注入**（多智能体同仓）：`.codex/` · `CODEX.md` · `.claude/` · `.agents/` AGENTS+rules · `.cursor/rules/**`（经理席；`seat` 跳过） · `.github/*` · 根 `AGENTS.md`/`CLAUDE.md` · 与 `.xrk/` **并行**（内容去重；单文件 `xrk-inject: false` 跳过）。**`.agents/context/**` 不站立注入**（按需 `skill` / AGENTS 指针，对齐 Codex 渐进披露） |
 | **经理 ledger `XRK.md`** | **`~/.xrk/XRK.md`**（站立种子 · fingerprint，同 AGENTS；仅 `audience=user`）· 遗留 **`~/XRK.md`** | **`{workspace}/.xrk/XRK.md`**（同 AGENTS overlay）· 遗留根 **`XRK.md`**；干员家 / 委派子会话不注 |
 | **`~/.cursor/**`** | **永不注入**（Cursor IDE 维护树） | — |
 | **`{root}/.cursor/rules/**`** | — | **注入**（单文件 `xrk-inject: false` 可跳过） |
-| **Skill catalog / `skill_search` / `skill` / `skill.list` / `/skills`** | **始终含** `{XRK_HOME}/skills`（产品种子 **与** 用户安装）；其它 `~/…/skills` 默认关 | 候选同形；**截断/展示头序**：公文包 → 工作区+`xrk-*` → 全局。同名公文包赢。站立 catalog **仅名**；`skill_search` 取 blurb |
+| **Skill catalog / `skill_search` / `skill` / `skill.list` / `/skills`** | 产品家 `{XRK_HOME}/skills`（随 `includeUserHome` / profile）；业界家 `~/.agents/skills` 等（默认开，**不**跟 `XRK_HOME` 迁；`includeUserHomeSkills: false` 可关） | 候选同形；**截断/展示头序**：公文包 → 工作区+`xrk-*` → 全局。同名公文包赢。站立 catalog **仅名**（渐进披露）；`skill_search` 取 blurb · `skill` 拉正文 |
 
 跨项目人格写 **`~/.xrk/`**（或工作区 `.xrk/`）；业界约定写 **`~/.agents/`**（AGENTS/rules/context/skills）。不要放 **`~/.cursor/`**。
 
@@ -75,14 +85,24 @@ Digest last-wins：未变 → 不新开行；已变 → **再追加**一行（ca
 | 站立 skill catalog | **否（设计上）** | 走 durable `user/message`，不进三层 **system**；digest 变了只在日志**尾部追加**，左侧对话前缀不动（见 `foldChat` 注释） |
 | `skill` / `skill_search` 结果 | **否** | 普通 `tool/result`，落在当前 turn 尾部 |
 | `tool_search` 浏览 `list` | **否** | 结果在 tool 消息；`tool_search` 的 **description 不含活目录**（防每步改 tools 声明） |
-| `tool_search` **expand** | **尾部 miss，不整段撞** | `stabilizeToolsForSeries`：幸存者保序 + **冻结**旧 `description`/`parameters`；新工具只 **append** 到 `tools[]` 尾 |
+| `tool_search` **expand** | **尾部 miss，不整段撞** | `stabilizeToolsForSeries`：幸存者/ghost 保序 + **冻结**旧 `description`/`parameters`；新工具只 **append** 到 `tools[]` 尾；live 少名不缩表 |
 | 压缩 / 换路由 | **会重基线** | `breakToolsBaseline` / `breakSeriesBaseline` — 预期行为，见 [session-optimize.md](./session-optimize.md) §5 |
 
 **不要做的事**：把 skill 正文或 Deferred 全 schema 塞回 system / 站立 catalog；在 `dynamicSchema` / `tool_search.description` 里塞活名册（会改 tools 前缀字节）。
 
 Face 聊天将非 `user` source 渲染为折叠的**上下文注入**行；Trajectory 按 producer 列出。
 
-预算：字符上限（默认 32k，**侧栏「插件」 → 插件配置 → 工作区注入** 的 `injectMaxChars`，或 Settings `workspace-inject.injectMaxChars`）→ durable inject 上的 `source.budgetTruncations[]`（会话可见）。
+预算与约定厂商勾选（**侧栏「插件」 → 插件配置 → 工作区注入**，或 Settings `workspace-inject.*`）：
+
+| 字段 | 默认 | 作用 |
+|------|------|------|
+| `injectMaxChars` | 32000 | rules + skills catalog 字符上限 → durable inject 上的 `source.budgetTruncations[]` |
+| `homeVendors` | `["agents","claude","codex"]` | 业界家路径白名单：`~/.agents` · `~/.claude` · `~/.codex`（说明 + skills；**不**跟 `XRK_HOME` 迁）。显式空数组 = 全关 |
+| `workspaceVendors` | `["agents","claude","codex","cursor","github"]` | 工作区厂商树白名单：`.agents` · `.claude` · `.codex` · `.cursor/rules` · `.github`（**不**关 `.xrk/` / 根 `AGENTS.md`）。显式空数组 = 全关 |
+| `extraStandingRoots` | `[]` | 额外站立根：`{ scope: "home"\|"workspace", path }`。`home` → `~/path`（OS 家目录，**不**跟 `XRK_HOME`）；`workspace` → `{workspace}/path`。形态同 `.xrk`；含 `{root}/skills`。禁绝对路径 / `..` / `.xrk` 本身 |
+| `extraWorkspaceRoots` | `[]` | **已弃用**：仅工作区相对字符串；hydrate 会提升为 `extraStandingRoots`（`scope: workspace`） |
+
+白名单仍与 `InjectProfile` 对应层 **AND**（座位/沙盒 profile 关的层，Settings 勾上也注不进）。旧布尔 `homeConvention` / `workspaceConvention` 仅作兼容读：`false` 且未写数组时等价空白名单；hydrate 会改写为显式数组并落盘。解析以 **user 层是否携带数组** 为准（Face `base` 的全开默认只供 Settings 绘制，不会盖住 user 层的「全关」）。
 
 `workspace.previewInject` 仍返回 markdown `blocks`（含 skill 卡片）仅供 UI 预览 — **不**拷进 system。
 
@@ -90,14 +110,16 @@ Face 聊天将非 `user` source 渲染为折叠的**上下文注入**行；Traje
 
 低 → 高优先级（后列更接近当轮任务）。**Skills 正文**仍为独立 catalog inject，不在此列表。
 
-1. **产品站立** `~/.xrk/` AGENTS/SOUL/…（全席；`includeUserHome` 默认开）
-2. **家约定**（`HOME_CONVENTION_INJECT`；**全席**）：`~/.codex/AGENTS.md` · `~/.claude/*` · `~/.agents` AGENTS/rules/context
-3. **经理 ledger**（仅 `audience=user`）：站立 `~/.xrk/XRK.md`（+ 遗留 `~/XRK.md`）
-4. **工作区约定**（`WORKSPACE_CONVENTION_INJECT`；**存在都注**）：`.codex/AGENTS.md` · `CODEX.md` · `.claude/CLAUDE.md`+`rules/` · `.agents` AGENTS/rules（**不含** `context/`） · `.cursor/rules/**`（子代理/`minimal` 跳过） · `.github/*`
-5. `{workspace}/.xrk/`：`SOUL.md` · `USER.md` · `IDENTITY.md` · `TOOLS.md` · `AGENTS.md` · `assistant.md` · `context/*` · `rules.md` · `subagents.md`；同档 **`XRK.md`**（仅 user）
-6. 工作区根 `AGENTS.md`（始终尝试；`xrk-inject: false` 跳过）；遗留根 `XRK.md`（仅 user，顺序在约定层）
-7. 工作区根 `CLAUDE.md`（仅 `@AGENTS.md` 单行时跳过）
-8. Skills → 独立 catalog inject（见上表；产品家 `{XRK_HOME}/skills` 始终入表）
+1. **产品站立**（`homeProductStanding`；**仅 `company`**）`~/.xrk/` AGENTS/SOUL/… · `rules.md` · **`rules/**`**（`includeUserHome` 默认开；**不含** `.agents/context/**`）
+2. **家约定**（`HOME_CONVENTION_INJECT`；**`company` + `sandbox-thin`；`seat` / `sandbox-zero` 跳过**）：`~/.codex/AGENTS.md` · `~/.claude/*` · `~/.agents` AGENTS/rules（**不含** `context/**`）
+3. Settings `extraStandingRoots` 中 `scope: home`（若有）：每个 `~/path` 同形站立 + `skills/`（在业界家约定之后、经理 ledger 之前）
+4. **经理 ledger**（仅 `audience=user`）：站立 `~/.xrk/XRK.md`（+ 遗留 `~/XRK.md`）
+5. **工作区约定**（`WORKSPACE_CONVENTION_INJECT`；**存在都注**）：`.codex/AGENTS.md` · `CODEX.md` · `.claude/CLAUDE.md`+`rules/` · `.agents` AGENTS/rules（**不含** `context/`） · `.cursor/rules/**`（子代理/`minimal` 跳过） · `.github/*`
+6. `{workspace}/.xrk/`：`SOUL.md` · `USER.md` · `IDENTITY.md` · `TOOLS.md` · `AGENTS.md` · `assistant.md` · `context/*` · `rules.md` · `subagents.md`；同档 **`XRK.md`**（仅 user）
+7. Settings `extraStandingRoots` 中 `scope: workspace`（及遗留 `extraWorkspaceRoots`）：每个相对根同形站立 + `skills/`（例 `.xrkk`；在 `.xrk` 之后、根 `AGENTS.md` 之前）
+8. 工作区根 `AGENTS.md`（始终尝试；`xrk-inject: false` 跳过）；遗留根 `XRK.md`（仅 user，顺序在约定层）
+9. 工作区根 `CLAUDE.md`（仅 `@AGENTS.md` 单行时跳过）
+10. Skills → 独立 catalog inject（见上表；产品家 `{XRK_HOME}/skills` 始终入表）
 
 锚点段（`resolveWorkspaceInject`）：`## Workspace root` → 可选 `## Product home`（绝对路径）→ 可选 `## Runtime surface` → 可选 `## Session policy`。
 
@@ -109,20 +131,22 @@ Face 聊天将非 `user` source 渲染为折叠的**上下文注入**行；Traje
 |---------------|----|
 | `desktop` | Electron 桌面端（原生选文件/目录 · `host.openPath` · framed pipes，无浏览器标签） |
 | `web` | 浏览器标签（`xrkh web` / `serve`） |
+| `mobile` | Android 手机 App（Flutter 壳 + guest `xrkh serve`；可有 `phone_*` / 本机 ASR） |
 | `tui` · `acp` · `cli` | 终端 TUI · ACP 会话 · 无头 `run` |
 
-由各入口自动声明（CLI `serve`/`web` → `web`、`run` → `cli`、`acp` → `acp`；Desktop Host `boot.ts` → `desktop`），**不覆盖**已存在的值；未知则不注入该段。真源 `packages/workspace/src/workspace-anchor.ts`（`resolveRuntimeSurface` / `formatRuntimeSurfaceAnchor`）。`tui` **不**声明：它 attach 到已运行的 Host，形态跟随 Host。
+由各入口自动声明（CLI `serve`/`web` → `web`、`run` → `cli`、`acp` → `acp`；Desktop Host `boot.ts` → `desktop`；手机 guest `XrkProcess` → `mobile`），**不覆盖**已存在的值；未知则不注入该段。Host 冷启动 / 快退谓词走同文件的 `isListenFirstSurface` · `isFastQuitSurface` · `isDesktopShellSurface`——**禁止**在 Host 里再手写 `=== "desktop"` 分叉。真源 `packages/workspace/src/workspace-anchor.ts`。`tui` **不**声明：它 attach 到已运行的 Host，形态跟随 Host。
 
 ## 养 AI 放哪
 
 | 目的 | 放哪 |
 |------|------|
-| 跨项目默认偏好（产品种子） | `~/.xrk/AGENTS.md` · `SOUL.md`（`xrkh web` 写入；fingerprint 刷新；全席可见） |
+| 跨项目默认偏好（产品种子） | `~/.xrk/AGENTS.md` · `SOUL.md`（`xrkh web` 写入；fingerprint 刷新；**`company` 可见**；`seat` 不灌） |
+| 跨项目规则（产品家） | `~/.xrk/rules.md` 或 **`~/.xrk/rules/*.md(c)`**（与 `.agents/rules` 同形；向日葵 / 经理席会注入） |
 | 本仓人格 / 语气（可选） | **`{workspace}/.xrk/SOUL.md` · `IDENTITY.md`**（推荐）；业界 `.agents/` **不**注入 SOUL |
 | 跨项目约定草稿 | `~/.agents/AGENTS.md` · `rules/` · `context/`（父席；干员/子代理跳过） |
 | 跨项目「用户是谁」事实 | **策展** `{XRK_HOME}/memories/USER.md`（`memory` 工具；**不是**站立 `~/.xrk/USER.md`） |
 | 站立可选 `USER.md` | 仅人格草稿 inject；与策展 `memories/USER.md` 分文件，勿混写 |
-| 跨项目 skill | **`{XRK_HOME}/skills/<name>/`**（入 catalog / `skill` / `skill.list`；勿与产品种子同名）；或 `~/.agents/skills/`（默认不进 catalog，需 `includeUserHomeSkills`） |
+| 跨项目 skill | **`{XRK_HOME}/skills/<name>/`**（入 catalog / `skill` / `skill.list`；勿与产品种子同名）；**`~/.agents/skills/`**（及 `~/.claude/skills` · `~/.codex/skills`）默认进 catalog，与家约定同姿态；hermetic 可 `includeUserHomeSkills: false` |
 | 单项目规则（含 Cursor 格式） | `{workspace}/.cursor/rules/*.mdc`（**不是** `~/.cursor/rules`） |
 | 单项目插件开发 / 架构 | 仓库内 `.agents/AGENTS.md` · `.agents/context/` · `.agents/skills/`（**只写增量**；勿抄 `apps/cli/seeds/`） |
 | 本机私密偏好（不进 git） | `~/.xrk/` 或 `~/.agents/` |
@@ -161,12 +185,12 @@ await appendWorkspaceInjectsIfChanged({
 |------|------|
 | omit / `true` | turn 开始时 durable inject + 多根 skill catalog |
 | `false` | 跳过 inject |
-| `{ productDir, maxChars }` | 调产品目录 / 预算 |
-| `includeUserHomeSkills: true` | standing catalog 也含 `~/…/skills`（默认 false） |
+| `{ productDir, maxChars }` | 调 **站立/recipes overlay** 与预算。`productDir` 默认 `{workspace}/.xrk`；harness preset 常传 **Harness home**（`XRK_HOME`）。**不是** FaceRuntime.`productDir`（那是设置/凭证的 harness-home 测试覆盖）— 见 [configuration.md](./configuration.md)「两盘根」 |
+| `includeUserHomeSkills: false` | standing catalog **跳过**业界家目录 `~/…/skills`（默认 **true**，与家约定一致） |
 
 Composition 暴露 `composition.workspace`（`WorkspaceInjector`）供手动 inject。
 
-斜杠：`{workspace}/.agents/recipes` 与 `{productDir}/recipes` 加 `/skill-name`（多根 skills）— 见 [slash-recipes.md](./slash-recipes.md)。`slashRecipes: false` 仅跳过 recipes。
+斜杠：`{workspace}/.agents/recipes` 与 inject `productDir`/`recipes` 加 `/skill-name`（多根 skills）— 见 [slash-recipes.md](./slash-recipes.md)。`slashRecipes: false` 仅跳过 recipes。
 
 参见：[host-preset.md](./host-preset.md) · [skills-layers.md](./skills-layers.md)
 
@@ -186,12 +210,13 @@ Turn-scoped / recomputable ephemeral context uses **[context-fragments](./contex
 
 | Layer | Paths | Priority |
 |-------|-------|----------|
-| **Global** | `~/.codex/` · `~/.claude/` · `~/.agents/` · `~/.xrk/` | Low |
-| **Workspace** | Same vendor paths under `{workspace}/` + `.xrk/` | High |
+| **Global · product home** | `{XRK_HOME}/` (defaults to `~/.xrk/`; relocatable — many may exist on one machine; Desktop can set the path in Settings — pref under Electron userData, **restart to apply**) | Low |
+| **Global · industry home** | `~/.agents/` · `~/.claude/` · `~/.codex/` (**always** OS home; never follows `XRK_HOME`) | Low |
+| **Workspace** | Same vendor paths under `{workspace}/` + `.xrk/` (includes `.cursor/rules`; home `~/.cursor` is **never** injected) | High |
 
 Sections append in order; duplicate bodies dedupe; **later sections are closer to the turn**. Skill catalog follows the same rule: home is lower priority than project trees. Each rendered section carries a `> source: <path>` provenance line.
 
-**Audience**: gates **manager ledger `XRK.md` only** (`audience=user`; not 干员家 / delegated children). Product standing, home/workspace convention, and skill catalog are the **same for every audience**. Badge/permission own the **tool surface**, not context. Progressive disclosure: catalog names → `skill_search` blurbs → `skill` bodies. Authority: `<instruction_authority>`; seat / MCP / ask: `<seat_identity>` · `<session_capability>` (incl. `mcp_mount`).
+**InjectProfile (0.9)**: badges own tools; handbook weight is `company` | `seat` | `sandbox-thin` | `sandbox-zero` (`packages/workspace/src/inject-profile.ts`). Legacy `audience=subagent|minimal` maps to `seat`. Outsource desks are independent companies: desk `{ws}/.xrk` / conventions; `sandbox-thin` also keeps OS-home `~/.agents` (never remapped by `XRK_HOME`); `sandbox-zero` skips home convention + skill-catalog. Never company product-home / manager ledger / 干员 seat — [channel-sandbox.md](./channel-sandbox.md). Progressive disclosure: catalog names → `skill_search` blurbs → `skill` bodies. Authority: `<instruction_authority>`; seat / MCP / ask: `<seat_identity>` · `<session_capability>` (incl. honest `mcp_mount`).
 
 **Source of truth**: `packages/workspace/src/inject-sources.ts` (`HOME_CONVENTION_INJECT` · `WORKSPACE_CONVENTION_INJECT` · skill root lists) · `ecosystem-instructions.ts` · `workspace-anchor.ts`.
 
@@ -201,12 +226,12 @@ Same core principle as Codex: **narrow instructions, progressive skill disclosur
 
 | Kind | Global `~/…` | Workspace `{root}/…` |
 |------|--------------|----------------------|
-| **Product standing** | **`~/.xrk/`** (AGENTS/SOUL/USER/IDENTITY/TOOLS …; every audience) | Same shape under `{workspace}/.xrk/` |
-| **Convention instructions** | `.codex/AGENTS.md` · `.claude/*` · `.agents` AGENTS/rules (**every audience**) | **All present vendors attempted** (multi-agent same workspace): `.codex/` · `CODEX.md` · `.claude/` · `.agents/` AGENTS+rules · `.cursor/rules/**` (manager seats; skipped for `subagent`/`minimal`) · `.github/*` · root `AGENTS.md`/`CLAUDE.md` **alongside** `.xrk/` (content-deduped; per-file `xrk-inject: false` skips). **`.agents/context/**` is not standing-injected** (on-demand via `skill` / AGENTS pointers — Codex progressive disclosure) |
+| **Product standing** | **`~/.xrk/`** (AGENTS/SOUL/USER/IDENTITY/TOOLS · `rules.md` · **`rules/**`** …; **`company` only**; see profile table for `seat`/`sandbox-*`) | Same shape under `{workspace}/.xrk/` |
+| **Convention instructions** | `.codex/AGENTS.md` · `.claude/*` · `.agents` AGENTS/rules (**`company` + sandbox home convention; `seat` skips home convention**) | **All present vendors attempted** (multi-agent same workspace): `.codex/` · `CODEX.md` · `.claude/` · `.agents/` AGENTS+rules · `.cursor/rules/**` (manager seats; skipped for `seat`) · `.github/*` · root `AGENTS.md`/`CLAUDE.md` **alongside** `.xrk/` (content-deduped; per-file `xrk-inject: false` skips). **`.agents/context/**` is not standing-injected** (on-demand via `skill` / AGENTS pointers — Codex progressive disclosure) |
 | **Manager ledger `XRK.md`** | **`~/.xrk/XRK.md`** (standing seed · fingerprint, same as AGENTS; `audience=user` only) · legacy **`~/XRK.md`** | **`{workspace}/.xrk/XRK.md`** (same overlay shape as AGENTS) · legacy root **`XRK.md`**; not 干员家 / delegated children |
 | **`~/.cursor/**`** | **Never injected** (Cursor IDE maintainer tree) | — |
 | **`{root}/.cursor/rules/**`** | — | **Injected** (per-file opt-out via `xrk-inject: false`) |
-| **Skill catalog / `skill_search` / `skill` / `skill.list` / `/skills`** | **Always includes** `{XRK_HOME}/skills` (seeds + installs); other `~/…/skills` off by default | Shared roots; **truncate/display head**: briefcase → workspace+`xrk-*` → globals. Briefcase wins clashes. Standing catalog = **names only**; `skill_search` returns blurbs |
+| **Skill catalog / `skill_search` / `skill` / `skill.list` / `/skills`** | Product-home `{XRK_HOME}/skills` (via `includeUserHome` / profile); industry-home `~/.agents/skills` etc. (default on, **never** remapped by `XRK_HOME`; `includeUserHomeSkills: false` to skip) | Shared roots; **truncate/display head**: briefcase → workspace+`xrk-*` → globals. Briefcase wins clashes. Standing catalog = **names only** (progressive disclosure); `skill_search` blurbs · `skill` body |
 
 Put cross-project persona under **`~/.xrk/`** (or workspace `.xrk/`); industry convention under **`~/.agents/`** (AGENTS/rules/context/skills). Not **`~/.cursor/`**.
 
@@ -249,14 +274,24 @@ Tool figures are synthetic schema sizes for typical deferred surfaces, not a liv
 | Standing skill catalog | **No (by design)** | Durable `user/message`, not three-layer **system**; digest changes **append** at the log tail; left conversation prefix stays put (`foldChat`) |
 | `skill` / `skill_search` results | **No** | Normal `tool/result` at the current turn tail |
 | `tool_search` browse `list` | **No** | Lives in the tool message; `tool_search` **description has no live catalog** |
-| `tool_search` **expand** | **Tail miss only** | `stabilizeToolsForSeries`: survivors keep order + **frozen** prior `description`/`parameters`; newcomers **append** to `tools[]` |
+| `tool_search` **expand** | **Tail miss only** | `stabilizeToolsForSeries`: survivors/ghosts keep order + **frozen** prior `description`/`parameters`; newcomers **append** to `tools[]`; live removals do not shrink the table |
 | Compaction / route change | **Re-baselines** | `breakToolsBaseline` / `breakSeriesBaseline` — expected; see [session-optimize.md](./session-optimize.md) §5 |
 
 **Do not:** put skill bodies or full Deferred schemas back into system / standing catalog; stuff live rosters into `dynamicSchema` / `tool_search.description` (rewrites the tools prefix).
 
 Face chat renders non-`user` sources as folded **context inject** rows; Trajectory lists them by producer.
 
-Budget: character cap (default 32k; **Plugins → Plugin configuration → Workspace inject** `injectMaxChars`, or Settings `workspace-inject.injectMaxChars`) → `source.budgetTruncations[]` on the durable inject (session-visible).
+Budget and per-vendor convention allowlists (**Plugins → Plugin configuration → Workspace inject**, or Settings `workspace-inject.*`):
+
+| Field | Default | Effect |
+|-------|---------|--------|
+| `injectMaxChars` | 32000 | Cap for rules + skills catalog → `source.budgetTruncations[]` on durable inject |
+| `homeVendors` | `["agents","claude","codex"]` | Industry-home path allowlist: `~/.agents` · `~/.claude` · `~/.codex` (instructions + skills; **never** remapped by `XRK_HOME`). Explicit `[]` = none |
+| `workspaceVendors` | `["agents","claude","codex","cursor","github"]` | Workspace vendor-tree allowlist: `.agents` · `.claude` · `.codex` · `.cursor/rules` · `.github` (does **not** turn off `.xrk/` / root `AGENTS.md`). Explicit `[]` = none |
+| `extraStandingRoots` | `[]` | Extra standing roots: `{ scope: "home"\|"workspace", path }`. `home` → `~/path` (OS home, **never** remapped by `XRK_HOME`); `workspace` → `{workspace}/path`. Same shape as `.xrk`; includes `{root}/skills`. No absolute paths / `..` / `.xrk` itself |
+| `extraWorkspaceRoots` | `[]` | **Deprecated**: workspace-relative strings only; hydrate lifts them to `extraStandingRoots` (`scope: workspace`) |
+
+Allowlists are still **AND**’d with the matching `InjectProfile` layers (a seat/sandbox profile that turns a layer off stays off even when Settings checks a vendor). Legacy booleans `homeConvention` / `workspaceConvention` remain read-compatible: `false` with no array equals an empty allowlist; hydrate rewrites them to explicit arrays and persists. Resolution uses **user-layer presence** of the arrays (Face `base` full-list defaults are for Settings paint only and must not mask a user-layer “none”).
 
 `workspace.previewInject` still returns markdown `blocks` (including skill cards) for UI preview only — **not** copied into system.
 
@@ -264,27 +299,41 @@ Budget: character cap (default 32k; **Plugins → Plugin configuration → Works
 
 Low → high priority (later rows closer to the turn). Skill **bodies** remain a separate catalog inject, not in this list.
 
-1. **Product standing** `~/.xrk/` AGENTS/SOUL/… (every audience; `includeUserHome` default on)
-2. **Home convention** (`HOME_CONVENTION_INJECT`; **every audience**): `~/.codex/AGENTS.md` · `~/.claude/*` · `~/.agents` AGENTS/rules/context
-3. **Manager ledger** (`audience=user` only): standing `~/.xrk/XRK.md` (+ legacy `~/XRK.md`)
-4. **Workspace convention** (`WORKSPACE_CONVENTION_INJECT`; **all present**): `.codex/AGENTS.md` · `CODEX.md` · `.claude/CLAUDE.md`+`rules/` · `.agents` AGENTS/rules (**not** `context/`) · `.cursor/rules/**` (skipped for `subagent`/`minimal`) · `.github/*`
-5. `{workspace}/.xrk/`: `SOUL.md` · `USER.md` · `IDENTITY.md` · `TOOLS.md` · `AGENTS.md` · `assistant.md` · `context/*` · `rules.md` · `subagents.md`; plus **`XRK.md`** (user only)
-6. Workspace-root `AGENTS.md` (always attempted; `xrk-inject: false` skips); legacy root `XRK.md` (user only, earlier with ledger)
-7. Workspace-root `CLAUDE.md` (skipped when it is only a single `@AGENTS.md` line)
-8. Skills → separate catalog inject (see table; product-home `{XRK_HOME}/skills` always listed)
+1. **Product standing** (`homeProductStanding`; **`company` only**) `~/.xrk/` AGENTS/SOUL/… · `rules.md` · **`rules/**`** (`includeUserHome` default on; **no** `.agents/context/**`)
+2. **Home convention** (`HOME_CONVENTION_INJECT`; **`company` + `sandbox-thin`; `seat` / `sandbox-zero` skip**): `~/.codex/AGENTS.md` · `~/.claude/*` · `~/.agents` AGENTS/rules (**no** `context/**`)
+3. Settings `extraStandingRoots` with `scope: home` (when set): same standing shape + `skills/` under each `~/path` (after industry home convention, before manager ledger)
+4. **Manager ledger** (`audience=user` only): standing `~/.xrk/XRK.md` (+ legacy `~/XRK.md`)
+5. **Workspace convention** (`WORKSPACE_CONVENTION_INJECT`; **all present**): `.codex/AGENTS.md` · `CODEX.md` · `.claude/CLAUDE.md`+`rules/` · `.agents` AGENTS/rules (**not** `context/`) · `.cursor/rules/**` (skipped for `subagent`/`minimal`) · `.github/*`
+6. `{workspace}/.xrk/`: `SOUL.md` · `USER.md` · `IDENTITY.md` · `TOOLS.md` · `AGENTS.md` · `assistant.md` · `context/*` · `rules.md` · `subagents.md`; plus **`XRK.md`** (user only)
+7. Settings `extraStandingRoots` with `scope: workspace` (and legacy `extraWorkspaceRoots`): same standing shape + `skills/` per relative root (e.g. `.xrkk`; after `.xrk`, before root `AGENTS.md`)
+8. Workspace-root `AGENTS.md` (always attempted; `xrk-inject: false` skips); legacy root `XRK.md` (user only, earlier with ledger)
+9. Workspace-root `CLAUDE.md` (skipped when it is only a single `@AGENTS.md` line)
+10. Skills → separate catalog inject (see table; product-home `{XRK_HOME}/skills` always listed)
 
 Anchor block (`resolveWorkspaceInject`): `## Workspace root` → optional `## Product home` (absolute path) → optional `## Runtime surface` → optional `## Session policy`.
+
+## Runtime surface
+
+| `XRK_SURFACE` | Shell |
+|---------------|-------|
+| `desktop` | Electron desktop (native pickers · `host.openPath` · framed pipes) |
+| `web` | Browser tab (`xrkh web` / `serve`) |
+| `mobile` | Android phone app (Flutter shell + guest `xrkh serve`; may expose `phone_*` / on-device ASR) |
+| `tui` · `acp` · `cli` | Terminal TUI · ACP session · headless `run` |
+
+Declared by each entry (CLI `serve`/`web` → `web`, `run` → `cli`, `acp` → `acp`; Desktop Host → `desktop`; phone guest `XrkProcess` → `mobile`); never overrides an existing value. Host listen-first / fast-quit / desktop-shell predicates live beside the inject helpers in `packages/workspace/src/workspace-anchor.ts` — do not re-fork string compares in Host. `tui` does **not** declare: it attaches to a running Host and inherits that surface.
 
 ## Where to put persona
 
 | Goal | Location |
 |------|----------|
 | Cross-project defaults (product seed) | `~/.xrk/AGENTS.md` · `SOUL.md` (`xrkh web`; fingerprint refresh; every audience) |
+| Cross-project rules (product home) | `~/.xrk/rules.md` or **`~/.xrk/rules/*.md(c)`** (same shape as `.agents/rules`; injected for 向日葵 / manager seats) |
 | Workspace persona / tone (optional) | **`{workspace}/.xrk/SOUL.md` · `IDENTITY.md`** (preferred); industry `.agents/` does **not** inject SOUL |
 | Cross-project convention drafts | `~/.agents/AGENTS.md` · `rules/` · `context/` (parents; skipped for 干员/subagents) |
 | Cross-project “who the user is” facts | **Curated** `{XRK_HOME}/memories/USER.md` (`memory` tool; **not** standing `~/.xrk/USER.md`) |
 | Standing optional `USER.md` | Persona-draft inject only; separate file from curated `memories/USER.md` |
-| Cross-project skill | **`{XRK_HOME}/skills/<name>/`** (catalog / `skill` / `skill.list`; avoid seed names); or `~/.agents/skills/` (off catalog unless `includeUserHomeSkills`) |
+| Cross-project skill | **`{XRK_HOME}/skills/<name>/`** (catalog / `skill` / `skill.list`; avoid seed names); **`~/.agents/skills/`** (plus `~/.claude/skills` · `~/.codex/skills`) on catalog by default — same posture as home convention; hermetic desks set `includeUserHomeSkills: false` |
 | Project rules (including Cursor format) | `{workspace}/.cursor/rules/*.mdc` (**not** `~/.cursor/rules`) |
 | Single-project plugin / architecture | In-repo `.agents/AGENTS.md` · `.agents/context/` · `.agents/skills/` (**overlay only**; do not copy `apps/cli/seeds/`) |
 | Local private preferences (not in git) | `~/.xrk/` or `~/.agents/` |
@@ -322,11 +371,11 @@ await appendWorkspaceInjectsIfChanged({
 |--------|---------|
 | omit / `true` | Durable inject + multi-root skill catalog at turn start |
 | `false` | Skip inject |
-| `{ productDir, maxChars }` | Tune product dir / budget |
-| `includeUserHomeSkills: true` | Standing catalog also includes `~/…/skills` (default false) |
+| `{ productDir, maxChars }` | Tune **standing/recipes overlay** and budget. `productDir` defaults to `{workspace}/.xrk`; harness preset often passes **Harness home** (`XRK_HOME`). **Not** FaceRuntime.`productDir` (harness-home test override for settings/credentials) — see [configuration.md](./configuration.md) “two roots” |
+| `includeUserHomeSkills: false` | Standing catalog **skips** industry-home `~/…/skills` (default **true**, aligned with home convention) |
 
 Composition exposes `composition.workspace` (`WorkspaceInjector`) for manual inject.
 
-Slash: `{workspace}/.agents/recipes` and `{productDir}/recipes` plus `/skill-name` (multi-root skills) — see [slash-recipes.md](./slash-recipes.md). `slashRecipes: false` skips recipes only.
+Slash: `{workspace}/.agents/recipes` and inject `productDir`/`recipes` plus `/skill-name` (multi-root skills) — see [slash-recipes.md](./slash-recipes.md). `slashRecipes: false` skips recipes only.
 
 See also: [host-preset.md](./host-preset.md) · [skills-layers.md](./skills-layers.md)

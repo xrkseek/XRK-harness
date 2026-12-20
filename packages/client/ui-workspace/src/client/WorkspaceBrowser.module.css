@@ -50,16 +50,48 @@
   padding-bottom: 6px;
 }
 
-.splitPaneLower .sectionHeader {
-  margin-top: 2px;
+/*
+ * Three panes share one rhythm: sectionHeader 36px → listArea → splitHandle.
+ * 干员 / 外包 bands are twins; both splits use the same .splitHandle.
+ */
+.agentsBand,
+.channelBlock {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
 }
 
+.splitPaneLower .agentsBand {
+  /* Inline flex-basis = lowerSplitRatio (default ½ of lower → ⅓ of column). */
+  min-height: 72px;
+}
+
+.splitPaneLower .channelBlock {
+  flex: 1 1 auto;
+  min-height: 96px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.splitPaneLower .agentsBand .listArea[data-pane="agents"],
+.splitPaneLower .channelBlock .listArea[data-pane="channel"] {
+  flex: 1 1 auto;
+  min-height: 40px;
+  padding-bottom: 4px;
+  overflow: auto;
+}
+
+/* Both vertical splits — identical chrome (经理↔干员, 干员↔外包). */
 .splitHandle {
   flex: none;
-  height: 6px;
-  margin: 2px 4px;
+  height: 8px;
+  margin: 0 6px;
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 0;
   background: transparent;
   cursor: row-resize;
@@ -69,8 +101,8 @@
 .splitHandle::after {
   content: '';
   position: absolute;
-  left: 12%;
-  right: 12%;
+  left: 10%;
+  right: 10%;
   top: 50%;
   height: 1px;
   transform: translateY(-50%);
@@ -78,16 +110,30 @@
   pointer-events: none;
 }
 
+/* Hover grip — same on both bars; real drag affordance, not a fake seam. */
+.splitHandle::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 28px;
+  height: 3px;
+  margin: -1.5px 0 0 -14px;
+  border-radius: 2px;
+  background: transparent;
+  pointer-events: none;
+  transition: background-color 120ms var(--ds-ease-in-out, ease);
+}
+
 .splitHandle:hover::after,
 .splitHandle:focus-visible::after {
   background: var(--dsw-alias-label-tertiary);
 }
 
-.splitHandle:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
+.splitHandle:hover::before,
+.splitHandle:focus-visible::before {
+  background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent);
 }
-
 /* Lives inside `.list`, so horizontal inset already matches session rows.
    Keep width constrained — bare flex children here used to paint under the
    shell trailing padding and get mid-glyph clipped by `.splitPane`. */
@@ -166,7 +212,7 @@
 .sectionLabel {
   /* Grow into free header space before search/actions — a fixed 45% cap
      clipped "Agent workspaces" to "Agent workspac" on typical sidebar widths.
-     B2B (Qoder): section titles are caption-weight, not chrome heroes. */
+     Same caption weight for 经理 / 干员 / 外包. */
   flex: 1 1 auto;
   max-width: none;
   min-width: 0;
@@ -296,11 +342,10 @@
     background-color 180ms var(--ds-ease-in-out);
 }
 
-/* Soft capsule focus — brand-primary is near-black ink; a solid 2px ring
-   reads as a thunderbolt frame. Tint the hairline instead. */
+/* Editing seat: border only. Tab outline comes from interaction.css floor
+   on the inner input (do not stack a soft 2px glow here). */
 .searchExpanded:focus-within {
   border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, var(--dsw-alias-border-l2));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);
 }
 
 .searchButton {
@@ -345,13 +390,6 @@
   color: var(--dsw-alias-label-primary);
   transition: opacity 120ms var(--ds-ease-in-out);
 }
-
-/* Focus cue lives on `.searchExpanded:focus-within` — the input stays
-   borderless so a second ring does not stack inside the capsule. */
-.searchInput:focus-visible {
-  outline: none;
-}
-
 .searchExpanded .searchInput {
   margin-left: -2px;
   opacity: 1;
@@ -608,7 +646,6 @@
   padding: 7px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  outline: none;
   background: transparent;
   font-size: 14px;
   font-weight: 400;
@@ -622,11 +659,13 @@
   }
 }
 
-/* Same dialog field family as HeroShell's .modalInput: the resting hairline
-   carries focus by re-tinting, no second ring. */
-.renameInput:focus-visible {
+.renameInput:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.renameInput:focus {
   border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-brand-primary) 26%, transparent);
 }
 
 .renameInput:disabled {
@@ -736,11 +775,11 @@
   }
 }
 
-/* Phone drawer: tab between 工作区 and 干员工作区 (vertical split crushed both). */
+/* Phone drawer: three lanes (经理 / 干员 / 外包) — vertical stack crushed all. */
 .phoneLaneTabs {
   flex: none;
   display: flex;
-  gap: 4px;
+  gap: 3px;
   margin: 0 4px 6px;
   padding: 3px;
   border-radius: 10px;
@@ -748,20 +787,24 @@
 }
 
 .phoneLaneTab {
-  flex: 1;
-  min-height: 44px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 40px;
   margin: 0;
-  padding: 8px 8px;
+  padding: 6px 4px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 18px;
+  line-height: 16px;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .phoneLaneTab[aria-selected='true'] {
@@ -770,14 +813,37 @@
   box-shadow: 0 1px 2px color-mix(in srgb, var(--dsw-alias-text-primary) 10%, transparent);
 }
 
+/* Mutual exclusion — never show 外包 under 干员 (or any other mix). */
 .splitColumn[data-phone-lane='workspaces'] [data-phone-pane='agents'],
-.splitColumn[data-phone-lane='agents'] [data-phone-pane='workspaces'] {
+.splitColumn[data-phone-lane='workspaces'] [data-phone-pane='channel'],
+.splitColumn[data-phone-lane='agents'] [data-phone-pane='workspaces'],
+.splitColumn[data-phone-lane='agents'] [data-phone-pane='channel'],
+.splitColumn[data-phone-lane='channel'] [data-phone-pane='workspaces'],
+.splitColumn[data-phone-lane='channel'] [data-phone-pane='agents'] {
+  display: none;
+}
+
+/* Hide the empty lower wrapper when only the manager pane is active. */
+.splitColumn[data-phone-lane='workspaces'] .splitPaneLower {
+  display: none;
+}
+
+.splitColumn[data-phone-lane='agents'] .splitPaneUpper,
+.splitColumn[data-phone-lane='channel'] .splitPaneUpper {
   display: none;
 }
 
 .splitColumn[data-phone-lane] .splitPaneUpper,
 .splitColumn[data-phone-lane] .splitPaneLower {
   flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Selected team band fills the lower pane (no shared split with 外包). */
+.splitColumn[data-phone-lane='agents'] [data-phone-pane='agents'],
+.splitColumn[data-phone-lane='channel'] [data-phone-pane='channel'] {
+  flex: 1 1 auto;
+  max-height: none;
   min-height: 0;
 }
 

@@ -98,20 +98,22 @@ export class InputTriggerController {
   track(draft: string, caret: number, guard: TriggerGuard, draftRev: number): void {
     if (this.disposed) return
     const launched = this.launcher.getSnapshot() !== null
-    this.clearLauncher()
     const raw = detectTrigger(draft, caret, guard)
     if (raw === null) {
       // A launcher-opened menu is opened by a gesture, not by a typed token:
       // the focus it takes to drive it with the keyboard re-tracks an empty
       // draft right away, and that track must not close what the gesture
-      // opened. The launcher flag is cleared here, so this holds for that one
-      // follow-up track only; typing or picking takes over from there.
+      // opened. Keep the launcher flag too: composer chrome subscribes to it
+      // for the expanded state, and clearing it here left an open launcher
+      // menu with launcher === null (the next toggle would reopen, not close).
+      // Typing or picking takes over from there.
       if (launched) return
       this.hit = null
       this.stopFetch()
       this.reduce({ type: 'close' })
       return
     }
+    this.clearLauncher()
     const hit: TriggerHit = { ...raw, span: { ...raw.span, draftRev } }
     const prev = this.menu.getSnapshot()
     const same = !launched && prev.open && prev.hit !== null
@@ -492,17 +494,25 @@ export class InputTriggerController {
       action,
       span: hit.span,
     })
+    // A synchronous editor commit inside execute() may re-enter track() and
+    // replace this menu with the next hit (drill descent / continuing insert);
+    // capture the snapshot so this settle closes only the menu it opened.
+    const before = this.menu.getSnapshot()
     this.stopFetch()
-    this.reduce({ type: 'close' })
-    // Claimed before the edit, and after the close above so the reducer's own
-    // teardown cannot clear it: the input may apply the descent through a
-    // synchronous editor commit that re-enters track(), and the header and
-    // candidate requests raised there read this flag. A refused edit (stale
-    // draft revision, or an unmappable span) mutates nothing and so reaches
-    // no re-entry, which is why withdrawing the claim afterwards still keeps
-    // a header off a draft nobody descended into.
+    // Claimed before the edit so the header and candidate requests raised by
+    // a re-entrant track() read the descent; a refused edit withdraws it.
     this.drilled = action === 'drill'
-    if (!this.execute(outcome, hit.span)) this.drilled = false
+    const applied = this.execute(outcome, hit.span)
+    // undefined / 'handled' are completed picks with no input mutation to
+    // apply. A claim/insert/text outcome the input declined (stale draft CAS,
+    // unmappable span) mutated nothing, so keep the menu open for a retry
+    // instead of closing as if the pick had landed.
+    const refused = !applied && outcome !== undefined && outcome !== 'handled'
+    if (refused) {
+      this.drilled = false
+      return
+    }
+    if (this.menu.getSnapshot() === before) this.reduce({ type: 'close' })
   }
 
   /** Re-poll every header-bearing source in the hit roster and publish their crumbs. */

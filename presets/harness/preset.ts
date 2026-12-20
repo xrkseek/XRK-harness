@@ -38,6 +38,8 @@ import {
   createReadImageTool,
   formatFsRoutingPrompt,
   formatShellRoutingPrompt,
+  imageMediaTypeForPath,
+  isWorkspaceImagePath,
   type FsService,
 } from "@xrkseek/exec-fs";
 import type { AttachmentStore } from "@xrkseek/attachment";
@@ -201,6 +203,8 @@ import {
   appendWorkspaceInjectsIfChanged,
   resolveProductHome,
   standingSkillToolSourceOptions,
+  injectProfilePolicy,
+  resolveInjectProfile,
   noteLearningLoopTurn,
   consumeLearningLoopNudge,
   learningLoopNudgeText,
@@ -1099,15 +1103,54 @@ export function createHarnessComposition(
     tools.register(createCreateWorktreeTool(options.createWorktreeTools));
   }
   if (options.skillTools !== false) {
+    const skillInjectProfile = resolveInjectProfile({
+      ...(injectOpts.injectProfile !== undefined
+        ? { injectProfile: injectOpts.injectProfile }
+        : {}),
+      ...(injectOpts.audience !== undefined
+        ? { audience: injectOpts.audience }
+        : {}),
+    });
+    const skillPolicy = injectProfilePolicy(skillInjectProfile);
     for (const tool of createSkillTools(
       standingSkillToolSourceOptions({
         workspaceRoot: injectOpts.root,
         productDir,
+        // Product vs industry homes follow InjectProfile independently.
+        includeUserHome: skillPolicy.homeProductStanding,
+        ...(injectOpts.homeVendors !== undefined
+          ? {
+              homeVendors: skillPolicy.homeConvention
+                ? injectOpts.homeVendors
+                : [],
+            }
+          : {
+              includeUserHomeSkills:
+                skillPolicy.homeConvention
+                && injectOpts.includeUserHomeSkills !== false,
+            }),
+        ...(injectOpts.workspaceVendors !== undefined
+          ? {
+              workspaceVendors: skillPolicy.workspaceConvention
+                ? injectOpts.workspaceVendors
+                : [],
+            }
+          : {
+              includeWorkspaceConvention:
+                skillPolicy.workspaceConvention
+                && injectOpts.includeWorkspaceConvention !== false,
+            }),
         ...(injectOpts.audience !== undefined
           ? { audience: injectOpts.audience }
           : {}),
         ...(injectOpts.extraSkillDirs?.length
           ? { extraSkillDirs: injectOpts.extraSkillDirs }
+          : {}),
+        ...(injectOpts.extraStandingRoots?.length
+          ? { extraStandingRoots: injectOpts.extraStandingRoots }
+          : {}),
+        ...(injectOpts.extraWorkspaceRoots?.length
+          ? { extraWorkspaceRoots: injectOpts.extraWorkspaceRoots }
           : {}),
       }),
     )) {
@@ -1189,6 +1232,10 @@ export function createHarnessComposition(
           ...(options.computerUseProduct
             ? { product: options.computerUseProduct }
             : {}),
+          // One agent-desktop CLI session + xrkh overlay per Host chat.
+          // Isolate by session name only — do NOT pass multi-agent/agent-id by
+          // default (Windows overlay stays rendered:false under --multi-agent).
+          sessionName: sessionId,
         });
     const service = injected ?? access?.service;
     computerUseDelivery = service?.delivery;
@@ -1318,6 +1365,36 @@ export function createHarnessComposition(
           ? { product: options.imageGenProduct }
           : {}),
         ...(options.attachments ? { attachments: options.attachments } : {}),
+        // Hermes-style local path refs: same FS allowlist as read_image.
+        readLocalImage: async (userPath) => {
+          if (!isWorkspaceImagePath(userPath)) {
+            throw new Error(
+              `image_generate local ref must be a PNG/JPEG/WebP/GIF/SVG path (got ${userPath})`,
+            );
+          }
+          const mediaType = imageMediaTypeForPath(userPath);
+          const stat = await fs.stat(userPath);
+          if (!stat.isFile) {
+            throw new Error(`image_generate local ref is not a file: ${userPath}`);
+          }
+          const byteCap = options.attachments
+            ? Math.min(
+                options.attachments.imageLimits.maxImageBytes,
+                options.attachments.imageLimits.maxMessageImageBytes,
+              )
+            : undefined;
+          const bytes = await fs.readBytes(userPath, byteCap);
+          return {
+            bytes,
+            ...(mediaType === "image/png" ||
+            mediaType === "image/jpeg" ||
+            mediaType === "image/webp"
+              ? { mimeType: mediaType }
+              : {}),
+            fileName: path.basename(userPath),
+            sourcePath: userPath,
+          };
+        },
       })) {
         tools.register(tool);
       }
@@ -1671,10 +1748,24 @@ export function createHarnessComposition(
     prompts.register({
       id: "curated-memory-policy",
       order: 1,
-      content: () =>
-        layeredPolicy
-          ? scopedCuratedMemoryPromptText(options.curatedMemoryAgentLabel)
-          : CURATED_MEMORY_PROMPT_TEXT,
+      content: () => {
+        if (!layeredPolicy) return CURATED_MEMORY_PROMPT_TEXT;
+        const layers = (
+          curatedMemory as { layers?: readonly { scope: string }[] }
+        ).layers;
+        const scopes = layers
+          ?.map((l) => l.scope)
+          .filter((s): s is "global" | "workspace" | "session" | "agent" =>
+            s === "global" ||
+            s === "workspace" ||
+            s === "session" ||
+            s === "agent",
+          );
+        return scopedCuratedMemoryPromptText(
+          options.curatedMemoryAgentLabel,
+          scopes,
+        );
+      },
     });
     const frozenMemory = curatedMemory.frozenSystemBlock();
     if (frozenMemory.trim()) {
@@ -1910,9 +2001,36 @@ export function createHarnessComposition(
     ...(injectOpts.audience !== undefined
       ? { audience: injectOpts.audience }
       : {}),
+    ...(injectOpts.injectProfile !== undefined
+      ? { injectProfile: injectOpts.injectProfile }
+      : {}),
     ...(injectOpts.extraSkillDirs?.length
       ? { extraSkillDirs: injectOpts.extraSkillDirs }
       : {}),
+    ...(injectOpts.homeDir !== undefined
+      ? { homeDir: injectOpts.homeDir }
+      : {}),
+    ...(injectOpts.homeVendors !== undefined
+      ? { homeVendors: injectOpts.homeVendors }
+      : {}),
+    ...(injectOpts.includeUserHomeSkills !== undefined
+      ? { includeUserHomeSkills: injectOpts.includeUserHomeSkills }
+      : {}),
+    ...(injectOpts.workspaceVendors !== undefined
+      ? { workspaceVendors: injectOpts.workspaceVendors }
+      : {}),
+    ...(injectOpts.includeWorkspaceConvention !== undefined
+      ? { includeWorkspaceConvention: injectOpts.includeWorkspaceConvention }
+      : {}),
+    ...(injectOpts.extraStandingRoots?.length
+      ? { extraStandingRoots: injectOpts.extraStandingRoots }
+      : {}),
+    ...(injectOpts.extraWorkspaceRoots?.length
+      ? { extraWorkspaceRoots: injectOpts.extraWorkspaceRoots }
+      : {}),
+    // PI / skillTools off: do not inject names-only catalog that tells the
+    // model to call skill_search / skill (those tools are not registered).
+    ...(options.skillTools === false ? { skillCatalog: false } : {}),
   });
 
   // Fragment pipeline is opt-out; empty by default. Layered apart from

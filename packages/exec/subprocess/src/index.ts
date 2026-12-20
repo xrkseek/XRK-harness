@@ -3,6 +3,7 @@ import {
   spawnSync,
   type ChildProcess,
 } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
 import os from "node:os";
 import {
   prepareSpillBinding,
@@ -49,6 +50,29 @@ export const KILL_SETTLE_GRACE_MS = 5_000;
  * "running" forever. Force-settle once this grace elapses.
  */
 export const EXIT_SETTLE_GRACE_MS = 2_000;
+
+/**
+ * Node maps a missing spawn `cwd` to the same `ENOENT` as a missing binary
+ * (`spawn pwsh.exe ENOENT` / `spawn rg.exe ENOENT`). Call this before spawn so
+ * tools report the real failure.
+ */
+export function assertSpawnCwd(cwd: string | undefined): void {
+  const trimmed = cwd?.trim();
+  if (!trimmed) return;
+  try {
+    if (!existsSync(trimmed) || !statSync(trimmed).isDirectory()) {
+      throw new Error(`directory does not exist: ${trimmed}`);
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("directory does not exist:")) {
+      throw err;
+    }
+    throw new Error(
+      `directory unreadable: ${err instanceof Error ? err.message : String(err)}`,
+      { cause: err },
+    );
+  }
+}
 
 export interface SpawnOptions {
   readonly cwd?: string;
@@ -168,6 +192,7 @@ function startLocal(
   if (!argv.length) {
     throw new Error("spawn argv must be non-empty");
   }
+  assertSpawnCwd(opts.cwd);
   const [cmd, ...args] = argv;
   const child = nodeSpawn(cmd!, args, {
     cwd: opts.cwd,

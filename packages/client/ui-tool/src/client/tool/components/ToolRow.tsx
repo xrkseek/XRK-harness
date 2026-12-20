@@ -425,7 +425,9 @@ export function ToolRow({
                                 {cardBody !== null && (
                                   <div className={css.ioSection}>
                                     <span className={css.ioLabel}>IN</span>
-                                    <span className={css.ioText}>{cardBody}</span>
+                                    <span className={css.ioText} data-selectable-text="">
+                                      {cardBody}
+                                    </span>
                                   </div>
                                 )}
                                 {cardBody !== null && outputText !== null && (
@@ -434,7 +436,11 @@ export function ToolRow({
                                 {outputText !== null && (
                                   <div className={css.ioSection}>
                                     <span className={css.ioLabel}>OUT</span>
-                                    <span className={css.ioText} data-error={state === 'error' || undefined}>
+                                    <span
+                                      className={css.ioText}
+                                      data-selectable-text=""
+                                      data-error={state === 'error' || undefined}
+                                    >
                                       {outputText}
                                     </span>
                                   </div>

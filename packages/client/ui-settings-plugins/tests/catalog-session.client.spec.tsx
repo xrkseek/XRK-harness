@@ -33,6 +33,15 @@ function toolsValue(name: string): SessionToolsValue {
     cwd: `/ws/${name}`,
     workspaceLabel: name,
     disclosure: { direct: 1, deferred: 0, expanded: 0 },
+    contextCost: {
+      onModelChars: 40,
+      onModelTokens: 10,
+      deferredOffModelChars: 0,
+      deferredOffModelTokens: 0,
+      deferredNameIndexChars: 0,
+      listedChars: 40,
+      onModelBySurface: { system: 40 },
+    },
     tools: [
       {
         name: `${name}-tool`,
@@ -41,6 +50,7 @@ function toolsValue(name: string): SessionToolsValue {
         surface: 'system',
         exposure: 'direct',
         onModel: true,
+        schemaChars: 40,
       },
     ],
   }

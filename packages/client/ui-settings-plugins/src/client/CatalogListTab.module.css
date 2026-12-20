@@ -65,7 +65,7 @@
   min-width: 0;
   margin: 0 -4px;
   padding: 6px 4px 8px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-base, #fff) 92%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent);
   backdrop-filter: blur(8px);
 }
 
@@ -75,6 +75,67 @@
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
   min-width: 0;
+}
+
+/* Enterprise cost ledger — scannable cells, not one dense sentence. */
+.costStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.costCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 80%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-secondary)) 88%, transparent);
+}
+
+.costCell[data-emphasis='live'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 35%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
+}
+
+.costLabel {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-tertiary);
+  letter-spacing: 0.01em;
+}
+
+.costValue {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.costHint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.group[data-surface='wire'] {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
+  padding-left: 10px;
+}
+
+.group[data-wire='parked'] {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent);
 }
 
 .refresh {
@@ -105,7 +166,6 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   padding: 0 12px;
-  outline: none;
   background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-secondary));
   color: var(--dsw-alias-label-primary);
   font: inherit;
@@ -119,9 +179,9 @@
   opacity: 0.85;
 }
 
-.search input:focus-visible {
+/* Border only for the editing seat — Tab ring stays on interaction.css. */
+.search input:focus {
   border-color: var(--dsw-alias-accent-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 18%, transparent);
 }
 
 @media (max-width: 767px) {
@@ -141,7 +201,7 @@
   gap: 6px;
   margin: 0 -4px;
   padding: 0 4px 8px;
-  background: color-mix(in srgb, var(--dsw-alias-bg-base, #fff) 92%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent);
   backdrop-filter: blur(8px);
 }
 
@@ -172,12 +232,6 @@
   color: var(--dsw-alias-label-primary);
   font-weight: 500;
 }
-
-.filterChip:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
-  outline-offset: 1px;
-}
-
 .filterCount {
   font-variant-numeric: tabular-nums;
   opacity: 0.75;
@@ -228,12 +282,6 @@
 .groupHeader:hover {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
-
-.groupHeader:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
-  outline-offset: 1px;
-}
-
 .groupChevron {
   flex: none;
   width: 0;
@@ -348,12 +396,6 @@
 .row[data-open='true'] .rowButton {
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
-
-.rowButton:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
-  outline-offset: 1px;
-}
-
 .body {
   margin: 4px 0 8px;
   padding: 12px 14px;

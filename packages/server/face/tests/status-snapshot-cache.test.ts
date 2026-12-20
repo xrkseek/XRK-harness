@@ -172,6 +172,7 @@ describe("status snapshot revision cache", () => {
       titleBoss: "",
       titleManager: "",
       titleAgent: "",
+      titleOutsource: "",
     });
     const before = buildSessionStatusSnapshot(runtime, sessionId);
     const revBefore = statusSnapshotRevision(runtime, sessionId);
@@ -184,5 +185,99 @@ describe("status snapshot revision cache", () => {
     expect(revAfter).not.toBe(revBefore);
     const after = buildSessionStatusSnapshot(runtime, sessionId);
     expect(after.delegate?.childLabel ?? "").toMatch(/干部/);
+  });
+
+  it("busts cache when locale preference or boss bodyColor changes", async () => {
+    const runtime = bareRuntime();
+    const coding = runtime.workspaces.create(`${runtime.workspaceRoot}/code-locale`);
+    const created = await dispatchFaceMethod(runtime, "session.create", "c-locale", {
+      workspaceId: coding.workspace.workspaceId,
+    });
+    if (!created.result.ok) throw new Error("create");
+    const sessionId = (created.result.value as { sessionId: string }).sessionId;
+
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      titleScheme: "office",
+      bodyColor: "",
+    });
+    const before = buildSessionStatusSnapshot(runtime, sessionId);
+    const revBefore = statusSnapshotRevision(runtime, sessionId);
+    expect(before.delegate?.childLabel ?? "").toMatch(/经理/);
+
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "en",
+    });
+    const revLocale = statusSnapshotRevision(runtime, sessionId);
+    expect(revLocale).not.toBe(revBefore);
+    const afterLocale = buildSessionStatusSnapshot(runtime, sessionId);
+    expect(afterLocale).not.toBe(before);
+    expect(afterLocale.delegate?.childLabel ?? "").toMatch(/Manager/i);
+
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      bodyColor: "#a1b2c3",
+    });
+    const revBody = statusSnapshotRevision(runtime, sessionId);
+    expect(revBody).not.toBe(revLocale);
+    const afterBody = buildSessionStatusSnapshot(runtime, sessionId);
+    expect(afterBody).not.toBe(afterLocale);
+    expect(afterBody.parentCompanionBall?.bodyColor).toBe("#a1b2c3");
+  });
+
+  it("busts cache when channelLeads or titleOutsource change", async () => {
+    const runtime = bareRuntime();
+    const { workspace } = runtime.workspaces.createChannel({
+      absPath: `${runtime.workspaceRoot}/outsource-cache`,
+      title: "轻工具面",
+    });
+    const created = await dispatchFaceMethod(runtime, "session.create", "c-channel", {
+      workspaceId: workspace.workspaceId,
+    });
+    if (!created.result.ok) throw new Error("create");
+    const sessionId = (created.result.value as { sessionId: string }).sessionId;
+    const wsId = workspace.workspaceId;
+
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      titleScheme: "office",
+      titleOutsource: "",
+      channelLeads: "{}",
+    });
+    const before = buildSessionStatusSnapshot(runtime, sessionId);
+    const revBefore = statusSnapshotRevision(runtime, sessionId);
+    expect(before.delegate?.childSeat).toBe("channel");
+
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      channelLeads: JSON.stringify({
+        [wsId]: {
+          shape: "wedge",
+          color: "sage",
+          kitHat: "bow",
+          kitGlasses: "none",
+          kitHeld: "spark",
+          nickname: "阿光",
+        },
+      }),
+    });
+    const revLeads = statusSnapshotRevision(runtime, sessionId);
+    expect(revLeads).not.toBe(revBefore);
+    const afterLeads = buildSessionStatusSnapshot(runtime, sessionId);
+    expect(afterLeads).not.toBe(before);
+    expect(afterLeads.delegate?.childLabel ?? "").toMatch(/阿光/);
+    expect(afterLeads.companionBall).toMatchObject({
+      shape: "wedge",
+      color: "sage",
+      kitHat: "bow",
+    });
+
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      titleOutsource: "驻外",
+    });
+    const revOutsource = statusSnapshotRevision(runtime, sessionId);
+    expect(revOutsource).not.toBe(revLeads);
   });
 });

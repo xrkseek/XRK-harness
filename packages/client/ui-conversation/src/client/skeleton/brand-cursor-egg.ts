@@ -14,8 +14,14 @@ export type BrandCursorTone = 'light' | 'dark'
 /** How long the global petal cursor stays armed after the latest trigger. */
 export const BRAND_CURSOR_EGG_MS = 60_000
 
-/** Hotspot for the 32×32 cursor PNGs (center). */
-const CURSOR_HOTSPOT = 16
+/**
+ * Hotspot center in CSS px. Same Plan A geometry + CSS size as hero BrandMark
+ * (`size={26}`). Prefer SVG (vector, like the title) so HiDPI does not mush
+ * a tiny PNG; PNG image-set is fallback only. Cache-bust old raster-first.
+ */
+const CURSOR_PX = 26
+const CURSOR_HOTSPOT = Math.floor(CURSOR_PX / 2)
+const CURSOR_REV = 'plana5'
 
 let eggTimer: number | undefined
 let eggStyle: HTMLStyleElement | undefined
@@ -45,9 +51,11 @@ export function themeBrandCursorTone(): BrandCursorTone {
 
 function cursorCssFor(tone: BrandCursorTone): string {
   const hot = CURSOR_HOTSPOT
+  const v = CURSOR_REV
+  // SVG first (= BrandMark vector). PNG image-set keeps HiDPI fallback sharp.
   const urls = tone === 'light'
-    ? `url('/logo-cursor-light.png') ${hot} ${hot}, url('/logo-cursor-light.svg') ${hot} ${hot}, pointer`
-    : `url('/logo-cursor-dark.png') ${hot} ${hot}, url('/logo-cursor.svg') ${hot} ${hot}, pointer`
+    ? `url('/logo-cursor-light.svg?v=${v}') ${hot} ${hot}, -webkit-image-set(url('/logo-cursor-light.png?v=${v}') 1x, url('/logo-cursor-light-2x.png?v=${v}') 2x) ${hot} ${hot}, image-set(url('/logo-cursor-light.png?v=${v}') 1x, url('/logo-cursor-light-2x.png?v=${v}') 2x) ${hot} ${hot}, pointer`
+    : `url('/logo-cursor.svg?v=${v}') ${hot} ${hot}, -webkit-image-set(url('/logo-cursor-dark.png?v=${v}') 1x, url('/logo-cursor-dark-2x.png?v=${v}') 2x) ${hot} ${hot}, image-set(url('/logo-cursor-dark.png?v=${v}') 1x, url('/logo-cursor-dark-2x.png?v=${v}') 2x) ${hot} ${hot}, pointer`
   // Global replace while armed — egg is decorative and time-boxed.
   return `html, html * { cursor: ${urls} !important; }`
 }

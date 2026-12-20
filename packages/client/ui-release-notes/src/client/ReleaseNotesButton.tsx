@@ -20,6 +20,7 @@ import type { ReleaseNotesKey } from './locales.ts'
 import {
   latestReleaseVersion, RELEASE_NOTES, RELEASE_NOTES_PINNED,
 } from './release-notes.ts'
+import { ReleaseNotesSnow } from './release-notes-snow.tsx'
 import css from './ReleaseNotesButton.module.css'
 
 /** Registration-side dependencies of {@link ReleaseNotesButton}. */
@@ -99,68 +100,79 @@ export function ReleaseNotesButton({
         contentClassName={css.dialogBody ?? ''}
         footer={<Button variant="outline" autoFocus onClick={() => { setOpen(false); setExpanded(null) }}>{t('close')}</Button>}
       >
-        {RELEASE_NOTES_PINNED === null && RELEASE_NOTES.length === 0
-          ? <p className={css.empty}>{t('empty')}</p>
-          : (
-            <>
-              {RELEASE_NOTES_PINNED === null ? null : (
-                <section className={`${css.entry} ${css.pinned}`}>
-                  <header className={css.entryHead}>
-                    <span className={css.pinnedBadge}>{t('pinnedBadge')}</span>
-                  </header>
-                  <h3 className={css.entryTitle}>{resolveText(RELEASE_NOTES_PINNED.title)}</h3>
-                  <ul className={css.changes}>
-                    {RELEASE_NOTES_PINNED.changes.map((change, index) => (
-                      <li key={`pinned-${index}`}>{resolveText(change)}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {RELEASE_NOTES.map((note) => {
-                const isOpen = expanded === note.version
-                const isNewest = note.version === latestReleaseVersion()
-                const showUnread = isNewest && state.unread
-                return (
-                  <section
-                    key={note.version}
-                    className={isOpen ? `${css.entry} ${css.entryOpen}` : css.entry}
-                  >
-                    <button
-                      type="button"
-                      className={css.entryToggle}
-                      aria-expanded={isOpen}
-                      onClick={() => { toggleVersion(note.version) }}
-                    >
-                      <span className={css.entryHead}>
-                        <span className={css.versionRow}>
-                          <span className={css.version}>{note.version}</span>
-                          {showUnread
-                            ? <span className={css.unreadChip}>{t('unreadChip')}</span>
-                            : null}
-                        </span>
-                        <time className={css.date} dateTime={note.date}>{note.date}</time>
-                      </span>
-                      <span className={css.entrySummary}>
-                        <h3 className={css.entryTitle}>{resolveText(note.title)}</h3>
-                        <IconChevronDownOutlineRegular
-                          className={isOpen ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
-                          size={14}
-                        />
-                      </span>
-                    </button>
-                    {isOpen ? (
+        <div className={css.notesShell}>
+          <ReleaseNotesSnow />
+          <div className={css.notesStack}>
+            {RELEASE_NOTES_PINNED === null && RELEASE_NOTES.length === 0
+              ? <p className={css.empty}>{t('empty')}</p>
+              : (
+                <>
+                  {RELEASE_NOTES_PINNED === null ? null : (
+                    <section className={`${css.entry} ${css.pinned}`}>
+                      <header className={css.entryHead}>
+                        <span className={css.pinnedBadge}>{t('pinnedBadge')}</span>
+                      </header>
+                      <h3 className={css.entryTitle}>{resolveText(RELEASE_NOTES_PINNED.title)}</h3>
                       <ul className={css.changes}>
-                        {note.changes.map((change, index) => (
-                          <li key={`${note.version}-${index}`}>{resolveText(change)}</li>
+                        {RELEASE_NOTES_PINNED.changes.map((change, index) => (
+                          <li key={`pinned-${index}`}>{resolveText(change)}</li>
                         ))}
                       </ul>
-                    ) : null}
-                  </section>
-                )
-              })}
-            </>
-          )}
-        {state.error === null ? null : <p className={css.error} role="alert">{t('markFailed')}</p>}
+                    </section>
+                  )}
+                  {RELEASE_NOTES.map((note) => {
+                    const isOpen = expanded === note.version
+                    const isNewest = note.version === latestReleaseVersion()
+                    const showUnread = isNewest && state.unread
+                    return (
+                      <section
+                        key={note.version}
+                        className={isOpen ? `${css.entry} ${css.entryOpen}` : css.entry}
+                      >
+                        <button
+                          type="button"
+                          className={css.entryToggle}
+                          aria-expanded={isOpen}
+                          onClick={() => { toggleVersion(note.version) }}
+                        >
+                          <span className={css.entryHead}>
+                            <span className={css.versionRow}>
+                              <span className={css.version}>{note.version}</span>
+                              {showUnread
+                                ? <span className={css.unreadChip}>{t('unreadChip')}</span>
+                                : null}
+                            </span>
+                            <time className={css.date} dateTime={note.date}>{note.date}</time>
+                          </span>
+                          <span className={css.entrySummary}>
+                            <h3 className={css.entryTitle}>{resolveText(note.title)}</h3>
+                            <IconChevronDownOutlineRegular
+                              className={isOpen ? `${css.chevron} ${css.chevronOpen}` : css.chevron}
+                              size={14}
+                            />
+                          </span>
+                        </button>
+                        {isOpen ? (
+                          <ul className={css.changes}>
+                            {note.changes.map((change, index) => (
+                              <li key={`${note.version}-${index}`}>{resolveText(change)}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </section>
+                    )
+                  })}
+                </>
+              )}
+            {state.error === null ? null : (
+              <p className={css.error} role="alert">
+                {state.errorKind === 'load'
+                  ? t('loadFailed').replace('{reason}', state.error)
+                  : t('markFailed')}
+              </p>
+            )}
+          </div>
+        </div>
       </Modal>
     </>
   )

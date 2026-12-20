@@ -11,7 +11,7 @@ XRK Plug（`@xrkseek/plug`）下，壳与扩展的落点分类。写插件认本
 | **P0 平台种子** | boot 必载、不可卸 | `ui-slots` · `ui-primitives` · `ui-layout` · `ui-theme` · `runtime` · conversation 骨架 |
 | **P1 默认可停产品面** | 随产品分发；**停用入口仅限 Plugins → 插件列表里 `managed: true` 的安装项**（用户/推荐装）。boot 种子包（`ui-plan` / `ui-goal` 等）在列表可见但无停用开关 | `ui-plan`（概况）· `ui-goal` · `ui-jobs` · `ui-schedule` · `ui-release-notes` |
 | **P2 可选第一方** | 设置一键装 | `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` · `xrk-sunflower-free` · `xrk-phone-bridge` |
-| **P3 金样** | 作者模板 | 进程：`example-tools` · `example-prompt` · `example-commands` · `example-policy` · `example-hooks` · `example-llm` · `example-channel`；client：`example-composer-action` · `example-theme-tokens` · `example-shell-wallpaper` · `example-shell-pet` · **`example-workbench-push`** |
+| **P3 金样** | 作者模板 | 进程：`example-tools` · **`example-host`** · `example-prompt` · `example-commands` · `example-policy` · `example-hooks` · `example-llm` · `example-channel`；client：`example-composer-action` · `example-theme-tokens` · `example-shell-wallpaper` · `example-shell-pet` · **`example-workbench-push`** |
 
 ## 常用槽位
 
@@ -68,7 +68,7 @@ Plugins 设置卡统一：`PluginCard` 折叠/展开 + 可选标题栏 `masterSw
 |------|------|------|
 | `ui-release-notes` | P1 默认可停 | 文档面独立、无 layout 耦合 → **优先**升独立可选包 |
 | `ui-schedule` / `ui-goal` | P1 | 需确认无 conversation 硬依赖 |
-| `dsh-compat` Host 夹 | 内置适配 | 产品线 **0.9** 整夹迁 `@xrkseek/dsh-compat`（另表） |
+| `dsh-compat` Host 夹 | 维护者入口（不自动挂） | **已迁出** npm `@xrkseek/dsh-compat`（`pnpm release:compat`；设置推荐 / `plugin add`） |
 
 抽离前：表面地图改类 → status 标「未做/进行中」→ 再动 boot 清单。细节见 [status.md](./status.md)。
 
@@ -87,7 +87,7 @@ Under XRK Plug (`@xrkseek/plug`), where shell and extensions land. Author agains
 | **P0 platform seed** | Boot-required, not unloadable | `ui-slots` · `ui-primitives` · `ui-layout` · `ui-theme` · `runtime` · conversation skeleton |
 | **P1 default-on product** | Shipped; **disable only for `managed: true` rows in Plugins → Plugin list** (user/recommended installs). Boot seeds (`ui-plan` / `ui-goal` …) appear in the list without a stop switch | `ui-plan` · `ui-goal` · `ui-jobs` · `ui-schedule` · `ui-release-notes` |
 | **P2 optional first-party** | One-click install | `xrkh-better-sidebar` · office · `xrk-sunflower-free` · `xrk-phone-bridge` |
-| **P3 gold samples** | Author templates | Process: `example-tools` · `example-prompt` · `example-commands` · `example-policy` · `example-hooks` · `example-llm` · `example-channel`; client: `example-composer-action` · `example-theme-tokens` · `example-shell-wallpaper` · `example-shell-pet` · **`example-workbench-push`** |
+| **P3 gold samples** | Author templates | Process: `example-tools` · **`example-host`** · `example-prompt` · `example-commands` · `example-policy` · `example-hooks` · `example-llm` · `example-channel`; client: `example-composer-action` · `example-theme-tokens` · `example-shell-wallpaper` · `example-shell-pet` · **`example-workbench-push`** |
 
 ## Common slots
 
@@ -144,6 +144,6 @@ Plugins cards share `PluginCard` expand/collapse plus optional header `masterSwi
 |-----------|-------|------|
 | `ui-release-notes` | P1 default-on | Doc-only surface, no layout coupling → **prefer** optional package |
 | `ui-schedule` / `ui-goal` | P1 | Confirm no hard conversation dependency |
-| `dsh-compat` Host folder | Built-in adapter | Product **0.9** whole-folder extract to `@xrkseek/dsh-compat` (separate track) |
+| `dsh-compat` Host folder | Maintainer entry (not auto-loaded) | **Extracted** npm `@xrkseek/dsh-compat` (`pnpm release:compat`; Settings recommend / `plugin add`) |
 
 Before extracting: reclassify on this map → mark status → then change boot lists. See [status.md](./status.md).

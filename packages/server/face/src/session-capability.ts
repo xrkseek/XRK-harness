@@ -21,6 +21,7 @@ import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
 import { resolveAgentPresetProfile } from "./presets-catalog.js";
 import { countExposures } from "@xrkseek/core-tools";
 import { resolveSessionCwd } from "./session-cwd.js";
+import { resolveOfficeSelfMemberId } from "./agent-home-boundary.js";
 import { roleCapsHint, roleDeniedTools } from "./agent-team-roles.js";
 import { DELEGATED_INHERIT_DENY } from "./agent-roster-store.js";
 import {
@@ -33,6 +34,11 @@ import { liveRouteAllowsImageInput } from "./llm-resolve.js";
 import { resolveSessionModelSelection } from "./model-catalog.js";
 import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import { readSessionOpener } from "./session-opener.js";
+import {
+  IM_WORKSPACE_ID,
+  isChannelWorkspace,
+  resolveInheritedWornChannelId,
+} from "./channel-predicates.js";
 
 /** Live provider/model and image modality for this session, one line each. */
 export function formatSessionModelRouteLines(
@@ -168,14 +174,29 @@ function seatSpeakerLines(
 }
 
 /**
- * Runtime MCP: global + session workspace (+ agent-home when seated member
- * has a distinct home overlay). Config/mutate stays on 奇创.
+ * Runtime MCP — must match Host mount truth (never invent global on a desk).
+ *
+ * - Sitting on a non-IM channel desk → desk `{path}/.xrk/mcp.json` only.
+ * - Wear child (`subagent channel_id=…`, cwd on caller) → caller-site mounts
+ *   (global + project ± agent-home); optional `wear:` tag for the clothes id.
+ * - Company / IM / agent-home → global + session ws (+ distinct agent-home).
+ * Config/mutate stays on 奇创.
  */
 function mcpMountLines(
   runtime: FaceRuntime,
   sessionId: string,
 ): string[] {
   const wsId = runtime.workspaces.workspaceIdOf(sessionId);
+  const wornId = resolveInheritedWornChannelId(runtime, sessionId);
+  // Outsource *seat* (membership on the desk) — not wear, not IM.
+  if (
+    !wornId
+    && wsId
+    && wsId !== IM_WORKSPACE_ID
+    && isChannelWorkspace(runtime, wsId)
+  ) {
+    return [`mcp_mount: desk:${wsId}`];
+  }
   const memberId = sessionSeatMemberId(runtime, sessionId);
   const home = memberId
     ? runtime.workspaces.findAgentHomeByMember(memberId)
@@ -184,6 +205,7 @@ function mcpMountLines(
   const parts = ["global"];
   if (wsId) parts.push(`ws:${wsId}`);
   if (homeId && homeId !== wsId) parts.push(`home:${homeId}`);
+  if (wornId) parts.push(`wear:${wornId}`);
   return [`mcp_mount: ${parts.join("+")}`];
 }
 
@@ -276,9 +298,9 @@ export function formatSessionCapability(
   // child, so they get the same briefcase lines: cwd is the bare agent-home,
   // and without a pointer the member hunts the filesystem for materials it
   // already owns.
-  const identity = runtime.sessionIdentities.get(sessionId);
-  const briefcase = identity?.memberId
-    ? briefcaseLines(runtime, identity.memberId)
+  const selfMemberId = resolveOfficeSelfMemberId(runtime, sessionId);
+  const briefcase = selfMemberId
+    ? briefcaseLines(runtime, selfMemberId)
     : [];
   const shellConfine = shouldConfineSandbox(sandbox) ? "on" : "off";
   const pendingAsks = runtime.parentAsk.listPending(sessionId);
@@ -292,7 +314,7 @@ export function formatSessionCapability(
     ...formatSessionModelRouteLines(runtime, sessionId),
     `cwd: ${cwd}`,
     ...briefcase,
-    ...(identity?.memberId ? [`member_id: ${identity.memberId}`] : []),
+    ...(selfMemberId ? [`member_id: ${selfMemberId}`] : []),
     ...mcpMountLines(runtime, sessionId),
     ...seatSpeakerLines(runtime, sessionId),
     // Only when live — answer_ask dynamicSchema also lists these.

@@ -1,6 +1,8 @@
 /**
  * Desktop shell power / notify on Settings → General (Face `desktop`).
  * Hidden without the Desktop bridge — not under the Plugins compact entry.
+ *
+ * Product-home relocate is a separate General card (`ProductHomeCard`).
  */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
@@ -28,12 +30,14 @@ function isDesktopShell(): boolean {
 export function DesktopCard(props: DesktopCardProps) {
   const { t } = props
   const state = props.useDesktopCard(snapshot => snapshot)
+
   if (!isDesktopShell() || !state.available) return null
   const sleepOn = state.preventIdleSleep.text === 'true'
   const notifyOn = state.notifyOnComplete.text !== 'false'
   const focusPolicy =
     state.notifyFocusPolicy.text === 'always' ? 'always' : 'unfocused'
   const disabled = !state.writable
+
   return (
     <PluginCard
       t={t}

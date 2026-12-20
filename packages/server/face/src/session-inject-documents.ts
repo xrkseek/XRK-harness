@@ -1,13 +1,18 @@
 /**
  * Session-scoped inject documents for skill.list / skill.read — the same
  * turn-start fragments Host actually injects (authority · capability · posture ·
- * boss · seat · collab · memory card), so the Inject catalog stays honest.
+ * boss · seat · collab · curated-memory), so the Inject catalog stays honest.
  */
 
+import path from "node:path";
 import {
   createInstructionAuthorityRegistry,
 } from "@xrkseek/workspace";
-import { createLayeredCuratedMemoryStore } from "@xrkseek/exec-memory";
+import {
+  createLayeredCuratedMemoryStore,
+  formatCuratedMemoryLiveBody,
+  scopedCuratedMemoryPromptText,
+} from "@xrkseek/exec-memory";
 import type { FaceRuntime } from "./context.js";
 import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import {
@@ -21,6 +26,7 @@ import { formatSessionCapability } from "./session-capability.js";
 import { formatSessionLanes } from "./session-lanes.js";
 import { formatSessionPosture } from "./session-posture.js";
 import { readSeatTitles, readUiLocalePreference } from "./seat-titles.js";
+import { isChannelWorkspaceId } from "./channel-workspace.js";
 import type {
   InjectDocumentEntry,
   InjectDocumentKind,
@@ -48,8 +54,8 @@ export const SESSION_COLLAB_PATH = "session://collab-board";
 export const SESSION_LANES_PATH = "session://lanes";
 
 /**
- * Logical path for curated-memory discovery (zone census + pointer — full rows
- * via the `memory` tool / system freeze / live fragment; never dump bodies here).
+ * Logical path for curated-memory runtime inject (policy + freeze body that
+ * Host actually registers; live fragment status). Not a fake empty-zone census.
  */
 export const SESSION_MEMORY_PATH = "session://memory";
 
@@ -83,12 +89,14 @@ function entry(
   path: string,
   kind: InjectDocumentKind,
   content: string,
+  /** Override when catalog chrome ≠ billable prompt chars (e.g. memory ledger). */
+  billableChars?: number,
 ): InjectDocumentEntry {
   return {
     path,
     layer: "session",
     kind,
-    bytes: content.length,
+    bytes: billableChars ?? content.length,
   };
 }
 
@@ -173,34 +181,60 @@ export function listSessionInjectDocuments(
   }
   const memory = formatSessionMemoryDocument(runtime, sessionId);
   if (memory) {
-    out.push(entry(SESSION_MEMORY_PATH, "session-memory", memory));
+    out.push(
+      entry(
+        SESSION_MEMORY_PATH,
+        "session-memory",
+        memory.content,
+        memory.billableChars,
+      ),
+    );
   }
   return out;
 }
 
-/** How many entry titles to peek per zone/target on the inject census card. */
+/** How many entry titles to peek when a zone actually has rows. */
 const MEMORY_TITLE_PEEK = 12;
 
 function formatEntryTitles(ids: readonly string[]): string {
-  if (ids.length === 0) return "(empty)";
-  const shown = ids.slice(0, MEMORY_TITLE_PEEK);
+  const clip = (s: string) => {
+    const one = s.replace(/\s+/g, " ").trim();
+    return one.length > 48 ? `${one.slice(0, 48)}…` : one;
+  };
+  const shown = ids.slice(0, MEMORY_TITLE_PEEK).map(clip);
   const more = ids.length - shown.length;
   return shown.join(", ") + (more > 0 ? ` (+${more})` : "");
 }
 
+type SessionMemoryDocument = {
+  readonly content: string;
+  /** Chars Host actually puts on the prompt (policy + freeze + live if emitting). */
+  readonly billableChars: number;
+};
+
 /**
- * Inject-catalog card: which zones this seat opens, entry counts + titles,
- * default write scope. Bodies stay on the system freeze + live
- * `<external_curated_memory>` fragment — never dump MEMORY.md here.
+ * Inject-catalog card for curated memory — `bytes` = billable prompt chars only.
+ * Catalog chrome / zone inventory are not counted as inject cost.
+ * Tool schema for `memory` belongs on Runtime, not here.
  */
 function formatSessionMemoryDocument(
   runtime: FaceRuntime,
   sessionId: string,
-): string {
+): SessionMemoryDocument | undefined {
+  const memNs = runtime.settingsNamespaces.view("curated-memory")
+    .value as Record<string, unknown>;
+  if (memNs.enabled === false) return undefined;
+
   const workspaceId = runtime.workspaces.workspaceIdOf(sessionId);
+  const wsRow = workspaceId ? runtime.workspaces.get(workspaceId) : undefined;
+  const channelIsolated = Boolean(
+    workspaceId && isChannelWorkspaceId(workspaceId, wsRow?.kind),
+  );
   const treeRoot =
     runtime.subagents.humanFacingSessionId(sessionId) ?? sessionId;
-  const agentId = sessionSeatMemberId(runtime, sessionId);
+  const agentId = channelIsolated
+    ? undefined
+    : sessionSeatMemberId(runtime, sessionId);
   const presenceUser = runtime.settingsNamespaces.view("ui-presence")
     .value as Record<string, unknown>;
   const localeUser = runtime.settingsNamespaces.view("locale")
@@ -209,54 +243,123 @@ function formatSessionMemoryDocument(
     presenceUser,
     readUiLocalePreference(localeUser),
   );
+  const limits = {
+    ...(typeof memNs.memoryLimit === "number"
+      ? { memory: memNs.memoryLimit }
+      : {}),
+    ...(typeof memNs.userLimit === "number" ? { user: memNs.userLimit } : {}),
+  };
+  const deskPath = wsRow?.path?.trim();
   const layered = createLayeredCuratedMemoryStore({
     sessionId: treeRoot,
     ...(workspaceId ? { workspaceId } : {}),
     ...(agentId ? { agentId } : {}),
     defaultScope: agentId ? "agent" : "session",
     agentLabel: titles.agent,
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
+    ...(channelIsolated
+      ? {
+          excludeScopes: ["global", "agent"] as const,
+          ...(deskPath
+            ? { memoryRoot: path.join(deskPath, ".xrk", "memories") }
+            : {}),
+        }
+      : {}),
   });
-  const lines = [
-    "<session_memory>",
-    "Channels:",
-    "  · system freeze at session start (standing MEMORY.md / USER.md snapshot)",
-    "  · live `<external_curated_memory>` when disk moves past that freeze",
-    "  · `memory` tool for list / mutate (default write zone below)",
-    `This seat: treeRoot=${treeRoot}` +
+
+  const scopes = layered.layers.map((l) => l.scope);
+  const policy = scopedCuratedMemoryPromptText(
+    titles.agent,
+    scopes.filter(
+      (s): s is "global" | "workspace" | "session" | "agent" =>
+        s === "global" ||
+        s === "workspace" ||
+        s === "session" ||
+        s === "agent",
+    ),
+  );
+  const freeze = layered.frozenSystemBlock().trim();
+  const live = (layered.liveSystemBlock?.() ?? layered.frozenSystemBlock()).trim();
+  const liveWouldEmit = live.length > 0 && live !== freeze;
+  const liveBody = liveWouldEmit ? formatCuratedMemoryLiveBody(layered) : "";
+  const billableChars =
+    policy.length + freeze.length + (liveWouldEmit ? liveBody.length : 0);
+
+  const lines: string[] = [
+    `<session_memory billable_chars=${billableChars}>`,
+    `seat: treeRoot=${treeRoot}` +
       (workspaceId ? ` · workspace=${workspaceId}` : "") +
       (agentId ? ` · agent=${agentId}` : " · agent=(none)") +
-      ` · defaultWrite=${layered.defaultScope}.`,
-    "Zone census (titles below; bodies stay on freeze / live fragment / memory tool):",
+      ` · defaultWrite=${layered.defaultScope}` +
+      (channelIsolated ? " · channelIsolated" : ""),
+    "",
+    "## billable (Host prompt — counted in Inject bytes)",
+    `# standing curated-memory-policy · ${policy.length} chars`,
+    policy,
+    "",
   ];
-  for (const layer of layered.layers) {
-    const memoryEntries = layer.store.listEntries("memory");
-    const userEntries = layer.store.listEntries("user");
-    const memIds = Array.isArray(memoryEntries) ? memoryEntries : [];
-    const userIds = Array.isArray(userEntries) ? userEntries : [];
+
+  if (freeze) {
     lines.push(
-      `  zone ${layer.scope}: MEMORY ${memIds.length} · USER ${userIds.length}` +
-        (layer.scope === layered.defaultScope ? " ← default write" : ""),
+      `# standing curated-memory freeze · ${freeze.length} chars`,
+      freeze,
+      "",
     );
-    lines.push(`    MEMORY titles: ${formatEntryTitles(memIds)}`);
-    lines.push(`    USER titles: ${formatEntryTitles(userIds)}`);
+  } else {
+    lines.push("# standing curated-memory freeze · 0 chars (omitted)", "");
   }
+
+  if (liveWouldEmit) {
+    lines.push(
+      `# turn fragment external_curated_memory · ${liveBody.length} chars`,
+      `<external_curated_memory>`,
+      liveBody,
+      `</external_curated_memory>`,
+      "",
+    );
+  } else {
+    lines.push(
+      `# turn fragment external_curated_memory · idle (not emitted)`,
+      "",
+    );
+  }
+
+  lines.push("## inventory (not prompt text — zone open map only)");
+  lines.push(
+    `zones: ${scopes.join(" · ")} (defaultWrite=${layered.defaultScope})`,
+  );
+  for (const layer of layered.layers) {
+    const memIds = layer.store.listEntries("memory");
+    const userIds = layer.store.listEntries("user");
+    const mem = Array.isArray(memIds) ? memIds : [];
+    const user = Array.isArray(userIds) ? userIds : [];
+    const mark =
+      layer.scope === layered.defaultScope ? " ← default write" : "";
+    lines.push(
+      `  ${layer.scope}: MEMORY ${mem.length} · USER ${user.length}${mark}`,
+    );
+    if (mem.length > 0) {
+      lines.push(`    MEMORY titles: ${formatEntryTitles(mem)}`);
+    }
+    if (user.length > 0) {
+      lines.push(`    USER titles: ${formatEntryTitles(user)}`);
+    }
+  }
+
   const snap = runtime.curatedMemoryConsolidate;
   if (snap && snap.sessionId === sessionId) {
     lines.push(
-      `Last consolidate: phase1 +${snap.phase1Written}, phase2=${snap.phase2}` +
+      `last consolidate: phase1 +${snap.phase1Written}, phase2=${snap.phase2}` +
         (snap.phase2Written ? ` +${snap.phase2Written}` : "") +
         (snap.skipped ? ` (skipped: ${snap.skipped})` : "") +
-        (snap.providerKind ? ` · provider=${snap.providerKind}` : "") +
-        ".",
+        (snap.providerKind ? ` · provider=${snap.providerKind}` : ""),
     );
-  } else {
-    lines.push("Last consolidate: (none for this session yet).");
   }
   lines.push(
-    "Full bodies: call `memory` with action=list (or read the freeze / live fragment). This card lists titles, not a dump.",
+    "note: `memory` tool schema cost is on Runtime · mutate hits disk; live fragment only when freeze moves.",
   );
   lines.push("</session_memory>");
-  return lines.join("\n");
+  return { content: lines.join("\n"), billableChars };
 }
 
 /**
@@ -309,7 +412,7 @@ export function readSessionInjectDocument(
   if (logicalPath === SESSION_MEMORY_PATH) {
     const body = formatSessionMemoryDocument(runtime, sessionId);
     if (!body) return undefined;
-    return { path: SESSION_MEMORY_PATH, content: body };
+    return { path: SESSION_MEMORY_PATH, content: body.content };
   }
   return undefined;
 }

@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
@@ -68,7 +69,9 @@ export default defineConfig({
       pkg("testkit", "packages/testkit/src/index.ts"),
       pkg("server-config", "packages/server/config/src/index.ts"),
       pkg("server-loader", "packages/server/loader/src/index.ts"),
+      pkg("server-http/sidebar", "packages/server/http/src/sidebar/index.ts"),
       pkg("server-http", "packages/server/http/src/index.ts"),
+      pkg("dsh-compat", "packages/dsh-compat/src/index.ts"),
       pkg("server-face", "packages/server/face/src/index.ts"),
       pkg("server-host", "packages/server/host/src/index.ts"),
       pkg("im-gateway-contract", "packages/im-gateway-contract/src/index.ts"),
@@ -166,5 +169,16 @@ export default defineConfig({
     ],
     globals: false,
     pool: "forks",
+    // Full `pnpm check` parallel load: Host/git/shell cases often need >5s.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
+    // Cap forks so Windows under full suite does not starve pwsh/node (yield
+    // tests return "still running" for a 1-line echo when the machine is busy).
+    poolOptions: {
+      forks: {
+        maxForks: Math.max(2, Math.min(6, (os.cpus()?.length ?? 4) - 1)),
+        minForks: 1,
+      },
+    },
   },
 });

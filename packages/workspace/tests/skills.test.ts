@@ -89,7 +89,7 @@ Do the ping.
     ).toMatchObject({ name: "from-claude" });
   });
 
-  it("listStandingCatalogSkills includes product-home installs, not ~/.agents by default", async () => {
+  it("listStandingCatalogSkills includes product-home and ~/.agents by default", async () => {
     const ws = await mkdtemp(path.join(tmpdir(), "xrk-skill-standing-"));
     const home = await mkdtemp(path.join(tmpdir(), "xrk-skill-standing-home-"));
     const productHomeSkill = path.join(home, ".xrk", "skills", "user-installed");
@@ -118,7 +118,21 @@ Do the ping.
       homeDir: home,
       audience: "user",
     });
-    expect(listed.map((s) => s.name).sort()).toEqual(["proj", "user-installed"]);
+    expect(listed.map((s) => s.name).sort()).toEqual([
+      "agents-only",
+      "proj",
+      "user-installed",
+    ]);
+
+    const noIndustry = await listStandingCatalogSkills({
+      workspaceRoot: ws,
+      homeDir: home,
+      includeUserHomeSkills: false,
+    });
+    expect(noIndustry.map((s) => s.name).sort()).toEqual([
+      "proj",
+      "user-installed",
+    ]);
   });
 
   it("公文包 preferredSkillDirs beat workspace on the same skill name", async () => {
@@ -142,6 +156,7 @@ Do the ping.
       workspaceRoot: ws,
       extraSkillDirs: [pack],
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
     expect(listed).toHaveLength(1);
     expect(listed[0]?.description).toBe("from pack");

@@ -3,7 +3,7 @@
  * No fake empty trees; path stays under workspaceRoot.
  */
 
-import { access, readdir, stat } from "node:fs/promises";
+import { access, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { readSessionEvents } from "@xrkseek/core-session";
 import {
@@ -22,18 +22,110 @@ import {
   archiveDelegatedDescendants,
   unarchiveDelegatedDescendants,
 } from "./session-subtree.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import { isBuiltInChannelId } from "./im-workspace.js";
 import { XIANGYANG_WORKSPACE_ID } from "./xiangyang-workspace.js";
 import { resolveImGatewayWired } from "./process-channels.js";
 import { ensureImWorkspace } from "./im-workspace-ensure.js";
+import {
+  ensureChannelSeeds,
+  isProductVisibleChannelRow,
+} from "./channel-workspace-ensure.js";
+import {
+  deleteChannelDeploy,
+  patchChannelDeploy,
+  readChannelDeploy,
+  writeChannelDeploy,
+} from "./channel-deploy-store.js";
+import {
+  isChannelMintTemplateId,
+  isChannelWorkspaceId,
+  isProtocolChannelSeedId,
+  type ChannelBridgeKind,
+  type ChannelToolSurfaceId,
+} from "./channel-workspace.js";
+import type { InjectProfileId } from "@xrkseek/workspace";
+import { persistSettingsDocument, resolveHarnessHome } from "./settings-document.js";
+import { resolveSessionInjectProfile } from "./resolve-inject-profile.js";
+import { resolveInheritedWornChannelId } from "./channel-predicates.js";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
+import { isToolPolicyName, parseMemberToolPolicy } from "./agent-roster-store.js";
+import type { ChannelToolPolicy } from "./channel-workspace.js";
+import { sanitizeOutsourceToolPolicy } from "./tool-assign-locale.js";
+import {
+  sanitizeExtraWritableRoot,
+  sanitizeExtraWritableRoots,
+} from "@xrkseek/server-config";
+
+/**
+ * Parse a desk-level extra writable roots payload: an array of absolute,
+ * dedicated directories (drive / FS roots rejected — they widen nothing).
+ * `[]` clears the desk whitelist.
+ */
+function parseExtraWritableRootsPayload(
+  raw: unknown,
+):
+  | { readonly ok: true; readonly roots: readonly string[] }
+  | { readonly ok: false; readonly message: string } {
+  if (!Array.isArray(raw)) {
+    return {
+      ok: false,
+      message: "extraWritableRoots must be an array of absolute directory paths",
+    };
+  }
+  const bad: string[] = [];
+  const entries: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") {
+      bad.push(String(entry));
+      continue;
+    }
+    if (sanitizeExtraWritableRoot(entry) === undefined) {
+      bad.push(entry.trim() || "(empty)");
+      continue;
+    }
+    entries.push(entry);
+  }
+  if (bad.length > 0) {
+    return {
+      ok: false,
+      message: `extraWritableRoots: entries must be absolute dedicated directories (got ${bad.join(", ")})`,
+    };
+  }
+  return { ok: true, roots: sanitizeExtraWritableRoots(entries) };
+}
+
+/** Channel create allows a wider allowlist than roster member caps (48). */
+function parseChannelToolsPayload(raw: unknown): ChannelToolPolicy | undefined {
+  const base = parseMemberToolPolicy(raw);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    if (!base) return undefined;
+    return sanitizeOutsourceToolPolicy(base);
+  }
+  const o = raw as Record<string, unknown>;
+  const mode = o.mode === "allow" || o.mode === "deny" ? o.mode : undefined;
+  if (!mode || !Array.isArray(o.names)) {
+    if (!base) return undefined;
+    return sanitizeOutsourceToolPolicy(base);
+  }
+  const names = o.names
+    .flatMap((n) => {
+      const name = typeof n === "string" ? n.trim().toLowerCase() : "";
+      return name && isToolPolicyName(name) ? [name] : [];
+    })
+    .slice(0, 128);
+  if (names.length === 0) return undefined;
+  return sanitizeOutsourceToolPolicy({ mode, names });
+}
 import {
   ensureOrchestrationFullAccess,
   formatPermissionStatusLabel,
   permissionSelectFromEvents,
 } from "./permissions.js";
 import { isOrchestrationWorkspaceId } from "./xiangyang-workspace.js";
-import { publishWorkspaceChanged } from "./workspace-member-look.js";
+import {
+  publishWorkspaceChanged,
+  withBoundMemberLook,
+} from "./workspace-member-look.js";
 
 const MAX_LIST_ENTRIES = 200;
 const MAX_LIST_DEPTH = 5;
@@ -48,9 +140,21 @@ async function exists(p: string): Promise<boolean> {
   }
 }
 
-export function resolveProductDir(root: string): string {
-  // Workspace inject / skills stay under the project; user settings use resolveHarnessHome.
+/**
+ * Workspace overlay root: `{workspaceRoot}/.xrk` (inject · local skills).
+ * Not harness home — that is {@link resolveHarnessHome} / `XRK_HOME`.
+ */
+export function resolveWorkspaceOverlayDir(root: string): string {
   return path.resolve(root, ".xrk");
+}
+
+/**
+ * @deprecated Use {@link resolveWorkspaceOverlayDir}. The old name collided with
+ * Face `productDir` (harness home) and caused agents to write settings into the
+ * project tree.
+ */
+export function resolveProductDir(root: string): string {
+  return resolveWorkspaceOverlayDir(root);
 }
 
 function payloadSessionId(payload: unknown): string | undefined {
@@ -156,11 +260,14 @@ export async function workspaceDescribe(
   const root = resolveFaceWorkspaceRoot(runtime, payload);
   // Under SSH, `.xrk` / `.agents` live on the remote tree — local exists() would lie.
   if (runtime.remoteExecution) {
+    const overlayDir = resolveWorkspaceOverlayDir(root);
     return {
       ok: true,
       value: {
         root,
-        productDir: resolveProductDir(root),
+        // productDir = legacy alias of overlayDir (`{root}/.xrk`).
+        productDir: overlayDir,
+        overlayDir,
         productExists: false,
         canOpenPath: false,
         agentsDir: path.join(root, ".agents"),
@@ -169,15 +276,17 @@ export async function workspaceDescribe(
       },
     };
   }
-  const productDir = resolveProductDir(root);
-  const productExists = await exists(productDir);
+  // Wire: `overlayDir` = `{root}/.xrk`; `productDir` kept as legacy alias.
+  const overlayDir = resolveWorkspaceOverlayDir(root);
+  const productExists = await exists(overlayDir);
   const agentsDir = path.join(root, ".agents");
   const agentsExists = await exists(agentsDir);
   return {
     ok: true,
     value: {
       root,
-      productDir,
+      productDir: overlayDir,
+      overlayDir,
       productExists,
       canOpenPath: canOpenNativePath(),
       agentsDir,
@@ -192,12 +301,13 @@ export async function workspaceListProduct(
   payload?: unknown,
 ): Promise<FaceRpcResult<unknown>> {
   const root = resolveFaceWorkspaceRoot(runtime, payload);
-  const productDir = resolveProductDir(root);
+  const overlayDir = resolveWorkspaceOverlayDir(root);
   if (runtime.remoteExecution) {
     return {
       ok: true,
       value: {
-        productDir,
+        productDir: overlayDir,
+        overlayDir,
         exists: false,
         truncated: false,
         entries: [],
@@ -206,7 +316,7 @@ export async function workspaceListProduct(
     };
   }
   try {
-    assertUnderRoot(root, productDir);
+    assertUnderRoot(root, overlayDir);
   } catch (err) {
     return {
       ok: false,
@@ -216,11 +326,12 @@ export async function workspaceListProduct(
       },
     };
   }
-  const listed = await listProductTree(productDir);
+  const listed = await listProductTree(overlayDir);
   return {
     ok: true,
     value: {
-      productDir,
+      productDir: overlayDir,
+      overlayDir,
       exists: listed.exists,
       truncated: listed.truncated,
       entries: listed.entries,
@@ -240,7 +351,7 @@ export async function workspacePreviewInject(
     typeof p.maxChars === "number" && p.maxChars > 0 ? p.maxChars : 32_000;
   const includeText = p.includeText === true;
   const root = resolveFaceWorkspaceRoot(runtime, payload);
-  const productDir = resolveProductDir(root);
+  const productDir = resolveWorkspaceOverlayDir(root);
   if (runtime.remoteExecution) {
     return {
       ok: true,
@@ -289,12 +400,32 @@ export async function workspacePreviewInject(
       }
     : undefined;
 
+  // Preview must match the runtime: channel desks preview under their
+  // DeployManifest injectProfile (not company standing), and sandbox profiles
+  // see only the industry `~/.agents` home convention.
+  const previewProfile: InjectProfileId | undefined = sessionId
+    ? resolveSessionInjectProfile(runtime, sessionId)
+    : (() => {
+        const row = runtime.workspaces.findByPath(root);
+        if (!row || !isChannelWorkspaceId(row.workspaceId, row.kind)) {
+          return undefined;
+        }
+        return (
+          readChannelDeploy(resolveHarnessHome(runtime), row.workspaceId)
+            ?.injectProfile ?? "sandbox-thin"
+        );
+      })();
+  const sandboxPreview =
+    previewProfile === "sandbox-thin" || previewProfile === "sandbox-zero";
+
   const resolved = await resolveWorkspaceInject({
     root,
     productDir,
     maxChars,
     ...(displayTitle ? { displayTitle } : {}),
     ...(sessionPolicy ? { sessionPolicy } : {}),
+    ...(previewProfile ? { injectProfile: previewProfile } : {}),
+    ...(sandboxPreview ? { homeVendors: ["agents"] as const } : {}),
   });
 
   const blocks = resolved.blocks.map((text, index) => ({
@@ -329,15 +460,22 @@ export async function workspaceListFace(
   if (gateway !== "bridge") {
     await ensureImWorkspace(runtime);
   }
+  // Protocol deploy JSON + product fixtures (coding default · 施工员 · 外包三桌).
+  // Still does not boot-mint A2A/ACP/轻工具面 protocol reserves.
+  await ensureChannelSeeds(runtime);
   const refreshed = runtime.workspaces.list(runtime.store.list());
-  // Hide empty ws_im on bridge (no external IM); show when gateway wired.
+  // Protocol reserves (IM/A2A/ACP/light) stay out of the product sidebar until
+  // used (sessions) or IM gateway is live. Product outsource seeds are listed.
+
   const { withBoundMemberLook } = await import("./workspace-member-look.js");
   const items = refreshed.items
-    .filter((row) => {
-      if (row.workspaceId !== IM_WORKSPACE_ID) return true;
-      if (row.sessionIds.length > 0) return true;
-      return gateway !== "bridge";
-    })
+    .filter((row) =>
+      isProductVisibleChannelRow({
+        workspaceId: row.workspaceId,
+        sessionIds: row.sessionIds,
+        gateway,
+      }),
+    )
     .map((row) => withBoundMemberLook(runtime, row));
   return {
     ok: true,
@@ -374,9 +512,364 @@ export async function workspaceCreateFace(
     };
   }
   const result = runtime.workspaces.create(raw);
+  if (isBuiltInChannelId(result.workspace.workspaceId)) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message: "workspace.create: reserved channel seed id — use workspace.createChannel",
+      },
+    };
+  }
   await persistWorkspaceDoc(runtime, runtime.workspaces);
   publishWorkspaceChanged(runtime, result.workspace);
   return { ok: true, value: result };
+}
+
+/** Channel desks take sandbox inject profiles only — company/seat never leak in. */
+const CHANNEL_INJECT_PROFILES = new Set<InjectProfileId>([
+  "sandbox-thin",
+  "sandbox-zero",
+]);
+
+const TOOL_SURFACES = new Set<ChannelToolSurfaceId>([
+  "im-channel",
+  "a2a-peer",
+  "acp-editor",
+  "opencode-compat",
+  "custom",
+]);
+
+const BRIDGE_KINDS = new Set<ChannelBridgeKind>([
+  "im-gateway",
+  "a2a",
+  "acp",
+  "none",
+  "custom",
+]);
+
+/**
+ * Face `workspace.createChannel` — mint a user outsource sandbox (kind=channel).
+ * Not an agent-home; writes DeployManifest under XRK_HOME/channel-deploys.
+ */
+export async function workspaceCreateChannelFace(
+  runtime: FaceRuntime,
+  payload: unknown,
+): Promise<FaceRpcResult<unknown>> {
+  const p =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  const title = typeof p.title === "string" ? p.title.trim() : "";
+  // Desk dir is Host-derived under `{XRK_HOME}/channel-sandboxes/` — same
+  // shape as 干员 agent-homes. Callers never pick an arbitrary absolute path.
+  if (typeof p.path === "string" && p.path.trim()) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message:
+          "workspace.createChannel: path is not accepted — desk dir is minted under channel-sandboxes",
+      },
+    };
+  }
+  const productHome = resolveHarnessHome(runtime);
+  const { mintDefaultChannelSandboxDir } = await import(
+    "./channel-sandbox-home.js"
+  );
+  // Slug seed — not the display title. Bare "sandbox" on the rail was a
+  // hole when clients omitted title; keep desk/ as folder default.
+  const raw = mintDefaultChannelSandboxDir(productHome, title || "desk");
+  const hangRaw = typeof p.hang === "string" ? p.hang.trim() : "coding";
+  const hang =
+    hangRaw === "sunflower" || hangRaw === "coding" || hangRaw === "both"
+      ? hangRaw
+      : "coding";
+  // Default to the local light desk — not fat `custom`/Harness — so「添加外包」
+  // stays a sandbox, not a second coding project.
+  const surfaceRaw =
+    typeof p.toolSurface === "string" ? p.toolSurface.trim() : "opencode-compat";
+  const toolSurface = TOOL_SURFACES.has(surfaceRaw as ChannelToolSurfaceId)
+    ? (surfaceRaw as ChannelToolSurfaceId)
+    : "opencode-compat";
+  const injectDefault =
+    toolSurface === "opencode-compat" ? "sandbox-zero" : "sandbox-thin";
+  const injectRaw =
+    typeof p.injectProfile === "string" ? p.injectProfile.trim() : "";
+  if (injectRaw && !CHANNEL_INJECT_PROFILES.has(injectRaw as InjectProfileId)) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message:
+          "workspace.createChannel: injectProfile must be sandbox-thin | sandbox-zero",
+      },
+    };
+  }
+  const injectProfile = (injectRaw || injectDefault) as InjectProfileId;
+  const bridgesIn = Array.isArray(p.bridges) ? p.bridges : ["none"];
+  const bridges = bridgesIn
+    .map((b) => (typeof b === "string" ? b.trim() : ""))
+    .filter((b): b is ChannelBridgeKind => BRIDGE_KINDS.has(b as ChannelBridgeKind));
+  const membersIn = Array.isArray(p.members) ? p.members : [];
+  const members = membersIn
+    .map((m) => (typeof m === "string" ? m.trim() : ""))
+    .filter(Boolean);
+  const toolsPolicy = parseChannelToolsPayload(p.tools);
+  const templateRaw =
+    typeof p.template === "string" ? p.template.trim() : "";
+  const template = isChannelMintTemplateId(templateRaw)
+    ? templateRaw
+    : undefined;
+  let extraWritableRoots: readonly string[] | undefined;
+  if (p.extraWritableRoots !== undefined) {
+    const parsedRoots = parseExtraWritableRootsPayload(p.extraWritableRoots);
+    if (!parsedRoots.ok) {
+      return {
+        ok: false,
+        error: { code: "invalid-payload", message: parsedRoots.message },
+      };
+    }
+    extraWritableRoots = parsedRoots.roots;
+  }
+  const hit = runtime.workspaces.findByPath(raw);
+  if (hit && isBuiltInChannelId(hit.workspaceId)) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message: "workspace.createChannel: cannot overwrite built-in seed id",
+      },
+    };
+  }
+  if (hit && hit.kind !== "channel") {
+    return {
+      ok: false,
+      error: {
+        code: "workspace-path-conflict",
+        message: `workspace.createChannel: path already belongs to a ${hit.kind ?? "project"} workspace (${hit.workspaceId})`,
+      },
+    };
+  }
+  const result = runtime.workspaces.createChannel({
+    absPath: raw,
+    // Prefer caller title; never publish bare folder slug "sandbox" as the label.
+    title: title || "Outsource desk",
+  });
+  writeChannelDeploy(productHome, {
+    version: 1,
+    workspaceId: result.workspace.workspaceId,
+    title: result.workspace.title,
+    members,
+    toolSurface,
+    injectProfile,
+    bridges: bridges.length > 0 ? bridges : ["none"],
+    hang,
+    ...(template ? { template } : {}),
+    ...(toolsPolicy ? { tools: toolsPolicy } : {}),
+    ...(extraWritableRoots && extraWritableRoots.length > 0
+      ? { extraWritableRoots }
+      : {}),
+  });
+  await persistWorkspaceDoc(runtime, runtime.workspaces);
+  publishWorkspaceChanged(runtime, result.workspace);
+  const workspace = withBoundMemberLook(runtime, result.workspace);
+  return {
+    ok: true,
+    value: {
+      workspace,
+      created: result.created,
+      deploy: readChannelDeploy(productHome, result.workspace.workspaceId),
+    },
+  };
+}
+
+/**
+ * Face `workspace.patchChannel` — manager / UI revises DeployManifest
+ * (tools allowlist · inject · hang) and optional title on a channel desk.
+ * Built-in IM seed may rename but tools stay locked to im-channel profile.
+ */
+export async function workspacePatchChannelFace(
+  runtime: FaceRuntime,
+  payload: unknown,
+): Promise<FaceRpcResult<unknown>> {
+  const p =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  const workspaceId =
+    typeof p.workspaceId === "string" ? p.workspaceId.trim() : "";
+  if (!workspaceId) {
+    return {
+      ok: false,
+      error: { code: "invalid-payload", message: "workspaceId required" },
+    };
+  }
+  const row = runtime.workspaces.get(workspaceId);
+  if (!row || row.kind !== "channel") {
+    return {
+      ok: false,
+      error: {
+        code: "workspace-not-found",
+        message: `not a channel workspace: ${workspaceId}`,
+      },
+    };
+  }
+  const productHome = resolveHarnessHome(runtime);
+  const prev = readChannelDeploy(productHome, workspaceId);
+  if (!prev) {
+    return {
+      ok: false,
+      error: {
+        code: "not-found",
+        message: `no DeployManifest for ${workspaceId}`,
+      },
+    };
+  }
+  // Protocol seed desks (IM / A2A / ACP / 轻工具面): title rename only.
+  const isProtocolDesk = isProtocolChannelSeedId(workspaceId);
+  const titleRaw = typeof p.title === "string" ? p.title.trim() : "";
+  const hangRaw = typeof p.hang === "string" ? p.hang.trim() : "";
+  const hang =
+    hangRaw === "sunflower" || hangRaw === "coding" || hangRaw === "both"
+      ? hangRaw
+      : undefined;
+  const injectRaw =
+    typeof p.injectProfile === "string" ? p.injectProfile.trim() : "";
+  if (injectRaw && !CHANNEL_INJECT_PROFILES.has(injectRaw as InjectProfileId)) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message:
+          "workspace.patchChannel: injectProfile must be sandbox-thin | sandbox-zero",
+      },
+    };
+  }
+  const injectProfile = injectRaw
+    ? (injectRaw as InjectProfileId)
+    : undefined;
+  const surfaceRaw =
+    typeof p.toolSurface === "string" ? p.toolSurface.trim() : "";
+  const toolSurface = TOOL_SURFACES.has(surfaceRaw as ChannelToolSurfaceId)
+    ? (surfaceRaw as ChannelToolSurfaceId)
+    : undefined;
+  let toolsPolicy: ReturnType<typeof parseChannelToolsPayload> | null | undefined;
+  if (p.tools === null) toolsPolicy = null;
+  else if (p.tools !== undefined) {
+    toolsPolicy = parseChannelToolsPayload(p.tools);
+    if (!toolsPolicy) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid-payload",
+          message: 'tools needs { mode: "allow"|"deny", names: [...] } or null',
+        },
+      };
+    }
+  }
+  let extraWritableRoots: readonly string[] | undefined;
+  if (p.extraWritableRoots !== undefined) {
+    const parsedRoots = parseExtraWritableRootsPayload(p.extraWritableRoots);
+    if (!parsedRoots.ok) {
+      return {
+        ok: false,
+        error: { code: "invalid-payload", message: parsedRoots.message },
+      };
+    }
+    extraWritableRoots = parsedRoots.roots;
+  }
+  if (
+    isProtocolDesk
+    && (
+      toolsPolicy !== undefined
+      || extraWritableRoots !== undefined
+      || injectProfile
+      || hang
+      || toolSurface
+    )
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message:
+          "protocol desk: only title may be patched (tools/inject/hang/surface/roots locked)",
+      },
+    };
+  }
+  if (
+    !titleRaw
+    && toolsPolicy === undefined
+    && extraWritableRoots === undefined
+    && !injectProfile
+    && !hang
+    && !toolSurface
+  ) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid-payload",
+        message:
+          "pass title and/or tools / injectProfile / hang / toolSurface / extraWritableRoots",
+      },
+    };
+  }
+  if (titleRaw) {
+    const renamed = runtime.workspaces.rename(workspaceId, titleRaw);
+    if (!renamed) {
+      return {
+        ok: false,
+        error: {
+          code: "workspace-name-conflict",
+          message: "title conflict or rename failed",
+        },
+      };
+    }
+  }
+  patchChannelDeploy(productHome, workspaceId, {
+    ...(toolsPolicy !== undefined ? { tools: toolsPolicy } : {}),
+    ...(extraWritableRoots !== undefined ? { extraWritableRoots } : {}),
+    ...(injectProfile ? { injectProfile } : {}),
+    ...(hang ? { hang } : {}),
+    ...(toolSurface ? { toolSurface } : {}),
+    ...(titleRaw ? { title: titleRaw } : {}),
+  });
+  await persistWorkspaceDoc(runtime, runtime.workspaces);
+  const workspace = withBoundMemberLook(
+    runtime,
+    runtime.workspaces.peekView(workspaceId)!,
+  );
+  publishWorkspaceChanged(runtime, workspace);
+  const remount =
+    toolsPolicy !== undefined || injectProfile !== undefined || toolSurface !== undefined;
+  if (remount && runtime.invalidateAgent) {
+    const targets = new Set<string>(workspace.sessionIds);
+    // Worn `subagent(channel_id=…)` children (and their descendants) read the
+    // desk DeployManifest too — invalidate them with the desk sessions.
+    for (const link of runtime.subagents.entries()) {
+      if (
+        resolveInheritedWornChannelId(runtime, link.childSessionId) ===
+        workspaceId
+      ) {
+        targets.add(link.childSessionId);
+      }
+    }
+    for (const sessionId of targets) {
+      try {
+        await runtime.invalidateAgent(sessionId, { force: true });
+      } catch {
+        /* next turn */
+      }
+    }
+  }
+  return {
+    ok: true,
+    value: {
+      workspace,
+      deploy: readChannelDeploy(productHome, workspaceId),
+    },
+  };
 }
 
 export async function workspaceRenameFace(
@@ -755,7 +1248,8 @@ export async function workspaceDeleteFace(
   }
   // Read kind before delete() drops the row — agent-home releases ungroup into
   // 干员「未分组」(identity kept); project releases park in archive for purge.
-  const deletingKind = runtime.workspaces.get(workspaceId)?.kind;
+  const deletingRow = runtime.workspaces.get(workspaceId);
+  const deletingKind = deletingRow?.kind;
   const result = runtime.workspaces.delete(workspaceId);
   if (!result.ok) {
     if (result.reason.startsWith("unknown")) {
@@ -805,6 +1299,50 @@ export async function workspaceDeleteFace(
       runtime.store.reclaimStorage?.();
     } catch {
       /* reclaim optional */
+    }
+  }
+  // Channel desk cleanup — drop its DeployManifest, the Host-minted sandbox
+  // dir (only when it really sits under channel-sandboxes), and the per-desk
+  // 外包负责人 dressing entry in Settings ui-presence.channelLeads.
+  if (deletingKind === "channel") {
+    const productHome = resolveHarnessHome(runtime);
+    deleteChannelDeploy(productHome, workspaceId);
+    const deskPath =
+      typeof deletingRow?.path === "string" ? deletingRow.path.trim() : "";
+    if (deskPath) {
+      const { channelSandboxesRoot } = await import("./channel-sandbox-home.js");
+      const root = channelSandboxesRoot(productHome);
+      const absDesk = path.resolve(deskPath);
+      const rel = path.relative(root, absDesk);
+      if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        try {
+          await rm(absDesk, { recursive: true, force: true });
+        } catch {
+          /* best effort */
+        }
+      }
+    }
+    try {
+      const slot = runtime.settingsNamespaces.ensure("ui-presence");
+      const user = slot.user ?? {};
+      const raw =
+        typeof user.channelLeads === "string" ? user.channelLeads : "";
+      if (raw.trim()) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (
+          parsed
+          && typeof parsed === "object"
+          && !Array.isArray(parsed)
+          && Object.prototype.hasOwnProperty.call(parsed, workspaceId)
+        ) {
+          const next = { ...(parsed as Record<string, unknown>) };
+          delete next[workspaceId];
+          slot.user = { ...user, channelLeads: JSON.stringify(next) };
+          await persistSettingsDocument(runtime, runtime.settingsNamespaces);
+        }
+      }
+    } catch {
+      /* malformed channelLeads JSON → leave settings untouched */
     }
   }
   await persistWorkspaceDoc(runtime, runtime.workspaces);

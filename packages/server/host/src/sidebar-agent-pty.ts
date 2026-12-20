@@ -1,6 +1,6 @@
 /**
- * Agent-owned sidebar PTY registry (`terminal_create` …). Parallel to user-tab
- * PTYs in `sidebar-pty.ts` — uuid-keyed, not counted in Face `hasPtyActivity`.
+ * Agent-owned sidebar PTY registry (`sidebar_terminal_create` …). Parallel to
+ * user-tab PTYs in `sidebar-pty.ts` — uuid-keyed, not counted in Face `hasPtyActivity`.
  */
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";

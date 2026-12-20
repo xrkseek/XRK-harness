@@ -30,13 +30,11 @@ export interface CreateToolSearchToolOptions {
 
 /** Stable tools[] copy — live names live in execute results only (KV prefix). */
 export function toolSearchDescription(limitDefault: number): string {
-  // Only name packs that exist on most seats. Seat-only tools (向阳
-  // settings_*/workspace_*) must not be advertised here — browse `list`.
+  // Seat-only tools (向阳 settings_*/workspace_*) stay off this blurb — browse `list`.
   return (
-    "Fuzzy-search deferred tools and expand up to " +
+    "Fuzzy-search deferred tools; expand up to " +
     `${limitDefault} full schemas into later turns. ` +
-    "Deferred on most seats: browser_*, computer_use, terminal_*, job_*, cronjob, MCP. " +
-    "`list`/`*`/empty → browse this seat's deferred names; keyword → expand."
+    "`list`/`*`/empty → browse deferred names; keyword → expand."
   );
 }
 
@@ -74,7 +72,7 @@ export function createToolSearchTool(
         const already = [...options.state.listExpanded()].sort();
         return {
           content: [
-            "Deferred catalog (not expanded — pass a keyword query to expand):",
+            "Deferred catalog (pass a keyword query to expand):",
             catalog,
             already.length > 0
               ? `Already expanded: ${already.join(", ")}.`

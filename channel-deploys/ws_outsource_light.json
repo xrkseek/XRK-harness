@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "workspaceId": "ws_outsource_light",
+  "title": "轻编码",
+  "members": [],
+  "toolSurface": "opencode-compat",
+  "injectProfile": "sandbox-zero",
+  "bridges": [
+    "none"
+  ],
+  "hang": "coding",
+  "template": "lightTools",
+  "seed": true
+}

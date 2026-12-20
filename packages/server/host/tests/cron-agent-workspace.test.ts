@@ -22,6 +22,10 @@ describe("cron agent workspace membership", () => {
     expect(runAgent).toMatch(/publishSessionAdded\(/);
     expect(runAgent).toMatch(/publishWorkspaceChanged\(/);
     expect(runAgent).toMatch(/persistWorkspaceDoc\(/);
+    // 干员家 cron must bind seat identity (else Presence paints 经理).
+    expect(runAgent).toMatch(/sessionIdentities\.bind\(/);
+    expect(runAgent).toMatch(/boundMemberId/);
+    expect(runAgent).toMatch(/agent-home/);
     // Membership must precede thread bind so UI order is consistent.
     expect(runAgent.indexOf("attachSession")).toBeLessThan(
       runAgent.indexOf("sessionThreads.switchTo"),

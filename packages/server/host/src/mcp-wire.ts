@@ -39,8 +39,35 @@ import {
 } from "@xrkseek/policy";
 import type { RegisteredPlugin } from "@xrkseek/server-loader";
 
-/** First-handshake budget so serial Settings rows cannot stick on 「连接中」. */
+/** First-handshake budget so a stuck server cannot pin Settings on 「连接中」. */
 const MCP_CONNECT_TIMEOUT_MS = 90_000;
+
+/**
+ * Cap concurrent stdio/http handshakes. Keep this low on purpose: boot MCP
+ * must not steal CPU/disk from Host listen / Desktop shell first paint.
+ * Unbounded parallel thrash; high concurrency feels like a slow main process.
+ */
+const MCP_CONNECT_CONCURRENCY = 2;
+
+/** Bounded parallel map — Host stays responsive while MCP rows connect. */
+async function mapPool<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const limit = Math.max(1, Math.min(concurrency, items.length || 1));
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: limit }, async () => {
+    while (true) {
+      const i = next++;
+      if (i >= items.length) return;
+      out[i] = await fn(items[i]!, i);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
 
 async function connectWithTimeout(
   client: McpClient,
@@ -538,7 +565,8 @@ export async function loadMcpToolPlugins(options: {
   };
 
   // Per-server isolation: one connect failure must not dispose siblings.
-  for (const spec of options.specs) {
+  // Bounded parallel — cold start with many Settings rows must not serialize.
+  await mapPool(options.specs, MCP_CONNECT_CONCURRENCY, async (spec) => {
     try {
       plugins.push(
         await connectOneMcpPlugin(
@@ -555,7 +583,7 @@ export async function loadMcpToolPlugins(options: {
         `[host] MCP ${spec.serverName}: connect failed (${message}); keeping other servers`,
       );
     }
-  }
+  });
 
   return plugins;
 }
@@ -595,8 +623,9 @@ export async function reconcileMcpToolPlugins(options: {
     status: McpConnectionStatus,
   ) => void | Promise<void>;
   /**
-   * Fired around each serial connect attempt so Settings can show progress
-   * (connecting → connected/failed) without waiting for the full reconcile.
+   * Fired around each connect attempt so Settings can show progress
+   * (connecting → connected/failed). Connects run with bounded concurrency;
+   * phases for different servers may interleave.
    */
   readonly onConnectProgress?: (event: {
     readonly phase: "connecting" | "connected" | "failed";
@@ -659,6 +688,7 @@ export async function reconcileMcpToolPlugins(options: {
   const added: string[] = [];
   const parked: string[] = [];
   const failures: { serverName: string; message: string }[] = [];
+  const connectSpecs: McpServerSpec[] = [];
   for (const spec of toAdd) {
     const id = `mcp:${spec.serverName}`;
     if (options.list().some((p) => p.id === id)) continue;
@@ -670,6 +700,9 @@ export async function reconcileMcpToolPlugins(options: {
       parked.push(spec.serverName);
       continue;
     }
+    connectSpecs.push(spec);
+  }
+  await mapPool(connectSpecs, MCP_CONNECT_CONCURRENCY, async (spec) => {
     await options.onConnectProgress?.({
       phase: "connecting",
       serverName: spec.serverName,
@@ -698,7 +731,7 @@ export async function reconcileMcpToolPlugins(options: {
         serverName: spec.serverName,
       });
     }
-  }
+  });
 
   await syncMcpResourcePlugin({
     list: options.list,

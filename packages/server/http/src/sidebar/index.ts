@@ -32,7 +32,21 @@ export {
   type OfficeToPdfRequest,
   type OfficeToPdfResult,
 } from "./office-to-pdf.js";
-export { gitStatus } from "./sidebar-git.js";
+export {
+  gitStatus,
+  gitBranches,
+  gitCheckout,
+  gitWorktrees,
+  gitLog,
+  gitDiff,
+  gitCommitDiff,
+  gitStage,
+  gitUnstage,
+  gitCommit,
+  gitDiscard,
+  gitRevert,
+  gitCherryPick,
+} from "./sidebar-git.js";
 export {
   handleBundleChunkStub,
   DEFAULT_SIDEBAR_EXPORTS,

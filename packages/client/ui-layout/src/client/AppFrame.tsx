@@ -152,39 +152,68 @@ function DetailsColumn(props: {
 /**
  * One drag handle: pointer capture, rAF-throttled dx reports against the drag-start origin.
  * `side` keys the hover-reveal CSS to the owning column.
+ *
+ * Must clear `dragging` on lostpointercapture / cancel — gating end only on
+ * `hasPointerCapture` left the frame stuck with `data-dragging` (transitions
+ * disabled) when the OS dropped capture without a pointerup.
  */
 function DragHandle(props: { side: 'sidebar' | 'details'; left: number; onStart: () => void; onDrag: (dx: number) => void; onEnd: () => void }) {
   const [dragging, setDragging] = useState(false)
+  const draggingRef = useRef(false)
   const origin = useRef(0)
   const latest = useRef(0)
   const frame = useRef<number | null>(null)
   const callbacks = useRef({ onStart: props.onStart, onDrag: props.onDrag, onEnd: props.onEnd })
   callbacks.current = { onStart: props.onStart, onDrag: props.onDrag, onEnd: props.onEnd }
 
+  const finish = useCallback((commit: boolean): void => {
+    if (!draggingRef.current) return
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current)
+      frame.current = null
+    }
+    if (commit) callbacks.current.onDrag(latest.current - origin.current)
+    draggingRef.current = false
+    setDragging(false)
+    callbacks.current.onEnd()
+  }, [])
+
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      /* synthetic / already-released pointers — still track until up/cancel */
+    }
     origin.current = e.clientX
     latest.current = e.clientX
     callbacks.current.onStart()
+    draggingRef.current = true
     setDragging(true)
   }, [])
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+    if (!draggingRef.current) return
     latest.current = e.clientX
     frame.current ??= requestAnimationFrame(() => {
       frame.current = null
+      if (!draggingRef.current) return
       callbacks.current.onDrag(latest.current - origin.current)
     })
   }, [])
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
-    e.currentTarget.releasePointerCapture(e.pointerId)
-    if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null }
-    callbacks.current.onDrag(latest.current - origin.current)
-    setDragging(false)
-    callbacks.current.onEnd()
-  }, [])
+    if (!draggingRef.current) return
+    latest.current = e.clientX
+    finish(true)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }, [finish])
+  // Capture can drop without pointerup (leave the window). Defer so a
+  // same-tick pointerup can still commit — jsdom / some browsers fire
+  // lostpointercapture before pointerup.
+  const onPointerCancel = useCallback((): void => {
+    queueMicrotask(() => { finish(false) })
+  }, [finish])
 
   return (
     <div
@@ -195,6 +224,8 @@ function DragHandle(props: { side: 'sidebar' | 'details'; left: number; onStart:
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
+      onLostPointerCapture={onPointerCancel}
     />
   )
 }
@@ -280,7 +311,7 @@ export function AppFrame({
     openSubagentRef.current(target.address)
   }, [])
 
-  /** @returns false when the chord matched but must not be swallowed (no siblings). */
+  /** @returns false when the chord matched but had no sibling target to cycle to. */
   const runShellAction = useCallback((id: ShellShortcutId): boolean => {
     if (id === 'keybinds.openPanel') {
       setShortcutsOpen(true)
@@ -354,8 +385,13 @@ export function AppFrame({
       // Text fields keep native gestures (Alt+← word jump, Ctrl+B bold, …).
       // Capture-phase shell shortcuts must not steal those.
       if (isEditableTarget(e.target)) return
-      // No subagent siblings → leave the key for the focused control.
-      if (!runShellAction(id)) return
+      // No subagent siblings: the chord matched but has no target. Still
+      // swallow Alt+←/→ so the browser does not run history back/forward on
+      // the same keys (editable targets returned above and keep word-jump).
+      if (!runShellAction(id)) {
+        e.preventDefault()
+        return
+      }
       e.preventDefault()
     }
     // Capture phase so rebind Escape beats Modal's bubble Escape → close.
@@ -365,6 +401,10 @@ export function AppFrame({
 
   // Overview open + width: per-Session memory (sidebar `panelOpen` / `setSession`).
   // Survives reload via localStorage; lineage hops keep an open column.
+  // Blank / no Session: Overview has nothing to show — close the shell preference
+  // (not only the visual track override). Leaving a latent `details > 0` makes the
+  // first send (blank → settled) briefly paint the open column, then memory
+  // closes it — the "概况收起" flash on new-session first message.
   useLayoutEffect(() => {
     const prevId = detailsSessionRef.current
     const prevParent = detailsParentRef.current
@@ -375,7 +415,25 @@ export function AppFrame({
       : (panels.detailsLast > 0 ? panels.detailsLast : panelsDetailsRef.current)
     detailsSessionRef.current = nextId
     detailsParentRef.current = detailsParentId
-    if (nextId === undefined || prevId === nextId) return
+    if (prevId === nextId) return
+
+    if (nextId === undefined) {
+      // Entering blank / clearing Session: remember leave, zero preference.
+      if (prevId !== undefined) {
+        rememberDetailsOpen(
+          prevId,
+          openNow,
+          openNow && widthNow > 0 ? widthNow : undefined,
+        )
+      }
+      if (openNow) {
+        actions.restoreDetailsChrome({
+          open: false,
+          width: widthNow > 0 ? widthNow : (panels.detailsLast > 0 ? panels.detailsLast : DETAILS_DEFAULT),
+        })
+      }
+      return
+    }
 
     const { action, width } = selectDetailsOpenMemory({
       fromId: prevId,
@@ -499,8 +557,7 @@ export function AppFrame({
   detailsCollapsedRef.current = detailsCollapsed
   const colsRef = useRef(solved)
   colsRef.current = solved
-  // Freeze Overview / sidebar content at open/rest width while grid tracks ease —
-  // intermediate template widths must not reflow heavy subtrees every frame.
+  // Open width for the Overview drawer slide-in (close snaps; no exit hold).
   const detailsAnimWidth = cols.details > 0
     ? cols.details
     : (panels.detailsLast > 0 ? panels.detailsLast : DETAILS_DEFAULT)
@@ -509,9 +566,6 @@ export function AppFrame({
   } else if (panels.sidebar > SIDEBAR_COLLAPSED) {
     sidebarOpenWidthRef.current = panels.sidebar
   }
-  const sidebarAnimWidth = sidebarOpenWidthRef.current > 0
-    ? sidebarOpenWidthRef.current
-    : SIDEBAR_DEFAULT
 
   // Stamp Status availability for ConversationRoot phone title padding (menu
   // alone vs menu + Status chip). Cleared on blank / no Session.
@@ -654,11 +708,9 @@ export function AppFrame({
   // Track-level transitions pause for the whole gesture: eased tracks would
   // detach the column edge from the pointer (AppFrame.module.css).
   const [dragging, setDragging] = useState(false)
-  // Track easing is scoped to a discrete open/close toggle: data-animating
-  // goes up when sidebar/details collapse flips and comes down at transition
-  // end (timeout fallback). Steady-state viewport updates stay instant, and
-  // so does a toggle arriving with a viewport change (responsive auto-collapse
-  // mid-resize). Community skins (orca) also select [data-animating].
+  // Desktop Overview: open = transform drawer; close = snap. data-animating
+  // covers the open slide (+ a short close settle for presence handoff /
+  // community skins). Viewport-driven auto-collapse skips the window.
   const [animating, setAnimating] = useState(0)
   const trackToggle = `${sidebarChromeCollapsed}:${detailsCollapsed}`
   const previousToggle = useRef(trackToggle)
@@ -677,13 +729,22 @@ export function AppFrame({
     /* v8 ignore next -- the ref is always attached by effect time. */
     if (frame === null) return
     const settle = () => { setAnimating(0) }
-    const onTransitionEnd = (event: TransitionEvent) => {
-      if (event.target === frame && event.propertyName === 'grid-template-columns') settle()
+    // Close snaps — no drawer-out keyframes. Clear quickly so the floor ball
+    // can remount; open waits for the slide-in animationend.
+    if (frame.hasAttribute('data-details-collapsed')) {
+      const timer = window.setTimeout(settle, 80)
+      return () => { clearTimeout(timer) }
     }
-    frame.addEventListener('transitionend', onTransitionEnd)
-    const timer = setTimeout(settle, 600)
+    const onAnimationEnd = (event: AnimationEvent) => {
+      if (!(event.target instanceof Element)) return
+      if (!event.target.classList.contains(css.detailsCol)) return
+      if (!event.animationName.includes('xrk-details-drawer')) return
+      settle()
+    }
+    frame.addEventListener('animationend', onAnimationEnd)
+    const timer = window.setTimeout(settle, 600)
     return () => {
-      frame.removeEventListener('transitionend', onTransitionEnd)
+      frame.removeEventListener('animationend', onAnimationEnd)
       clearTimeout(timer)
     }
   }, [animating])
@@ -772,6 +833,19 @@ export function AppFrame({
     setDrawerShift(0)
     if (tracking && shift <= -72) actions.toggleSidebar()
   }, [actions])
+  // OS / browser may drop capture without pointerup — clear shift so the
+  // drawer does not stay mid-swipe (data-drawer-swiping) forever.
+  const onDrawerLostCapture = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const origin = swipeOrigin.current
+    if (origin === null || origin.pointerId !== e.pointerId) return
+    queueMicrotask(() => {
+      const live = swipeOrigin.current
+      if (live === null || live.pointerId !== e.pointerId) return
+      swipeOrigin.current = null
+      swipeTracking.current = false
+      setDrawerShift(0)
+    })
+  }, [])
 
   const desktopChrome = hasDesktopChrome()
   // Publish chrome height on <html> (XRK + inbound aliases) so floating
@@ -805,12 +879,9 @@ export function AppFrame({
               ['--phone-drawer-width' as string]: `${drawerWidth}px`,
               ['--phone-drawer-shift' as string]: `${drawerShift}px`,
             }
-          : animating > 0
-            ? {
-                ['--xrk-details-anim-width' as string]: `${detailsAnimWidth}px`,
-                ['--xrk-sidebar-anim-width' as string]: `${sidebarAnimWidth}px`,
-              }
-            : null),
+          : {
+              ['--xrk-details-anim-width' as string]: `${detailsAnimWidth}px`,
+            }),
       }}
       data-sidebar-collapsed={(phone ? sidebarCollapsed : sidebarChromeCollapsed) || undefined}
       data-details-collapsed={detailsCollapsed || undefined}
@@ -831,6 +902,7 @@ export function AppFrame({
         onPointerMove={phone ? onDrawerPointerMove : undefined}
         onPointerUp={phone ? endDrawerSwipe : undefined}
         onPointerCancel={phone ? endDrawerSwipe : undefined}
+        onLostPointerCapture={phone ? onDrawerLostCapture : undefined}
         {...(drawerOpen
           ? { role: 'dialog' as const, 'aria-modal': true as const, 'aria-label': t('sidebar.dialog') }
           : {})}

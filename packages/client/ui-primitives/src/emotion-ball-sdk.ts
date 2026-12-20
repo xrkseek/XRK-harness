@@ -6,7 +6,7 @@
  */
 
 /** Bump when `apps/web/public/presence/emotion-ball/*.js` changes. */
-export const EMOTION_BALL_SDK_REV = '49'
+export const EMOTION_BALL_SDK_REV = '50'
 
 const SCRIPT_BASE = '/presence/emotion-ball'
 /** Worker host owns `EmotionBall.create`; legacy SVG is lazy. */

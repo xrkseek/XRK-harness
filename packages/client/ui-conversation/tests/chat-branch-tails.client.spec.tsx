@@ -33,11 +33,22 @@ class ResizeObserverStub {
   disconnect(): void {}
 }
 
-beforeEach(() => { vi.stubGlobal('ResizeObserver', ResizeObserverStub) })
+let originalExecCommand: PropertyDescriptor | undefined
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand')
+})
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  // A copy-fallback case defines document.execCommand on this shared jsdom
+  // document; leaving a truthy mock behind poisons every later copy case.
+  if (originalExecCommand === undefined) {
+    delete (document as unknown as Record<string, unknown>).execCommand
+  } else {
+    Object.defineProperty(document, 'execCommand', originalExecCommand)
+  }
 })
 
 // Mirrors the real lookup chain (conversation namespace, then common).

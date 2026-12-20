@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { diffHunkFromWorkspaceFileDiff } from "../src/client/workspace-file-diff-hunk.ts";
+import { diffHunksFromWorkspaceFileDiff } from "../src/client/workspace-file-diff-hunk.ts";
 
-describe("diffHunkFromWorkspaceFileDiff", () => {
+describe("diffHunksFromWorkspaceFileDiff", () => {
   it("rebuilds DiffBlock texts from coarse hunks", () => {
-    const hunk = diffHunkFromWorkspaceFileDiff({
+    const hunks = diffHunksFromWorkspaceFileDiff({
       kind: "text",
       path: "a.ts",
       display: "a.ts",
@@ -20,25 +20,25 @@ describe("diffHunkFromWorkspaceFileDiff", () => {
         },
       ],
     });
-    expect(hunk).toEqual({
+    expect(hunks).toEqual([{
       path: "a.ts",
       oldText: null,
       newText: "one\ntwo\n",
-    });
+    }]);
   });
 
-  it("returns null for binary diffs", () => {
+  it("returns an empty list for binary diffs", () => {
     expect(
-      diffHunkFromWorkspaceFileDiff({
+      diffHunksFromWorkspaceFileDiff({
         kind: "binary",
         path: "a.bin",
         display: "a.bin",
       }),
-    ).toBeNull();
+    ).toEqual([]);
   });
 
   it("feeds DiffBlock an empty newText for whole-file delete", () => {
-    const hunk = diffHunkFromWorkspaceFileDiff({
+    const hunks = diffHunksFromWorkspaceFileDiff({
       kind: "text",
       path: "gone.ts",
       display: "gone.ts",
@@ -55,10 +55,10 @@ describe("diffHunkFromWorkspaceFileDiff", () => {
         },
       ],
     });
-    expect(hunk).toEqual({
+    expect(hunks).toEqual([{
       path: "gone.ts",
       oldText: "gone\n",
       newText: "",
-    });
+    }]);
   });
 });

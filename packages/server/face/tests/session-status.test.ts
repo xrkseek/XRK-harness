@@ -45,7 +45,8 @@ describe("session status snapshot", () => {
 
   it("builds shared facts for /status and session.status", async () => {
     const runtime = bareRuntime();
-    // Bare create lands on Xiangyang → 奇创 (subagents off → zero slots).
+    // Bare create lands on Xiangyang → 奇创. Subagents are on since 2026-12-19
+    // (manager summons 干员 / 外包 on ws_default) → model session cap, no depth.
     const created = await dispatchFaceMethod(runtime, "session.create", "c", {});
     if (!created.result.ok) throw new Error("create");
     const sessionId = (created.result.value as { sessionId: string }).sessionId;
@@ -58,8 +59,8 @@ describe("session status snapshot", () => {
     expect(snap.subagents.live).toEqual([]);
     expect(snap.badge).toBe("qichuang");
     expect(snap.subagents.quota.maxDepth).toBe(0);
-    expect(snap.subagents.quota.maxActive).toBe(0);
-    expect(snap.subagents.quota.slotsFree).toBe(0);
+    expect(snap.subagents.quota.maxActive).toBeGreaterThan(0);
+    expect(snap.subagents.quota.slotsFree).toBeGreaterThanOrEqual(0);
     expect(snap.channels.im.length).toBeGreaterThan(0);
 
     const text = formatSessionStatusText(snap);
@@ -989,5 +990,249 @@ describe("session status snapshot", () => {
       midB,
       `${leaf}:boss`,
     ]);
+  });
+
+  it("channel sandbox paints 外包负责人 look, not 经理", async () => {
+    const runtime = bareRuntime();
+    const { workspace } = runtime.workspaces.createChannel({
+      absPath: `${runtime.workspaceRoot}/light-desk`,
+      title: "轻工具面",
+    });
+    const created = await dispatchFaceMethod(runtime, "session.create", "ch", {
+      workspaceId: workspace.workspaceId,
+    });
+    if (!created.result.ok) throw new Error("create channel");
+    const sessionId = (created.result.value as { sessionId: string }).sessionId;
+    const snap = buildSessionStatusSnapshot(runtime, sessionId);
+    expect(snap.delegate?.childSeat).toBe("channel");
+    expect(snap.delegate?.childMemberId).toBeUndefined();
+    expect(snap.delegate?.childLabel).toContain("轻工具面");
+    // Default channel lead = mint + spark (not roster 经理 cream).
+    expect(snap.companionBall?.color).toBe("mint");
+    expect(snap.companionBall?.kitHeld).toBe("spark");
+    // Outsource desks pin workspace-write — chip must not say 完全访问.
+    expect(snap.permission).toBe("workspace-write");
+  });
+
+  it("干员家无身份座位跟 boundMember 画施工员，不冒领经理", async () => {
+    const runtime = bareRuntime();
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: `${runtime.workspaceRoot}/agent-homes/mem_seed_worker`,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const blank = await dispatchFaceMethod(runtime, "session.create", "cron", {
+      workspaceId: workspace.workspaceId,
+      agentPreset: "harness",
+    });
+    if (!blank.result.ok) throw new Error("blank create failed");
+    const blankId = (blank.result.value as { sessionId: string }).sessionId;
+    // Drop auto-bind to exercise paint fallback (legacy cron / attach-only).
+    runtime.sessionIdentities.forget(blankId);
+    expect(runtime.sessionIdentities.get(blankId)).toBeUndefined();
+    const snap = buildSessionStatusSnapshot(runtime, blankId);
+    expect(snap.companionBall).toMatchObject({ shape: "wedge", color: "sage" });
+    expect(snap.delegate?.childSeat).toBe("agent");
+    expect(snap.delegate?.childMemberId).toBe("mem_seed_worker");
+    expect(snap.delegate?.childMemberId).not.toBe("mem_seed_manager");
+  });
+
+  it("session.create on 干员家 without memberId auto-binds boundMember", async () => {
+    const runtime = bareRuntime();
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: `${runtime.workspaceRoot}/agent-homes/mem_seed_worker`,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const blank = await dispatchFaceMethod(runtime, "session.create", "auto", {
+      workspaceId: workspace.workspaceId,
+      agentPreset: "harness",
+    });
+    if (!blank.result.ok) throw new Error("blank create failed");
+    const blankId = (blank.result.value as { sessionId: string }).sessionId;
+    expect(runtime.sessionIdentities.get(blankId)).toEqual({
+      sessionId: blankId,
+      memberId: "mem_seed_worker",
+      workspaceId: workspace.workspaceId,
+    });
+    expect(buildSessionStatusSnapshot(runtime, blankId).companionBall)
+      .toMatchObject({ shape: "wedge", color: "sage" });
+  });
+
+  it("UI fork of 干员家 / delegated child keeps seat member, not 经理", async () => {
+    const runtime = bareRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: `${runtime.workspaceRoot}/agent-homes/mem_seed_worker`,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const home = await dispatchFaceMethod(runtime, "session.create", "home", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+      agentPreset: "harness",
+    });
+    if (!home.result.ok) throw new Error("home create failed");
+    const homeId = (home.result.value as { sessionId: string }).sessionId;
+    runtime.store.append(homeId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t-home",
+      content: "hi",
+    });
+    const homeBefore = runtime.store.get(homeId).events.length;
+
+    const forkedHome = await dispatchFaceMethod(runtime, "session.fork", "fh", {
+      sessionId: homeId,
+      beforeSeq: homeBefore,
+      newSessionId: `fork-home-${Date.now().toString(36)}`,
+    });
+    expect(forkedHome.result.ok).toBe(true);
+    if (!forkedHome.result.ok) return;
+    const forkHomeId = (forkedHome.result.value as { sessionId: string }).sessionId;
+    expect(runtime.sessionIdentities.get(forkHomeId)?.memberId).toBe(
+      "mem_seed_worker",
+    );
+    expect(buildSessionStatusSnapshot(runtime, forkHomeId).companionBall)
+      .toMatchObject({ shape: "wedge", color: "sage" });
+
+    const coding = await createCodingSession(runtime, {}, "deleg-root");
+    const child = await dispatchFaceMethod(runtime, "session.create", "deleg-c", {
+      workspaceId: runtime.workspaces.workspaceIdOf(coding),
+    });
+    if (!child.result.ok) throw new Error("deleg child create");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+    runtime.subagents.attach({
+      parentSessionId: coding,
+      childSessionId: childId,
+      mode: "continuable",
+      label: "发版员",
+      memberId: "mem_seed_worker",
+      appearance: { shape: "wedge", color: "sage" },
+    });
+    runtime.store.append(childId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t-deleg",
+      content: "go",
+    });
+    const childBefore = runtime.store.get(childId).events.length;
+    const forkedChild = await dispatchFaceMethod(runtime, "session.fork", "fc", {
+      sessionId: childId,
+      beforeSeq: childBefore,
+      newSessionId: `fork-deleg-${Date.now().toString(36)}`,
+    });
+    expect(forkedChild.result.ok).toBe(true);
+    if (!forkedChild.result.ok) return;
+    const forkChildId = (forkedChild.result.value as { sessionId: string }).sessionId;
+    expect(runtime.sessionIdentities.get(forkChildId)?.memberId).toBe(
+      "mem_seed_worker",
+    );
+    const forkSnap = buildSessionStatusSnapshot(runtime, forkChildId);
+    expect(forkSnap.companionBall).toMatchObject({ shape: "wedge", color: "sage" });
+    expect(forkSnap.delegate?.childSeat).toBe("agent");
+    expect(forkSnap.delegate?.childMemberId).toBe("mem_seed_worker");
+  });
+
+  it("UI fork of anonymous subagent under 施工员 keeps seat + opener", async () => {
+    const runtime = bareRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: `${runtime.workspaceRoot}/agent-homes/mem_seed_worker`,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const home = await dispatchFaceMethod(runtime, "session.create", "anon-h", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+      agentPreset: "harness",
+    });
+    if (!home.result.ok) throw new Error("home create failed");
+    const homeId = (home.result.value as { sessionId: string }).sessionId;
+
+    // Anonymous tool child of the identity seat (no memberId on the link).
+    const child = await dispatchFaceMethod(runtime, "session.create", "anon-c", {
+      parentSessionId: homeId,
+      label: "临时帮手",
+    });
+    if (!child.result.ok) throw new Error("anon child create");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+    expect(runtime.subagents.getByChild(childId)?.memberId).toBeUndefined();
+    runtime.store.append(childId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t-anon",
+      content: "go",
+    });
+    const before = runtime.store.get(childId).events.length;
+    const forked = await dispatchFaceMethod(runtime, "session.fork", "anon-f", {
+      sessionId: childId,
+      beforeSeq: before,
+      newSessionId: `fork-anon-${Date.now().toString(36)}`,
+    });
+    expect(forked.result.ok).toBe(true);
+    if (!forked.result.ok) return;
+    const forkId = (forked.result.value as { sessionId: string }).sessionId;
+    // Walk anonymous child → 施工员 dispatcher, not project 经理.
+    expect(runtime.sessionIdentities.get(forkId)?.memberId).toBe(
+      "mem_seed_worker",
+    );
+    const snap = buildSessionStatusSnapshot(runtime, forkId);
+    expect(snap.companionBall).toMatchObject({ shape: "wedge", color: "sage" });
+    expect(snap.delegate?.childMemberId).toBe("mem_seed_worker");
+    expect(snap.delegate?.childMemberId).not.toBe("mem_seed_manager");
+    // Opener provenance survives UI fork.
+    expect(
+      snap.delegate?.parents?.some(
+        (p) => p.sessionId === homeId || p.memberId === "mem_seed_worker",
+      ),
+    ).toBe(true);
+  });
+
+  it("legacy unbound fork of anonymous child paints via walk, not 经理", async () => {
+    const runtime = bareRuntime();
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: `${runtime.workspaceRoot}/agent-homes/mem_seed_worker`,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const home = await dispatchFaceMethod(runtime, "session.create", "leg-h", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+      agentPreset: "harness",
+    });
+    if (!home.result.ok) throw new Error("home");
+    const homeId = (home.result.value as { sessionId: string }).sessionId;
+    const coding = await createCodingSession(runtime, {}, "leg-root");
+    const child = await dispatchFaceMethod(runtime, "session.create", "leg-c", {
+      workspaceId: runtime.workspaces.workspaceIdOf(coding),
+      parentSessionId: homeId,
+      label: "无名子代理",
+    });
+    if (!child.result.ok) throw new Error("child");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+    runtime.store.append(childId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t-leg",
+      content: "x",
+    });
+    const before = runtime.store.get(childId).events.length;
+    const forked = await dispatchFaceMethod(runtime, "session.fork", "leg-f", {
+      sessionId: childId,
+      beforeSeq: before,
+      newSessionId: `fork-leg-${Date.now().toString(36)}`,
+    });
+    if (!forked.result.ok) throw new Error("fork");
+    const forkId = (forked.result.value as { sessionId: string }).sessionId;
+    // Simulate pre-fix unbound fork (identity forgotten).
+    runtime.sessionIdentities.forget(forkId);
+    const snap = buildSessionStatusSnapshot(runtime, forkId);
+    expect(snap.companionBall).toMatchObject({ shape: "wedge", color: "sage" });
+    expect(snap.delegate?.childMemberId).toBe("mem_seed_worker");
   });
 });

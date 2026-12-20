@@ -9,7 +9,12 @@ import {
 } from "../src/catalog-seed-labels.js";
 
 describe("catalog-seed-labels", () => {
-  const titles = { boss: "老板", manager: "经理", agent: "干员" };
+  const titles = {
+    boss: "老板",
+    manager: "经理",
+    agent: "干员",
+    outsource: "外包",
+  };
 
   it("locks nick as xrkseek and localizes formal 向日葵", () => {
     expect(sunflowerFormalName("zh")).toBe("向日葵");

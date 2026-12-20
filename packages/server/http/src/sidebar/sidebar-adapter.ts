@@ -38,7 +38,7 @@ import {
 } from "./office-to-pdf.js";
 import { attachmentContentDisposition } from "../content-disposition.js";
 
-import { isLoopbackRemoteAddress } from "@xrkseek/im-gateway-contract";
+import { isDirectLoopbackRemote } from "@xrkseek/im-gateway-contract";
 import type { SidebarFaceBridge } from "./sidebar-face-bridge.js";
 import type {
   PolicyEngine,
@@ -242,10 +242,9 @@ type ReadablePathResult =
 /**
  * Resolve a path for read-only preview (`fs.read` / `fs.stat` / editor stats).
  *
- * Absolute paths outside the session cwd are allowed only for **TCP loopback**
- * peers (local desktop / same-machine chat wake). Non-loopback callers stay
- * inside the workspace fence — `/sidebar/*` rides `tryHandlePublic` before
- * API-key auth.
+ * Absolute paths outside the session cwd are allowed only for **direct**
+ * loopback peers (local desktop — not Desktop share / tunnel hops that dial
+ * Host on 127). Host public chain runs the PIN gate before `/sidebar/*`.
  * Relative paths always stay under the session cwd fence.
  */
 function resolveReadablePath(
@@ -1001,7 +1000,11 @@ export async function handleSidebarHost(
       return true;
     }
     try {
-      const allowOutside = isLoopbackRemoteAddress(req.socket.remoteAddress);
+      const allowOutside = isDirectLoopbackRemote({
+        remoteAddress: req.socket.remoteAddress,
+        shareProxyHeader: req.headers["x-xrk-desktop-share"],
+        forwardedFor: req.headers["x-forwarded-for"],
+      });
       const result = await dispatchMethod(
         method,
         payload,
@@ -1025,7 +1028,11 @@ export async function handleSidebarHost(
     const filePath = url.searchParams.get("path") ?? "";
     const cwdOverride = url.searchParams.get("cwd") ?? undefined;
     const cwd = resolveCwd(options, sessionId, cwdOverride ?? undefined);
-    const allowOutside = isLoopbackRemoteAddress(req.socket.remoteAddress);
+    const allowOutside = isDirectLoopbackRemote({
+      remoteAddress: req.socket.remoteAddress,
+      shareProxyHeader: req.headers["x-xrk-desktop-share"],
+      forwardedFor: req.headers["x-forwarded-for"],
+    });
     const resolved = resolveReadablePath(cwd, filePath, allowOutside);
     if (!resolved.ok) {
       sendJson(

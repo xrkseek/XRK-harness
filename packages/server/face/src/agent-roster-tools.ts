@@ -17,6 +17,8 @@ import {
   SUNFLOWER_MEMBER_ID,
   memberIdProblem,
   catalogMemberWriteProblem,
+  isCatalogSeedMemberId,
+  parseMemberBasePreset,
   parseMemberInject,
   parseMemberToolPolicy,
   parseRosterScope,
@@ -48,7 +50,7 @@ import {
   adoptLiveMemberIdentityPlaybook,
   publishMemberIdentityPlaybook,
 } from "./agent-identity-sync.js";
-import { mintAgentHomeForMember } from "./agent-home.js";
+import { mintAgentHomeForMember, unbindAgentHomeForMember } from "./agent-home.js";
 import { withAdvancedPackPathGuidance } from "./capture-member-playbook.js";
 import { resolveSessionCwd } from "./session-cwd.js";
 import { referencedAttachmentIds } from "./session-attachment.js";
@@ -94,12 +96,13 @@ export interface BindAgentRosterToolsOptions {
   readonly sessionId: string;
   /**
    * When true, skip parent mint/install/remove tools.
-   * Pass `selfMemberId` so a named 干员 can still revise its own playbook.
+   * Pass `selfMemberId` so a custom 干员 can revise its own playbook.
    */
   readonly listOnly?: boolean;
   /**
-   * Roster member id for `team_self` under listOnly — delegated
-   * `subagent(member_id)` children **and** agent-home identity seats.
+   * Roster member id for `team_self` under listOnly — custom delegated
+   * `subagent(member_id)` children **and** custom agent-home identity seats.
+   * Catalog `mem_seed_*` ids are ignored (tool not registered).
    */
   readonly selfMemberId?: string;
 }
@@ -114,10 +117,23 @@ function readArgs(args: unknown): Record<string, unknown> {
   return args as Record<string, unknown>;
 }
 
-function resolvePackPath(runtime: FaceRuntime, sessionId: string, raw: string): string {
+function resolvePackPath(
+  runtime: FaceRuntime,
+  sessionId: string,
+  raw: string,
+): { ok: true; path: string } | { ok: false; error: string } {
   const trimmed = raw.trim();
-  if (path.isAbsolute(trimmed)) return path.resolve(trimmed);
-  return path.resolve(resolveSessionCwd(runtime, sessionId), trimmed);
+  if (!trimmed) return { ok: false, error: "pack path required" };
+  if (path.isAbsolute(trimmed)) {
+    return { ok: false, error: "pack path must be relative to session cwd (absolute path rejected)" };
+  }
+  const cwd = resolveSessionCwd(runtime, sessionId);
+  const abs = path.resolve(cwd, trimmed);
+  const rel = path.relative(cwd, abs);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    return { ok: false, error: "pack path must stay under session cwd" };
+  }
+  return { ok: true, path: abs };
 }
 
 /** `sha256:…` or `attachment:sha256:…` → durable id. */
@@ -159,7 +175,9 @@ async function loadPackFromArg(
       throw err;
     }
   }
-  return loadAgentMemberPack(resolvePackPath(runtime, sessionId, packRaw));
+  const resolved = resolvePackPath(runtime, sessionId, packRaw);
+  if (!resolved.ok) return { ok: false, error: resolved.error };
+  return loadAgentMemberPack(resolved.path);
 }
 
 /** Effective playbook for spawn / export / tool responses (disk mirrors win). */
@@ -231,14 +249,24 @@ function resolveCwdPaths(
   runtime: FaceRuntime,
   sessionId: string,
   rows: unknown,
-): string[] {
+): { ok: true; paths: string[] } | { ok: false; error: string } {
   const cwd = resolveSessionCwd(runtime, sessionId);
-  if (!Array.isArray(rows)) return [];
-  return rows
-    .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
-    .map((s) =>
-      path.isAbsolute(s.trim()) ? s.trim() : path.resolve(cwd, s.trim()),
-    );
+  if (!Array.isArray(rows)) return { ok: true, paths: [] };
+  const paths: string[] = [];
+  for (const raw of rows) {
+    if (typeof raw !== "string" || !raw.trim()) continue;
+    const trimmed = raw.trim();
+    if (path.isAbsolute(trimmed)) {
+      return { ok: false, error: `path must be relative to session cwd: ${trimmed}` };
+    }
+    const abs = path.resolve(cwd, trimmed);
+    const rel = path.relative(cwd, abs);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      return { ok: false, error: `path escapes session cwd: ${trimmed}` };
+    }
+    paths.push(abs);
+  }
+  return { ok: true, paths };
 }
 
 /**
@@ -294,7 +322,9 @@ function mintAdvancedMember(input: {
       : {}),
     ...(toolsPolicy ? { tools: toolsPolicy } : {}),
   };
-  const skillPaths = resolveCwdPaths(runtime, sessionId, input.skills);
+  const skillPathsR = resolveCwdPaths(runtime, sessionId, input.skills);
+  if (!skillPathsR.ok) return { ok: false, content: `team_save: ${skillPathsR.error}` };
+  const skillPaths = skillPathsR.paths;
   let skillsFiles: ReadonlyMap<string, Buffer> | undefined;
   if (skillPaths.length > 0) {
     const bundled = collectPackSkillFiles(skillPaths);
@@ -303,7 +333,9 @@ function mintAdvancedMember(input: {
     }
     skillsFiles = bundled.files;
   }
-  const filePaths = resolveCwdPaths(runtime, sessionId, input.files);
+  const filePathsR = resolveCwdPaths(runtime, sessionId, input.files);
+  if (!filePathsR.ok) return { ok: false, content: `team_save: ${filePathsR.error}` };
+  const filePaths = filePathsR.paths;
   let workspaceFiles: ReadonlyMap<string, Buffer> | undefined;
   if (filePaths.length > 0) {
     const bundled = collectPackWorkspaceFiles(filePaths);
@@ -377,6 +409,8 @@ function patchExistingMember(
     readonly inject?: MemberInject;
     /** `null` clears tools policy (follow role only). */
     readonly tools?: MemberToolPolicy | null;
+    /** `null` clears to default harness sample. */
+    readonly basePreset?: string | null;
   },
 ): ListedRosterMember | undefined {
   const name = (patch.name ?? existing.name).trim();
@@ -405,6 +439,9 @@ function patchExistingMember(
     brief: patch.brief !== undefined ? patch.brief : existing.brief,
     inject,
     ...(tools ? { tools } : patch.tools === null ? { tools: null } : {}),
+    ...(patch.basePreset !== undefined
+      ? { basePreset: patch.basePreset }
+      : {}),
     appearance: existing.appearance,
   });
   if (!member) return undefined;
@@ -424,31 +461,42 @@ export function bindAgentRosterTools(
   options: BindAgentRosterToolsOptions,
 ): void {
   const { runtime, sessionId, listOnly = false } = options;
-  const selfMemberId = options.selfMemberId?.trim() || undefined;
+  // Catalog mem_seed_* never get team_self — omit at bind, not execute-time deny.
+  const selfRaw = options.selfMemberId?.trim() || undefined;
+  const selfMemberId =
+    selfRaw && !isCatalogSeedMemberId(selfRaw) ? selfRaw : undefined;
   const ws = () => canvasWorkspaceIdForSession(runtime, sessionId);
+  const liveSeatTitles = () =>
+    readSeatTitles(
+      runtime.settingsNamespaces.view("ui-presence").value as Record<string, unknown>,
+      readUiLocalePreference(
+        runtime.settingsNamespaces.view("locale").value as Record<string, unknown>,
+      ),
+    );
+  /** Keep model-facing copy aligned when Settings seat titles change mid-session. */
+  const liveAgentCopy = (
+    build: (agent: string, agentHome: string) => string,
+  ): { description: string; dynamicSchema: () => { description: string } } => {
+    const render = () => {
+      const t = liveSeatTitles();
+      return build(t.agent, `${t.agent}家`);
+    };
+    return { description: render(), dynamicSchema: () => ({ description: render() }) };
+  };
 
   registerTool(tools, {
     name: "team_list",
-    description: "List Agent Team members (干员) for this workspace + global.",
+    description: "List Agent Team members for this workspace + global.",
     parameters: { type: "object", properties: {}, additionalProperties: false },
     isConcurrencySafe: () => true,
     presentCall: () => teamPresent("team_list", "search"),
-    dynamicSchema: () => {
-      const presenceUser = runtime.settingsNamespaces.view("ui-presence")
-        .value as Record<string, unknown>;
-      const localeUser = runtime.settingsNamespaces.view("locale")
-        .value as Record<string, unknown>;
-      return {
-        description: teamListDescription({
-          listOnly,
-          ...(selfMemberId ? { selfRevise: true } : {}),
-          titles: readSeatTitles(
-            presenceUser,
-            readUiLocalePreference(localeUser),
-          ),
-        }),
-      };
-    },
+    dynamicSchema: () => ({
+      description: teamListDescription({
+        listOnly,
+        ...(selfMemberId ? { selfRevise: true } : {}),
+        titles: liveSeatTitles(),
+      }),
+    }),
     execute: async () => {
       const workspaceId = ws();
       const members = runtime.agentRoster
@@ -462,11 +510,14 @@ export function bindAgentRosterTools(
     if (selfMemberId) {
       registerTool(tools, {
         name: "team_self",
-        description:
-          "Revise YOUR surfaces (playbook / brief / inject / tools). " +
-          "Durable for next spawn + export; also rewrites 干员家 AGENTS.md " +
+        ...liveAgentCopy((agent, agentHome) =>
+          "Revise YOUR surfaces (playbook / brief / inject / tools / basePreset). " +
+          "If you blacklisted a Host tool (e.g. deny image_generate), pass tools=null " +
+          "or a new deny list without that name — this session remounts. " +
+          `Durable for next spawn + export; also rewrites ${agentHome} AGENTS.md ` +
           "(+ pack playbook.md when advanced). Same fan-out if you edit AGENTS.md. " +
-          "No mint / import / export / edit others.",
+          "Catalog seeds stay locked. No mint / import / export / edit others."
+        ),
         parameters: {
           type: "object",
           properties: {
@@ -493,7 +544,13 @@ export function bindAgentRosterTools(
                 names: { type: "array", items: { type: "string" } },
               },
               additionalProperties: false,
-              description: "allow|deny list on top of role. Pass null to clear.",
+              description:
+                "allow|deny on top of role. Pass null to clear (unlock prior blacklist).",
+            },
+            basePreset: {
+              type: "string",
+              description:
+                "Coding sample badge (minimal|shell|frugal|shallow|harness). Omit to keep. Remounts this session.",
             },
           },
           additionalProperties: false,
@@ -514,10 +571,20 @@ export function bindAgentRosterTools(
           const hasName = typeof a.name === "string" && a.name.trim().length > 0;
           const hasInject = a.inject === "minimal" || a.inject === "subagent";
           const hasTools = a.tools !== undefined;
-          if (!hasPlaybook && !hasBrief && !hasName && !hasInject && !hasTools) {
+          const hasBasePreset =
+            a.basePreset === null
+            || (typeof a.basePreset === "string" && a.basePreset.trim().length > 0);
+          if (
+            !hasPlaybook
+            && !hasBrief
+            && !hasName
+            && !hasInject
+            && !hasTools
+            && !hasBasePreset
+          ) {
             return {
               content:
-                "team_self: pass playbook, brief, inject, and/or tools (optional name)",
+                "team_self: pass playbook, brief, inject, tools, and/or basePreset (optional name)",
               isError: true,
             };
           }
@@ -533,6 +600,23 @@ export function bindAgentRosterTools(
               isError: true,
             };
           }
+          const basePresetPatch =
+            a.basePreset === null
+              ? null
+              : typeof a.basePreset === "string"
+                ? parseMemberBasePreset(a.basePreset)
+                : undefined;
+          if (
+            hasBasePreset
+            && a.basePreset !== null
+            && basePresetPatch === undefined
+          ) {
+            return {
+              content:
+                "team_self: basePreset must be minimal|shell|frugal|shallow|harness (or null)",
+              isError: true,
+            };
+          }
           const patched = patchExistingMember(runtime, canvasId, existing, {
             ...(hasName ? { name: String(a.name).trim() } : {}),
             ...(hasPlaybook ? { playbook: String(a.playbook) } : {}),
@@ -541,6 +625,9 @@ export function bindAgentRosterTools(
               ? { inject: parseMemberInject(a.inject, existing.inject) }
               : {}),
             ...(hasTools ? { tools: toolsPatch ?? null } : {}),
+            ...(hasBasePreset
+              ? { basePreset: basePresetPatch ?? null }
+              : {}),
           });
           if (!patched) {
             return { content: "team_self: name and playbook required", isError: true };
@@ -548,13 +635,24 @@ export function bindAgentRosterTools(
           // Heal disk mirrors first, then public fields — never echo a stale
           // roster playbook when the caller omitted the playbook field.
           const playbook = liveMemberPlaybook(runtime, canvasId, patched);
+          // tools / basePreset change the live wire — remount this seat like desk_self.
+          const remount = hasTools || hasBasePreset;
+          if (remount && runtime.invalidateAgent) {
+            try {
+              await runtime.invalidateAgent(sessionId, { force: true });
+            } catch {
+              /* next turn still rebuilds */
+            }
+          }
           return {
             content: JSON.stringify({
               member: {
                 ...enrichListedMember(runtime, canvasId, patched),
                 playbook,
               },
-              next: "next subagent member_id uses these surfaces; this turn already started",
+              next: remount
+                ? "tools/basePreset apply on remount — continue next turn on this seat"
+                : "surfaces saved; playbook/brief/inject already durable",
             }),
           };
         },
@@ -565,11 +663,12 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_save",
-    description:
-      "Mint or revise a 干员 (skill xrk-delegate). Does not create 干员家. " +
+    ...liveAgentCopy((agent, agentHome) =>
+      `Mint or revise a ${agent} (skill xrk-delegate). Does not create ${agentHome}. ` +
       "Thin: name+playbook (+inject/tools). " +
-      `Advanced: kind=advanced + skills/files/env_prep → team_ready → team_home. ` +
-      "Revise: id= (omit unchanged). Install shared: team_import. Open home: team_home.",
+      "Advanced: kind=advanced + skills/files/env_prep → team_ready → team_home. " +
+      "Revise: id= (omit unchanged). Install shared: team_import. Open home: team_home."
+    ),
     parameters: {
       type: "object",
       properties: {
@@ -697,8 +796,12 @@ export function bindAgentRosterTools(
             productHome: runtime.agentRoster.home,
           };
           let inventory = listMemberPackInventory(packOpts);
-          const skillPaths = resolveCwdPaths(runtime, sessionId, a.skills);
-          const filePaths = resolveCwdPaths(runtime, sessionId, a.files);
+          const skillPathsR = resolveCwdPaths(runtime, sessionId, a.skills);
+          if (!skillPathsR.ok) return { content: `team_save: ${skillPathsR.error}`, isError: true };
+          const skillPaths = skillPathsR.paths;
+          const filePathsR = resolveCwdPaths(runtime, sessionId, a.files);
+          if (!filePathsR.ok) return { content: `team_save: ${filePathsR.error}`, isError: true };
+          const filePaths = filePathsR.paths;
           const envPrep =
             typeof a.env_prep === "string" && a.env_prep.trim()
               ? a.env_prep.trim()
@@ -864,10 +967,11 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_import",
-    description:
-      `Install shared 干员: card= (thin JSON) or pack= (advanced zip/dir → ${MEMBER_PACK_BRIEFCASE}). ` +
-      "Installs member only — no 干员家. Then envPrep → team_ready → team_home to open home. " +
-      "Revise: team_save id=. Mint new: team_save.",
+    ...liveAgentCopy((agent, agentHome) =>
+      `Install shared ${agent}: card= (thin JSON) or pack= (advanced zip/dir → ${MEMBER_PACK_BRIEFCASE}). ` +
+      `Installs member only — no ${agentHome}. Then envPrep → team_ready → team_home to open home. ` +
+      "Revise: team_save id=. Mint new: team_save."
+    ),
     parameters: {
       type: "object",
       properties: {
@@ -979,9 +1083,10 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_ready",
-    description:
-      "Mark advanced 干员 ready after env prep (id=). Does not create 干员家. " +
-      "Required before subagent member_id on advanced. Thin stays ready.",
+    ...liveAgentCopy((agent, agentHome) =>
+      `Mark advanced ${agent} ready after env prep (id=). Does not create ${agentHome}. ` +
+      "Required before subagent member_id on advanced. Thin stays ready."
+    ),
     parameters: {
       type: "object",
       properties: {
@@ -1022,10 +1127,11 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_home",
-    description:
-      "Create 干员家 for an existing member (id=). Returns homeWorkspaceId. " +
-      "Idempotent. Members have no home until this (or UI 添加干员工作区). " +
-      "Not team_ready / team_save / team_import.",
+    ...liveAgentCopy((agent, agentHome) =>
+      `Create ${agentHome} for an existing member (id=). Returns homeWorkspaceId. ` +
+      `Idempotent. Members have no home until this (or UI 添加${agent}工作区). ` +
+      "Not team_ready / team_save / team_import."
+    ),
     parameters: {
       type: "object",
       properties: {
@@ -1065,13 +1171,20 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_export",
-    description:
-      `Export custom 干员: thin→JSON, advanced→zip (${MEMBER_PACK_BRIEFCASE}). ` +
-      "dir= defaults to session cwd. Catalog mem_seed_* cannot export.",
+    ...liveAgentCopy((agent) =>
+      `Export custom ${agent}: thin→JSON, advanced→zip (${MEMBER_PACK_BRIEFCASE}). ` +
+      "mode=graduate|as-is (default as-is). dir= defaults to session cwd. Catalog mem_seed_* cannot export."
+    ),
     parameters: {
       type: "object",
       properties: {
-        id: { type: "string", description: "mem_… from team_list (not catalog)" },
+        id: { type: "string", description: "mem_… from team_list" },
+        mode: {
+          type: "string",
+          description:
+            "graduate = clean 出师 (playbook+skills only); as-is = full pack (may include local materials)",
+          enum: ["graduate", "as-is"],
+        },
         dir: {
           type: "string",
           description:
@@ -1086,9 +1199,12 @@ export function bindAgentRosterTools(
       const a = readArgs(args);
       const id = String(a.id ?? "").trim();
       if (!id) return { content: "team_export: id required", isError: true };
+      const mode =
+        a.mode === "graduate" || a.mode === "clean" ? "graduate" : "as-is";
       const exported = await dispatchFaceMethod(runtime, "team.export", `te-${Date.now()}`, {
         sessionId,
         id,
+        mode,
       });
       if (!exported.result.ok) {
         const msg =
@@ -1109,12 +1225,22 @@ export function bindAgentRosterTools(
       };
       const cwd = resolveSessionCwd(runtime, sessionId);
       const dirRaw = typeof a.dir === "string" ? a.dir.trim() : "";
-      const outDir = dirRaw
-        ? path.isAbsolute(dirRaw)
-          ? dirRaw
-          : path.resolve(cwd, dirRaw)
-        : cwd;
-      const outPath = path.join(outDir, value.fileName);
+      if (dirRaw && path.isAbsolute(dirRaw)) {
+        return {
+          content: "team_export: dir must be relative to session cwd (absolute path rejected)",
+          isError: true,
+        };
+      }
+      const outDir = dirRaw ? path.resolve(cwd, dirRaw) : cwd;
+      const relOut = path.relative(cwd, outDir);
+      if (relOut.startsWith("..") || path.isAbsolute(relOut)) {
+        return { content: "team_export: dir escapes session cwd", isError: true };
+      }
+      const safeName = path.basename(String(value.fileName ?? "").trim());
+      if (!safeName || safeName === "." || safeName === "..") {
+        return { content: "team_export: invalid fileName", isError: true };
+      }
+      const outPath = path.join(outDir, safeName);
       try {
         if (value.format === "json" && typeof value.text === "string") {
           writeFileSync(outPath, value.text, "utf8");
@@ -1133,7 +1259,7 @@ export function bindAgentRosterTools(
         content: JSON.stringify({
           format: value.format,
           path: outPath,
-          fileName: value.fileName,
+          fileName: safeName,
           ...(value.packIncomplete
             ? { packIncomplete: true, hint: value.hint }
             : {}),
@@ -1148,9 +1274,10 @@ export function bindAgentRosterTools(
 
   registerTool(tools, {
     name: "team_remove",
-    description:
-      "Uninstall a custom 干员 (not catalog mem_seed_*). Like deleting a skill. " +
-      "Pass id from team_list; scope global|workspace must match where it lives.",
+    ...liveAgentCopy((agent) =>
+      `Uninstall a custom ${agent} (not catalog mem_seed_*). Like deleting a skill. ` +
+      "Pass id from team_list; scope global|workspace must match where it lives."
+    ),
     parameters: {
       type: "object",
       properties: {
@@ -1188,12 +1315,13 @@ export function bindAgentRosterTools(
           isError: true,
         };
       }
+      await unbindAgentHomeForMember(runtime, id);
       return {
         content: JSON.stringify({
           workspaceId: rosterWs,
           deleted: true,
           id,
-          next: "gone from team_list; zip/JSON copies elsewhere are untouched",
+          next: "gone from team_list; agent-home unbound (disk kept); zip/JSON copies elsewhere are untouched",
         }),
       };
     },

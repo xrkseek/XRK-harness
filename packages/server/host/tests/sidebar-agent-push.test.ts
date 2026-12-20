@@ -8,7 +8,12 @@ import {
   classifyAgentOpenTarget,
 } from "../src/sidebar-agent-opens.js";
 import { AgentPtyRegistry, clampDims, snapshotOf } from "../src/sidebar-agent-pty.js";
-import { bindSidebarAgentTools, boundBytes } from "../src/sidebar-agent-tools.js";
+import {
+  assertSidebarOpenFence,
+  bindSidebarAgentTools,
+  boundBytes,
+  isUnderWorkspaceRoot,
+} from "../src/sidebar-agent-tools.js";
 
 describe("AgentOpenRegistry", () => {
   it("queues until a view attaches, then consume-on-send", () => {
@@ -116,6 +121,56 @@ describe("AgentOpenRegistry", () => {
     const denied = await blocked.get("sidebar_open")!.execute({ target: file });
     expect(denied.isError).toBe(true);
     expect(String(denied.content)).toMatch(/editor/);
+  });
+
+  it("sidebar_open rejects paths outside the session workspace fence", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "xrk-sidebar-fence-"));
+    const outside = path.join(tmpdir(), "xrk-sidebar-outside-file.txt");
+    await writeFile(outside, "x\n", "utf8");
+    const tools = createToolRegistry();
+    bindSidebarAgentTools(tools, {
+      sessionId: "s1",
+      agentOpens: new AgentOpenRegistry(),
+      agentPty: new AgentPtyRegistry(),
+      resolveCwd: () => dir,
+      readPrefs: () => ({ agentOpenTools: true }),
+      readShellOverrides: () => ({}),
+    });
+    const denied = await tools.get("sidebar_open")!.execute({ target: outside });
+    expect(denied.isError).toBe(true);
+    expect(String(denied.content)).toMatch(/fence/);
+  });
+
+  it("sidebar_terminal_* registers without replacing badge terminal_send", () => {
+    const tools = createToolRegistry();
+    tools.register({
+      name: "terminal_send",
+      description: "badge",
+      parameters: { type: "object", properties: {} },
+      async execute() {
+        return { content: "badge" };
+      },
+    });
+    bindSidebarAgentTools(tools, {
+      sessionId: "s1",
+      agentOpens: new AgentOpenRegistry(),
+      agentPty: new AgentPtyRegistry(),
+      resolveCwd: () => process.cwd(),
+      readPrefs: () => ({ agentTerminalTools: true }),
+      readShellOverrides: () => ({}),
+    });
+    expect(tools.get("sidebar_terminal_create")).toBeDefined();
+    expect(tools.get("terminal_create")).toBeUndefined();
+    expect(tools.get("terminal_send")?.description).toBe("badge");
+  });
+
+  it("isUnderWorkspaceRoot / assertSidebarOpenFence", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-fence-root-"));
+    const other = await mkdtemp(path.join(tmpdir(), "xrk-fence-other-"));
+    expect(isUnderWorkspaceRoot(root, path.join(root, "a.ts"))).toBe(true);
+    expect(() => assertSidebarOpenFence(root, path.join(other, "x"))).toThrow(
+      /fence/,
+    );
   });
 });
 

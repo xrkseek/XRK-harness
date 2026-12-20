@@ -19,7 +19,7 @@ user-invocable: false
 | **原生 client 壳** | [client-plugin-development.md](../../../docs/client-plugin-development.md) · [open-platform.md](../../../docs/open-platform.md) | 金样 `example-composer-action` · `example-theme-tokens` · **`example-workbench-push`** · `ui-model-selection`（`useModelSelection`）；**第一方产品** `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar`(+office) |
 | Loader 契约 | [plugin-loader.md](../../../docs/plugin-loader.md) | `packages/server/loader/` |
 | Preset 接线 | [profiles.md](../../../docs/profiles.md) · [host-preset.md](../../../docs/host-preset.md) | `presets/*/preset.ts` |
-| 社区兼容器（可选 · 0.9 迁出） | [community-plugins.md](../../../docs/community-plugins.md) · [PACKAGE.md](../../../packages/server/http/src/dsh-compat/PACKAGE.md) | `packages/server/http/src/dsh-compat/` |
+| 社区兼容器（可选 · 已迁出） | [community-plugins.md](../../../docs/community-plugins.md) · [PACKAGE.md](../../../packages/dsh-compat/PACKAGE.md) | `packages/dsh-compat/` |
 | 产品 coach 种子 | [templates/xrk-harness/](../../../templates/xrk-harness/) | `.xrk` inject + `skills/` |
 
 ## 数据流（进程插件）

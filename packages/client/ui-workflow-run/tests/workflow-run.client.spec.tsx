@@ -273,6 +273,7 @@ const listState = (overrides: Partial<SessionListState> = {}): SessionListState 
   phase: 'ready',
   subagentsByParent: {},
   jobsBySession: {},
+  runningDirectSubagentCounts: {},
   currentAddress: undefined,
   ...overrides,
 })

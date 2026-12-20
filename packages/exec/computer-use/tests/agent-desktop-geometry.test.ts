@@ -187,8 +187,8 @@ describe("focus_window target routing", () => {
 
     const result = await svc.act({ action: "focus_window", app: "微信" });
 
-    const call = cli.calls.find((c) => c[0] === "focus-window");
-    expect(call).toEqual(["focus-window", "--title", "微信"]);
+    const call = cli.calls.find((c) => c.includes("focus-window"));
+    expect(call).toEqual(["--headed", "focus-window", "--title", "微信"]);
     expect(result.message).toBe("focused:title:微信");
   });
 
@@ -198,9 +198,9 @@ describe("focus_window target routing", () => {
 
     const result = await svc.act({ action: "focus_window", app: "Weixin.exe" });
 
-    const call = cli.calls.find((c) => c[0] === "focus-window");
-    expect(call).toEqual(["focus-window", "--app", "Weixin.exe"]);
-    expect(result.message).toBe("focused:app:Weixin.exe");
+    const call = cli.calls.find((c) => c.includes("focus-window"));
+    expect(call).toEqual(["--headed", "focus-window", "--app", "Weixin.exe"]);
+    expect(result.message).toBe("focused:app:Weixin.exe app=Weixin.exe");
   });
 
   it("falls back to --app when the title reading fails", async () => {
@@ -209,7 +209,7 @@ describe("focus_window target routing", () => {
       ...testOpts,
       async run(args) {
         calls.push([...args]);
-        if (args[0] === "focus-window" && args.includes("--title")) {
+        if (args.includes("focus-window") && args.includes("--title")) {
           throw new Error("No matching window found");
         }
         return {
@@ -221,9 +221,9 @@ describe("focus_window target routing", () => {
 
     const result = await svc.act({ action: "focus_window", app: "微信" });
 
-    expect(calls.filter((c) => c[0] === "focus-window")).toEqual([
-      ["focus-window", "--title", "微信"],
-      ["focus-window", "--app", "微信"],
+    expect(calls.filter((c) => c.includes("focus-window"))).toEqual([
+      ["--headed", "focus-window", "--title", "微信"],
+      ["--headed", "focus-window", "--app", "微信"],
     ]);
     expect(result.message).toBe("focused:app:微信");
   });

@@ -12,7 +12,7 @@ import type { PropsLocale } from '@xrkseek/client-ui-slots'
 import type { WorkspaceFileDiff } from '@xrkseek/xrk-api-remotes/client'
 import type { ChangesTurnData } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
-import { diffHunkFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
+import { diffHunksFromWorkspaceFileDiff } from './workspace-file-diff-hunk.ts'
 import type { LoadFileDiff } from './load-file-diff.ts'
 import css from './ChangedFiles.module.css'
 
@@ -82,7 +82,7 @@ export function ChangesReviewView({
     return <div className={css.reviewStatus} data-changes-review>{t('changes.unavailable')}</div>
   }
 
-  const hunk = diff !== undefined && diff !== null ? diffHunkFromWorkspaceFileDiff(diff) : null
+  const hunks = diff !== undefined && diff !== null ? diffHunksFromWorkspaceFileDiff(diff) : []
   const textNote = diff?.kind === 'text'
     ? (!diff.before
       ? 'diff.created' as const
@@ -92,7 +92,7 @@ export function ChangesReviewView({
           ? 'diff.unchanged' as const
           : undefined)
     : undefined
-  const showDiff = hunk !== null && diff?.kind === 'text' && diff.hunks.length > 0
+  const showDiff = diff?.kind === 'text' && diff.hunks.length > 0 && hunks.length > 0
 
   return (
     <div className={css.review} data-changes-review data-review-state={diff === undefined ? 'loading' : 'ready'}>
@@ -153,8 +153,8 @@ export function ChangesReviewView({
       {textNote !== undefined
         ? <p className={css.diffNote} role="note">{t(textNote)}</p>
         : null}
-      {showDiff && hunk !== null
-        ? <DiffBlock diffs={[hunk]} className={css.diff} layout="split" hidePath />
+      {showDiff
+        ? <DiffBlock diffs={hunks} className={css.diff} layout="split" hidePath />
         : null}
       <button type="button" className={css.openFile}
         onClick={() => { openFile(activeFile.path) }}>

@@ -19,6 +19,7 @@ import {
   repairOpenTurnEvents,
   sessionHasOpenTurn,
 } from "./repair-open-turn.js";
+import { listDanglingToolCalls } from "./dangling.js";
 import { extractEventSearchText } from "./search-text.js";
 import { snapshotEvents } from "./seq.js";
 import { computeListHints } from "./list-hints.js";
@@ -950,6 +951,22 @@ function loadSessionEventsTail(
   return out;
 }
 
+/**
+ * True when a cold history suffix could hide crash-repair work: an open turn,
+ * a dangling tool call, or a cut suffix with no `turn/end` at all (the cut may
+ * split an in-flight turn's start out of the window). Cold suffix reads skip
+ * `ensureLoaded()` where `repairOpenTurnEvents` closes open turns and settles
+ * dangling tools, so such a suffix must fall back to the full read.
+ */
+function tailNeedsCrashRepair(
+  events: readonly SessionEvent[],
+  baseIndex: number,
+): boolean {
+  if (sessionHasOpenTurn(events)) return true;
+  if (listDanglingToolCalls(events).length > 0) return true;
+  return baseIndex > 0 && !events.some((event) => event.type === "turn/end");
+}
+
 /** Visit non-packed durable events in seq order (no chunk expansion). */
 function scanDurableSinglesFromDb(
   db: DatabaseSync,
@@ -1100,6 +1117,7 @@ export function createPersistentSessionStore(
   }
   let db: DatabaseSync;
   let archiveDb: DatabaseSync;
+  const openStarted = Date.now();
   try {
     db = openDatabase(dbPath, shared);
     if (!shared) {
@@ -1114,30 +1132,49 @@ export function createPersistentSessionStore(
     throw err;
   }
 
+  /** Set in `close()` before SQLite handles are released. */
+  let storeClosed = false;
+
   const assertWritable = (): void => {
     if (shared) {
       throw new Error(
         "persistent session store is read-only when opened with { shared: true }",
       );
     }
+    if (storeClosed) {
+      throw new Error("session store is closed");
+    }
   };
 
   const hotIds = loadSessionIds(db);
   const coldIds = loadSessionIds(archiveDb);
-    // Incomplete move left the id in both files — keep hot, drop cold copy.
-    for (const id of [...coldIds]) {
-      if (hotIds.has(id)) {
-        try {
-          withImmediate(archiveDb, () => deleteSessionRows(archiveDb, id));
-        } catch {
-          /* best-effort */
-        }
-        coldIds.delete(id);
+  // Incomplete move left the id in both files — keep hot, drop cold copy.
+  for (const id of [...coldIds]) {
+    if (hotIds.has(id)) {
+      try {
+        withImmediate(archiveDb, () => deleteSessionRows(archiveDb, id));
+      } catch {
+        /* best-effort */
       }
+      coldIds.delete(id);
     }
+  }
+  // Cold disk + multi-hundred-MB hot files: surface open+id-scan cost so Host
+  // boot profiles are honest (warm opens stay quiet). Timer includes
+  // loadSessionIds — previously only measured openDatabase/initSchema.
+  const openMs = Date.now() - openStarted;
+  if (openMs >= 100) {
+    console.info(
+      `[session-store] opened ${root} in ${String(openMs)}ms (sessions=${String(hotIds.size + coldIds.size)})`,
+    );
+  }
   const sessionIds = new Set<string>([...hotIds, ...coldIds]);
   const sessions = new Map<string, SessionEvent[]>();
-  const residentOrder: string[] = [];
+  /**
+   * LRU order via Map insertion order (oldest = first key).
+   * Avoids O(n) `indexOf`/`splice` on every touch — soft-poll + eviction hot path.
+   */
+  const residentOrder = new Map<string, true>();
   let onEvict: ((sessionId: string) => void) | undefined;
   const nextSeqBySession = new Map<string, number>();
   let pending: PendingEvent[] = [];
@@ -1148,9 +1185,8 @@ export function createPersistentSessionStore(
   };
 
   const touchResident = (id: string): void => {
-    const idx = residentOrder.indexOf(id);
-    if (idx >= 0) residentOrder.splice(idx, 1);
-    residentOrder.push(id);
+    if (residentOrder.has(id)) residentOrder.delete(id);
+    residentOrder.set(id, true);
   };
 
   const evictResidents = (keepId?: string): void => {
@@ -1160,22 +1196,24 @@ export function createPersistentSessionStore(
       // streaming; a later complete assistant then breaks OpenAI tool-call
       // adjacency (HTTP 400). When every resident is pinned, allow temporary
       // over-capacity rather than evicting an in-flight turn.
-      const victim = residentOrder.find((sid) => {
-        if (sid === keepId) return false;
+      let victim: string | undefined;
+      for (const sid of residentOrder.keys()) {
+        if (sid === keepId) continue;
         const events = sessions.get(sid);
-        return events === undefined || !sessionHasOpenTurn(events);
-      });
+        if (events === undefined || !sessionHasOpenTurn(events)) {
+          victim = sid;
+          break;
+        }
+      }
       if (victim === undefined) break;
       // Drain this victim's batches before Face checkpoints / drops the log.
       // Other sessions stay pending so eviction does not stall their turns.
       flushPending(victim);
-      // Notify while still resident so Face can checkpoint. Do not remove from
-      // residentOrder yet — onEvict may touchResident via readEvents/get; splice
-      // only after the callback so a re-touch cannot leave a stale LRU entry.
+      // Notify while still resident so Face can checkpoint. onEvict may
+      // touchResident (re-insert as newest); always delete after the callback.
       onEvict?.(victim);
       sessions.delete(victim);
-      const idx = residentOrder.indexOf(victim);
-      if (idx >= 0) residentOrder.splice(idx, 1);
+      residentOrder.delete(victim);
     }
   };
 
@@ -1470,7 +1508,6 @@ export function createPersistentSessionStore(
 
   const flushMicrotaskIds = new Set<string>();
   let flushMicrotaskQueued = false;
-  let storeClosed = false;
   let backgroundFlushFailures = 0;
   let backgroundFlushPaused = false;
   let lastBackgroundFlushError: string | undefined;
@@ -1559,8 +1596,7 @@ export function createPersistentSessionStore(
   const dropResident = (id: string): void => {
     sessions.delete(id);
     nextSeqBySession.delete(id);
-    const idx = residentOrder.indexOf(id);
-    if (idx >= 0) residentOrder.splice(idx, 1);
+    residentOrder.delete(id);
   };
 
   const ensureLoaded = (id: string): SessionEvent[] => {
@@ -1568,6 +1604,12 @@ export function createPersistentSessionStore(
     if (cached !== undefined) {
       touchResident(id);
       return cached;
+    }
+
+    if (storeClosed) {
+      // Host stop closes SQLite before deferred drain-idle timers; readers must
+      // not throw `database is not open` into unhandled rejection paths.
+      return [];
     }
 
     evictResidents(id);
@@ -1698,6 +1740,8 @@ export function createPersistentSessionStore(
       if (cached !== undefined) {
         return cached.filter((ev) => INBOX_RECOVER_EVENT_TYPE_SET.has(ev.type));
       }
+      // Host stop may still ask for recover rows after SQLite close.
+      if (storeClosed) return [];
       // Skip ensureLoaded — boot must not thrash the resident LRU.
       return loadInboxRecoverEventsFromDb(sourceDbFor(id), id);
     },
@@ -2041,6 +2085,14 @@ export function createPersistentSessionStore(
       if (cached !== undefined) {
         return computeListHints(cached);
       }
+      if (storeClosed) {
+        return {
+          lastEventTs: null,
+          eventCount: 0,
+          hasTurnStart: false,
+          hasCommandRun: false,
+        };
+      }
       const source = sourceDbFor(id);
       const hints = sessionHintsFromDb(source, id);
       if (hints !== undefined) return hints;
@@ -2083,6 +2135,7 @@ export function createPersistentSessionStore(
         const baseIndex = cached.length - cap;
         return { events: cached.slice(baseIndex), baseIndex };
       }
+      if (storeClosed) return undefined;
       const source = sourceDbFor(id);
       const hints = sessionHintsFromDb(source, id);
       const total = hints?.eventCount;
@@ -2094,7 +2147,9 @@ export function createPersistentSessionStore(
       const events = loadSessionEventsTail(source, id, cap);
       if (events.length === 0) return { events: [], baseIndex: total };
       if (events.length > total) return undefined;
-      return { events, baseIndex: total - events.length };
+      const baseIndex = total - events.length;
+      if (tailNeedsCrashRepair(events, baseIndex)) return undefined;
+      return { events, baseIndex };
     },
 
     scanDurableSingles(id: string, visit: (event: SessionEvent) => void): void {
@@ -2107,6 +2162,7 @@ export function createPersistentSessionStore(
         for (const event of cached) visit(event);
         return;
       }
+      if (storeClosed) return;
       scanDurableSinglesFromDb(sourceDbFor(id), id, visit);
     },
 
@@ -2114,6 +2170,21 @@ export function createPersistentSessionStore(
       const plan = planFtsQuery(query);
       if (plan === null) return [];
       const ids = new Set<string>();
+      // After close, only scan resident memory — never touch closed SQLite FTS.
+      if (storeClosed) {
+        const needle = query.trim().toLowerCase();
+        if (!needle) return [];
+        for (const [id, events] of sessions) {
+          for (const event of events) {
+            const text = extractEventSearchText(event);
+            if (text !== undefined && text.toLowerCase().includes(needle)) {
+              ids.add(id);
+              break;
+            }
+          }
+        }
+        return [...ids];
+      }
       // A common word ("session", "测试"→LIKE) matches thousands of rows. Face
       // shows 20 with a hasMore flag and then reads every candidate's full log,
       // so an uncapped candidate list pulls hundreds of sessions into the LRU
@@ -2229,6 +2300,8 @@ export function createPersistentSessionStore(
     },
 
     flush(sessionId?: string) {
+      // close() already drained pending before releasing SQLite handles.
+      if (storeClosed) return;
       flushPending(sessionId);
       // Explicit barrier cleared the pause — resume microtask auto-drain.
       backgroundFlushPaused = false;

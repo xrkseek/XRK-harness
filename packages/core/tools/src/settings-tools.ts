@@ -89,10 +89,9 @@ export function createSettingsGetTool(options: SettingsToolsOptions): ToolDefini
   return {
     name: SETTINGS_GET,
     description:
-      "Read Host Settings (Settings UI namespaces). Omit ns to list. " +
-      "ns=mcp: scope=global (default) or scope=workspace + workspaceId " +
-      "(project or agent-home `.xrk/mcp.json`). Bound only on Xiangyang — else route or use UI. " +
-      "No credential secret values.",
+      "Read Host Settings namespaces. Omit ns to list. " +
+      "ns=mcp: scope=global (default) or scope=workspace + workspaceId (`.xrk/mcp.json`). " +
+      "Xiangyang seat only. No credential secrets.",
     parameters: {
       type: "object",
       properties: {
@@ -157,11 +156,9 @@ export function createSettingsMutateTool(
   return {
     name: SETTINGS_MUTATE,
     description:
-      "Change Host Settings (same as UI Save). ops: set|unset with path (+ value). " +
-      "ns=mcp: scope=global → host-settings; scope=workspace + workspaceId → that root's " +
-      "`.xrk/mcp.json` (project or agent-home — member-private → home id, not global). " +
-      "Secrets → Credentials (not mcp.servers env). Most ns live; global MCP waits remount/connect. " +
-      "Bound only on Xiangyang — do not invent these tools on other seats.",
+      "Change Host Settings. ops: set|unset with path (+ value). " +
+      "ns=mcp: scope=global → host-settings; scope=workspace + workspaceId → that root's `.xrk/mcp.json`. " +
+      "Secrets → Credentials store. Most ns live; global MCP waits remount/connect. Xiangyang seat only.",
     parameters: {
       type: "object",
       properties: {

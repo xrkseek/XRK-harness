@@ -1,23 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  createExitPlanModeTool,
   createStdTools,
   createToolRegistry,
   runToolDetailed,
-} from "../src/index.js";
+} from "../src/index.ts";
 
-describe("todo_write toolEvents", () => {
-  it("keeps a short static description (open-list tips are standingPlan / fragments)", () => {
+describe("todo_write", () => {
+  it("replaces the standing list", async () => {
     const tool = createStdTools().find((t) => t.name === "todo_write");
-    expect(tool).toBeDefined();
-    const d = tool!.description.toLowerCase();
-    expect(d).toContain("standing task list");
-    expect(d).toContain("pending | in_progress | completed");
-    // Completion discipline is standingPlanMessage — not tools[] description.
-    expect(d).not.toMatch(/stale in_progress|same turn you finish/);
-    expect(tool!.dynamicSchema).toBeUndefined();
+    expect(tool).toBeTruthy();
+    const out = await tool!.execute({
+      todos: [{ id: "1", content: "a", status: "pending" }],
+    });
+    expect(out.isError).toBeFalsy();
+    expect(String(out.content)).toContain('"id": "1"');
   });
 
-  it("emits todo/write side event for standing plan", async () => {
+  it("emits todo/write side event", async () => {
     const tools = createToolRegistry();
     for (const t of createStdTools()) tools.register(t);
     const out = await runToolDetailed({
@@ -26,21 +26,16 @@ describe("todo_write toolEvents", () => {
         id: "c1",
         name: "todo_write",
         arguments: {
-          todos: [
-            { id: "1", content: "wire todos", status: "in_progress" },
-            { id: "2", content: "docs", status: "pending" },
-          ],
+          todos: [{ id: "1", content: "ship", status: "in_progress" }],
         },
       },
     });
+    expect(out.result.isError).toBeFalsy();
     expect(out.toolEvents).toEqual([
       {
         type: "todo/write",
         payload: {
-          todos: [
-            { content: "wire todos", status: "in_progress" },
-            { content: "docs", status: "pending" },
-          ],
+          todos: [{ content: "ship", status: "in_progress" }],
         },
       },
     ]);
@@ -50,7 +45,11 @@ describe("todo_write toolEvents", () => {
 describe("exit_plan_mode", () => {
   it("rejects outside plan mode and without a heading", async () => {
     const tools = createToolRegistry();
-    for (const t of createStdTools()) tools.register(t);
+    tools.register(
+      createExitPlanModeTool({
+        isActive: () => false,
+      }),
+    );
     const inactive = await runToolDetailed({
       registry: tools,
       call: {
@@ -65,12 +64,12 @@ describe("exit_plan_mode", () => {
 
   it("emits plan/mode on approved review", async () => {
     const tools = createToolRegistry();
-    for (const t of createStdTools({
-      isPlanModeActive: () => true,
-      askPlanReview: async () => ({ approved: true }),
-    })) {
-      tools.register(t);
-    }
+    tools.register(
+      createExitPlanModeTool({
+        isActive: () => true,
+        askReview: async () => ({ approved: true }),
+      }),
+    );
     const missingHeading = await runToolDetailed({
       registry: tools,
       call: {
@@ -90,7 +89,9 @@ describe("exit_plan_mode", () => {
       },
     });
     expect(out.result.isError).toBeFalsy();
-    expect(out.toolEvents).toEqual([{ type: "plan/mode", payload: { active: false } }]);
+    expect(out.toolEvents).toEqual([
+      { type: "plan/mode", payload: { active: false } },
+    ]);
   });
 });
 

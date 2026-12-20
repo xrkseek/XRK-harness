@@ -47,6 +47,9 @@ importers:
       '@xrkseek/core-session':
         specifier: workspace:*
         version: link:../../packages/core/session
+      '@xrkseek/exec-computer-use':
+        specifier: workspace:*
+        version: link:../../packages/exec/computer-use
       '@xrkseek/exec-environment':
         specifier: workspace:*
         version: link:../../packages/exec/environment
@@ -148,6 +151,9 @@ importers:
       electron-builder:
         specifier: ^26.15.3
         version: 26.15.3(electron-builder-squirrel-windows@26.15.3)(supports-color@7.2.0)
+      esbuild:
+        specifier: ^0.25.12
+        version: 0.25.12
       pnpm:
         specifier: 11.22.0
         version: 11.22.0
@@ -252,9 +258,9 @@ importers:
 
   extensions/dsh-compat:
     dependencies:
-      '@xrkseek/server-http':
+      '@xrkseek/dsh-compat':
         specifier: workspace:*
-        version: link:../../packages/server/http
+        version: link:../../packages/dsh-compat
 
   extensions/example-composer-action: {}
 
@@ -849,9 +855,6 @@ importers:
       '@xrkseek/xrk-permission-presets':
         specifier: workspace:^
         version: link:../../stubs/xrk-permission-presets
-      '@xrkseek/xrk-plan-mode':
-        specifier: workspace:^
-        version: link:../../stubs/xrk-plan-mode
       '@xrkseek/xrk-session':
         specifier: workspace:^
         version: link:../../stubs/xrk-session
@@ -2648,6 +2651,54 @@ importers:
         version: link:../../protocol
 
   packages/cosmokit: {}
+
+  packages/dsh-compat:
+    dependencies:
+      '@xrkseek/attachment-local':
+        specifier: workspace:*
+        version: link:../attachment-local
+      '@xrkseek/cordis':
+        specifier: workspace:*
+        version: link:../cordis
+      '@xrkseek/core-session':
+        specifier: workspace:*
+        version: link:../core/session
+      '@xrkseek/core-tools':
+        specifier: workspace:*
+        version: link:../core/tools
+      '@xrkseek/exec-web':
+        specifier: workspace:*
+        version: link:../exec/web
+      '@xrkseek/im-gateway-contract':
+        specifier: workspace:*
+        version: link:../im-gateway-contract
+      '@xrkseek/llm':
+        specifier: workspace:*
+        version: link:../llm/llm
+      '@xrkseek/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@xrkseek/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@xrkseek/server-http':
+        specifier: workspace:*
+        version: link:../server/http
+      '@xrkseek/server-loader':
+        specifier: workspace:*
+        version: link:../server/loader
+      '@xrkseek/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+      '@xrkseek/xrk-home-paths':
+        specifier: workspace:*
+        version: link:../util/home-paths
+      '@xrkseek/xrk-tools':
+        specifier: workspace:*
+        version: link:../stubs/xrk-tools
+      qrcode-generator:
+        specifier: 1.4.4
+        version: 1.4.4
 
   packages/exec/computer-use:
     dependencies:
@@ -6795,6 +6846,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:

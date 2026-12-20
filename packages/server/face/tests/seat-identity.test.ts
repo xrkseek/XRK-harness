@@ -102,6 +102,81 @@ describe("seat-identity", () => {
     expect(text).toContain("titles: 老板 / 经理 / 干员");
   });
 
+  it("channel sandbox is not a 经理工作区", async () => {
+    const runtime = createBareFaceRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const desk = path.join(runtime.productDir!, "acp-desk");
+    mkdirSync(desk, { recursive: true });
+    const { workspace } = runtime.workspaces.createChannel({
+      absPath: desk,
+      title: "ACP 协作",
+    });
+    const created = await sessionCreate(runtime, "ch1", {
+      workspaceId: workspace.workspaceId,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const sessionId = String((created.value as { sessionId: string }).sessionId);
+    const text = formatSeatIdentity(runtime, sessionId);
+    expect(text).toContain("you: ACP 协作 (外包沙盒 · XRK-Harness field desk");
+    expect(text).toContain("not 经理工作区");
+    expect(text).not.toMatch(/you: 经理/);
+    expect(text).toContain("ui: 老板（对接方）");
+    expect(text).not.toMatch(/hang peers/);
+  });
+
+  it("channel→child report keeps desk nick (matches office paint)", async () => {
+    const runtime = createBareFaceRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const desk = path.join(runtime.productDir!, "channel-nick-desk");
+    mkdirSync(desk, { recursive: true });
+    const { workspace } = runtime.workspaces.createChannel({
+      absPath: desk,
+      title: "轻工具面",
+    });
+    Object.assign(runtime.settingsNamespaces.ensure("ui-presence").user, {
+      channelLeads: JSON.stringify({
+        [workspace.workspaceId]: {
+          shape: "blob",
+          color: "mint",
+          kitHat: "none",
+          kitGlasses: "none",
+          kitHeld: "spark",
+          nickname: "阿光",
+        },
+      }),
+    });
+    const parentCreated = await sessionCreate(runtime, "ch-parent", {
+      workspaceId: workspace.workspaceId,
+    });
+    expect(parentCreated.ok).toBe(true);
+    if (!parentCreated.ok) return;
+    const parentId = String(
+      (parentCreated.value as { sessionId: string }).sessionId,
+    );
+    const childCreated = await sessionCreate(runtime, "ch-child", {
+      workspaceId: workspace.workspaceId,
+    });
+    expect(childCreated.ok).toBe(true);
+    if (!childCreated.ok) return;
+    const childId = String(
+      (childCreated.value as { sessionId: string }).sessionId,
+    );
+    runtime.subagents.attach({
+      parentSessionId: parentId,
+      childSessionId: childId,
+      mode: "one-shot",
+      label: "helper",
+    });
+    const text = formatSeatIdentity(runtime, childId);
+    expect(text).toContain("report: 轻工具面（阿光）（委派方）");
+    expect(text).toContain("parent_surface=channel");
+  });
+
   it("xiangyang session: you=向日葵（xrkseek）, nickname locked", async () => {
     const runtime = createBareFaceRuntime();
     Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
@@ -316,6 +391,64 @@ describe("seat-identity", () => {
         nickname: "花",
       }),
     ).toBeUndefined();
+  });
+
+  it("agent-home without identity does not claim 经理", async () => {
+    const runtime = createBareFaceRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const home = path.join(runtime.productDir!, "agent-homes", "mem_seed_worker");
+    mkdirSync(home, { recursive: true });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: home,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const created = await sessionCreate(runtime, "cron-blank", {
+      workspaceId: workspace.workspaceId,
+      agentPreset: "harness",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const sessionId = String((created.value as { sessionId: string }).sessionId);
+    // Legacy unbound cron seat.
+    runtime.sessionIdentities.forget(sessionId);
+    const text = formatSeatIdentity(runtime, sessionId);
+    expect(text).toContain("you: 施工员");
+    expect(text).toContain("干员工作区");
+    expect(text).not.toMatch(/you: 经理/);
+  });
+
+  it("anonymous subagent under 施工员 reports walked seat, not bare label", async () => {
+    const runtime = createBareFaceRuntime();
+    Object.assign(runtime.settingsNamespaces.ensure("locale").user, {
+      preference: "zh",
+    });
+    const home = path.join(runtime.productDir!, "agent-homes", "mem_seed_worker");
+    mkdirSync(home, { recursive: true });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: home,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const parent = await sessionCreate(runtime, "anon-p", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+    });
+    expect(parent.ok).toBe(true);
+    if (!parent.ok) return;
+    const parentId = String((parent.value as { sessionId: string }).sessionId);
+    const child = await sessionCreate(runtime, "anon-c", {
+      parentSessionId: parentId,
+      label: "临时帮手",
+    });
+    expect(child.ok).toBe(true);
+    if (!child.ok) return;
+    const childId = String((child.value as { sessionId: string }).sessionId);
+    const text = formatSeatIdentity(runtime, childId);
+    expect(text).toContain("you: 施工员");
+    expect(text).not.toContain("you: 临时帮手");
   });
 });
 

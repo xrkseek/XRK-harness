@@ -57,8 +57,21 @@ const RECLAIM_WAIT_MS = 200;
 const DESKTOP_LOCK_WAIT_MS = 2_500;
 const DESKTOP_LOCK_POLL_MS = 50;
 
+/**
+ * Electron relaunch wait only. Mirrors `isDesktopShellSurface(resolveRuntimeSurface)`
+ * from `@xrkseek/workspace` without taking that dependency (session is a leaf).
+ * Keep synonyms in sync with `normalizeRuntimeSurface`.
+ */
 function desktopLockWaitEnabled(env: NodeJS.ProcessEnv): boolean {
-  return String(env.XRK_SURFACE ?? "").trim() === "desktop";
+  const value = String(env.XRK_SURFACE ?? "")
+    .trim()
+    .toLowerCase();
+  return (
+    value === "desktop" ||
+    value === "electron" ||
+    value === "app" ||
+    value === "native"
+  );
 }
 
 /**

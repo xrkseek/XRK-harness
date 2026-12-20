@@ -3,7 +3,7 @@ name: xrk-create-skill
 description: >-
   Author an XRK product skill (SKILL.md + frontmatter) that teaches the agent a
   repeatable workflow. Use when the user says 「写 skill」「create skill」
-  「教 agent」「自我升级」「加一条习惯」. Not for 干员/Agent Team packs
+  「教 agent」「自我升级」「加一条习惯」. Not for Agent-kind homes / packs
   (→ xrk-delegate).
 ---
 
@@ -12,7 +12,7 @@ description: >-
 结构同 Cursor Agent Skill：`skill-name/SKILL.md` + YAML frontmatter。  
 目标：**改模型决策**，不是写说明书。差 skill = 模糊触发 + 堆事实 + 无检查清单。
 
-**边界：** skill = 决策习惯 / checklist。干员（thin JSON 或高级 zip pack + `workspace/`）→ **`xrk-delegate`**。
+**边界：** skill = 决策习惯 / checklist。Agent-kind（thin JSON 或高级 zip pack + `workspace/`）→ **`xrk-delegate`**。
 
 ```
 - [ ] 1. 定范围：跨项目习惯 vs 仅本仓库（勿写进向阳 orch 种子名）

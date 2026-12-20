@@ -212,6 +212,37 @@ export function buildA2aAgentCard(options: {
   return card;
 }
 
+function isLoopbackPeer(address: string | undefined): boolean {
+  if (!address) return false;
+  return (
+    address === "127.0.0.1" ||
+    address === "::1" ||
+    address === "::ffff:127.0.0.1"
+  );
+}
+
+function headerFirst(
+  value: string | string[] | undefined,
+): string | undefined {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/**
+ * Direct Host peer only. Desktop share / local gateway hop to 127 so
+ * `socket.remoteAddress` looks loopback — those must not free-pass without
+ * tokens. Header literal matches `DESKTOP_SHARE_PROXY_HEADER` in server-http /
+ * dsh-compat (a2a stays free of those packages).
+ */
+function isDirectLocalPeer(req: IncomingMessage): boolean {
+  if (!isLoopbackPeer(req.socket.remoteAddress)) return false;
+  const share = headerFirst(req.headers["x-xrk-desktop-share"])?.trim();
+  if (share === "1" || share === "true") return false;
+  const xff = headerFirst(req.headers["x-forwarded-for"])?.trim();
+  if (xff) return false;
+  return true;
+}
+
 function authorize(
   req: IncomingMessage,
   env: NodeJS.ProcessEnv,
@@ -221,8 +252,23 @@ function authorize(
     env.XRK_A2A_PEER_TOKENS?.trim() || env.A2A_PEER_TOKENS,
   );
   const authRequired = Boolean(bearer) || peers.size > 0;
+  // No tokens: direct loopback only (share/tunnel proxy ≠ local).
   if (!authRequired) {
-    return { ok: true, peer: `ip:${req.socket.remoteAddress ?? "local"}` };
+    if (isDirectLocalPeer(req)) {
+      return { ok: true, peer: `ip:${req.socket.remoteAddress ?? "local"}` };
+    }
+    return {
+      ok: false,
+      status: 401,
+      error: {
+        jsonrpc: "2.0",
+        error: {
+          code: -32050,
+          message: "unauthorized (configure XRK_A2A_BEARER_TOKEN or peer tokens)",
+        },
+        id: null,
+      },
+    };
   }
   const header = String(req.headers.authorization ?? "");
   const m = /^Bearer\s+(\S+)/i.exec(header);
@@ -325,10 +371,12 @@ function handleTasksGet(
   id: unknown,
   params: Record<string, unknown>,
   store: TaskStore,
+  peer: string,
 ): Record<string, unknown> {
   const taskId = String(params.taskId ?? params.id ?? "").trim();
   const rec = store.get(taskId);
-  if (!rec) {
+  // Same error for missing and foreign peer — do not leak other peers' task ids.
+  if (!rec || rec.peer !== peer) {
     return rpcErr(id, ERR_TASK_NOT_FOUND, `task not found: ${taskId}`);
   }
   return rpcOk(id, TaskStore.toTask(rec));
@@ -338,6 +386,7 @@ function handleTasksList(
   id: unknown,
   params: Record<string, unknown>,
   store: TaskStore,
+  peer: string,
 ): Record<string, unknown> {
   const offset = Math.max(0, Number(params.pageToken ?? 0) || 0);
   const pageSize = Number(params.pageSize ?? 50) || 50;
@@ -345,6 +394,7 @@ function handleTasksList(
   const { records, nextOffset, total } = store.list({
     contextId: String(params.contextId ?? ""),
     state: String(params.status ?? params.state ?? ""),
+    peer,
     pageSize,
     offset,
   });
@@ -361,10 +411,11 @@ function handleTasksCancel(
   params: Record<string, unknown>,
   store: TaskStore,
   tracker: TurnTracker,
+  peer: string,
 ): Record<string, unknown> {
   const taskId = String(params.taskId ?? params.id ?? "").trim();
   const rec = store.get(taskId);
-  if (!rec) {
+  if (!rec || rec.peer !== peer) {
     return rpcErr(id, ERR_TASK_NOT_FOUND, `task not found: ${taskId}`);
   }
   if (TERMINAL_STATES.has(rec.state)) {
@@ -420,11 +471,21 @@ export function createA2aInboundHandler(
       (path === "/.well-known/agent-card.json" ||
         path === "/.well-known/agent.json")
     ) {
+      // Without tokens, discovery stays local — same bar as message/send.
+      // With bearer/peer tokens, card stays public (A2A discovery).
+      if (!authRequired && !isDirectLocalPeer(req)) {
+        sendJson(res, 401, { error: "unauthorized" });
+        return true;
+      }
       sendJson(res, 200, card);
       return true;
     }
 
     if (method === "GET" && path === "/a2a/health") {
+      if (!authRequired && !isDirectLocalPeer(req)) {
+        sendJson(res, 401, { error: "unauthorized" });
+        return true;
+      }
       sendJson(res, 200, {
         ok: true,
         protocol: A2A_PROTOCOL_VERSION,
@@ -497,11 +558,15 @@ export function createA2aInboundHandler(
           );
           sendJson(res, 200, rpcOk(id, result));
         } else if (canonical === "tasks/get") {
-          sendJson(res, 200, handleTasksGet(id, params, store));
+          sendJson(res, 200, handleTasksGet(id, params, store, auth.peer));
         } else if (canonical === "tasks/list") {
-          sendJson(res, 200, handleTasksList(id, params, store));
+          sendJson(res, 200, handleTasksList(id, params, store, auth.peer));
         } else {
-          sendJson(res, 200, handleTasksCancel(id, params, store, tracker));
+          sendJson(
+            res,
+            200,
+            handleTasksCancel(id, params, store, tracker, auth.peer),
+          );
         }
       } catch (err) {
         sendJson(

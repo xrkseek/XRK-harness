@@ -5,9 +5,10 @@
  *
  * - OpenCode Go / Zen: `x-opencode-session` (+ `x-session-id` sibling)
  *   https://opencode.ai/docs/go/
- * - Command Code Provider API: Bearer (+ optional `x-cmd-zdr`); CLI sticky
- *   routing uses stable `x-session-id` — never `x-opencode-session`
- *   https://commandcode.ai/docs/provider-api
+ * - Command Code Provider API: Bearer (+ optional `x-cmd-zdr`); sticky
+ *   `CommandCode-Session-Id` (canonical) + `x-session-id` (accepted fallback)
+ *   — never `x-opencode-session`
+ *   https://commandcode.ai/docs/provider#session-id
  * - OpenAI Responses: body `prompt_cache_key` (session-stable)
  *   https://platform.openai.com/docs/guides/prompt-caching
  * - Generic / Custom / relays: `x-session-id` when the harness session is
@@ -62,7 +63,16 @@ export function sessionAffinityHeaders(
     };
   }
 
-  // Command Code + generic / Custom / brand relays: stable x-session-id only.
+  if (isCommandCodeBinding(binding)) {
+    // Canonical header first; keep x-session-id (listed fallback) for older
+    // proxies / tooling that only forward that name.
+    return {
+      "CommandCode-Session-Id": sid,
+      "x-session-id": sid,
+    };
+  }
+
+  // Generic / Custom / brand relays: stable x-session-id.
   return { "x-session-id": sid };
 }
 

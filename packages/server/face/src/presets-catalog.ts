@@ -4,7 +4,6 @@ export type AgentToolComposition = "minimal" | "harness";
 
 /**
  * Built-in session badges (five coding tiers + workspace-locked).
- * Plan mode is `/plan` / `exit_plan_mode`, not a badge.
  * Order matches product picker: lighter → fuller.
  */
 export type CatalogAgentPresetId =
@@ -64,10 +63,7 @@ export interface AgentPresetProfile {
    * off never spawns, so the value is unused there).
    */
   readonly delegation: DelegationMode;
-  /**
-   * Seed `plan/mode` active on session.create.
-   * Prefer `/plan` for collaboration mode; badges keep this false.
-   */
+  /** Legacy field; product always false (no plan-mode seed). */
   readonly planModeDefault: boolean;
 }
 
@@ -236,16 +232,17 @@ export const FACE_AGENT_PRESETS: readonly AgentPresetInfo[] = [
     id: "qichuang",
     displayName: "Qichuang",
     description:
-      "Xiangyang locked surface: team + workspace_* / thread_* + web + lsp + PTY — no nested subagents",
+      "Xiangyang locked surface: team + workspace_* / thread_* + web + lsp + PTY + subagent (member_id / channel_id)",
     workspaceLocked: true,
     profile: {
       id: "qichuang",
-      // Host builds harness composition; full tool flags + no nested subagents.
+      // Host builds harness composition; full tool flags + subagents on
+      // (manager summons 干员 / 外包 on ws_default — workspace_id retarget stays IM-only).
       composition: "harness",
       tools: QICHUANG_TOOLS,
-      subagents: SUBAGENTS_OFF,
-      subagentRouting: false,
-      delegation: "explicit",
+      subagents: { mode: "on" },
+      subagentRouting: true,
+      delegation: "proactive",
       planModeDefault: false,
     },
   },
@@ -276,7 +273,7 @@ export function isCodingAgentPresetSettingsId(id: string): boolean {
 /**
  * Normalize wire / Host `--preset` to a catalog profile.
  * Unknown ids fall back to `hostFallback` (default harness).
- * Legacy `server` and `plan` map to harness tools (`/plan` owns collaboration mode).
+ * Legacy `server` and `plan` map to harness tools.
  */
 export function resolveAgentPresetProfile(
   agentPreset: string | undefined,

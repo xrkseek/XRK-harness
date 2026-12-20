@@ -1,6 +1,6 @@
 /** Session header Inject tab: skill.list + inject docs, searchable groups, body peek. */
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import clsx from 'clsx'
 import type {
   InjectDocumentEntry,
@@ -8,6 +8,10 @@ import type {
   SkillListValue,
   SkillReadValue,
 } from '@xrkseek/client-connection/client'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
 import type { SessionId } from '@xrkseek/xrk-api-remotes/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import type { PluginsSettingsLocaleKey } from './locales.ts'
@@ -138,22 +142,39 @@ function skillGroupLabel(
     : t('skillsGroupOther')
 }
 
+/** Standing handbook / catalog → same chips as disk Skills (not session scraps). */
+function documentFilterId(
+  doc: InjectDocumentEntry,
+): Exclude<SkillFilter, 'all'> | null {
+  if (doc.layer === 'session') return 'documents'
+  if (doc.kind === 'skill-catalog' || doc.path === 'skills://catalog') {
+    return 'other'
+  }
+  const p = doc.path.replace(/\\/g, '/')
+  const agents = /(^|\/)\.agents(\/|$)/.test(p) || p.startsWith('~/.agents')
+  const xrk = /(^|\/)\.xrk(\/|$)/.test(p) || p.startsWith('~/.xrk')
+  if (doc.layer === 'home') {
+    if (agents) return 'home-agents'
+    if (xrk) return 'home-xrk'
+    return 'other'
+  }
+  if (agents) return 'workspace-agents'
+  if (xrk) return 'workspace-xrk'
+  return 'other'
+}
+
 /** Standing-doc badge: prefer .xrk / .agents when the path says so. */
 function documentOriginLabel(
   doc: InjectDocumentEntry,
   t: (key: PluginsSettingsLocaleKey, params?: Record<string, string>) => string,
 ): string {
   if (doc.layer === 'session') return t('skillsFilterSession')
-  const p = doc.path.replace(/\\/g, '/')
-  const agents = /(^|\/)\.agents(\/|$)/.test(p) || p.startsWith('~/.agents')
-  const xrk = /(^|\/)\.xrk(\/|$)/.test(p) || p.startsWith('~/.xrk')
-  if (doc.layer === 'home') {
-    if (agents) return t('skillsFilterHomeAgents')
-    if (xrk) return t('skillsFilterHomeXrk')
-    return t('skillsFilterHome')
-  }
-  if (agents) return t('skillsFilterWorkspaceAgents')
-  if (xrk) return t('skillsFilterWorkspaceXrk')
+  const id = documentFilterId(doc)
+  if (id === 'home-agents') return t('skillsFilterHomeAgents')
+  if (id === 'home-xrk') return t('skillsFilterHomeXrk')
+  if (id === 'workspace-agents') return t('skillsFilterWorkspaceAgents')
+  if (id === 'workspace-xrk') return t('skillsFilterWorkspaceXrk')
+  if (doc.layer === 'home') return t('skillsFilterHome')
   return t('skillsFilterWorkspace')
 }
 
@@ -169,12 +190,13 @@ function matchesSkill(skill: SkillEntry, query: string): boolean {
 function documentTitle(
   doc: InjectDocumentEntry,
   t: (key: PluginsSettingsLocaleKey, params?: Record<string, string>) => string,
+  boss: string,
 ): string {
   if (doc.path === 'skills://catalog') return t('skillsCatalogPathLabel')
   if (doc.path === 'session://instruction-authority') return t('skillsAuthorityPathLabel')
   if (doc.path === 'session://capability') return t('skillsCapabilityPathLabel')
   if (doc.path === 'session://posture') return t('skillsPosturePathLabel')
-  if (doc.path === 'session://boss-status') return t('skillsBossStatusPathLabel')
+  if (doc.path === 'session://boss-status') return t('skillsBossStatusPathLabel', { boss })
   if (doc.path === 'session://seat-identity') return t('skillsSeatIdentityPathLabel')
   if (doc.path === 'session://collab-board') return t('skillsCollabPathLabel')
   if (doc.path === 'session://lanes') return t('skillsLanesPathLabel')
@@ -185,12 +207,13 @@ function documentTitle(
 function documentKindLabel(
   doc: InjectDocumentEntry,
   t: (key: PluginsSettingsLocaleKey, params?: Record<string, string>) => string,
+  boss: string,
 ): string {
   if (doc.kind === 'skill-catalog') return t('skillsDocumentKindCatalog')
   if (doc.kind === 'instruction-authority') return t('skillsDocumentKindAuthority')
   if (doc.kind === 'session-capability') return t('skillsDocumentKindCapability')
   if (doc.kind === 'session-posture') return t('skillsDocumentKindPosture')
-  if (doc.kind === 'boss-status') return t('skillsDocumentKindBossStatus')
+  if (doc.kind === 'boss-status') return t('skillsDocumentKindBossStatus', { boss })
   if (doc.kind === 'seat-identity') return t('skillsDocumentKindSeatIdentity')
   if (doc.kind === 'collab-board') return t('skillsDocumentKindCollab')
   if (doc.kind === 'session-lanes') return t('skillsDocumentKindLanes')
@@ -292,6 +315,12 @@ function SkillsCatalogSession({
   listSkills,
   readSkill,
 }: SkillsCatalogTabProps & { sessionId: string }): ReactNode {
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const boss = seatTitles?.boss.trim() || '老板'
   const searchId = useId()
   const stored = skillsChromeBySession.get(sessionId)
   const painted = paintSkillsCatalog(sessionId)
@@ -397,9 +426,15 @@ function SkillsCatalogSession({
 
   const documents = useMemo(() => {
     if (state.status !== 'ready') return []
-    if (filter !== 'all' && filter !== 'documents') return []
     return state.value.documents
-      .filter((doc) => matchesDocument(doc, query.trim()))
+      .filter((doc) => {
+        if (!matchesDocument(doc, query.trim())) return false
+        if (filter === 'all') return true
+        if (filter === 'documents') return doc.layer === 'session'
+        const id = documentFilterId(doc)
+        // Vendor chips: standing handbook rows for that root (not session scraps).
+        return id === filter
+      })
       .toSorted((a, b) => {
         if (a.layer === 'session' && b.layer === 'session') {
           return sessionDocRank(a.path) - sessionDocRank(b.path)
@@ -421,9 +456,19 @@ function SkillsCatalogSession({
       documents: 0,
     }
     if (state.status !== 'ready') return empty
-    const next = { ...empty, documents: state.value.documents.length, all: state.value.skills.length }
+    const next = { ...empty, all: state.value.skills.length }
     for (const skill of state.value.skills) {
       next[skillFilterId(skill)] += 1
+    }
+    for (const doc of state.value.documents) {
+      const id = documentFilterId(doc)
+      if (id === null) continue
+      if (id === 'documents') {
+        next.documents += 1
+        continue
+      }
+      // Standing handbook + catalog: chip shows inject rows + disk skills.
+      next[id] += 1
     }
     return next
   }, [state])
@@ -479,6 +524,55 @@ function SkillsCatalogSession({
         {t('catalogWorkspace', { label: state.value.workspace.label })}
         <span className={css.workspacePath}>{state.value.workspace.cwd}</span>
       </p>
+
+      {(() => {
+        const injectChars = state.value.contextCost?.totalChars
+          ?? state.value.documents.reduce((n, d) => n + d.bytes, 0)
+        const sessionChars = state.value.contextCost?.sessionTurnChars
+          ?? state.value.documents
+            .filter((d) => d.layer === 'session')
+            .reduce((n, d) => n + d.bytes, 0)
+        const standingChars = state.value.contextCost?.standingChars
+          ?? state.value.documents
+            .filter((d) => d.layer !== 'session' && d.kind !== 'skill-catalog')
+            .reduce((n, d) => n + d.bytes, 0)
+        const catalogChars = state.value.contextCost?.skillCatalogChars
+          ?? state.value.documents
+            .filter((d) => d.kind === 'skill-catalog')
+            .reduce((n, d) => n + d.bytes, 0)
+        return (
+          <ul className={css.costStrip} aria-label={t('skillsTab')}>
+            <li className={css.costCell} data-emphasis="live">
+              <p className={css.costLabel}>{t('skillsCostTotal')}</p>
+              <p className={css.costValue}>
+                {t('skillsCostChars', { n: injectChars.toLocaleString() })}
+              </p>
+              <p className={css.costHint}>{t('skillsCostTotalHint')}</p>
+            </li>
+            <li className={css.costCell}>
+              <p className={css.costLabel}>{t('skillsCostTurn')}</p>
+              <p className={css.costValue}>
+                {t('skillsCostChars', { n: sessionChars.toLocaleString() })}
+              </p>
+              <p className={css.costHint}>{t('skillsCostTurnHint')}</p>
+            </li>
+            <li className={css.costCell}>
+              <p className={css.costLabel}>{t('skillsCostStanding')}</p>
+              <p className={css.costValue}>
+                {t('skillsCostChars', { n: standingChars.toLocaleString() })}
+              </p>
+              <p className={css.costHint}>{t('skillsCostStandingHint')}</p>
+            </li>
+            <li className={css.costCell}>
+              <p className={css.costLabel}>{t('skillsCostCatalog')}</p>
+              <p className={css.costValue}>
+                {t('skillsCostChars', { n: catalogChars.toLocaleString() })}
+              </p>
+              <p className={css.costHint}>{t('skillsCostCatalogHint')}</p>
+            </li>
+          </ul>
+        )
+      })()}
 
       <div className={css.toolbar}>
         <p className={css.meta}>
@@ -540,7 +634,9 @@ function SkillsCatalogSession({
             />
             <span className={css.groupTitleBlock}>
               <span className={css.groupTitle}>{t('skillsSessionDocumentsTitle')}</span>
-              <span className={css.groupPath}>{t('skillsSessionDocumentsHint')}</span>
+              <span className={css.groupPath}>
+                {t('skillsSessionDocumentsHint', { boss })}
+              </span>
             </span>
             <span className={css.groupCount}>
               {documents.filter((doc) => doc.layer === 'session').length}
@@ -554,6 +650,7 @@ function SkillsCatalogSession({
                   doc={doc}
                   open={activeKey === `${DOC_ITEM_PREFIX}${doc.path}`}
                   body={body}
+                  boss={boss}
                   t={t}
                   onOpen={() => { openItem(`${DOC_ITEM_PREFIX}${doc.path}`) }}
                 />
@@ -592,6 +689,7 @@ function SkillsCatalogSession({
                   doc={doc}
                   open={activeKey === `${DOC_ITEM_PREFIX}${doc.path}`}
                   body={body}
+                  boss={boss}
                   t={t}
                   onOpen={() => { openItem(`${DOC_ITEM_PREFIX}${doc.path}`) }}
                 />
@@ -698,12 +796,14 @@ function DocumentRow({
   doc,
   open,
   body,
+  boss,
   t,
   onOpen,
 }: {
   doc: InjectDocumentEntry
   open: boolean
   body: BodyState | null
+  boss: string
   t: (key: PluginsSettingsLocaleKey, params?: Record<string, string>) => string
   onOpen: () => void
 }): ReactNode {
@@ -722,8 +822,8 @@ function DocumentRow({
         onClick={onOpen}
       >
         <div className={css.rowHead}>
-          <p className={css.name} data-kind="document">{documentTitle(doc, t)}</p>
-          <span className={css.badge}>{documentKindLabel(doc, t)}</span>
+          <p className={css.name} data-kind="document">{documentTitle(doc, t, boss)}</p>
+          <span className={css.badge}>{documentKindLabel(doc, t, boss)}</span>
           <span className={css.badgeMuted}>{layerLabel}</span>
         </div>
         <p className={css.desc}>

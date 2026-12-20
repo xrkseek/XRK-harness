@@ -9,7 +9,7 @@
   max-width: min(100%, 360px);
   padding: 0 4px 0 6px;
   border-radius: 6px;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   vertical-align: baseline;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -19,7 +19,7 @@
 }
 
 .fold:hover {
-  background: var(--dsw-alias-state-business-tertiary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
 }
 
 .summary {
@@ -68,18 +68,12 @@
 
 .fold:hover .action,
 .action:hover {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
 }
 
 .action:hover {
   background: var(--dsw-alias-interactive-bg-active);
 }
-
-.action:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 1px;
-}
-
 .action::after {
   content: '';
   position: absolute;
@@ -205,9 +199,4 @@
 .viewMore:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
-}
-
-.viewMore:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 1px;
 }

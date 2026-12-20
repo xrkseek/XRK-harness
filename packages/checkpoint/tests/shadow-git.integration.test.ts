@@ -37,7 +37,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   for (const dir of temps.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    } catch {
+      // Windows may still hold a git lock briefly under parallel load.
+    }
   }
 });
 
@@ -137,18 +141,22 @@ maybe("workspace snapshots against real git", () => {
     ).toBe(true);
   });
 
-  it("brings back a file deleted after the snapshot", async () => {
-    const ws = makeWorkspace();
-    const store = new WorkspaceCheckpointStore({ workspaceDir: ws, runGit });
-    writeFileSync(path.join(ws, "keep.txt"), "hi\n", "utf8");
-    const record = await store.snapshot({ sessionId: "s", seq: 1 });
+  it(
+    "brings back a file deleted after the snapshot",
+    async () => {
+      const ws = makeWorkspace();
+      const store = new WorkspaceCheckpointStore({ workspaceDir: ws, runGit });
+      writeFileSync(path.join(ws, "keep.txt"), "hi\n", "utf8");
+      const record = await store.snapshot({ sessionId: "s", seq: 1 });
 
-    rmSync(path.join(ws, "keep.txt"));
-    expect(existsSync(path.join(ws, "keep.txt"))).toBe(false);
+      rmSync(path.join(ws, "keep.txt"));
+      expect(existsSync(path.join(ws, "keep.txt"))).toBe(false);
 
-    await store.restore(record.id);
-    expect(readFileSync(path.join(ws, "keep.txt"), "utf8")).toBe("hi\n");
-  });
+      await store.restore(record.id);
+      expect(readFileSync(path.join(ws, "keep.txt"), "utf8")).toBe("hi\n");
+    },
+    20_000,
+  );
 
   it("keeps non-ASCII paths literal instead of C-style quotes", async () => {
     // `git clean -nd` escapes non-ASCII by default (`"\344\270\255…"`), which
@@ -171,48 +179,52 @@ maybe("workspace snapshots against real git", () => {
     expect(existsSync(path.join(ws, cjk))).toBe(false);
   });
 
-  it("keeps artifacts out of the snapshot and records what the cap skipped", async () => {
-    // Why this test exists: the whole point of the gate is that a 9.5 GiB
-    // workspace stops being snapshotted file-by-file, and that the *user* can
-    // see what a rollback will not cover. Both halves are asserted here.
-    const ws = makeWorkspace();
-    const store = new WorkspaceCheckpointStore({
-      workspaceDir: ws,
-      runGit,
-      // 1 KiB instead of the real 10 MiB so the test stays fast; the gate is
-      // the same code path.
-      maxFileBytes: 1024,
-    });
-    writeFileSync(path.join(ws, "src.ts"), "export const a = 1;\n", "utf8");
-    writeFileSync(path.join(ws, "notes.md"), "# notes\n", "utf8");
-    // Suffix gate: an archive and a raster image never enter the shadow repo.
-    writeFileSync(path.join(ws, "bundle.zip"), Buffer.alloc(8, 7));
-    writeFileSync(path.join(ws, "pixel.png"), Buffer.alloc(8, 7));
-    // Byte cap: `.json` passes the suffix gate but is too big to snapshot.
-    writeFileSync(path.join(ws, "big.json"), "x".repeat(4096), "utf8");
+  it(
+    "keeps artifacts out of the snapshot and records what the cap skipped",
+    async () => {
+      // Why this test exists: the whole point of the gate is that a 9.5 GiB
+      // workspace stops being snapshotted file-by-file, and that the *user* can
+      // see what a rollback will not cover. Both halves are asserted here.
+      const ws = makeWorkspace();
+      const store = new WorkspaceCheckpointStore({
+        workspaceDir: ws,
+        runGit,
+        // 1 KiB instead of the real 10 MiB so the test stays fast; the gate is
+        // the same code path.
+        maxFileBytes: 1024,
+      });
+      writeFileSync(path.join(ws, "src.ts"), "export const a = 1;\n", "utf8");
+      writeFileSync(path.join(ws, "notes.md"), "# notes\n", "utf8");
+      // Suffix gate: an archive and a raster image never enter the shadow repo.
+      writeFileSync(path.join(ws, "bundle.zip"), Buffer.alloc(8, 7));
+      writeFileSync(path.join(ws, "pixel.png"), Buffer.alloc(8, 7));
+      // Byte cap: `.json` passes the suffix gate but is too big to snapshot.
+      writeFileSync(path.join(ws, "big.json"), "x".repeat(4096), "utf8");
 
-    const record = await store.snapshot({ sessionId: "s", seq: 1 });
+      const record = await store.snapshot({ sessionId: "s", seq: 1 });
 
-    expect(record.fileCount).toBe(2); // src.ts + notes.md only
-    expect(record.skippedOversized).toEqual(["big.json"]);
+      expect(record.fileCount).toBe(2); // src.ts + notes.md only
+      expect(record.skippedOversized).toEqual(["big.json"]);
 
-    // Excluded, not deleted: the artifacts are still in the worktree.
-    for (const name of ["bundle.zip", "pixel.png", "big.json"]) {
-      expect(existsSync(path.join(ws, name))).toBe(true);
-    }
+      // Excluded, not deleted: the artifacts are still in the worktree.
+      for (const name of ["bundle.zip", "pixel.png", "big.json"]) {
+        expect(existsSync(path.join(ws, name))).toBe(true);
+      }
 
-    // The restore preview admits the gap instead of implying full coverage.
-    const plan = await store.planRestore(record.id);
-    expect(plan.fileCount).toBe(2);
-    expect(plan.skippedOversized).toEqual(["big.json"]);
+      // The restore preview admits the gap instead of implying full coverage.
+      const plan = await store.planRestore(record.id);
+      expect(plan.fileCount).toBe(2);
+      expect(plan.skippedOversized).toEqual(["big.json"]);
 
-    // `--prune` must not eat what the excludes hid — they are not "extra".
-    const pruned = await store.restore(record.id, { prune: true });
-    expect(pruned.removed).toEqual([]);
-    for (const name of ["bundle.zip", "pixel.png", "big.json"]) {
-      expect(existsSync(path.join(ws, name))).toBe(true);
-    }
-  });
+      // `--prune` must not eat what the excludes hid — they are not "extra".
+      const pruned = await store.restore(record.id, { prune: true });
+      expect(pruned.removed).toEqual([]);
+      for (const name of ["bundle.zip", "pixel.png", "big.json"]) {
+        expect(existsSync(path.join(ws, name))).toBe(true);
+      }
+    },
+    30_000,
+  );
 
   it("discards a shadow repo written under an older exclusion policy", async () => {
     // A policy bump is the only way down: the refused blobs are reachable from

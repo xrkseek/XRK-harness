@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ToolDefinition } from "@xrkseek/core-tools";
 import {
   appendUtf8TailCap,
+  assertSpawnCwd,
   prepareSpillBinding,
   StreamTailCollector,
   SUBPROCESS_CAPTURE_MAX_BYTES,
@@ -565,6 +566,8 @@ export function createLocalShell(options: ShellLocalOptions): ShellService {
       const ownerSessionId = opts?.ownerSessionId?.trim() || undefined;
       assertAdmission(ownerSessionId);
       const spawnCwd = resolveSpawnCwd(cwd, defaultCwd);
+      // Missing cwd → Node reports ENOENT on the shell binary; fail honestly.
+      assertSpawnCwd(spawnCwd);
       // Arm timeout before prepare so confinement counts toward the budget
       // (DSH foreground-timeout: one deadline across prep + native execution).
       const deadline = shellStartDeadline(opts?.signal, opts?.timeoutMs);

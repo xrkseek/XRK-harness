@@ -43,6 +43,8 @@
     "serve": "node ./apps/cli/dist/bin.js serve",
     "release:stage": "node ./scripts/stage-cli-release.mjs",
     "release:stage:sdk": "node ./scripts/stage-sdk-release.mjs",
+    "release:stage:compat": "node ./scripts/stage-dsh-compat-release.mjs",
+    "release:compat": "node ./scripts/release-dsh-compat.mjs",
     "release": "node ./scripts/release.mjs"
   },
   "devDependencies": {

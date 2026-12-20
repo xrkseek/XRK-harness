@@ -481,21 +481,18 @@
   resize: none;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
-  outline: none;
   background: var(--dsw-alias-bg-module-platform);
   color: var(--dsw-alias-label-primary);
   caret-color: var(--dsw-alias-accent-primary);
   font: inherit;
   font-size: 14px;
   line-height: 24px;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition: border-color 120ms ease;
 }
 
-.customTextarea:focus,
-.customTextarea:focus-visible {
-  outline: none;
+/* Border for the editing seat — Tab ring stays on interaction.css. */
+.customTextarea:focus {
   border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, var(--dsw-alias-border-l2));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 22%, transparent);
 }
 
 .customTextarea::placeholder {

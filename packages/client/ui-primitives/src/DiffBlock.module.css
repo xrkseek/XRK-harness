@@ -36,6 +36,7 @@
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: var(--dsw-font-xs-13);
+  user-select: none;
 }
 
 .layoutButton[aria-pressed='true'] {

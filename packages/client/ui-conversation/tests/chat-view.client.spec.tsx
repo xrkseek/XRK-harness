@@ -160,7 +160,7 @@ const compaction = (over: Partial<CompactionSummaryNode> = {}): CompactionSummar
 /** Empty sessions-list hook for the global standard-kit seat. */
 function emptySessions() {
   const store = createSnapshotStore<SessionListState>(
-    { ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined })
+    { ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {}, currentAddress: undefined })
   return bindSnapshotSelector(store)
 }
 
@@ -180,6 +180,7 @@ function makeHarness(init?: Partial<ConversationSnapshot>) {
   const openDetails = vi.fn<(t: SelectionTarget) => void>()
   const openFile = vi.fn<(path: string) => Promise<void>>().mockResolvedValue(undefined)
   const loadOlder = vi.fn()
+  const retryOpen = vi.fn()
   const loadThrough = vi.fn(() => Promise.resolve())
   const inspectCall = vi.fn<(callId: string) => void>()
   // In-memory scroll memory matching the apply.ts per-session map contract.
@@ -312,6 +313,7 @@ function makeHarness(init?: Partial<ConversationSnapshot>) {
     openDetails,
     openFile,
     loadOlder,
+    retryOpen,
     loadThrough,
     loadImage: vi.fn(() => Promise.reject(new Error('not used'))),
     inspectCall,
@@ -2350,6 +2352,22 @@ describe('ChatView', () => {
     expect(scroller.scrollTop).toBe(1000)
     // At the bottom again: follow re-arms and the button unmounts.
     expect(view.queryByLabelText('回到底部')).toBeNull()
+  })
+
+  it('a small upward reader scroll unpins at once and the next growth does not yank it back', () => {
+    const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
+    const view = render(<h.ChatView {...h.props} />)
+    const scroller = view.container.querySelector('[class*="scroll"]') as HTMLDivElement
+    const metrics = installScrollMetrics(scroller, 1_000, 300)
+    scroller.scrollTop = 700
+    fireEvent.scroll(scroller)
+    // 20px up sat inside the old 24px leave band, so the next growth pulled
+    // the reader back to the floor despite the deliberate scroll.
+    readerScroll(scroller, 680)
+    expect(view.getByLabelText('回到底部')).toBeTruthy()
+    metrics.setHeight(1_100)
+    act(() => { h.set({ partial: { turn: 1, step: 1, blocks: [{ kind: 'text', text: 'grow' }] } }) })
+    expect(scroller.scrollTop).toBe(680)
   })
 
   it('keeps following when a stream-finalization shrink clamp delivers its scroll', () => {

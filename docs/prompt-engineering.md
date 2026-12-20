@@ -22,6 +22,17 @@ Turn-start：`session-capability.ts`（事实）· `session-posture.ts`（动词
 - 空 `<session_lanes>` / 空 collab peers：一行 idle；有工作再展开
 - fs/shell（含 jobs settle）/browser/authority/language/memory/session-query：短句；`web_family` 内含 search/fetch 契约（不再双挂）；形状与枚举留在工具 description
 
+**工具文案约定**（寸土寸金 · 一事一处）：
+
+| 通道 | 只写 | 禁止 |
+|------|------|------|
+| `tools[].description` | 肯定：做什么、何时用、怎么调（尽量 ≤2 短句） | `(not X)` / 「用 Y 不要用本工具」式兄弟对照；维护者腔（CI/demo、delivery 闲话）；复述 schema 已有 enum |
+| `parameters.*.description` | 字段含义 | `Unused on this Provider`；长篇别名说教；UI 路径导游 |
+| `tool:*` system 引导 | 仅 steer：回路 / ladder / schema 拦不住的 anti-pattern | 与 description 重复；跨工具路由（留给 `web_family` 唯一块） |
+| 跨工具路由 | **仅** `formatWebFamilyGuidance`（browser + computer_use 同时存在时） | 在 `computer_use` / `browser_*` description 里再写「不是对方」 |
+
+判定：删掉后模型仍能正确选工具 → 删。对照/否定若只安抚维护者、不改行为 → 删。
+
 | 改什么 | 改哪里 |
 |--------|--------|
 | 全席手册 | `apps/cli/seeds/standing/AGENTS.md` |
@@ -59,6 +70,17 @@ Turn-start: `session-capability.ts` · `session-posture.ts` · `collab-board.ts`
 - `<session_capability>`: no UI `permission_label`; `gate` + merged `tool_surface`; `path_allowlist` only when non-zero
 - Idle `<session_lanes>` / empty collab peers: one line; expand when work exists
 - fs/shell (incl. jobs settle) / browser / authority / language / memory / session-query: short; `web_family` owns search/fetch contracts (no double register); shapes/enums on tool descriptions
+
+**Tool-copy diet** (one fact, one place):
+
+| Channel | Write | Ban |
+|---------|-------|-----|
+| `tools[].description` | Affirmative what/when/how (≤2 short sentences when possible) | `(not X)` / “use Y instead” sibling contrasts; maintainer asides (CI/demo, delivery chatter); restating schema enums |
+| `parameters.*.description` | Field meaning | `Unused on this Provider`; long alias lectures; Settings UI tours |
+| `tool:*` system guidance | Steer only: loop / ladder / anti-patterns schema fails to stop | Duplicating the tool description; cross-tool routing (belongs in `web_family` only) |
+| Cross-tool routing | **Only** `formatWebFamilyGuidance` when both browser and computer_use exist | “Not the other tool” lines on `computer_use` / `browser_*` descriptions |
+
+Test: if deleting the line still leaves correct tool choice → delete. Negation that only soothes maintainers → delete.
 
 | Change | File |
 |--------|------|

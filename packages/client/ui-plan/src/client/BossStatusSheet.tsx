@@ -122,7 +122,9 @@ export function BossStatusSheet({
       <div className={css.head}>
         <div className={css.headText}>
           <span id={titleId} className={css.title}>{t('bossStatus.title', { boss: seatTitles.boss })}</span>
-          <span className={css.subtitle}>{t('bossStatus.subtitle')}</span>
+          <span className={css.subtitle}>
+            {t('bossStatus.subtitle', { agent: seatTitles.agent })}
+          </span>
         </div>
         <button type="button" className={css.close} aria-label={t('bossStatus.close')} onClick={onClose}>
           ×

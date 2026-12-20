@@ -93,6 +93,11 @@ export function formatCaptureEnvelope(options: {
   readonly mode: ComputerUseCaptureResult["mode"];
   readonly attachmentId?: string;
   readonly elementCount: number;
+  /**
+   * Hollow / chrome-only AX — do not advertise click|type by index even when
+   * a couple of pane nodes were listed.
+   */
+  readonly hollow?: boolean;
   /** When false, vision/som screenshots do not ride the LLM wire. */
   readonly multimodal?: boolean;
 }): string {
@@ -105,7 +110,7 @@ export function formatCaptureEnvelope(options: {
         "note=text-only route: the screenshot did not reach you (pixels off wire)",
       );
       lines.push(
-        "use=act by [index] or find; do not guess at pixels; switch model for vision",
+        "use=act by [index] or find; pixels are off this route — switch model for vision",
       );
     } else {
       lines.push(
@@ -125,10 +130,12 @@ export function formatCaptureEnvelope(options: {
         : "use=no screenshot bytes; act by [index] or re-capture mode=vision|som",
     );
   }
+  const keyboardFirst =
+    "next=no indices — keyboard first (focus_window → key / clipboard_set+ctrl+v); keep OS cursor free; headed=true only with consent";
   lines.push(
-    options.elementCount > 0
-      ? `next=click|type|key|scroll element 1..${options.elementCount}, then capture again`
-      : "next=no element indices here — use the keyboard (press/clipboard_set) or a headed coordinate click, then capture again",
+    options.hollow || options.elementCount <= 0
+      ? keyboardFirst
+      : `next=click|set_value|type|key|scroll element 1..${options.elementCount}, then capture again`,
   );
   return lines.join("\n");
 }
@@ -147,10 +154,26 @@ export function formatWindowsList(windows: readonly ComputerUseWindow[]): string
     lines.push(`  - ${w.title || "(untitled)"}${app}${pid}`);
   }
   lines.push(
-    "use=Pass a title fragment as capture app=…, then act by element index.",
+    "use=Pass exact app= (e.g. Weixin.exe), not the window title; then capture/act.",
   );
   return lines.join("\n");
 }
+
+/** Acts that leave AX indices valid (no "capture again" nag). */
+const ACT_KEEP_INDICES = new Set([
+  "list_windows",
+  "list_apps",
+  "list_displays",
+  "list_surfaces",
+  "list_notifications",
+  "status",
+  "permissions",
+  "get",
+  "is",
+  "clipboard_get",
+  "overlay",
+  "wait",
+]);
 
 export function formatActResult(result: ComputerUseActResult): string {
   const lines = [
@@ -158,12 +181,14 @@ export function formatActResult(result: ComputerUseActResult): string {
     `action=${result.action}`,
     `delivery=${result.delivery}`,
     `message=${result.message}`,
-    "next=capture again before the next click/type — indices go stale after UI changes.",
   ];
-  if (result.delivery === "background") {
+  if (!ACT_KEEP_INDICES.has(result.action)) {
     lines.push(
-      "note=background delivery: input was handed to the helper; verify outcome with a fresh capture (UIA AX on Windows).",
+      "next=capture again before the next click/type — indices go stale after UI changes.",
     );
+  }
+  if (result.delivery === "background") {
+    lines.push("note=verify with a fresh capture (background act is unverified).");
   }
   return lines.join("\n");
 }
@@ -220,18 +245,16 @@ export function formatComputerUseGuidance(
   const delivery = options?.delivery?.trim() || "agent-desktop";
   const ladder =
     modality === false
-      ? "Ladder (text-only): try accessibility actions, then find, then clipboard; headed=true only with user consent (it moves the real cursor). vision/som soft-degrade on this route."
+      ? "Ladder (text-only): AX → find → clipboard; headed=true only with consent. vision/som soft-degrade."
       : modality === true
-        ? "Ladder (multimodal): accessibility → find → clipboard → vision/som → headed=true only with user consent (it moves the real cursor)."
-        : "Ladder: accessibility → find → clipboard → vision/som when the route is multimodal → headed=true only with user consent (it moves the real cursor). On text-only routes, vision/som soft-degrade.";
+        ? "Ladder (multimodal): AX → find → clipboard → vision/som → headed=true only with consent."
+        : "Ladder: AX → find → clipboard → vision/som when multimodal → headed=true only with consent. Text-only routes soft-degrade vision/som.";
   if (delivery === "uia" || delivery === "background") {
     return [
-      `Native desktop GUI via ${delivery === "uia" ? "Windows UI Automation" : "Background helper + UIA capture"} (delivery=${delivery}). Action enum already narrowed — do not call launch/get/overlay/list_apps.`,
-      "Loop: list_windows → focus_window → capture|find → click/type/key/scroll by index → capture again (indices go stale after UI changes).",
-      "Prefer focus_window over shell. CJK: clipboard_set then key=ctrl+v (or type on AX ref).",
+      `Native desktop (${delivery === "uia" ? "Windows UI Automation" : "Background helper + UIA capture"}; delivery=${delivery}). Actions already narrowed to this Provider.`,
+      "Loop: list_windows → focus_window → capture|find → click/type/key/scroll → capture again (indices invalidate).",
       ladder,
-      "Coordinate click needs headed=true. Hollow AX: keyboard first (focus→press→clipboard_set+ctrl+v→return); headed click is last resort.",
-      "Full agent-desktop surface → Settings → Computer use → agent-desktop.",
+      "Thin AX: keyboard first. Custom-drawn apps → Settings → Computer use → agent-desktop.",
     ].join("\n");
   }
   if (delivery === "memory") {
@@ -240,15 +263,11 @@ export function formatComputerUseGuidance(
       ladder,
     ].join("\n");
   }
-  // Same safety / loop contracts; denser wording (product surface unchanged).
   return [
-    "Native desktop GUI through agent-desktop. Ref actions are headless (no cursor/focus/clipboard side effects).",
-    "Loop: list_windows → focus_window|launch → capture|find → click/type/key/scroll by index → capture again (newer capture/find invalidates older indices).",
-    "Prefer focus_window/launch/restore over shell. CJK/awkward text: clipboard_set then key=ctrl+v (or type on AX ref).",
+    "Native desktop via agent-desktop. Prefer headless click/set_value (xrkh overlay travels; OS pointer stays put). headed/clipboard/focus_window skip travel.",
+    "Loop: list_windows → focus_window|launch → capture|find → click/set_value/type/key/scroll → capture again (indices invalidate). click predicate=role:text → --wait-for. action=press→key; key=→keys=.",
     ladder,
-    "Keyboard first: press/clipboard_set move no pointer; only coordinate clicks do — need headed=true. Coordinates=screenshot pixels (coordinateSpace=window default); provider adds window frame origin — never add it / no DPI math. preserveCursor=true (default) restores the user pointer.",
-    "Hollow AX (custom-drawn): keyboard first — focus_window → press → clipboard_set+ctrl+v → return; headed coordinate click only when keyboard cannot reach. No invented PowerShell/user32 helpers.",
-    "Prefer computer_use tool over bare `agent-desktop` in bash (tool resolves the binary; no PATH injection).",
+    "Thin AX: keyboard/clipboard into the focused app (or clipboard_set+ctrl+v). headed=true moves the real mouse — ask first. Coordinates=screenshot pixels (coordinateSpace=window). app= from list_windows.",
   ].join("\n");
 }
 

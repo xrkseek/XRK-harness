@@ -14,7 +14,7 @@ import {
 } from "@xrkseek/protocol";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { sessionSeatMemberId } from "./agent-home-boundary.js";
+import { resolvePaintSeatMemberId } from "./agent-home-boundary.js";
 import type { FaceRuntime } from "./context.js";
 import {
   formatPermissionStatusLabel,
@@ -47,8 +47,12 @@ import {
   catalogSeedDisplayLabel,
   sunflowerDisplayLabel,
 } from "./catalog-seed-labels.js";
-import { XIANGYANG_WORKSPACE_ID } from "./xiangyang-workspace.js";
 import {
+  isLockedFullAccessWorkspaceId,
+  XIANGYANG_WORKSPACE_ID,
+} from "./xiangyang-workspace.js";
+import {
+  outsourceSandboxLabel,
   readSeatTitles,
   readUiLocalePreference,
   type SeatTitleLocale,
@@ -59,7 +63,15 @@ import {
   dressingFromPresence,
   type PresenceSticker,
 } from "./presence-dressing.js";
-import { costMeterGetState } from "./cost-meter-store.js";
+import {
+  channelLeadBallFromPresence,
+  channelLeadDisplayLabel,
+} from "./channel-lead-dressing.js";
+import { isChannelWorkspaceId } from "./channel-workspace.js";
+import {
+  costMeterGetState,
+  costMeterLedgerRevision,
+} from "./cost-meter-store.js";
 import { resolveSubagentQuota } from "./subagent-tools.js";
 import { isChildSessionActive } from "./external-agent-runtime.js";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
@@ -444,9 +456,10 @@ export interface SessionStatusSnapshot {
     /**
      * Which Settings seat title the UI prefixes onto `childLabel`.
      * Project home → manager; identity agent-home / tool children → agent;
-     * 向阳 → sunflower (name only, no 经理/干员 prefix).
+     * 向阳 → sunflower (manager title + sunflower formal);
+     * channel sandbox → channel (外包负责人 · desk title).
      */
-    readonly childSeat: "manager" | "agent" | "sunflower";
+    readonly childSeat: "manager" | "agent" | "sunflower" | "channel";
     /** Roster id for Overview live nick/look (optional; old Hosts omit). */
     readonly childMemberId?: string;
     /** Roster id of the 委派方 when it is a Team seat (optional). */
@@ -640,8 +653,15 @@ function costFromProjection(
   };
 }
 
+/** Billing strip folds the whole ledger — memo by mtime across Status rebuilds. */
+let billingMem:
+  | { readonly rev: string; readonly billing: SessionStatusBilling }
+  | undefined;
+
 function billingFromLedger(): SessionStatusBilling {
   try {
+    const rev = costMeterLedgerRevision();
+    if (billingMem?.rev === rev) return billingMem.billing;
     const state = costMeterGetState();
     const month = state.month;
     const history = [...(state.history ?? [])].sort((a, b) =>
@@ -652,7 +672,7 @@ function billingFromLedger(): SessionStatusBilling {
       cost: day.cost,
       tokens: dayTokens(day),
     }));
-    return {
+    const billing: SessionStatusBilling = {
       todayCost: state.today.cost,
       monthCost: month.cost,
       totalCost: state.total.cost,
@@ -662,6 +682,8 @@ function billingFromLedger(): SessionStatusBilling {
       byProviderModel: rankCostModelRows(asBucketMap(month.byProviderModel)),
       dailyTrend,
     };
+    billingMem = { rev, billing };
+    return billing;
   } catch {
     return {
       todayCost: 0,
@@ -1056,8 +1078,9 @@ function rosterMemberById(
 
 function childSeatForMemberId(
   memberId: string,
-): "manager" | "agent" | "sunflower" {
-  // 向日葵 = Xiangyang 经理席对位 — paint with Settings manager title.
+): "manager" | "agent" {
+  // 向日葵 = Xiangyang 经理席对位 — paint with Settings manager title (not a
+  // separate wire seat; older clients still accept legacy `sunflower`).
   if (
     memberId === MANAGER_MEMBER_ID
     || memberId === SUNFLOWER_MEMBER_ID
@@ -1145,22 +1168,54 @@ function lookForSourceSession(
 } {
   const asChild = runtime.subagents.getByChild(sourceSessionId);
   if (asChild && asChild.mode !== "fork") {
-    const look = companionBallForMember(runtime, asChild, dressingStickers);
     const seat = resolveChildParentSeat(
       runtime,
       sourceSessionId,
       seatTitles,
       uiLocale,
     );
-    const label =
-      asChild.label?.trim() || seat.label?.trim() || seatTitles.agent;
+    const linked =
+      typeof asChild.memberId === "string" ? asChild.memberId.trim() : "";
+    const wornChannelId = asChild.channelWorkspaceId?.trim() ?? "";
+    // Anonymous tool child: its own spawn snapshot only. Never borrow the
+    // walked seat member — that painted the dispatcher's 经理 look on the
+    // parent's 委派方 stack while the child's own companionBall stayed the
+    // default blob (same child, two looks). Anonymous stays unlabeled, same
+    // rule as resolveDelegatedChildPaint. Wear → 外包负责人 desk look.
+    const memberId = linked;
+    const presenceUser = runtime.settingsNamespaces.view("ui-presence")
+      .value as Record<string, unknown>;
+    const look = wornChannelId
+      ? channelLeadBallFromPresence(
+          presenceUser,
+          wornChannelId,
+          dressingStickers,
+        )
+      : memberId
+        ? companionBallForMember(
+            runtime,
+            {
+              memberId,
+              ...(asChild.appearance ? { appearance: asChild.appearance } : {}),
+            },
+            dressingStickers,
+          )
+        : asChild.appearance
+          ? companionBallForMember(runtime, asChild, dressingStickers)
+          : undefined;
+    const label = wornChannelId
+      ? channelLeadDisplayLabel(
+          runtime.workspaces.get(wornChannelId)?.title?.trim() ||
+            asChild.label?.trim() ||
+            "",
+          presenceUser,
+          wornChannelId,
+          outsourceSandboxLabel(seatTitles, uiLocale),
+        )
+      : asChild.label?.trim() || seat.label?.trim() || seatTitles.agent;
     return {
       ...(look ? { look } : {}),
-      ...(seat.memberId
-        ? { memberId: seat.memberId }
-        : asChild.memberId
-          ? { memberId: asChild.memberId }
-          : {}),
+      ...(memberId ? { memberId } : {}),
       label,
     };
   }
@@ -1364,9 +1419,15 @@ function paintOfficeDelegatePair(args: {
   } = args;
 
   let companionBall: PresenceLookWire | undefined;
-  let childMemberId: string;
-  let childSeat: "manager" | "agent" | "sunflower";
+  let childMemberId: string | undefined;
+  let childSeat: "manager" | "agent" | "sunflower" | "channel";
   let childLabel: string;
+
+  const wsKind = workspaceId
+    ? runtime.workspaces.get(workspaceId)?.kind
+    : undefined;
+  const presenceUser = runtime.settingsNamespaces.view("ui-presence")
+    .value as Record<string, unknown>;
 
   if (identity) {
     const identityMember = rosterMemberById(runtime, identity.memberId);
@@ -1389,17 +1450,62 @@ function paintOfficeDelegatePair(args: {
     childMemberId = SUNFLOWER_MEMBER_ID;
     childSeat = "manager";
     childLabel = sunflowerDisplayLabel(uiLocale);
-  } else {
-    companionBall = managerBall;
-    childMemberId = MANAGER_MEMBER_ID;
-    childSeat = "manager";
-    childLabel = paintRosterMemberLabel(
-      MANAGER_MEMBER_ID,
-      managerMember,
-      uiLocale,
-      seatTitles,
-      seatTitles.manager,
+  } else if (isChannelWorkspaceId(workspaceId, wsKind)) {
+    // 外包沙盒: independent 外包负责人 seat — never paint 经理 cream ball.
+    const desk = workspaceId
+      ? runtime.workspaces.get(workspaceId)?.title?.trim()
+      : undefined;
+    companionBall = channelLeadBallFromPresence(
+      presenceUser,
+      workspaceId ?? "",
+      dressingStickers,
     );
+    childMemberId = undefined;
+    childSeat = "channel";
+    childLabel = channelLeadDisplayLabel(
+      desk || "",
+      presenceUser,
+      workspaceId ?? "",
+      outsourceSandboxLabel(seatTitles, uiLocale),
+    );
+  } else {
+    // No identity bind: one walk covers agent-home bound, UI-fork lineage,
+    // anonymous ancestry, and project 经理 — drop the duplicate agent-home branch.
+    const walked =
+      resolvePaintSeatMemberId(runtime, sessionId)?.trim() ?? "";
+    if (walked && walked !== MANAGER_MEMBER_ID) {
+      const seatMember = rosterMemberById(runtime, walked);
+      companionBall = companionBallForMember(
+        runtime,
+        { memberId: walked },
+        dressingStickers,
+      );
+      childMemberId = walked;
+      childSeat = childSeatForMemberId(walked);
+      childLabel = paintRosterMemberLabel(
+        walked,
+        seatMember,
+        uiLocale,
+        seatTitles,
+        walked,
+      );
+    } else if (wsKind === "agent-home") {
+      companionBall = undefined;
+      childMemberId = undefined;
+      childSeat = "agent";
+      childLabel = seatTitles.agent;
+    } else {
+      companionBall = managerBall;
+      childMemberId = MANAGER_MEMBER_ID;
+      childSeat = "manager";
+      childLabel = paintRosterMemberLabel(
+        MANAGER_MEMBER_ID,
+        managerMember,
+        uiLocale,
+        seatTitles,
+        seatTitles.manager,
+      );
+    }
   }
 
   const opener = readSessionOpener(runtime, sessionId);
@@ -1490,7 +1596,7 @@ function paintOfficeDelegatePair(args: {
         parentSessionId: leadIsBoss ? sessionId : lead.sessionId,
         childLabel,
         childSeat,
-        childMemberId,
+        ...(childMemberId ? { childMemberId } : {}),
         ...(lead.label ? { parentLabel: lead.label } : {}),
         ...(lead.memberId ? { parentMemberId: lead.memberId } : {}),
         parents: capped,
@@ -1506,7 +1612,7 @@ function paintOfficeDelegatePair(args: {
       parentSessionId: sessionId,
       childLabel,
       childSeat,
-      childMemberId,
+      ...(childMemberId ? { childMemberId } : {}),
     },
   };
 }
@@ -1537,14 +1643,35 @@ function paintRosterMemberLabel(
 function resolveDelegatedChildPaint(
   runtime: FaceRuntime,
   sessionId: string,
-  childLink: { memberId?: string; label: string },
+  childLink: {
+    memberId?: string;
+    label: string;
+    channelWorkspaceId?: string;
+  },
   uiLocale: SeatTitleLocale,
   seatTitles: SeatTitles,
 ): {
   childLabel: string;
   childMemberId: string;
-  childSeat: "manager" | "agent" | "sunflower";
+  childSeat: "manager" | "agent" | "channel";
 } {
+  const wornChannelId = childLink.channelWorkspaceId?.trim() ?? "";
+  if (wornChannelId) {
+    const presenceUser = runtime.settingsNamespaces.view("ui-presence")
+      .value as Record<string, unknown>;
+    const desk =
+      runtime.workspaces.get(wornChannelId)?.title?.trim() || childLink.label;
+    return {
+      childLabel: channelLeadDisplayLabel(
+        desk,
+        presenceUser,
+        wornChannelId,
+        outsourceSandboxLabel(seatTitles, uiLocale),
+      ),
+      childMemberId: "",
+      childSeat: "channel",
+    };
+  }
   const linkedId =
     typeof childLink.memberId === "string" ? childLink.memberId.trim() : "";
   let member = linkedId ? rosterMemberById(runtime, linkedId) : undefined;
@@ -1552,11 +1679,12 @@ function resolveDelegatedChildPaint(
   if (!member) {
     const spawnLabel = childLink.label?.trim() ?? "";
     if (spawnLabel && spawnLabel !== "untitled") {
-      // Prefer durable membership, then agent-home for unbound identity seats,
-      // before 向阳 defaultId (same trap class as canvasWorkspaceIdForSession).
-      const memberForSeat = sessionSeatMemberId(runtime, sessionId)?.trim();
-      const homeWs = memberForSeat
-        ? runtime.workspaces.findAgentHomeByMember(memberForSeat)?.workspaceId
+      // Canvas for Team panel lookup only — do NOT invent the parent's paint
+      // seat as this child's memberId (anonymous mid stays unlabeled).
+      const walkForCanvas =
+        resolvePaintSeatMemberId(runtime, sessionId)?.trim() ?? "";
+      const homeWs = walkForCanvas
+        ? runtime.workspaces.findAgentHomeByMember(walkForCanvas)?.workspaceId
         : undefined;
       const canvas =
         runtime.workspaces.workspaceIdOf(sessionId)
@@ -1610,6 +1738,29 @@ function companionBallForMember(
   );
 }
 
+/** Child / live / graph look — wear desks use 外包负责人, else roster/spawn. */
+function companionBallForChildLink(
+  runtime: FaceRuntime,
+  link:
+    | (CompanionAppearanceLink & { readonly channelWorkspaceId?: string })
+    | undefined,
+  stickers: ReturnType<typeof dressingFromPresence>["stickers"] = [],
+  presenceUser?: Record<string, unknown>,
+): AppearanceLookWire | undefined {
+  if (!link) return undefined;
+  const worn = link.channelWorkspaceId?.trim() ?? "";
+  if (worn) {
+    const user =
+      presenceUser ??
+      (runtime.settingsNamespaces.view("ui-presence").value as Record<
+        string,
+        unknown
+      >);
+    return channelLeadBallFromPresence(user, worn, stickers);
+  }
+  return companionBallForMember(runtime, link, stickers);
+}
+
 /**
  * Build the Status snapshot for one session.
  * Same facts feed `/status` text and Face `session.status`.
@@ -1638,12 +1789,26 @@ export function buildSessionStatusSnapshotUncached(
 ): SessionStatusSnapshot {
   const events = readSessionEvents(runtime.store, sessionId);
   const badge = effectiveSessionAgentPreset(runtime, sessionId);
-  const permission = permissionSelectFromEvents(events).currentValue;
+  const earlyWsId = runtime.workspaces.workspaceIdOf(sessionId);
+  const earlyWsKind = earlyWsId
+    ? runtime.workspaces.get(earlyWsId)?.kind
+    : undefined;
+  let permission = permissionSelectFromEvents(events).currentValue;
+  // Match Host jail: outsource desks never advertise danger-full even when a
+  // legacy pin left that preset on the session log.
+  if (
+    earlyWsId &&
+    isChannelWorkspaceId(earlyWsId, earlyWsKind) &&
+    !isLockedFullAccessWorkspaceId(earlyWsId) &&
+    (permission === "danger-full-access" || permission === "auto")
+  ) {
+    permission = "workspace-write";
+  }
   const plan = foldPlanMode(events) ? "on" : "off";
   const model = resolveSessionModelSelection(runtime, sessionId);
   const cwd = resolveSessionCwd(runtime, sessionId);
-  // Early stickers so live/graph child rows can carry look before the
-  // office dual-ball block (same dressing as companionBall later).
+  // One dressing parse for the whole Status build (child rows + office balls).
+  // Soft-poll hits this path often — do not call dressingFromPresence twice.
   const presenceUserEarly = runtime.settingsNamespaces.view("ui-presence")
     .value as Record<string, unknown>;
   const dressingEarly = dressingFromPresence(presenceUserEarly);
@@ -1668,13 +1833,21 @@ export function buildSessionStatusSnapshotUncached(
     if (bucket === undefined) childrenOf.set(parent, [node]);
     else if (!bucket.some((n) => n.id === node.id)) bucket.push(node);
   };
-  for (const link of runtime.subagents.entries()) {
-    if (link.mode === "fork") continue;
-    addChild(link.parentSessionId, {
-      id: link.childSessionId,
-      mode: link.mode,
-      ...(link.label ? { label: link.label } : {}),
-    });
+  // Seed only the reachable subtree via byParent index — never scan every
+  // global subagent link (entries()) on soft-poll Status rebuilds.
+  const seedParents = new Set<string>([sessionId]);
+  for (const edge of team.edges) {
+    if (edge.kind !== "delegates") continue;
+    seedParents.add(edge.from);
+  }
+  for (const parent of seedParents) {
+    for (const link of runtime.subagents.listDelegated(parent)) {
+      addChild(link.parentSessionId, {
+        id: link.childSessionId,
+        mode: link.mode,
+        ...(link.label ? { label: link.label } : {}),
+      });
+    }
   }
   for (const edge of team.edges) {
     if (edge.kind !== "delegates") continue;
@@ -1693,6 +1866,16 @@ export function buildSessionStatusSnapshotUncached(
     const level: DelegatedNode[] = [];
     const next: string[] = [];
     for (const id of frontier) {
+      // Lazy-fill grandchildren only when the BFS reaches their parent.
+      if (!childrenOf.has(id) && !seedParents.has(id)) {
+        for (const link of runtime.subagents.listDelegated(id)) {
+          addChild(link.parentSessionId, {
+            id: link.childSessionId,
+            mode: link.mode,
+            ...(link.label ? { label: link.label } : {}),
+          });
+        }
+      }
       for (const node of childrenOf.get(id) ?? []) {
         if (seen.has(node.id)) continue;
         seen.add(node.id);
@@ -1770,10 +1953,11 @@ export function buildSessionStatusSnapshotUncached(
       const childLink = runtime.subagents.getByChild(node.id);
       const childLook =
         childLink && childLink.mode !== "fork"
-          ? companionBallForMember(
+          ? companionBallForChildLink(
               runtime,
               childLink,
               dressingEarly.stickers,
+              presenceUserEarly,
             )
           : undefined;
       const childMemberId =
@@ -1834,10 +2018,11 @@ export function buildSessionStatusSnapshotUncached(
             : runtime.subagents.getByChild(n.id);
         const graphLook =
           graphLink && graphLink.mode !== "fork"
-            ? companionBallForMember(
+            ? companionBallForChildLink(
                 runtime,
                 graphLink,
                 dressingEarly.stickers,
+                presenceUserEarly,
               )
             : undefined;
         const graphMemberId =
@@ -2042,13 +2227,12 @@ export function buildSessionStatusSnapshotUncached(
     : undefined;
   const parentDelegated =
     parentLink && parentLink.mode !== "fork" ? parentLink : undefined;
-  const presenceUser = runtime.settingsNamespaces.view("ui-presence")
-    .value as Record<string, unknown>;
+  const presenceUser = presenceUserEarly;
   const localeUser = runtime.settingsNamespaces.view("locale")
     .value as Record<string, unknown>;
   const uiLocale = readUiLocalePreference(localeUser);
   const seatTitles = readSeatTitles(presenceUser, uiLocale);
-  const dressing = dressingFromPresence(presenceUser);
+  const dressing = dressingEarly;
   const bossBall = bossBallFromPresence(presenceUser, dressing.stickers);
   const identity = !childLink
     ? runtime.sessionIdentities.get(sessionId)
@@ -2076,7 +2260,12 @@ export function buildSessionStatusSnapshotUncached(
   let parentCompanionBall: SessionStatusSnapshot["companionBall"];
   let delegate: SessionStatusSnapshot["delegate"];
   if (childLink) {
-    companionBall = companionBallForMember(runtime, childLink, dressing.stickers);
+    companionBall = companionBallForChildLink(
+      runtime,
+      childLink,
+      dressing.stickers,
+      presenceUser,
+    );
     const parentSeat = resolveChildParentSeat(
       runtime,
       childLink.parentSessionId,
@@ -2093,6 +2282,15 @@ export function buildSessionStatusSnapshotUncached(
       parentCompanionBall = companionBallForMember(
         runtime,
         { memberId: parentSeat.memberId },
+        dressing.stickers,
+      );
+    } else if (parentSeat.surface === "channel") {
+      const parentWs = runtime.workspaces.workspaceIdOf(
+        childLink.parentSessionId,
+      );
+      parentCompanionBall = channelLeadBallFromPresence(
+        presenceUser,
+        parentWs ?? "",
         dressing.stickers,
       );
     } else {
@@ -2364,7 +2562,8 @@ export function formatSessionStatusText(snap: SessionStatusSnapshot): string {
           "auto-review classifiers: heuristic | http | session-llm (URL/env → http; Host LLM → session-llm; else heuristic)",
         ]
       : []),
-    `plan: ${snap.plan} (/plan retired — outline → todo_write in-session; old logs still fold)`,
+    // Omit when off — product has no plan-mode surface; only surface rare folds.
+    ...(snap.plan === "on" ? ([`plan: on`] as const) : []),
     `theme: ${snap.theme} (/theme light|dark|system)`,
     `model: ${snap.model.provider || "?"}/${snap.model.model || "?"}`,
     `cwd: ${snap.cwd}`,

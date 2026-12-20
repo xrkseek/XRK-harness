@@ -75,7 +75,11 @@ export {
   buildImageGenToolParameters,
   IMAGE_GEN_SIZES,
 } from "./schema.js";
-export { resolveImageGenReferenceImages } from "./references.js";
+export {
+  isLocalImageRef,
+  resolveImageGenReferenceImages,
+  type ImageGenLocalImage,
+} from "./references.js";
 
 /** Face `image-gen` product modes (Settings SoT). `memory` stays env-only. */
 export const IMAGE_GEN_PRODUCT_MODES = [

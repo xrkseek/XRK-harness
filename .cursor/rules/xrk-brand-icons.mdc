@@ -1,0 +1,59 @@
+---
+description: 品牌图标唯一真源 Plan A；brand/ 美术资产一键派生全套，禁止混用 optical-small
+alwaysApply: true
+xrk-inject: false
+---
+
+# 品牌图标：单一几何真源（Plan A）
+
+## 问题（0.8.29）
+
+曾同时存在多套「长得像但不一样」的标：
+
+- **Plan A** 对称 Bezier（`brand/master/logo-mark.svg`）
+- **vectorizer** 旧复合路径（早期 `BrandMark.tsx`）
+- **另一份圣诞 raster** / pack **optical-small** 光标（`M 163.35`）→ 瓣距不同
+- 手机只改 mipmap、adaptive 仍指旧 drawable → 启动图无帽/正色
+
+## 唯一真源（美术资产）
+
+| 角色 | 文件 |
+|------|------|
+| **矢量** | `brand/master/logo-mark.svg`（Plan A + 季节帽） |
+| **HD 母版** | `brand/master/logo-mark.png` · `logo-mark-invert.png` · `logo-plate.png`（默认 **4096**，resvg 矢量渲出） |
+| **跨项目导出** | `brand/export/`（favicon / cursor / apple-touch / android mipmap 样例） |
+
+产品落点由生成器灌入：`apps/web/public` · site · 手机 `mipmap-*`。  
+应用内 `brand-mark-paths.tsx` 必须与 master SVG **逐路径**一致。
+
+**反色约定**：Desktop/Web plate = 米色底 + 深瓣；手机 = 黑底 + 米色瓣；壳内 BrandMark = 透明 + `currentColor`。几何同一套，只换底/填色。
+
+## 一键生成
+
+```powershell
+python brand/generate.py
+# 或兼容入口：
+python apps/web/scripts/sync-brand-plan-a.py
+```
+
+首次需系统 Node ≥26 + `npm install`（`brand/tools`，`@resvg/resvg-js`）。  
+帽烤进 mark；**禁止**再留 `public/santa-hat*`。  
+**禁止**拷贝 refined 包 `logo-cursor*`（optical-small）。
+
+然后：`prepare:icons` · `client:bundle` · `web:assemble` · 重打 Desktop / APK。
+
+## 验收
+
+1. `logo-mark.svg`、BrandMark、plate 中心、手机 FG 叠同一 viewBox：瓣尖间隙重合。  
+2. 光标 SVG 含 `M 170.31`，**不得**出现 `M 163.35`。  
+3. 不得「一半有帽一半无帽」。
+
+## 禁止
+
+- 第二份「手感接近」的 PNG/SVG 当 plate / BrandMark / 光标  
+- 只换 public 不改 `brand-mark-paths.tsx`  
+- optical-small 光标当产品光标  
+- `public/` 独立 `santa-hat.png|svg|overlay`  
+- 手机用奶油 plate 当 adaptive foreground  
+- 自适应前景不缩进导致帽被裁掉  
+- 用 512 上采样冒充母版（母版必须矢量渲 ≥2048，默认 4096）

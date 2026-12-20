@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "workspaceId": "ws_im",
+  "title": "IM",
+  "members": [],
+  "toolSurface": "im-channel",
+  "injectProfile": "sandbox-thin",
+  "bridges": [
+    "im-gateway"
+  ],
+  "hang": "sunflower",
+  "seed": true
+}

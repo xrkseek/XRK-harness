@@ -11,6 +11,7 @@ import {
   preferJsSearch,
   resolveRgPath,
 } from "../src/index.js";
+import { globWithRipgrep } from "../src/ripgrep.js";
 
 describe("ripgrep-backed fs search", () => {
   afterEach(() => {
@@ -95,5 +96,16 @@ describe("ripgrep-backed fs search", () => {
     expect(await fs.grep("walk")).toEqual([
       { path: "src/a.ts", line: 1, text: "const walk = 1;" },
     ]);
+  });
+
+  it("reports a missing search root instead of rg.exe ENOENT", async () => {
+    if (preferJsSearch()) return;
+    const missing = path.join(
+      await mkdtemp(path.join(tmpdir(), "xrk-rg-miss-")),
+      "gone",
+    );
+    await expect(globWithRipgrep(missing, "*.ts")).rejects.toThrow(
+      /directory does not exist:/,
+    );
   });
 });

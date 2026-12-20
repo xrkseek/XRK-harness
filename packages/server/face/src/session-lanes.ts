@@ -1,17 +1,17 @@
 /**
- * Turn-start `<session_lanes>` — this session's live 主线 / 支线 / open todos
- * plus verbs to pin, refresh, and switch after completion.
+ * Turn-start `<session_lanes>` — live chrome for this session.
  *
- * Idle (no pin/tips/todos): one short line so a first greeting is cheap.
- * Active work expands the card. Skill playbooks stay optional.
+ * One fact one place: open todo **lines** live in standingPlanMessage;
+ * this card is sidebar chrome (主线 title + 支线 when it is not the active step).
+ * No tool lectures — contracts stay on tool descriptions / standing habits.
  */
 
 import type { FaceRuntime } from "./context.js";
 import { canvasWorkspaceIdForSession } from "./canvas-tools.js";
+import { isPlaceholderThread } from "./session-thread-store.js";
 
 const TITLE_MAX = 80;
 const TIP_MAX = 120;
-const TODO_LINES_MAX = 6;
 
 function clip(value: string, max: number): string {
   const one = value.replace(/\s+/g, " ").trim();
@@ -23,33 +23,33 @@ type TodoRow = {
   readonly status?: string;
 };
 
-function openTodos(
+function todoSnapshot(
   runtime: FaceRuntime,
   sessionId: string,
-): ReadonlyArray<{ readonly content: string; readonly status: string }> {
+): {
+  readonly open: number;
+  readonly settled: boolean;
+  readonly active?: string;
+} {
   const raw = runtime.projections.stateOf(sessionId, "todos") as
     | ReadonlyArray<TodoRow>
     | null
     | undefined;
-  if (!raw || raw.length === 0) return [];
-  return raw
-    .filter((t) => t.status !== "completed" && t.status !== "cancelled")
-    .map((t) => ({
-      content: typeof t.content === "string" ? t.content : "",
-      status: typeof t.status === "string" ? t.status : "pending",
-    }))
-    .filter((t) => t.content.length > 0);
-}
-
-function allTodosSettled(runtime: FaceRuntime, sessionId: string): boolean {
-  const raw = runtime.projections.stateOf(sessionId, "todos") as
-    | ReadonlyArray<TodoRow>
-    | null
-    | undefined;
-  if (!raw || raw.length === 0) return false;
-  return raw.every(
-    (t) => t.status === "completed" || t.status === "cancelled",
+  if (!raw || raw.length === 0) return { open: 0, settled: false };
+  const openRows = raw.filter(
+    (t) => t.status !== "completed" && t.status !== "cancelled",
   );
+  const settled =
+    openRows.length === 0 &&
+    raw.every((t) => t.status === "completed" || t.status === "cancelled");
+  const active = openRows.find((t) => t.status === "in_progress");
+  const activeText =
+    typeof active?.content === "string" ? active.content.trim() : "";
+  return {
+    open: openRows.length,
+    settled,
+    ...(activeText ? { active: activeText } : {}),
+  };
 }
 
 /**
@@ -66,57 +66,41 @@ export function formatSessionLanes(
   const thread = bind
     ? runtime.sessionThreads.get(workspaceId, bind.threadId)
     : undefined;
+  const realThread =
+    thread && !isPlaceholderThread(thread) ? thread : undefined;
   const sideline =
     bind?.sideline?.trim() ||
     runtime.presence.get(sessionId)?.tips?.trim() ||
     "";
-  const todos = openTodos(runtime, sessionId);
-  const settled = allTodosSettled(runtime, sessionId);
-  const child = Boolean(runtime.subagents.getByChild(sessionId));
-  const idle = !thread && !sideline && todos.length === 0 && !settled;
+  const todos = todoSnapshot(runtime, sessionId);
+  const idle =
+    !realThread && !sideline && todos.open === 0 && !todos.settled;
 
-  // First-turn / empty chat: one line — posture/board own the rest.
   if (idle) {
-    return child
-      ? "idle — mint your own 主线 (do not copy the parent pin); multi-step → todo_write."
-      : "idle — pin 主线 when mission clear; multi-step → todo_write; tips → presence_set.";
+    return "idle — multi-step → todo_write({ title, todos })";
   }
 
-  // State first; one verb line; no lecture (posture/board own their facts).
-  const lines: string[] = [
-    child
-      ? "delegated — mint your own 主线 (do not copy the parent pin)."
-      : "pin lasting missions; peers see them on the collab board.",
-    thread
-      ? `主线: id=${thread.id} 「${clip(thread.title, TITLE_MAX)}」` +
-        (thread.brief.trim()
-          ? ` · brief=${clip(thread.brief, TIP_MAX)}`
-          : "")
-      : "主线: none — thread_upsert({ title, brief }) when the mission is clear.",
-    sideline
-      ? `支线: ${clip(sideline, TIP_MAX)}`
-      : "支线: none — presence_set({ tips }) for start / blocked / waiting / done.",
-  ];
-
-  if (todos.length > 0) {
-    lines.push(`todo open (${todos.length}):`);
-    for (const row of todos.slice(0, TODO_LINES_MAX)) {
-      lines.push(`- [${row.status}] ${clip(row.content, TIP_MAX)}`);
-    }
-    if (todos.length > TODO_LINES_MAX) {
-      lines.push(`- … +${todos.length - TODO_LINES_MAX} more`);
-    }
-  } else if (settled) {
+  const lines: string[] = [];
+  if (realThread) {
     lines.push(
-      "todo: settled — presence_set done → thread_delete|thread_upsert next → todo_write.",
+      `主线: 「${clip(realThread.title, TITLE_MAX)}」` +
+        (realThread.brief.trim()
+          ? ` · ${clip(realThread.brief, TIP_MAX)}`
+          : "") +
+        ` · id=${realThread.id}`,
     );
   } else {
-    lines.push("todo: none — multi-step → todo_write (not into 主线).");
+    lines.push("主线: none");
   }
 
-  lines.push(
-    "done → complete todos → presence_set → thread_delete|thread_upsert next. Anti: empty brief · micro-step pins · skip tips.",
-  );
+  // 支线 only when it adds signal beyond the active todo step.
+  // Open todo lines live in standingPlanMessage — do not restate count/step.
+  const activeNorm = todos.active?.replace(/\s+/g, " ").trim() ?? "";
+  const sideNorm = sideline.replace(/\s+/g, " ").trim();
+  if (sideNorm && sideNorm !== activeNorm) {
+    lines.push(`支线: ${clip(sideNorm, TIP_MAX)}`);
+  }
+
   return lines.join("\n");
 }
 

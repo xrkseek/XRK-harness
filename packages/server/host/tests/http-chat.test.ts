@@ -360,7 +360,10 @@ describe("host http chat", () => {
     const names = tools?.list().map((t) => t.name) ?? [];
     expect(names).toContain("presence_set");
     expect(names).toContain("canvas_upsert");
-    expect(names).toContain("thread_upsert");
+    expect(names).not.toContain("thread_upsert");
+    expect(names).not.toContain("thread_switch");
+    expect(names).toContain("thread_list");
+    expect(names).toContain("thread_message");
 
     await manager.stopAll();
     });

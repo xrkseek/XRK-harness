@@ -40,6 +40,6 @@
 3. 斜杠脚手架 → **`/plugin-scaffold`**
 4. **维护者发版 / 打包 / 网络**（本仓工作区里改内核时）→ 先读 **`xrk-harness-knowledge-map`**，再进 `xrk-release-flow` / `xrk-dev-surfaces`
 
-全局 Plan / 委派 / 主线 / Canvas / MCP 挂载：见家目录站立 `AGENTS.md` 与对应种子 skill。
+委派 / 主线 / Canvas / MCP 挂载：见家目录站立 `AGENTS.md` 与对应种子 skill。
 
 细则：需要时读 `.agents/context/` 或对应 skill（**不站立注入**）· `docs/plugin-development.md` · 知识索引 **`xrk-harness-knowledge-map`**。

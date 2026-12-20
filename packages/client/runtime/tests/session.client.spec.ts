@@ -633,7 +633,7 @@ describe('prompt and cancel errors', () => {
     ])
   })
 
-  it('lands an interrupt business failure in promptError with op=stop', async () => {
+  it('lands an interrupt business failure in promptError with op=stop and restores running', async () => {
     const api = new FakeApiClient()
     api.onSubagentInterrupt = () => Promise.resolve(err({
       code: 'subagent-unauthorized', message: 'nope', details: { childSessionId: SID },
@@ -643,14 +643,16 @@ describe('prompt and cancel errors', () => {
       parentAvailable: true,
     })
     await session.open()
+    session.handleRunning(true)
     const cancelled = await session.cancel()
     expect(cancelled).toMatchObject({ ok: false, error: { code: 'subagent-unauthorized' } })
+    expect(session.getSnapshot().running).toBe(true)
     expect(session.getSnapshot().promptError).toMatchObject({
       op: 'stop', error: { code: 'subagent-unauthorized' },
     })
   })
 
-  it('keeps one-shot history readable without exposing prompt or cancel transport', async () => {
+  it('keeps one-shot history readable without prompt, but Stop rides session.cancel', async () => {
     const api = new FakeApiClient()
     const session = new Session(SID, api, fakeRemote(), {
       address: { parentSessionId: PARENT, childSessionId: SID, mode: 'one-shot' },
@@ -660,13 +662,15 @@ describe('prompt and cancel errors', () => {
     const cancelled = await session.cancel()
 
     expect(prompted).toMatchObject({ ok: false, error: { code: 'subagent-not-resumable' } })
-    expect(cancelled).toMatchObject({ ok: false, error: { code: 'subagent-delivery-unavailable' } })
+    expect(cancelled).toMatchObject({ ok: true, value: { accepted: true } })
     expect(api.callsOf('subagent.history')).toEqual([
       { parentSessionId: PARENT, childSessionId: SID, mode: 'one-shot', maxMessages: 50 },
     ])
     expect(api.callsOf('subagent.prompt')).toEqual([])
     expect(api.callsOf('subagent.interrupt')).toEqual([])
-    expect(api.callsOf('session.cancel')).toEqual([])
+    // Face interrupt is continuable-only; InputBar Stop for hung one-shot tools
+    // uses the same session.cancel fallback as Host interrupt_agent.
+    expect(api.callsOf('session.cancel')).toEqual([{ sessionId: SID }])
   })
 
   it('sends content through session.prompt; composerPhase steps blank → engaging synchronously at send entry', async () => {
@@ -711,6 +715,28 @@ describe('prompt and cancel errors', () => {
     const result = await session.cancel()
     expect(result.ok).toBe(false)
     expect(session.getSnapshot().promptError).toMatchObject({ op: 'stop', error: { code: 'internal' } })
+  })
+
+  it('restores Stop chrome when optimistic cancel fails while the turn was live', async () => {
+    const { api, session } = makeSession()
+    session.handleRunning(true)
+    api.onCancel = () => Promise.resolve(err({
+      code: 'internal', message: 'cancel refused', details: {},
+    }))
+    const result = await session.cancel()
+    expect(result.ok).toBe(false)
+    expect(session.getSnapshot().running).toBe(true)
+    expect(session.getSnapshot().promptError).toMatchObject({
+      op: 'stop', error: { code: 'internal' },
+    })
+  })
+
+  it('keeps idle after a failed cancel that never had a live turn', async () => {
+    const { api, session } = makeSession()
+    expect(session.getSnapshot().running).toBe(false)
+    api.onCancel = () => Promise.reject(new Error('cancel transport down'))
+    await session.cancel()
+    expect(session.getSnapshot().running).toBe(false)
   })
 
   it('clears waitYield dock optimistically before yieldWait RPC; restores on failure', async () => {

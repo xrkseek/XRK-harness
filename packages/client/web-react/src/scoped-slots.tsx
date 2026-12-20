@@ -323,19 +323,52 @@ function entryKeyOf(entry: StoredEntry): number {
   return key
 }
 
+/** Built-in failure-face copy — web-react stays locale-plugin free. */
+function slotFailureCopy(lang: string): {
+  title: (slot: string, who: string) => string
+  hint: string
+  retry: string
+} {
+  const tag = lang.toLowerCase()
+  if (tag.startsWith('zh')) {
+    return {
+      title: (slot, who) => `槽位 ${slot} 渲染失败${who ? `（${who}）` : ''}。面板仍打开。`,
+      hint: '详情见控制台 / window.__XRK_DIAG__.recent（URL 加 ?xrkLog=debug 可看堆栈）。',
+      retry: '重试',
+    }
+  }
+  if (tag.startsWith('ja')) {
+    return {
+      title: (slot, who) => `スロット ${slot} の描画に失敗しました${who ? `（${who}）` : ''}。パネルは開いたままです。`,
+      hint: '詳細はコンソール / window.__XRK_DIAG__.recent（?xrkLog=debug でスタック）。',
+      retry: '再試行',
+    }
+  }
+  return {
+    title: (slot, who) => `Slot ${slot} failed to render${who ? ` (${who})` : ''}. Panel stays open.`,
+    hint: 'Console / window.__XRK_DIAG__.recent (set ?xrkLog=debug for stacks).',
+    retry: 'Retry',
+  }
+}
+
 /** Fail-loud face when a slot cell is dry or an entry boundary caught a crash. */
 function SlotFailureFace({
   slotKey,
   entryId,
   registrant,
   summary,
+  onRetry,
 }: {
   slotKey: string
   entryId?: string | undefined
   registrant?: string | undefined
   summary?: string | undefined
+  /** Remount the entry (boundary reset or revive after abdication). */
+  onRetry?: (() => void) | undefined
 }) {
   const who = [registrant, entryId].filter(Boolean).join(' · ')
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang || 'en' : 'en'
+  const copy = slotFailureCopy(lang)
   return (
     <div
       data-slot-error={slotKey}
@@ -349,19 +382,33 @@ function SlotFailureFace({
         lineHeight: '1.45',
       }}
     >
-      <div>
-        Slot <code>{slotKey}</code> failed to render
-        {who ? <> ({who})</> : null}. Panel stays open.
-      </div>
+      <div>{copy.title(slotKey, who)}</div>
       {summary ? (
         <div style={{ marginTop: 6, color: 'var(--dsw-alias-text-tertiary, #7a8088)' }}>
           {summary}
         </div>
       ) : null}
-      <div style={{ marginTop: 6, fontSize: 12 }}>
-        Console / <code>window.__XRK_DIAG__.recent</code>
-        {' '}(set <code>?xrkLog=debug</code> for stacks).
-      </div>
+      <div style={{ marginTop: 6, fontSize: 12 }}>{copy.hint}</div>
+      {onRetry === undefined ? null : (
+        <div style={{ marginTop: 10 }}>
+          <button
+            type="button"
+            data-slot-retry=""
+            onClick={onRetry}
+            style={{
+              padding: '6px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--dsw-alias-border-primary, #3c4043)',
+              background: 'var(--dsw-alias-interactive-bg-secondary, transparent)',
+              color: 'var(--dsw-alias-label-primary, inherit)',
+              fontSize: 13,
+              cursor: 'pointer',
+            }}
+          >
+            {copy.retry}
+          </button>
+        </div>
+      )}
     </div>
   )
 }
@@ -382,6 +429,8 @@ class SlotErrorBoundary extends Component<
     entryId?: string | undefined
     registrant?: string | undefined
     onEntryError: (error: unknown) => void
+    /** Optional revive after abdication — dry cells pass this; chain uses state reset. */
+    onRetry?: (() => void) | undefined
     children: ReactNode
   },
   { failed: boolean; summary: string }
@@ -401,6 +450,12 @@ class SlotErrorBoundary extends Component<
     })
     this.props.onEntryError(error)
   }
+  private retry = (): void => {
+    // Chain (non-abdicate) remounts in place. Shadowing kinds also revive via
+    // onRetry when the outlet has already swapped to a dry-cell face.
+    this.setState({ failed: false, summary: '' })
+    this.props.onRetry?.()
+  }
   override render(): ReactNode {
     if (this.state.failed) {
       return (
@@ -409,6 +464,7 @@ class SlotErrorBoundary extends Component<
           entryId={this.props.entryId}
           registrant={this.props.registrant}
           summary={this.state.summary}
+          onRetry={this.retry}
         />
       )
     }
@@ -714,7 +770,7 @@ function entryDiagAttrs(entry: StoredEntry): {
   }
 }
 
-function StrictSessionEntry({ slotKey, entry, ownerProps, slotInjected, hookContext, hasHookContext, onEntryError }: {
+function StrictSessionEntry({ slotKey, entry, ownerProps, slotInjected, hookContext, hasHookContext, onEntryError, onRetry }: {
   slotKey: string
   entry: StoredEntry
   ownerProps: object
@@ -722,6 +778,7 @@ function StrictSessionEntry({ slotKey, entry, ownerProps, slotInjected, hookCont
   hookContext: unknown
   hasHookContext: boolean
   onEntryError: (error: unknown) => void
+  onRetry?: (() => void) | undefined
 }) {
   const info = useSessionMaybeProvideInfo()
   if (info.sessionId === undefined) return null
@@ -732,6 +789,7 @@ function StrictSessionEntry({ slotKey, entry, ownerProps, slotInjected, hookCont
       slotKey={slotKey}
       key={info.sessionId}
       onEntryError={onEntryError}
+      onRetry={onRetry}
       {...entryDiagAttrs(entry)}
     >
       <SessionEntry
@@ -787,6 +845,10 @@ const SLOT_ANCHOR_LAYOUT: Readonly<Record<string, Exclude<SlotAnchorLayout, 'con
   'conversation.session.header.utilities': 'row',
   'conversation.input.left': 'row',
   'conversation.input.right': 'row',
+  // Model seat must be a real flex item: `display:contents` made InputBar's
+  // mid-band max-width / shrink rules no-ops, so long Flash names forced a
+  // two-row toolbar while the card still had room for one ellipsized row.
+  'conversation.input.model': 'row',
   'settings.general.item': 'column',
 }
 
@@ -816,13 +878,16 @@ function SlotOutlet({ slotKey, ownerProps, opts }: {
   // invents a gap in the trailing tool row (meter glued to model, send
   // stranded). List empties return `<>{null}</>` (Fragment), not bare null —
   // blank detection must unwrap. Hug content; hide when nothing to show.
+  // Model seat: same hug + shrink (never `flex: 1 1 auto` grow).
   const composerSide =
-    slotKey === 'conversation.input.left' || slotKey === 'conversation.input.right'
+    slotKey === 'conversation.input.left'
+    || slotKey === 'conversation.input.right'
+    || slotKey === 'conversation.input.model'
   const empty = isBlankReactNode(content)
   const style = layout === 'row' && composerSide
     ? (empty
       ? { display: 'none' as const }
-      : { ...ANCHOR_STYLE.row, flex: '0 1 auto' })
+      : { ...ANCHOR_STYLE.row, flex: '0 1 auto', gap: 0 })
     : ANCHOR_STYLE[layout]
   // Anchor contract: every slot render site exposes a stable
   // `[data-slot="<key>"]` wrapper (+ `data-slot-layout`). Fallback / crash-face
@@ -893,6 +958,9 @@ function renderOutletContent(
       entryCrashSummary.set(entry, shortError(error))
       host.reportEntryError(slotKey, entry, error, { abdicate: spec.kind !== 'chain' })
     }
+    const onRetry = (): void => {
+      host.reviveEntry(slotKey, entry)
+    }
     return spec.scope === 'session'
       ? (
         <StrictSessionEntry
@@ -903,6 +971,7 @@ function renderOutletContent(
           hookContext={hookContext}
           hasHookContext={hasHookContext}
           onEntryError={onEntryError}
+          onRetry={onRetry}
           key={key}
         />
       )
@@ -911,6 +980,7 @@ function renderOutletContent(
           slotKey={slotKey}
           key={key}
           onEntryError={onEntryError}
+          onRetry={onRetry}
           {...entryDiagAttrs(entry)}
         >
           {spec.scope === 'session-maybe'
@@ -940,12 +1010,24 @@ function renderOutletContent(
   // A cell whose every registration abdicated is a failure state. Prefer the
   // owner's fallback when provided (chat JsonBlock) so product surfaces do not
   // strand readers on a __XRK_DIAG__ face; otherwise keep the crash face with
-  // whatever summary the boundary recorded.
+  // whatever summary the boundary recorded. Retry revives abdicated entries
+  // for this cell so the next outlet pass remounts them.
+  const reviveCell = (cellId?: string | undefined): void => {
+    const kind = spec.kind
+    for (const entry of host.entriesOf(slotKey)) {
+      if (cellId !== undefined) {
+        const cell = kind === 'keyed' ? entry.options.key : kind === 'list' ? entry.options.id : undefined
+        if (cell !== cellId) continue
+      }
+      host.reviveEntry(slotKey, entry)
+    }
+  }
   const deadCell = (entryKey?: string | undefined, summary?: string | undefined) => (
     <SlotFailureFace
       slotKey={slotKey}
       {...(entryKey !== undefined ? { entryId: entryKey } : {})}
       {...(summary !== undefined ? { summary } : {})}
+      onRetry={() => { reviveCell(entryKey) }}
     />
   )
 
@@ -1060,6 +1142,7 @@ function renderOutletContent(
             key={`x${item.id ?? i}`}
             {...(item.id !== undefined ? { entryId: item.id } : {})}
             summary={dryCellSummary(entries, item.id)}
+            onRetry={() => { reviveCell(item.id) }}
           />
         ))}
     </>
@@ -1079,7 +1162,16 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
     // Registrations exist but every one abdicated: the shadowing collapse ran
     // dry, so the crash face replaces the tree (registered-but-broken is a
     // crash, not the boot-order assembly failure below).
-    if (host.entriesOf('root').length > 0) return <SlotFailureFace slotKey="root" />
+    if (host.entriesOf('root').length > 0) {
+      return (
+        <SlotFailureFace
+          slotKey="root"
+          onRetry={() => {
+            for (const candidate of host.entriesOf('root')) host.reviveEntry('root', candidate)
+          }}
+        />
+      )
+    }
     throw new SlotAssemblyError("renderSlot('root') before any 'root' registration (boot order)")
   }
   // Same anchor contract as SlotOutlet: 'root' is a slot like any other, and
@@ -1090,6 +1182,7 @@ function RootOutlet({ ownerProps }: { ownerProps: object }) {
         slotKey="root"
         key={entryKeyOf(entry)}
         onEntryError={(error) => { host.reportEntryError('root', entry, error, { abdicate: true }) }}
+        onRetry={() => { host.reviveEntry('root', entry) }}
         {...entryDiagAttrs(entry)}
       >
         <RootEntry

@@ -397,6 +397,39 @@ describe('ProcessGroupSeat', () => {
     expect(writes[0]?.[1]).toBe(320)
   })
 
+  it('folds a run straddling the top edge and still compensates the lost height', async () => {
+    const writes: Array<[HTMLElement, number]> = []
+    const { view, root } = stageFold(
+      group(false, { running: true, runningTool: 'bash', toolCallNames: ['bash'] }),
+      (el, top) => { writes.push([el, top]) },
+    )
+    let reads = 0
+    root.getBoundingClientRect = () => {
+      reads += 1
+      // First sample straddles the reading top edge (-100..300); post-commit
+      // lower edge climbed by 80 — rows below would jump without compensation.
+      return reads === 1 ? rectOf(-100, 300) : rectOf(-180, 220)
+    }
+    view.rerender(
+      <div data-conversation-scroll>
+        <ProcessGroupSeat
+          entry={group(false, { running: false, toolCallNames: ['bash'] })}
+          nodeSeat={seat}
+          t={t}
+          foldWhen="process"
+          detailTitles
+          liveProcessDetail
+          writeScroll={(el, top) => { writes.push([el, top]) }}
+        />
+      </div>,
+    )
+    await vi.waitFor(() => {
+      expect(body(view.container)?.hasAttribute('data-folded')).toBe(true)
+    })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.[1]).toBe(320)
+  })
+
   it('never conditionally renders the body, so folded rows keep their anchors', async () => {
     const view = renderSeat(group(true))
     await vi.waitFor(() => {

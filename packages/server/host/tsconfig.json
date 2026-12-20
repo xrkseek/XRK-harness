@@ -37,6 +37,7 @@
     { "path": "../face" },
     { "path": "../http" },
     { "path": "../loader" },
+    { "path": "../../dsh-compat" },
     { "path": "../../workspace" }
   ]
 }

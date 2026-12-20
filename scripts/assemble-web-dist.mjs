@@ -173,9 +173,12 @@ function copyBrandCursorAssets() {
   const srcDir = path.join(ROOT, "apps", "web", "public");
   const names = [
     "logo-cursor.png",
+    "logo-cursor-2x.png",
     "logo-cursor.svg",
     "logo-cursor-dark.png",
+    "logo-cursor-dark-2x.png",
     "logo-cursor-light.png",
+    "logo-cursor-light-2x.png",
     "logo-cursor-light.svg",
   ];
   let copied = 0;

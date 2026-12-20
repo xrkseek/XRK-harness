@@ -43,18 +43,7 @@
   cursor: pointer;
 }
 
-/* Keyboard path: same ring as InputBar / chat chrome (ux audit F1). */
-.row[data-expandable]:focus-visible {
-  outline: none;
-  border-radius: 6px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
-}
-
-button.leading:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
-}
+/* Tab ring: interaction.css floor — no local soft glow. */
 
 .leading {
   position: relative;

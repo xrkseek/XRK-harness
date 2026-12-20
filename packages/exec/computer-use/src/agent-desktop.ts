@@ -10,10 +10,14 @@
  * - `list-windows` returns `data` as an array
  * - `screenshot` without a path returns `{ data: { data: <base64>, format, … } }`
  * - Actions are **headless by default** (no pointer move, no focus steal).
- * - Headless `press` / `clipboard-*` / `focus-window` require `--app` or
- *   `--window-id` (1.4 POLICY_DENIED otherwise) — always pass last focused app.
+ * - Headless `press` requires `--app` or `--window-id` (1.4 POLICY_DENIED otherwise).
+ * - `clipboard-set` / `clipboard-clear` replace the user clipboard → always pass
+ *   `--headed` (CLI rejects `--app` on these commands; headless → POLICY_DENIED).
  * - coordinate / mouse-click require `--headed` and explicit `headed=true` from the tool.
- * - `session start --cursor` + `--session` on every call enables the presentation overlay.
+ * - Session without `--cursor`; styled `cursor-overlay enable --label xrkh`
+ *   only when AX can travel. Hollow trees skip the overlay entirely.
+ *   On Windows the overlay travels only on headless semantic ref actions;
+ *   `--headed` suppresses travel (focus_window / clipboard / coordinate mouse).
  */
 
 import { execFile } from "node:child_process";
@@ -26,7 +30,10 @@ import {
   buildOverlayEnableArgs,
   buildSessionEndArgs,
   buildSessionStartArgs,
+  HOLLOW_AX_ELEMENT_MAX,
+  isHollowAxTree,
   parseSessionId,
+  resolveOverlayStyle,
   withSessionFlags,
   type SessionScopeOptions,
   type SessionScopeState,
@@ -171,13 +178,41 @@ function formatCliError(envelope: AgentDesktopEnvelope): {
     /foreign principal|lock directory owner|token owner|token user/i.test(
       base,
     );
+  const endedSession = /SESSION_ENDED/i.test(code);
+  const policyDenied = /POLICY_DENIED/i.test(code);
+  const cmd = String(envelope.command ?? "");
+  const blob = `${base} ${cmd}`;
+  const clipboardWrite =
+    policyDenied &&
+    /clipboard_write|clipboard-set|clipboard-clear|writes the user's clipboard/i.test(
+      blob,
+    );
+  const focusSteal =
+    policyDenied &&
+    /takes key focus|raises a window|focus_steal|focus-window|launch --activate|foreground_effect/i.test(
+      blob,
+    );
+  // Keep hints short and actionable — Host already injects --headed for
+  // clipboard / focus_window / launch --activate.
   const hint = ownership
-    ? " State root / interaction lease must be owned by this user — Host pins AGENT_DESKTOP_HOME under %LOCALAPPDATA%/xrk-harness-agent-desktop. Do not run Cursor or Harness elevated; if still failing, delete C:\\ProgramData\\agent-desktop then retry."
-    : /STALE_REF|AMBIGUOUS_TARGET/i.test(code)
-      ? " Capture again and use a fresh element index."
-      : disposition
-        ? ` disposition.retry=${disposition}.`
-        : "";
+    ? " Pin AGENT_DESKTOP_HOME under the user profile; do not run elevated; delete C:\\ProgramData\\agent-desktop if the lease is stuck."
+    : endedSession
+      ? " [SESSION_ENDED]"
+      : clipboardWrite
+        ? " Clipboard write needs --headed (Host adds it)."
+        : focusSteal
+          ? " Raising a window needs --headed (Host adds it on focus_window / launch --activate)."
+          : policyDenied
+            ? " Press needs app= + foreground; mouse needs headed=true."
+            : /was not found with exact process identity/i.test(base)
+              ? " Use exact app= from list_windows (e.g. Weixin.exe)."
+              : /not foreground|cannot deliver to a background/i.test(base)
+                ? " focus_window first, then press/key."
+                : /STALE_REF|AMBIGUOUS_TARGET/i.test(code)
+                  ? " Capture again; use a fresh index."
+                  : disposition
+                    ? ` disposition.retry=${disposition}.`
+                    : "";
   return {
     message: `${base}${hint}`,
     code: /STALE_REF/i.test(code)
@@ -206,6 +241,27 @@ function parseEnvelope(stdout: string): AgentDesktopEnvelope {
 /**
  * Spawn agent-desktop and parse its JSON envelope (no session scoping).
  */
+function isEndedSessionError(message: string): boolean {
+  // Prefer code marker from formatCliError; keep English message as fallback.
+  return (
+    /\[SESSION_ENDED/i.test(message) ||
+    /Session ['`][^'`]+['`] has ended/i.test(message)
+  );
+}
+
+function isNotForegroundError(message: string): boolean {
+  return /not foreground|cannot deliver to a background/i.test(message);
+}
+
+/** role:text selector for agent-desktop `--wait-for` (e.g. button:Send). */
+function asWaitForSelector(raw: string | undefined): string | undefined {
+  const s = raw?.trim();
+  if (!s) return undefined;
+  // CLI wait-for is role:text — reject bare words / event names.
+  if (!/^[a-z][a-z0-9_-]*:.+/i.test(s)) return undefined;
+  return s;
+}
+
 export async function runAgentDesktop(
   args: readonly string[],
   options: AgentDesktopProviderOptions = {},
@@ -213,6 +269,11 @@ export async function runAgentDesktop(
   const env = options.env ?? process.env;
   const bin = options.bin ?? resolveAgentDesktopBin(env);
   const timeout = options.timeoutMs ?? 60_000;
+  // Never inherit a foreign/ended CLI session from the Host process env —
+  // Provider scopes via --session after ensureSession.
+  const spawnEnv = { ...env };
+  delete spawnEnv.AGENT_DESKTOP_SESSION;
+  delete spawnEnv.AGENT_DESKTOP_AGENT_ID;
   let stdout: string;
   try {
     const result = options.run
@@ -221,7 +282,7 @@ export async function runAgentDesktop(
           encoding: "utf8",
           maxBuffer: 32 * 1024 * 1024,
           timeout,
-          env: { ...env },
+          env: spawnEnv,
           windowsHide: true,
         });
     stdout = result.stdout;
@@ -229,8 +290,8 @@ export async function runAgentDesktop(
     const message = err instanceof Error ? err.message : String(err);
     if (/ENOENT|not found|不是内部或外部命令/i.test(message)) {
       throw new ComputerUseError(
-        "agent-desktop CLI not found. Install it (npm i -g agent-desktop) " +
-          "or set XRK_AGENT_DESKTOP to the binary. Desktop builds ship it under Host node_modules.",
+        "agent-desktop CLI not found. Run `xrkh prepare-tools` (installs into {XRK_HOME}/tools/), " +
+          "or `npm i -g agent-desktop`, or set XRK_AGENT_DESKTOP. Desktop builds ship it under Host node_modules.",
         "COMPUTER_USE_UNAVAILABLE",
       );
     }
@@ -349,6 +410,15 @@ export function createAgentDesktopProvider(
   };
   const enableSession = options.enableSession !== false;
   let sessionPromise: Promise<void> | undefined;
+  /** Hollow AX (e.g. WeChat): no semantic travel — keep presentation cursor off. */
+  let hollowUi = false;
+
+  function resetSession(): void {
+    scope.sessionId = undefined;
+    scope.overlayEnabled = false;
+    sessionPromise = undefined;
+    hollowUi = false;
+  }
 
   const runScoped = async (
     args: readonly string[],
@@ -360,7 +430,25 @@ export function createAgentDesktopProvider(
     const finalArgs = flags?.skipSession
       ? [...args]
       : withSessionFlags(args, scope, options);
-    return runAgentDesktop(finalArgs, options);
+    try {
+      return await runAgentDesktop(finalArgs, options);
+    } catch (err) {
+      // Ended/foreign session: drop scope and retry once with a fresh session.
+      if (
+        enableSession &&
+        !flags?.skipSession &&
+        err instanceof ComputerUseError &&
+        isEndedSessionError(err.message)
+      ) {
+        resetSession();
+        await ensureSession();
+        return runAgentDesktop(
+          withSessionFlags(args, scope, options),
+          options,
+        );
+      }
+      throw err;
+    }
   };
 
   async function ensureSession(): Promise<void> {
@@ -380,14 +468,7 @@ export function createAgentDesktopProvider(
           );
         }
         scope.sessionId = id;
-        scope.overlayEnabled = options.cursorOverlay !== false;
-        const label = options.overlayLabel?.trim();
-        if (scope.overlayEnabled && label) {
-          await runAgentDesktop(
-            withSessionFlags(buildOverlayEnableArgs(label), scope, options),
-            options,
-          );
-        }
+        scope.overlayEnabled = false;
       })().catch((err) => {
         sessionPromise = undefined;
         throw err;
@@ -396,27 +477,208 @@ export function createAgentDesktopProvider(
     await sessionPromise;
   }
 
+  const wantOverlay = options.cursorOverlay !== false;
+
+  /**
+   * Single gate for the presentation cursor.
+   * - on: first paint is always product style (`xrkh`); skipped while hollow
+   *   unless `force` (explicit action=overlay)
+   * - off: best-effort disable when we had it on (or session exists)
+   * - heal: re-enable only if already visible (headed focus/clipboard)
+   */
+  async function setPresentationOverlay(
+    mode: "on" | "off" | "heal",
+    flags?: { readonly label?: string; readonly force?: boolean },
+  ): Promise<void> {
+    if (mode === "off") {
+      if (!scope.overlayEnabled && !scope.sessionId) return;
+      try {
+        await runScoped(buildOverlayDisableArgs());
+      } catch {
+        /* best-effort */
+      }
+      scope.overlayEnabled = false;
+      return;
+    }
+    if (!wantOverlay && !flags?.force) return;
+    if (mode === "heal" && !scope.overlayEnabled) return;
+    if (hollowUi && !flags?.force) return;
+    await runScoped(
+      buildOverlayEnableArgs(resolveOverlayStyle(options, flags?.label)),
+    );
+    scope.overlayEnabled = true;
+  }
+
+  /** After capture/find: hollow full trees hide the cursor; actionable refs show it. */
+  async function syncOverlayToElements(
+    elements: readonly ComputerUseElement[],
+    source: "capture" | "find",
+  ): Promise<string | undefined> {
+    if (source === "capture") {
+      hollowUi = isHollowAxTree(elements);
+      if (hollowUi) {
+        await setPresentationOverlay("off");
+        return "hollow AX — keyboard first; presentation cursor off (no AX travel)";
+      }
+      if (elements.length > 0) {
+        await setPresentationOverlay("on");
+      }
+      return undefined;
+    }
+    // find: never clear a hollow capture — sparse pane hits are not travel targets.
+    if (elements.length > 0 && !hollowUi) {
+      await setPresentationOverlay("on");
+    }
+    return undefined;
+  }
+
+  /**
+   * Headless press needs the target app foreground. Host / other windows often
+   * steal focus mid-turn — re-raise once then retry.
+   */
+  async function pressWithForegroundHeal(
+    combo: string,
+    appName: string,
+    headedFlag: boolean,
+  ): Promise<void> {
+    const args = headedArgs(headedFlag, ["press", combo, "--app", appName]);
+    try {
+      await runScoped(args);
+    } catch (err) {
+      if (
+        !(err instanceof ComputerUseError) ||
+        !isNotForegroundError(err.message)
+      ) {
+        throw err;
+      }
+      await runScoped(headedArgs(true, ["focus-window", "--app", appName]));
+      await runScoped(args);
+    }
+  }
+
   async function clipboardSet(text: string): Promise<void> {
-    // 1.4.0 headless: clipboard-* needs --app / --window-id or POLICY_DENIED.
-    const args = ["clipboard-set", text];
-    if (lastApp) args.push("--app", lastApp);
-    await runScoped(args);
+    // 1.4: writing the OS clipboard is a headed effect (clipboard_write).
+    // `--app` is NOT a clipboard-set flag (INVALID_ARGS) — only --headed.
+    await runScoped(headedArgs(true, ["clipboard-set", text]));
+    await setPresentationOverlay("heal");
   }
 
   async function typeViaClipboard(
-    ref: string,
+    ref: string | undefined,
     text: string,
+    appHint?: string,
   ): Promise<string> {
-    await clipboardSet(text);
-    try {
-      await runScoped(["focus", ref]);
-    } catch {
-      // focus may be unavailable on some roles; paste still targets last focused.
+    const appName = String(appHint ?? lastApp ?? "").trim();
+    if (!appName) {
+      throw new ComputerUseError(
+        "type/paste needs a focused app — call focus_window or pass app=… first " +
+          "(headless press POLICY_DENIED without --app)",
+        "COMPUTER_USE_BAD_ARGS",
+      );
     }
-    const pasteArgs = ["press", "ctrl+v"];
-    if (lastApp) pasteArgs.push("--app", lastApp);
-    await runScoped(pasteArgs);
-    return "typed-clipboard-paste";
+    await clipboardSet(text);
+    if (ref) {
+      try {
+        await runScoped(["focus", ref]);
+      } catch {
+        // focus may be unavailable on some roles; paste still targets last focused.
+      }
+    }
+    // Heal foreground — clipboard --headed / other windows often steal focus.
+    await pressWithForegroundHeal("ctrl+v", appName, false);
+    return ref ? "typed-clipboard-paste" : "typed-focused-clipboard-paste";
+  }
+
+  /** Prefer process identity (Weixin.exe) over CJK / spaced window titles. */
+  function looksLikeWindowTitle(value: string): boolean {
+    return /[^\x20-\x7E]/.test(value) || /\s/.test(value);
+  }
+
+  /**
+   * After a title-based focus, map back to process app so later press/type
+   * keep a stable `--app` (CJK focus used to leave lastApp stale).
+   */
+  async function rememberFocusedApp(
+    requestedApp: string | undefined,
+    usedArgs: readonly string[],
+  ): Promise<void> {
+    if (requestedApp && !looksLikeWindowTitle(requestedApp)) {
+      lastApp = requestedApp;
+      return;
+    }
+    const titleAt = usedArgs.indexOf("--title");
+    const focusedTitle =
+      titleAt >= 0 ? String(usedArgs[titleAt + 1] ?? "").trim() : "";
+    const appAt = usedArgs.indexOf("--app");
+    const focusedAppArg =
+      appAt >= 0 ? String(usedArgs[appAt + 1] ?? "").trim() : "";
+    if (focusedAppArg && !looksLikeWindowTitle(focusedAppArg)) {
+      lastApp = focusedAppArg;
+      return;
+    }
+    if (!focusedTitle && !requestedApp) return;
+    try {
+      const windows = await listWindowsInternal();
+      const needle = (focusedTitle || requestedApp || "").toLowerCase();
+      const hit =
+        windows.find(
+          (w) =>
+            w.app &&
+            (w.title.toLowerCase() === needle ||
+              w.title.toLowerCase().includes(needle)),
+        ) ??
+        windows.find(
+          (w) =>
+            w.app &&
+            needle.length > 0 &&
+            needle.includes(w.title.toLowerCase()),
+        );
+      if (hit?.app) {
+        lastApp = hit.app;
+        return;
+      }
+    } catch {
+      /* keep prior lastApp */
+    }
+    if (requestedApp && !looksLikeWindowTitle(requestedApp)) {
+      lastApp = requestedApp;
+    }
+  }
+
+  async function listWindowsInternal(): Promise<ComputerUseWindow[]> {
+    const envelope = await runScoped(["list-windows"]);
+    const data = asRecord(envelope.data);
+    const rows = Array.isArray(envelope.data)
+      ? envelope.data
+      : Array.isArray(data?.windows)
+        ? data.windows
+        : Array.isArray(data?.items)
+          ? data.items
+          : [];
+    const windows: ComputerUseWindow[] = [];
+    for (const row of rows) {
+      const rec = asRecord(row);
+      if (!rec) continue;
+      const title =
+        typeof rec.title === "string"
+          ? rec.title
+          : typeof rec.name === "string"
+            ? rec.name
+            : "";
+      if (!title) continue;
+      const appName =
+        typeof rec.app_name === "string"
+          ? rec.app_name
+          : typeof rec.app === "string"
+            ? rec.app
+            : undefined;
+      windows.push({
+        title,
+        ...(typeof rec.pid === "number" ? { pid: rec.pid } : {}),
+        ...(appName ? { app: appName } : {}),
+      });
+    }
+    return windows;
   }
 
   /**
@@ -558,10 +820,9 @@ export function createAgentDesktopProvider(
     delivery: "agent-desktop",
     async close() {
       if (!scope.sessionId) return;
+      // Always best-effort disable — flag may be stale after crash/orphan.
       try {
-        if (scope.overlayEnabled) {
-          await runScoped(buildOverlayDisableArgs());
-        }
+        await runScoped(buildOverlayDisableArgs());
       } catch {
         /* best-effort */
       }
@@ -640,38 +901,14 @@ export function createAgentDesktopProvider(
       }
       lastScreenshot = shotGeometry;
 
-      const notes: string[] = [
-        "delivery=agent-desktop (AX headless by default; no pointer move unless headed=true)",
-      ];
-      if (scope.sessionId) notes.push(`session=${scope.sessionId}`);
-      if (scope.overlayEnabled) notes.push("cursor-overlay=on");
+      // Frame / screenshot geometry already ride formatAxSnapshot — keep note lean.
+      const notes: string[] = ["delivery=agent-desktop"];
       if (lastSnapshotId) notes.push(`snapshot_id=${lastSnapshotId}`);
       if (mode === "som") {
-        notes.push(
-          "mode=som is a vision alias on agent-desktop (no element labels are drawn) — read indices from the AX tree, not from pixels",
-        );
+        notes.push("som=vision alias — read indices from AX, not pixels");
       }
-      if (frame) {
-        notes.push(
-          `frame=${frame.x},${frame.y} ${frame.width}x${frame.height} (logical screen px)`,
-        );
-      }
-      if (shotGeometry) {
-        notes.push(
-          `coords: screenshot ${shotGeometry.width}x${shotGeometry.height}, ` +
-            `client inset ${shotGeometry.offsetX},${shotGeometry.offsetY}; ` +
-            "pass screenshot pixels with coordinateSpace=window (default) and the provider adds the frame origin",
-        );
-      }
-      if (elements.length <= 2) {
-        notes.push(
-          "hollow AX tree (≤2 nodes — custom-drawn / accessibility-light UI): " +
-            "keyboard first — clipboard_set + key=ctrl+v then key=return moves no pointer; " +
-            "focus_window then press keys to reach rows/fields; " +
-            "only when keyboard cannot reach a target use headed=true click with screenshot pixels " +
-            "(coordinateSpace=window converts them; preserveCursor=true puts the real pointer back)",
-        );
-      }
+      const overlayNote = await syncOverlayToElements(elements, "capture");
+      if (overlayNote) notes.push(overlayNote);
 
       return buildCaptureResult({
         mode: mode === "som" ? "som" : mode === "vision" ? "vision" : "ax",
@@ -742,10 +979,11 @@ export function createAgentDesktopProvider(
       ];
       if (lastSnapshotId) notes.push(`snapshot_id=${lastSnapshotId}`);
       if (elements.length === 0) {
-        notes.push(
-          "no matches — broaden filters, capture the window, or escalate (vision → headed with consent → refuse/Background)",
-        );
+        notes.push("no matches — broaden filters or keyboard-first on hollow AX");
+      } else if (elements.length <= HOLLOW_AX_ELEMENT_MAX) {
+        notes.push("few matches — prefer keyboard/clipboard over headed click");
       }
+      await syncOverlayToElements(elements, "find");
       return buildCaptureResult({
         mode: "ax",
         app: lastApp || app || "desktop",
@@ -763,9 +1001,24 @@ export function createAgentDesktopProvider(
       const headed = request.headed === true;
       const app = request.app?.trim() || lastApp;
 
-      if (request.label?.trim() && request.action !== "overlay") {
-        await runScoped(buildOverlayEnableArgs(request.label.trim()));
-        scope.overlayEnabled = true;
+      // Optional intent label: only refresh an already-visible cursor.
+      if (
+        request.label?.trim() &&
+        request.action !== "overlay" &&
+        scope.overlayEnabled
+      ) {
+        await setPresentationOverlay("heal", { label: request.label.trim() });
+      }
+      // Semantic ref acts can travel — ensure product cursor is on first.
+      if (
+        ref &&
+        !headed &&
+        (request.action === "click" ||
+          request.action === "set_value" ||
+          request.action === "type" ||
+          request.action === "scroll_to")
+      ) {
+        await setPresentationOverlay("on");
       }
 
       switch (request.action) {
@@ -868,13 +1121,14 @@ export function createAgentDesktopProvider(
         }
         case "clipboard_set": {
           await clipboardSet(request.text ?? "");
-          return okAct("clipboard_set", "clipboard-set");
+          return okAct(
+            "clipboard_set",
+            "clipboard-set (headed write → OS clipboard)",
+          );
         }
         case "clipboard_get": {
-          // 1.4.0 headless: clipboard-* needs --app / --window-id.
-          const getArgs = ["clipboard-get"];
-          if (app) getArgs.push("--app", app);
-          const envelope = await runScoped(getArgs);
+          // Read is headless; no --app (flag is invalid on clipboard-*).
+          const envelope = await runScoped(["clipboard-get"]);
           const data = asRecord(envelope.data);
           const text =
             typeof data?.text === "string"
@@ -885,9 +1139,7 @@ export function createAgentDesktopProvider(
           return okAct("clipboard_get", text);
         }
         case "clipboard_clear": {
-          const clearArgs = ["clipboard-clear"];
-          if (app) clearArgs.push("--app", app);
-          await runScoped(clearArgs);
+          await runScoped(headedArgs(true, ["clipboard-clear"]));
           return okAct("clipboard_clear", "clipboard-clear");
         }
         case "overlay": {
@@ -897,8 +1149,7 @@ export function createAgentDesktopProvider(
             scope.overlayEnabled = false;
             return okAct("overlay", "cursor-overlay disabled");
           }
-          await runScoped(buildOverlayEnableArgs(label));
-          scope.overlayEnabled = true;
+          await setPresentationOverlay("on", { label, force: true });
           return okAct("overlay", `cursor-overlay label=${label}`);
         }
         case "wait": {
@@ -940,11 +1191,17 @@ export function createAgentDesktopProvider(
               "COMPUTER_USE_BAD_ARGS",
             );
           }
-          const args = ["launch", target];
-          if (request.predicate === "activate") args.push("--activate");
+          // --activate raises/focuses → agent-desktop POLICY_DENIED headless.
+          const activate = request.predicate === "activate";
+          const args = activate
+            ? headedArgs(true, ["launch", target, "--activate"])
+            : ["launch", target];
           await runScoped(args);
           lastApp = target;
-          return okAct("launch", `launched:${target}`);
+          return okAct(
+            "launch",
+            activate ? `launched+activated:${target}` : `launched:${target}`,
+          );
         }
         case "close_app": {
           const target = request.app?.trim() || request.text?.trim() || lastApp;
@@ -1004,11 +1261,12 @@ export function createAgentDesktopProvider(
           } else {
             attempts.push(["focus-window"]);
           }
+          // focus-window always raises → needs --headed (1.4 POLICY_DENIED otherwise).
           let focusError: unknown;
           let used: string[] | undefined;
           for (const args of attempts) {
             try {
-              await runScoped(args);
+              await runScoped(headedArgs(true, args));
               used = args;
               break;
             } catch (err) {
@@ -1016,7 +1274,12 @@ export function createAgentDesktopProvider(
             }
           }
           if (!used) throw focusError;
-          if (appName) lastApp = appName;
+          // Keep process identity for press/--app (CJK titles alone are not process names).
+          await rememberFocusedApp(appName, used);
+          // Headed focus can drop an already-visible layer — heal only, never wake.
+          await setPresentationOverlay("heal", {
+            ...(request.label?.trim() ? { label: request.label.trim() } : {}),
+          });
           const titleAt = used.indexOf("--title");
           const appAt = used.indexOf("--app");
           const resolved =
@@ -1027,7 +1290,7 @@ export function createAgentDesktopProvider(
                 : "window";
           return okAct(
             "focus_window",
-            `focused:${resolved}`,
+            `focused:${resolved}${lastApp ? ` app=${lastApp}` : ""}`,
           );
         }
         case "resize_window": {
@@ -1127,8 +1390,25 @@ export function createAgentDesktopProvider(
             );
           }
           requireRef(ref, "click");
-          await runScoped(headedArgs(headed, ["click", ref]));
-          return okAct("click", `clicked:${ref}`);
+          const clickArgs = headedArgs(headed, ["click", ref]);
+          const waitFor = asWaitForSelector(request.predicate);
+          if (waitFor) {
+            clickArgs.push("--wait-for", waitFor);
+            if (
+              typeof request.timeoutMs === "number" &&
+              Number.isFinite(request.timeoutMs)
+            ) {
+              clickArgs.push(
+                "--wait-timeout",
+                String(Math.floor(request.timeoutMs)),
+              );
+            }
+          }
+          await runScoped(clickArgs);
+          return okAct(
+            "click",
+            waitFor ? `clicked:${ref} wait-for=${waitFor}` : `clicked:${ref}`,
+          );
         }
         case "double_click": {
           requireRef(ref, "double_click");
@@ -1367,21 +1647,34 @@ export function createAgentDesktopProvider(
           );
         }
         case "type": {
-          requireRef(ref, "type");
           const text = request.text ?? "";
+          // Hollow / no AX target: models still call type with only text= —
+          // paste into the focused app instead of hard-failing.
+          if (!ref) {
+            return okAct(
+              "type",
+              await typeViaClipboard(undefined, text, app),
+            );
+          }
           if (needsClipboardType(text)) {
-            return okAct("type", await typeViaClipboard(ref, text));
+            return okAct("type", await typeViaClipboard(ref, text, app));
           }
           try {
+            // Headless semantic write — also drives overlay travel on Windows.
             await runScoped(["set-value", ref, text]);
             return okAct("type", "set-value");
           } catch (err) {
             if (!(err instanceof ComputerUseError)) throw err;
+            // Windows headless `type` is usually POLICY_DENIED; skip the doomed
+            // round-trip unless the user already opted into headed delivery.
+            if (process.platform === "win32" && !headed) {
+              return okAct("type", await typeViaClipboard(ref, text, app));
+            }
             try {
-              await runScoped(["type", ref, text]);
+              await runScoped(headedArgs(headed, ["type", ref, text]));
               return okAct("type", "typed");
             } catch {
-              return okAct("type", await typeViaClipboard(ref, text));
+              return okAct("type", await typeViaClipboard(ref, text, app));
             }
           }
         }
@@ -1397,7 +1690,8 @@ export function createAgentDesktopProvider(
         }
         case "focus": {
           requireRef(ref, "focus");
-          await runScoped(["focus", ref]);
+          // Element focus steals key focus → same POLICY as focus_window.
+          await runScoped(headedArgs(true, ["focus", ref]));
           return okAct("focus", `focused:${ref}`);
         }
         case "select": {
@@ -1457,10 +1751,15 @@ export function createAgentDesktopProvider(
               "COMPUTER_USE_BAD_ARGS",
             );
           }
+          if (!app) {
+            throw new ComputerUseError(
+              "key/press needs app=… or a prior focus_window/capture " +
+                "(agent-desktop POLICY_DENIED without --app)",
+              "COMPUTER_USE_BAD_ARGS",
+            );
+          }
           const combo = mapPressCombo(keys);
-          const args = ["press", combo];
-          if (app) args.push("--app", app);
-          await runScoped(headedArgs(headed, args));
+          await pressWithForegroundHeal(combo, app, headed);
           return okAct("key", `pressed:${combo}`);
         }
         default:
@@ -1474,38 +1773,7 @@ export function createAgentDesktopProvider(
       if (signal?.aborted) {
         throw new ComputerUseError("aborted", "COMPUTER_USE_BACKEND");
       }
-      const envelope = await runScoped(["list-windows"]);
-      const rows = Array.isArray(envelope.data)
-        ? envelope.data
-        : Array.isArray(asRecord(envelope.data)?.windows)
-          ? (asRecord(envelope.data)!.windows as unknown[])
-          : Array.isArray(asRecord(envelope.data)?.items)
-            ? (asRecord(envelope.data)!.items as unknown[])
-            : [];
-      const windows: ComputerUseWindow[] = [];
-      for (const row of rows) {
-        const rec = asRecord(row);
-        if (!rec) continue;
-        const title =
-          typeof rec.title === "string"
-            ? rec.title
-            : typeof rec.name === "string"
-              ? rec.name
-              : "";
-        if (!title) continue;
-        const appName =
-          typeof rec.app_name === "string"
-            ? rec.app_name
-            : typeof rec.app === "string"
-              ? rec.app
-              : undefined;
-        windows.push({
-          title,
-          ...(typeof rec.pid === "number" ? { pid: rec.pid } : {}),
-          ...(appName ? { app: appName } : {}),
-        });
-      }
-      return windows;
+      return listWindowsInternal();
     },
   };
 }

@@ -84,7 +84,7 @@ function mockPresenceScope(
 }
 
 describe('PresenceSettingsRuntime enabled', () => {
-  it('defaults on and persists setEnabled(false)', () => {
+  it('defaults on and persists setEnabled(false)', async () => {
     const host = mockPresenceScope()
     const runtime = new PresenceSettingsRuntime(host.scope)
     expect(runtime.getEnabled()).toBe(DEFAULT_PRESENCE_ENABLED)
@@ -95,9 +95,24 @@ describe('PresenceSettingsRuntime enabled', () => {
     expect(runtime.getEnabled()).toBe(false)
     expect(host.set).toHaveBeenCalledWith('enabled', false)
     expect(changed).toHaveBeenCalledTimes(1)
+    await Promise.resolve()
 
     runtime.setEnabled(false)
     expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('rolls back when Host rejects the enabled write', async () => {
+    const host = mockPresenceScope()
+    host.set.mockRejectedValueOnce(new Error('settings-invalid'))
+    const runtime = new PresenceSettingsRuntime(host.scope)
+    const changed = vi.fn()
+    runtime.subscribe(changed)
+    runtime.setEnabled(false)
+    expect(runtime.getEnabled()).toBe(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(runtime.getEnabled()).toBe(true)
+    expect(changed.mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
   it('adopts Host enabled without writing back', () => {

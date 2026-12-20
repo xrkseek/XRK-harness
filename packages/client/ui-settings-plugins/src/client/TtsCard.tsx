@@ -1,7 +1,11 @@
 /** TTS (text-to-speech) Host card: the agent's `text_to_speech` tool. */
 
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
-import { useEffect } from 'react'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
+import { useEffect, useSyncExternalStore } from 'react'
 import { SecretField, SelectField, ValueField } from './fields.tsx'
 import { PluginCard } from './PluginCard.tsx'
 import { booleanMasterSwitch } from './plugin-master-switch.ts'
@@ -18,6 +22,12 @@ export type TtsCardProps =
 /** Render the TTS Host card. */
 export function TtsCard(props: TtsCardProps) {
   const { t } = props
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const boss = seatTitles?.boss.trim() || '老板'
   // Same rule as the ASR card: the voice namespace may land after apply, so the
   // catalog is re-read whenever the card opens or the engine changes (Edge
   // answers a different catalog than the OS backends).
@@ -62,6 +72,7 @@ export function TtsCard(props: TtsCardProps) {
       t={t}
       titleKey="ttsTitle"
       descriptionKey="ttsDescription"
+      descriptionParams={{ boss }}
       state={state}
       masterSwitch={booleanMasterSwitch(enabled, (value) => { props.edit('enabled', value) })}
       onSave={props.save}

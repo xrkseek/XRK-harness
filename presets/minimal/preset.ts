@@ -11,14 +11,17 @@ import {
   type SystemPromptAssembler,
 } from "@xrkseek/core-system-prompt";
 import {
+  applyStandingDeferredExposure,
   createReadTracker,
   createToolPipeline,
   createToolRegistry,
+  createToolSearchTool,
   createWriteIntentGuard,
   extractPathArg,
   type ToolDefinition,
   type ToolPipeline,
   type ToolRegistry,
+  type ToolSearchState,
 } from "@xrkseek/core-tools";
 import {
   createFsLocalProvider,
@@ -67,6 +70,20 @@ function ensureSession(store: SessionStore, id?: string): string {
   return store.create().id;
 }
 
+/** In-process disclosure when Host does not pass Face toolDisclosure. */
+function ephemeralToolSearchState(): ToolSearchState {
+  const expanded = new Set<string>();
+  return {
+    listExpanded: () => expanded,
+    expand(names) {
+      for (const name of names) {
+        const trimmed = name.trim();
+        if (trimmed) expanded.add(trimmed);
+      }
+    },
+  };
+}
+
 /** false = skip; true/omit = inject from `{root}/.xrk`; object = tune. */
 export type WorkspaceInjectOption =
   | boolean
@@ -108,6 +125,11 @@ export interface MinimalCompositionOptions {
    * `false` skips overflow retry; manual compact still works.
    */
   readonly compaction?: false | CompactionOptions;
+  /**
+   * Face Host progressive disclosure state. Without this, PI seats have no
+   * `tool_search` and Deferred schemas cannot expand (0.9 hole).
+   */
+  readonly toolSearchState?: ToolSearchState;
 }
 
 export interface MinimalComposition {
@@ -196,6 +218,16 @@ export function createMinimalComposition(
   const pipeline = createToolPipeline({
     outputBound: { persist: (full) => toolOutputPersist.persist(full) },
   });
+  // Same contract as harness: tool_search always present so Deferred MCP
+  // stays off the wire until expand. Face then applies PI-stricter Deferred.
+  const toolSearchState = options.toolSearchState ?? ephemeralToolSearchState();
+  tools.register(
+    createToolSearchTool({
+      listTools: () => tools.list(),
+      state: toolSearchState,
+    }),
+  );
+  applyStandingDeferredExposure(tools);
   const policyEngine = createPolicyEngineFromPlugins({
     ...(options.policy !== undefined ? { engine: options.policy } : {}),
     ...(options.plugins !== undefined ? { plugins: options.plugins } : {}),
@@ -264,6 +296,30 @@ export function createMinimalComposition(
     root: injectOpts.root,
     ...(injectOpts.productDir !== undefined
       ? { productDir: injectOpts.productDir }
+      : {}),
+    ...(injectOpts.audience !== undefined
+      ? { audience: injectOpts.audience }
+      : {}),
+    ...(injectOpts.injectProfile !== undefined
+      ? { injectProfile: injectOpts.injectProfile }
+      : {}),
+    ...(injectOpts.extraSkillDirs?.length
+      ? { extraSkillDirs: injectOpts.extraSkillDirs }
+      : {}),
+    ...(injectOpts.extraStandingRoots?.length
+      ? { extraStandingRoots: injectOpts.extraStandingRoots }
+      : {}),
+    ...(injectOpts.extraWorkspaceRoots?.length
+      ? { extraWorkspaceRoots: injectOpts.extraWorkspaceRoots }
+      : {}),
+    ...(injectOpts.homeDir !== undefined
+      ? { homeDir: injectOpts.homeDir }
+      : {}),
+    ...(injectOpts.homeVendors !== undefined
+      ? { homeVendors: injectOpts.homeVendors }
+      : {}),
+    ...(injectOpts.workspaceVendors !== undefined
+      ? { workspaceVendors: injectOpts.workspaceVendors }
       : {}),
   });
 

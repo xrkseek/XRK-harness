@@ -187,6 +187,34 @@ describe('SubagentHeaderLineage', () => {
     expect(translate).toHaveBeenCalledWith('count.total.one', { count: 1 })
   })
 
+  it('paints terminal outcomes on idle rows and ignores outcome.none', () => {
+    render(<SubagentHeaderLineage {...props(catalog({
+      entries: [
+        {
+          kind: 'child', id: CHILD, mode: 'continuable', label: 'stopped',
+          activity: 'inactive', hasChildren: false,
+          outcome: { kind: 'aborted', cause: 'user' },
+        },
+        {
+          kind: 'child', id: 'child-2' as SessionId, mode: 'one-shot', label: 'open',
+          activity: 'inactive', hasChildren: false,
+          outcome: { kind: 'none' },
+        },
+        {
+          kind: 'child', id: 'child-3' as SessionId, mode: 'continuable', label: 'done',
+          activity: 'inactive', hasChildren: false,
+          outcome: { kind: 'completed' },
+        },
+      ],
+    }))} />)
+    hoverCatalog(screen.getByRole('button', { name: /3 个子代理/ }))
+
+    expect(screen.getByText(/已停止/)).toBeTruthy()
+    expect(screen.getByText(/已完成/)).toBeTruthy()
+    expect(screen.getByText(/当前未运行/)).toBeTruthy()
+    expect(screen.queryByText(/尚未结束/)).toBeNull()
+  })
+
   it('does not let purged direct shells inflate the ready catalog chip', () => {
     const ghostA = 'ghost-a' as SessionId
     const ghostB = 'ghost-b' as SessionId

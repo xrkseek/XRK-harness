@@ -34,6 +34,7 @@ Coding Agent 笔记：[AGENTS.md](../AGENTS.md) · `.cursor/rules` · `.cursor/s
 |--------|------|
 | 先跑起来 | [getting-started](./getting-started.md) · 根 [README](../README.md) · [界面截图](./assets/screenshots/) |
 | 能正式用多少 | [status](./status.md) |
+| 用外包沙盒 / 穿面派活 | [channel-sandbox](./channel-sandbox.md) · [session-identity](./session-identity.md) · [getting-started](./getting-started.md)「有机公司侧栏」 |
 | 装社区 client 包 | [getting-started](./getting-started.md) · [community-plugins](./community-plugins.md) |
 | 配 LLM / MCP / 端口 | [configuration](./configuration.md)（优先 Settings UI） |
 | 排障 | [troubleshooting](./troubleshooting.md) |
@@ -61,7 +62,7 @@ Coding Agent 笔记：[AGENTS.md](../AGENTS.md) · `.cursor/rules` · `.cursor/s
 | 跑测 / 提 PR | [testing](./testing.md) · [CONTRIBUTING](../CONTRIBUTING.md) |
 | 交接本仓 | [maintainer](./maintainer.md) · [audiences](./audiences.md) |
 | 发版 | [publishing](./publishing.md)（维护者） |
-| 版本说明 | [releases/](./releases/)（当前 [v0.8.2](./releases/v0.8.2.md) = `@latest` · 上一补丁 [v0.8.1](./releases/v0.8.1.md) · 上一正式线 [v0.7.22](./releases/v0.7.22.md) · 回退钉 [v0.3.11](./releases/v0.3.11.md)） |
+| 版本说明 | [releases/](./releases/)（当前 [v0.9.0](./releases/v0.9.0.md) = `@latest` · 上一线 [v0.8.29](./releases/v0.8.29.md) · 更早正式线 [v0.7.22](./releases/v0.7.22.md) · 回退钉 [v0.3.11](./releases/v0.3.11.md)） |
 | 改码笔记 | [AGENTS](../AGENTS.md) · `.cursor/skills` |
 
 ## 规格索引
@@ -108,6 +109,8 @@ Coding Agent 笔记：[AGENTS.md](../AGENTS.md) · `.cursor/rules` · `.cursor/s
 | [community-plugin-compat.md](./community-plugin-compat.md) | 社区插件逐表面兼容矩阵（CC-mods 粒度） |
 | [sidebar-workbench.md](./sidebar-workbench.md) | 右侧工作台：Status · Host `/sidebar/*` · 第一方原生侧栏 |
 | [shell-performance.md](./shell-performance.md) | 壳动效性能：保留运动 · 钉宽裁切 · 常见优化 |
+| [ux-quality-backlog.md](./ux-quality-backlog.md) | 壳 UI/UX 质量积攒清单（活文档 · 维护者） |
+| [perf-ux-audit.md](./perf-ux-audit.md) | 底层 UI/UX 与性能审计基线（2026-10） |
 | [im-gateway-sidecar.md](./im-gateway-sidecar.md) | IM Host↔sidecar 契约 · mock 样板（非厂商矩阵） |
 
 ### LLM
@@ -144,7 +147,8 @@ Coding Agent 笔记：[AGENTS.md](../AGENTS.md) · `.cursor/rules` · `.cursor/s
 | [pty-tools.md](./pty-tools.md) | `terminal_*` |
 | [shell-jobs.md](./shell-jobs.md) | shell 后台 job |
 | [code-mode.md](./code-mode.md) | `run_code` 实验面 |
-| [workspace-inject.md](./workspace-inject.md) | 持久注入 |
+| [workspace-inject.md](./workspace-inject.md) | 持久注入（含 InjectProfile） |
+| [channel-sandbox.md](./channel-sandbox.md) | 外包沙盒 / channel sandbox |
 | [context-fragments.md](./context-fragments.md) | 可插拔 fragments（与 inject 分层） |
 | [skills-layers.md](./skills-layers.md) | rules / skills 分层 |
 | [slash-recipes.md](./slash-recipes.md) | `/recipe-id` · `/skill-name` |
@@ -162,7 +166,7 @@ Coding Agent 笔记：[AGENTS.md](../AGENTS.md) · `.cursor/rules` · `.cursor/s
 | [learn.md](./learn.md) | 要义摘录 |
 | [modules/](./modules/README.md) | 包文件地图 |
 | [adr/](./adr/README.md) | 架构决策 |
-| [releases/](./releases/) | 发行说明（当前 [v0.8.2](./releases/v0.8.2.md) = `@latest` · 上一补丁 [v0.8.1](./releases/v0.8.1.md) · 上一正式线 [v0.7.22](./releases/v0.7.22.md) · 回退钉 [v0.3.11](./releases/v0.3.11.md)） |
+| [releases/](./releases/) | 发行说明（当前 [v0.9.0](./releases/v0.9.0.md) = `@latest` · 上一线 [v0.8.29](./releases/v0.8.29.md) · 更早正式线 [v0.7.22](./releases/v0.7.22.md) · 回退钉 [v0.3.11](./releases/v0.3.11.md)） |
 
 ---
 
@@ -202,6 +206,7 @@ New documents: Chinese half starts with `> **读者**：…`; English half with 
 |------|------|
 | Get running | [getting-started](./getting-started.md) · root [README](../README.md) · [screenshots](./assets/screenshots/) |
 | What is dependable | [status](./status.md) |
+| Outsource sandboxes / wear dispatch | [channel-sandbox](./channel-sandbox.md) · [session-identity](./session-identity.md) · [getting-started](./getting-started.md) “Organic-company sidebar” |
 | Install community clients | [getting-started](./getting-started.md) · [community-plugins](./community-plugins.md) |
 | Configure LLM / MCP / ports | [configuration](./configuration.md) (Settings UI first) |
 | Troubleshoot | [troubleshooting](./troubleshooting.md) |
@@ -229,7 +234,7 @@ New documents: Chinese half starts with `> **读者**：…`; English half with 
 | Test / PR | [testing](./testing.md) · [CONTRIBUTING](../CONTRIBUTING.md) |
 | Handoff | [maintainer](./maintainer.md) · [audiences](./audiences.md) |
 | Release | [publishing](./publishing.md) (maintainers) |
-| Release notes | [releases/](./releases/) (current [v0.8.2](./releases/v0.8.2.md) = `@latest` · previous patch [v0.8.1](./releases/v0.8.1.md) · prior formal line [v0.7.22](./releases/v0.7.22.md) · rollback pin [v0.3.11](./releases/v0.3.11.md)) |
+| Release notes | [releases/](./releases/) (current [v0.9.0](./releases/v0.9.0.md) = `@latest` · prior line [v0.8.29](./releases/v0.8.29.md) · earlier formal [v0.7.22](./releases/v0.7.22.md) · rollback pin [v0.3.11](./releases/v0.3.11.md)) |
 | Coding notes | [AGENTS](../AGENTS.md) · `.cursor/skills` |
 
 ## Spec index
@@ -276,6 +281,8 @@ New documents: Chinese half starts with `> **读者**：…`; English half with 
 | [community-plugin-compat.md](./community-plugin-compat.md) | Per-surface community plugin compat matrix (CC-mods grain) |
 | [sidebar-workbench.md](./sidebar-workbench.md) | Right workbench: Status · Host `/sidebar/*` · first-party native sidebar |
 | [shell-performance.md](./shell-performance.md) | Shell motion performance: keep motion · pin-width clip · common patterns |
+| [ux-quality-backlog.md](./ux-quality-backlog.md) | Shell UI/UX quality backlog (living · maintainers) |
+| [perf-ux-audit.md](./perf-ux-audit.md) | Foundational UI/UX + performance audit baseline (2026-10) |
 | [im-gateway-sidecar.md](./im-gateway-sidecar.md) | IM Host↔sidecar contract · mock sample (not a vendor matrix) |
 
 ### LLM
@@ -310,7 +317,8 @@ New documents: Chinese half starts with `> **读者**：…`; English half with 
 | [pty-tools.md](./pty-tools.md) | `terminal_*` |
 | [shell-jobs.md](./shell-jobs.md) | Background shell jobs |
 | [code-mode.md](./code-mode.md) | `run_code` experimental surface |
-| [workspace-inject.md](./workspace-inject.md) | Persistent inject |
+| [workspace-inject.md](./workspace-inject.md) | Persistent inject (InjectProfile) |
+| [channel-sandbox.md](./channel-sandbox.md) | Channel / outsource sandboxes |
 | [context-fragments.md](./context-fragments.md) | Pluggable fragments (layered apart from inject) |
 | [skills-layers.md](./skills-layers.md) | Rules / skills layering |
 | [slash-recipes.md](./slash-recipes.md) | `/recipe-id` · `/skill-name` |
@@ -328,4 +336,4 @@ New documents: Chinese half starts with `> **读者**：…`; English half with 
 | [learn.md](./learn.md) | Short digest |
 | [modules/](./modules/README.md) | Package file map |
 | [adr/](./adr/README.md) | Architecture decisions |
-| [releases/](./releases/) | Release notes (current [v0.8.2](./releases/v0.8.2.md) = `@latest` · previous patch [v0.8.1](./releases/v0.8.1.md) · prior formal line [v0.7.22](./releases/v0.7.22.md) · rollback pin [v0.3.11](./releases/v0.3.11.md)) |
+| [releases/](./releases/) | Release notes (current [v0.9.0](./releases/v0.9.0.md) = `@latest` · prior line [v0.8.29](./releases/v0.8.29.md) · earlier formal [v0.7.22](./releases/v0.7.22.md) · rollback pin [v0.3.11](./releases/v0.3.11.md)) |

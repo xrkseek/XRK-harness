@@ -1,7 +1,9 @@
 /**
- * Model-facing sidebar agent tools: `sidebar_open` + `terminal_*` (agent PTY).
+ * Model-facing sidebar agent tools: `sidebar_open` + `sidebar_terminal_*`.
+ * Prefixed so they never collide with badge PTY `terminal_open` / `terminal_send`.
  * Bound per Agent with a closed-over sessionId (same pattern as Face subagent tools).
  */
+import { dirname, resolve as pathResolve, sep } from "node:path";
 import type { ToolDefinition, ToolRegistry } from "@xrkseek/core-tools";
 import {
   AgentOpenRegistry,
@@ -30,6 +32,37 @@ function jsonContent(value: unknown): { content: string } {
   return { content: JSON.stringify(value) };
 }
 
+/** True when `target` is `root` or a path under it (after resolve). */
+export function isUnderWorkspaceRoot(root: string, target: string): boolean {
+  const r = pathResolve(root);
+  const t = pathResolve(target);
+  if (process.platform === "win32") {
+    const rl = r.toLowerCase();
+    const tl = t.toLowerCase();
+    return tl === rl || tl.startsWith(`${rl}\\`);
+  }
+  return t === r || t.startsWith(r + sep);
+}
+
+/**
+ * Local paths must sit under the session cwd, or be an ancestor of it that is
+ * not a filesystem root (nested worktree → repo root), matching `/sidebar/api`.
+ */
+export function assertSidebarOpenFence(
+  cwd: string,
+  target: string,
+): void {
+  const base = pathResolve(cwd);
+  const abs = pathResolve(target);
+  if (isUnderWorkspaceRoot(base, abs)) return;
+  // Ancestor of session cwd that is not a filesystem root (nested worktree → repo).
+  const absParent = dirname(abs);
+  if (absParent !== abs && isUnderWorkspaceRoot(abs, base)) return;
+  throw new Error(
+    `path "${abs}" is outside the session workspace fence ("${base}")`,
+  );
+}
+
 export interface SidebarAgentToolsOptions {
   readonly sessionId: string;
   readonly agentOpens: AgentOpenRegistry;
@@ -50,7 +83,7 @@ function createSidebarOpenTool(
     description:
       "Open a local file, a local folder, or an HTTP(S) page in the sidebar of the calling conversation. "
       + "A file opens in the sidebar editor; a folder opens a tree rooted there; a URL opens in the sidebar browser. "
-      + "Paths may be absolute or relative to the session working directory. "
+      + "Paths may be absolute or relative to the session working directory and must stay under that workspace fence. "
       + "While that session's sidebar view is not connected, the open is queued (`delivered: false`).",
     parameters: {
       type: "object",
@@ -78,6 +111,9 @@ function createSidebarOpenTool(
       const cwd = options.resolveCwd(options.sessionId);
       try {
         const classified = await classifyAgentOpenTarget(raw, cwd);
+        if (classified.kind !== "url") {
+          assertSidebarOpenFence(cwd, classified.target);
+        }
         const prefs = options.readPrefs();
         const tabs =
           prefs.tabsEnabled && typeof prefs.tabsEnabled === "object"
@@ -122,11 +158,12 @@ function createAgentTerminalTools(
   const { sessionId, agentPty } = options;
   return [
     {
-      name: "terminal_create",
+      name: "sidebar_terminal_create",
       description:
         "Open a persistent terminal in the sidebar and run a command in it. "
         + "Returns a uuid handle; the terminal stays alive after the command exits. "
-        + "Use terminal_send / terminal_read / terminal_signal / terminal_close for follow-up.",
+        + "Use sidebar_terminal_send / sidebar_terminal_read / sidebar_terminal_signal / sidebar_terminal_close for follow-up. "
+        + "Distinct from badge terminal_open (model PTY without sidebar UI).",
       parameters: {
         type: "object",
         properties: {
@@ -171,18 +208,18 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_list",
+      name: "sidebar_terminal_list",
       description:
-        "List every agent terminal opened in this session (uuid, title, command, exited).",
+        "List every sidebar agent terminal opened in this session (uuid, title, command, exited).",
       parameters: { type: "object", properties: {}, additionalProperties: false },
       async execute() {
         return jsonContent(agentPty.list(sessionId));
       },
     },
     {
-      name: "terminal_send",
+      name: "sidebar_terminal_send",
       description:
-        "Send keystrokes to a terminal_create uuid. Set submit=true to append Enter.",
+        "Send keystrokes to a sidebar_terminal_create uuid. Set submit=true to append Enter.",
       parameters: {
         type: "object",
         properties: {
@@ -217,9 +254,9 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_read",
+      name: "sidebar_terminal_read",
       description:
-        "Read a bounded page of retained output from an agent terminal.",
+        "Read a bounded page of retained output from a sidebar agent terminal.",
       parameters: {
         type: "object",
         properties: {
@@ -256,9 +293,9 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_wait_for",
+      name: "sidebar_terminal_wait_for",
       description:
-        "Wait until a substring appears in an agent terminal transcript (or exit/timeout).",
+        "Wait until a substring appears in a sidebar agent terminal transcript (or exit/timeout).",
       parameters: {
         type: "object",
         properties: {
@@ -293,8 +330,9 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_resize",
-      description: "Resize an agent terminal PTY (cols×rows, clamped 2..1024).",
+      name: "sidebar_terminal_resize",
+      description:
+        "Resize a sidebar agent terminal PTY (cols×rows, clamped 2..1024).",
       parameters: {
         type: "object",
         properties: {
@@ -328,9 +366,9 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_signal",
+      name: "sidebar_terminal_signal",
       description:
-        'Send SIGINT/SIGTSTP (Ctrl+C/Z) or SIGTERM/SIGKILL/SIGHUP to an agent terminal.',
+        "Send SIGINT/SIGTSTP (Ctrl+C/Z) or SIGTERM/SIGKILL/SIGHUP to a sidebar agent terminal.",
       parameters: {
         type: "object",
         properties: {
@@ -368,8 +406,8 @@ function createAgentTerminalTools(
       },
     },
     {
-      name: "terminal_close",
-      description: "Close an agent terminal and drop its state (idempotent).",
+      name: "sidebar_terminal_close",
+      description: "Close a sidebar agent terminal and drop its state (idempotent).",
       parameters: {
         type: "object",
         properties: { uuid: { type: "string" } },
@@ -394,7 +432,10 @@ function createAgentTerminalTools(
   ];
 }
 
-/** Register/replace sidebar agent tools on a live Agent tool registry. */
+/**
+ * Register sidebar agent tools on a live Agent tool registry.
+ * Never replaces badge PTY `terminal_*` names — only registers `sidebar_*`.
+ */
 export function bindSidebarAgentTools(
   tools: ToolRegistry,
   options: SidebarAgentToolsOptions,

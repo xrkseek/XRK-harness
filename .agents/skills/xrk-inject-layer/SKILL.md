@@ -21,8 +21,8 @@ XRK-Harness injects operator text from several layers, and **each layer reaches 
 
 | Layer | Path | Reaches | Refresh |
 |---|---|---|---|
-| Home product standing | `apps/cli/seeds/standing/{AGENTS,SOUL}.md` → `~/.xrk/` | **every** audience (coding / IM / 向阳 / 干员家 / 子代理) | fingerprint — bundled copy **overwrites** `~/.xrk` on Host establish |
-| Home convention | `~/.agents` · `~/.claude` · `~/.codex` (`HOME_CONVENTION_INJECT`) | **every** audience | user-owned, never overwritten |
+| Home product standing | `apps/cli/seeds/standing/{AGENTS,SOUL}.md` → `{XRK_HOME}/`（默认同 `~/.xrk/`；可迁） | company / 向阳（sandbox·seat **不**灌产品家） | fingerprint — bundled copy **overwrites** product home on Host establish |
+| Home convention | `~/.agents` · `~/.claude` · `~/.codex`（**始终 OS 家**；不跟 `XRK_HOME` 迁） | company + sandbox；seat 跳过 | user-owned, never overwritten |
 | Manager ledger | `~/.xrk/XRK.md`（站立种子 · fingerprint 同 AGENTS）· `{ws}/.xrk/XRK.md` · 遗留 `~/XRK.md` · `{root}/XRK.md` | **parent** (`audience=user`：经理 · 向日葵 · 经理特调) only — **not** 干员家 / 委派子会话 | seed fingerprint + user overlay |
 | Workspace convention | `{root}/.agents/` · `.claude/` · `.cursor/rules/` · `.codex/` · `CODEX.md` · `.github/` | **all audiences** on that cwd — **each present vendor attempted** (multi-agent same-repo; not mutually exclusive) | user-owned |
 | Workspace product | `{root}/.xrk/` (SOUL/IDENTITY/USER/TOOLS/AGENTS …) | same — alongside convention vendors | user-owned |
@@ -56,7 +56,7 @@ Phone App is a **shell** around guest `xrkh`. Prefer **build-time merge**, not H
 
 ### 2. Subagents / 干员家
 
-Host sets `audience = "subagent" | "minimal"` for children and 干员家 — that **only skips manager ledger `XRK.md`**. Standing + home convention + workspace convention + skill trees still inject.
+Host maps `audience = "subagent" | "minimal"` → InjectProfile **`seat`**: skips home product `~/.xrk` encyclopedia, home convention `~/.agents`, manager ledger `XRK.md`, and workspace `.cursor/rules`. Keeps workspace `.xrk` / vendor conventions / root AGENTS / skill catalog.
 
 | Word | Means |
 |---|---|

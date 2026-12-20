@@ -2,24 +2,40 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildMonthGrid,
+  civilDayStamp,
   parseHeroDayParam,
   solarTermKeyOf,
+  solarTermStartDayStamp,
   termLocaleKey,
   trimTrailingEmptyWeeks,
 } from '../src/client/skeleton/hero-calendar-model.ts'
 
+describe('solarTermStartDayStamp', () => {
+  it('matches known Shanghai civil days for 2025–2026', () => {
+    // 立春 2025-02-03 ~22:10 CST — not a fixed Feb 3/4 table row.
+    expect(solarTermStartDayStamp(2025, 2)).toBe(civilDayStamp(2025, 1, 3))
+    expect(solarTermStartDayStamp(2025, 22)).toBe(civilDayStamp(2025, 11, 7))
+    expect(solarTermStartDayStamp(2026, 22)).toBe(civilDayStamp(2026, 11, 7))
+    expect(solarTermStartDayStamp(2026, 23)).toBe(civilDayStamp(2026, 11, 22))
+  })
+})
+
 describe('solarTermKeyOf', () => {
-  it('resolves 小雪 before 大雪 in early December', () => {
+  it('keeps 小雪 through Dec 6 2026 (大雪 starts the 7th)', () => {
     expect(solarTermKeyOf(new Date(2026, 11, 4))).toBe('xiaoxue')
+    expect(solarTermKeyOf(new Date(2026, 11, 6))).toBe('xiaoxue')
   })
 
-  it('flips to 大雪 on/after the approximate start', () => {
-    expect(solarTermKeyOf(new Date(2026, 11, 6))).toBe('daxue')
+  it('flips to 大雪 on the computed start day', () => {
+    expect(solarTermKeyOf(new Date(2026, 11, 7))).toBe('daxue')
+    expect(solarTermKeyOf(new Date(2026, 11, 20))).toBe('daxue')
   })
 
-  it('wraps to 冬至 late December then 小寒 in January', () => {
+  it('wraps to 冬至 late December then 小寒 on its computed January start', () => {
     expect(solarTermKeyOf(new Date(2026, 11, 22))).toBe('dongzhi')
-    expect(solarTermKeyOf(new Date(2027, 0, 6))).toBe('xiaohan')
+    expect(solarTermKeyOf(new Date(2027, 0, 1))).toBe('dongzhi')
+    expect(solarTermKeyOf(new Date(2027, 0, 4))).toBe('dongzhi')
+    expect(solarTermKeyOf(new Date(2027, 0, 5))).toBe('xiaohan')
   })
 })
 

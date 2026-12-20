@@ -11,7 +11,7 @@ import {
   XIANGYANG_WORKSPACE_ID,
   isOrchestrationWorkspaceId,
 } from "./xiangyang-workspace.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import { isBuiltInChannelId, isChannelWorkspaceId } from "./im-workspace.js";
 import { persistWorkspaceDoc } from "./workspace-store.js";
 import {
   ensureOrchestrationFullAccess,
@@ -29,10 +29,11 @@ export function migrateLegacyXiangyangCodingSessions(
   codingWorkspaceId: string,
 ): number {
   const target = codingWorkspaceId.trim();
+  const targetKind = runtime.workspaces.get(target)?.kind;
   if (
     !target ||
     target === XIANGYANG_WORKSPACE_ID ||
-    target === IM_WORKSPACE_ID ||
+    isChannelWorkspaceId(target, targetKind) ||
     !runtime.workspaces.get(target)
   ) {
     return 0;
@@ -60,7 +61,8 @@ export function resolveCodingMigrateTarget(
   if (
     byPath &&
     byPath.workspaceId !== XIANGYANG_WORKSPACE_ID &&
-    byPath.workspaceId !== IM_WORKSPACE_ID
+    !isChannelWorkspaceId(byPath.workspaceId, byPath.kind) &&
+    !isBuiltInChannelId(byPath.workspaceId)
   ) {
     return byPath.workspaceId;
   }
@@ -69,7 +71,8 @@ export function resolveCodingMigrateTarget(
     .items.find(
       (w) =>
         w.workspaceId !== XIANGYANG_WORKSPACE_ID &&
-        w.workspaceId !== IM_WORKSPACE_ID,
+        !isChannelWorkspaceId(w.workspaceId, w.kind) &&
+        w.kind !== "agent-home",
     );
   return hit?.workspaceId;
 }

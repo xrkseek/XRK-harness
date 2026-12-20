@@ -1,12 +1,20 @@
 /**
  * Resolve Hermes-style `image_url` / `reference_image_urls` / attachment ids
  * into decoded {@link ImageGenSourceImage} rows for Provider edit calls.
+ *
+ * Local workspace paths are Hermes-mainline (same as `image_url` on Hermes):
+ * Host wires {@link ResolveImageGenReferencesOptions.readLocalImage}; when an
+ * AttachmentStore is present, paths are admitted via `importImageFile` so the
+ * durable id matches what `read_image` / chat galleries already use — no need
+ * to bash-copy into `{XRK_HOME}/attachments/v1/objects`.
  */
 
 import type { AttachmentStore } from "@xrkseek/attachment";
 import { ImageGenError, type ImageGenSourceImage } from "./types.js";
 
 const ATTACHMENT_PREFIX = "attachment:";
+const SHA256_ID = /^sha256:[a-f0-9]+$/i;
+const IMAGE_PATH_EXT = /\.(png|jpe?g|webp|gif|svg)$/i;
 
 function sniffMime(
   bytes: Uint8Array,
@@ -28,6 +36,48 @@ function sniffMime(
     return "image/webp";
   }
   return "image/png";
+}
+
+/** Bytes + hints from a Host FS read (path allowlist already applied). */
+export interface ImageGenLocalImage {
+  readonly bytes: Uint8Array;
+  readonly mimeType?: ImageGenSourceImage["mimeType"];
+  readonly fileName?: string;
+  readonly sourcePath?: string;
+}
+
+/**
+ * True when the string is a workspace / OS path (or `file:`) rather than an
+ * http(s) / data / attachment address. Relative paths need an image extension
+ * so bare words are not treated as files.
+ */
+export function isLocalImageRef(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("data:")) return false;
+  if (lower.startsWith(ATTACHMENT_PREFIX)) return false;
+  if (lower.startsWith("http://") || lower.startsWith("https://")) return false;
+  if (SHA256_ID.test(trimmed)) return false;
+  if (lower.startsWith("file:")) return true;
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\")) return true;
+  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith(".\\")) {
+    return true;
+  }
+  return IMAGE_PATH_EXT.test(trimmed);
+}
+
+function fileUrlToPath(url: string): string {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "file:") return url;
+    // Node-compatible: file:///C:/x → C:\x on win; file:///tmp/x → /tmp/x
+    let pathname = decodeURIComponent(parsed.pathname);
+    if (/^\/[a-zA-Z]:\//.test(pathname)) pathname = pathname.slice(1);
+    return pathname.replace(/\//g, process.platform === "win32" ? "\\" : "/");
+  } catch {
+    return url;
+  }
 }
 
 /** Inline data URLs larger than this truncate model tool JSON (INCOMPLETE_TOOL_CALL). */
@@ -138,6 +188,59 @@ export interface ResolveImageGenReferencesOptions {
   readonly attachments?: AttachmentStore;
   readonly maxReferenceImages: number;
   readonly fetchImpl?: typeof fetch;
+  /**
+   * Host FS read for workspace / OS paths (allowlisted). When omitted, local
+   * paths fail closed with a clear error (use attachment ids or enable Host FS).
+   */
+  readonly readLocalImage?: (path: string) => Promise<ImageGenLocalImage>;
+}
+
+async function loadLocalPath(
+  rawPath: string,
+  options: ResolveImageGenReferencesOptions,
+): Promise<ImageGenSourceImage> {
+  if (!options.readLocalImage) {
+    throw new ImageGenError(
+      "Local image paths require Host FS wiring. Prefer reference_attachment_ids " +
+        "(from read_image / chat attachments / prior image_generate), or pass https / attachment:<id>.",
+      "IMAGE_GEN_BAD_ARGS",
+    );
+  }
+  const path =
+    rawPath.toLowerCase().startsWith("file:") ? fileUrlToPath(rawPath) : rawPath.trim();
+  const local = await options.readLocalImage(path);
+  if (local.bytes.byteLength === 0) {
+    throw new ImageGenError(`local image is empty: ${path}`, "IMAGE_GEN_BAD_ARGS");
+  }
+  const leaf = path.replace(/^.*[/\\]/, "");
+  const fileName = local.fileName ?? (leaf || "reference.png");
+  const attachments = options.attachments;
+  if (attachments?.importImageFile) {
+    const ref = await attachments.importImageFile({
+      data: local.bytes,
+      fileName,
+      ...(local.sourcePath !== undefined
+        ? { sourcePath: local.sourcePath }
+        : { sourcePath: path }),
+    });
+    return loadAttachment(ref.attachmentId, attachments);
+  }
+  if (attachments) {
+    const ref = await attachments.saveImage({
+      data: local.bytes,
+      mediaType: sniffMime(local.bytes, local.mimeType),
+      name: fileName,
+      ...(local.sourcePath !== undefined
+        ? { sourcePath: local.sourcePath }
+        : { sourcePath: path }),
+    });
+    return loadAttachment(ref.attachmentId, attachments);
+  }
+  return {
+    bytes: local.bytes,
+    mimeType: sniffMime(local.bytes, local.mimeType),
+    label: fileName,
+  };
 }
 
 /**
@@ -186,6 +289,10 @@ export async function resolveImageGenReferenceImages(
           "IMAGE_GEN_BAD_ARGS",
         );
       }
+      if (isLocalImageRef(id)) {
+        out.push(await loadLocalPath(id, options));
+        continue;
+      }
       if (!options.attachments) {
         throw new ImageGenError(
           "attachment: references require Host AttachmentStore",
@@ -195,18 +302,29 @@ export async function resolveImageGenReferenceImages(
       out.push(await loadAttachment(id, options.attachments));
       continue;
     }
+    if (isLocalImageRef(url)) {
+      out.push(await loadLocalPath(url, options));
+      continue;
+    }
     out.push(await fetchHttpImage(url, fetchImpl));
   }
 
   for (const id of attachmentIds) {
     if (out.length >= options.maxReferenceImages) break;
+    const bare = id.toLowerCase().startsWith(ATTACHMENT_PREFIX)
+      ? id.slice(ATTACHMENT_PREFIX.length).trim()
+      : id;
+    if (isLocalImageRef(bare) || isLocalImageRef(id)) {
+      out.push(await loadLocalPath(isLocalImageRef(id) ? id : bare, options));
+      continue;
+    }
     if (!options.attachments) {
       throw new ImageGenError(
         "reference_attachment_ids require Host AttachmentStore",
         "IMAGE_GEN_BAD_ARGS",
       );
     }
-    out.push(await loadAttachment(id, options.attachments));
+    out.push(await loadAttachment(bare || id, options.attachments));
   }
 
   if (out.length > options.maxReferenceImages) {

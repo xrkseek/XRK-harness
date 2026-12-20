@@ -93,12 +93,47 @@ describe("ecosystem instruction inject", () => {
     expect(joined).toContain("## .codex/AGENTS.md");
   });
 
-  it("subagent keeps product standing and home convention; only XRK.md is gated", async () => {
+  it("injects ~/.xrk/rules/* (folder) for home product standing", async () => {
+    const fs = await import("node:fs/promises");
+    const root = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-home-rules-"));
+    const home = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-home-rules-h-"));
+    const homeProduct = path.join(home, ".xrk");
+    await mkdir(path.join(homeProduct, "rules"), { recursive: true });
+    await writeFile(
+      path.join(homeProduct, "AGENTS.md"),
+      "# Product seed\nStanding agents.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(homeProduct, "rules", "friend-house.md"),
+      "# Friend house rule\nAlways greet in Cantonese first.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(homeProduct, "rules", "style.mdc"),
+      "---\ndescription: Style\nalwaysApply: true\n---\n# Short replies\nPrefer one screen.\n",
+      "utf8",
+    );
+
+    const out = await createWorkspaceInjector({
+      root,
+      homeDir: home,
+    }).inject();
+    const joined = out.instructionBlocks.join("\n");
+    expect(joined).toContain("## ~/.xrk/rules/friend-house.md");
+    expect(joined).toContain("Always greet in Cantonese first");
+    expect(joined).toContain("## ~/.xrk/rules/style.mdc");
+    expect(joined).toContain("Prefer one screen");
+  });
+
+  it("seat (subagent) skips home encyclopedia; keeps workspace + root", async () => {
     const fs = await import("node:fs/promises");
     const root = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-sub-"));
     const home = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-home-"));
     const homeProduct = path.join(home, ".xrk");
+    const wsProduct = path.join(root, ".xrk");
     await mkdir(homeProduct, { recursive: true });
+    await mkdir(wsProduct, { recursive: true });
     await mkdir(path.join(home, ".agents"), { recursive: true });
     await writeFile(
       path.join(homeProduct, "AGENTS.md"),
@@ -116,6 +151,11 @@ describe("ecosystem instruction inject", () => {
       "utf8",
     );
     await writeFile(
+      path.join(wsProduct, "SOUL.md"),
+      "Workspace soul overlay.",
+      "utf8",
+    );
+    await writeFile(
       path.join(root, "AGENTS.md"),
       "# Repo rules\nRun pnpm check before shipping.",
       "utf8",
@@ -129,15 +169,17 @@ describe("ecosystem instruction inject", () => {
     expect(userJoined).toContain("Small asks: do them yourself");
     expect(userJoined).toContain("Cross-project draft only");
 
+    // InjectProfile `seat`: no ~/.xrk / ~/.agents encyclopedia — desk only.
     const subOut = await createWorkspaceInjector({
       root,
       homeDir: home,
       audience: "subagent",
     }).inject();
     const joined = subOut.instructionBlocks.join("\n");
-    expect(joined).toContain("Small asks: do them yourself");
-    expect(joined).toContain("Product soul tone");
-    expect(joined).toContain("Cross-project draft only");
+    expect(joined).not.toContain("Small asks: do them yourself");
+    expect(joined).not.toContain("Product soul tone");
+    expect(joined).not.toContain("Cross-project draft only");
+    expect(joined).toContain("Workspace soul overlay");
     expect(joined).toContain("Run pnpm check before shipping");
   });
 
@@ -197,7 +239,8 @@ describe("ecosystem instruction inject", () => {
           audience,
         }).inject()
       ).instructionBlocks.join("\n");
-      expect(joined).toContain("Shared standing");
+      // seat: no home product standing / manager ledger / home convention
+      expect(joined).not.toContain("Shared standing");
       expect(joined).not.toContain("Standing XRK note");
       expect(joined).not.toContain("Workspace XRK overlay");
       expect(joined).not.toContain("Manager-only home note");
@@ -206,12 +249,14 @@ describe("ecosystem instruction inject", () => {
     }
   });
 
-  it("minimal audience keeps standing + home convention like subagent", async () => {
+  it("minimal (seat) skips home encyclopedia like subagent", async () => {
     const fs = await import("node:fs/promises");
     const root = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-min-"));
     const home = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-min-home-"));
     const homeProduct = path.join(home, ".xrk");
+    const wsProduct = path.join(root, ".xrk");
     await mkdir(homeProduct, { recursive: true });
+    await mkdir(wsProduct, { recursive: true });
     await mkdir(path.join(home, ".agents"), { recursive: true });
     await writeFile(
       path.join(homeProduct, "AGENTS.md"),
@@ -221,6 +266,11 @@ describe("ecosystem instruction inject", () => {
     await writeFile(
       path.join(home, ".agents", "AGENTS.md"),
       "# Home convention draft\nCross-project draft only.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(wsProduct, "TOOLS.md"),
+      "Workspace tools note.",
       "utf8",
     );
     await writeFile(
@@ -234,18 +284,37 @@ describe("ecosystem instruction inject", () => {
       audience: "minimal",
     }).inject();
     const joined = out.instructionBlocks.join("\n");
-    expect(joined).toContain("Small asks: do them yourself");
-    expect(joined).toContain("Cross-project draft only");
+    expect(joined).not.toContain("Small asks: do them yourself");
+    expect(joined).not.toContain("Cross-project draft only");
+    expect(joined).toContain("Workspace tools note");
     expect(joined).toContain("Run pnpm check before shipping");
   });
 
-  it("does not dump .agents/context into standing inject (skill-on-demand)", async () => {
+  it("does not dump .agents/context (home or workspace) into standing inject", async () => {
     const fs = await import("node:fs/promises");
     const root = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-ctx-"));
+    const home = await fs.mkdtemp(path.join(tmpdir(), "xrk-eco-ctx-home-"));
     await mkdir(path.join(root, ".agents", "context"), { recursive: true });
+    await mkdir(path.join(home, ".agents", "context"), { recursive: true });
+    await mkdir(path.join(home, ".agents", "rules"), { recursive: true });
     await writeFile(
       path.join(root, ".agents", "AGENTS.md"),
       "# Overlay\nUse skill for deep notes.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(home, ".agents", "AGENTS.md"),
+      "# Home agents\nGlobal thin.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(home, ".agents", "rules", "one-liner.md"),
+      "Greet briefly.",
+      "utf8",
+    );
+    await writeFile(
+      path.join(home, ".agents", "context", "fat-home.md"),
+      "# Home dump\nShould stay on-demand.",
       "utf8",
     );
     await writeFile(
@@ -255,11 +324,15 @@ describe("ecosystem instruction inject", () => {
     );
     await writeFile(path.join(root, "AGENTS.md"), "# Repo\nShared.", "utf8");
     const joined = (
-      await createWorkspaceInjector({ root }).inject()
+      await createWorkspaceInjector({ root, homeDir: home }).inject()
     ).instructionBlocks.join("\n");
     expect(joined).toContain("## .agents/AGENTS.md");
+    expect(joined).toContain("## ~/.agents/rules/one-liner.md");
+    expect(joined).toContain("Greet briefly.");
     expect(joined).not.toContain(".agents/context/fat-note.md");
+    expect(joined).not.toContain("~/.agents/context/");
     expect(joined).not.toContain("Fat audit");
+    expect(joined).not.toContain("Should stay on-demand");
   });
 
   it("subagent/minimal skip workspace .cursor/rules", async () => {

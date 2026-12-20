@@ -1,6 +1,7 @@
 import { defineProperty } from '@xrkseek/cosmokit';
-import { Context } from "./context.js";
-import { DisposableList, symbols } from "./utils.js";
+import { Context } from './context.ts';
+import { Fiber, FiberState } from './fiber.ts';
+import { DisposableList, symbols } from './utils.ts';
 /**
  * Return whether an event result should stop a bail-style dispatch.
  *

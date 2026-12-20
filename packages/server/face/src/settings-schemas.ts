@@ -378,14 +378,15 @@ const SandboxConfig = Schema.object({
  * `off` unregisters the tool on the next agent rebuild (hot unload).
  */
 const ComputerUseConfig = Schema.object({
-  // Default off — desktop control is opt-in from the Plugins card (header
-  // switch applies live). Env `XRK_COMPUTER_USE` remains the CI bypass.
+  // Fresh homes default on (agent-desktop): Desktop Host ships the CLI; AX
+  // headless does not steal the mouse until headed=true. Users can still set
+  // off from the Plugins card. Env `XRK_COMPUTER_USE` remains the CI bypass.
   mode: Schema.union([
     "off",
     "agent-desktop",
     "uia",
     "background",
-  ]).default("off"),
+  ]).default("agent-desktop"),
 });
 
 /**
@@ -692,6 +693,15 @@ const ExternalAgentConfig = Schema.object({
 
 export const DEFAULT_WORKSPACE_INJECT_MAX_CHARS = 32_000;
 
+const HOME_VENDOR_UNION = Schema.union(["agents", "claude", "codex"]);
+const WORKSPACE_VENDOR_UNION = Schema.union([
+  "agents",
+  "claude",
+  "codex",
+  "cursor",
+  "github",
+]);
+
 const WorkspaceInjectConfig = Schema.object({
   /** Total character budget for rules + skills catalog inject (per turn). */
   injectMaxChars: Schema.number()
@@ -699,6 +709,42 @@ const WorkspaceInjectConfig = Schema.object({
     .min(4_000)
     .max(128_000)
     .default(DEFAULT_WORKSPACE_INJECT_MAX_CHARS),
+  /**
+   * Industry OS-home convention vendors to inject (instructions + skills).
+   * Always under OS home; never remapped by `XRK_HOME`. Default all three.
+   * Explicit empty = none. AND’d with InjectProfile.homeConvention.
+   */
+  homeVendors: Schema.array(HOME_VENDOR_UNION).default([
+    "agents",
+    "claude",
+    "codex",
+  ]),
+  /**
+   * Workspace convention vendors. Default all five. Does **not** gate
+   * `{workspace}/.xrk/` or root `AGENTS.md`. Explicit empty = none.
+   */
+  workspaceVendors: Schema.array(WORKSPACE_VENDOR_UNION).default([
+    "agents",
+    "claude",
+    "codex",
+    "cursor",
+    "github",
+  ]),
+  /**
+   * Extra standing roots (same shape as `.xrk`). `scope: home` → under OS
+   * home; `scope: workspace` → under the project. Relative path only.
+   */
+  extraStandingRoots: Schema.array(
+    Schema.object({
+      scope: Schema.union(["home", "workspace"]).required(),
+      path: Schema.string().required(),
+    }),
+  ).default([]),
+  /**
+   * @deprecated Prefer {@link extraStandingRoots} with `scope: 'workspace'`.
+   * Still read and merged for older Settings files.
+   */
+  extraWorkspaceRoots: Schema.array(Schema.string()).default([]),
 });
 
 /**
@@ -723,8 +769,19 @@ const WorkspaceDiscoveryConfig = Schema.object({
 });
 
 const UiConversationConfig = Schema.object({
-  busyEnter: Schema.union(["queue", "steer"]),
+  busyEnter: Schema.union(["queue", "steer"]).default("queue"),
   toolsDefaultExpanded: Schema.boolean().default(false),
+  /**
+   * How much of a settled Turn's process run the transcript keeps visible.
+   * Client Settings row + `ui-conversation` scope; Host does not remount Agents.
+   * Retired `compact` is rewritten to `standard` on Face mutate (not in the
+   * wire union — client schema-form cannot rehydrate Schema.transform).
+   */
+  transcriptView: Schema.union([
+    "standard",
+    "detailed",
+    "verbose",
+  ]).default("standard"),
 });
 
 const DEFAULT_BOSS_STATUS_PRESETS_JSON = JSON.stringify([
@@ -758,11 +815,16 @@ const UiPresenceConfig = Schema.object({
   statusLine: Schema.string().default(""),
   /** Optional Boss call-name for `<seat_identity>` (e.g. 阿凯). */
   bossNickname: Schema.string().default(""),
+  /**
+   * Per-channel-desk 外包负责人 nick + look (JSON map keyed by workspaceId).
+   * Edited in Team roster · channel lane.
+   */
+  channelLeads: Schema.string().default("{}"),
   moodAt: Schema.number().default(0),
   /** JSON string[] of tip chips; edited in Plugins → 表情球. */
   statusPresets: Schema.string().default(DEFAULT_BOSS_STATUS_PRESETS_JSON),
   /**
-   * Seat titles (独立于表情球外观开关). Preset id + three editable strings;
+   * Seat titles (独立于表情球外观开关). Preset id + four editable strings;
    * empty custom fields fall back to the preset.
    */
   titleScheme: Schema.union([
@@ -775,6 +837,7 @@ const UiPresenceConfig = Schema.object({
   titleBoss: Schema.string().default(""),
   titleManager: Schema.string().default(""),
   titleAgent: Schema.string().default(""),
+  titleOutsource: Schema.string().default(""),
 });
 
 /**
@@ -839,19 +902,25 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
         moodId: "16",
         statusLine: "",
         bossNickname: "",
+        channelLeads: "{}",
         moodAt: 0,
         statusPresets: DEFAULT_BOSS_STATUS_PRESETS_JSON,
         titleScheme: "office",
         titleBoss: "",
         titleManager: "",
         titleAgent: "",
+        titleOutsource: "",
       },
       applies: "live",
     },
     {
       ns: "permission",
       schema: FACE_PERMISSION_SCHEMA,
-      base: permissionSettingsBase(),
+      // Lazy: module-load would freeze ambient XRK_HOME and miss Face test /
+      // Desktop relocated harness homes.
+      get base(): Record<string, unknown> {
+        return permissionSettingsBase();
+      },
       applies: "live",
     },
     {
@@ -951,7 +1020,7 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
     {
       ns: "computer-use",
       schema: schemasteryJson(ComputerUseConfig) as FaceSchemaEnvelope,
-      base: { mode: "off" },
+      base: { mode: "agent-desktop" },
       // Provider rebuilds with tools on agent invalidate.
       applies: "live",
     },
@@ -1066,7 +1135,13 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
     {
       ns: "workspace-inject",
       schema: schemasteryJson(WorkspaceInjectConfig) as FaceSchemaEnvelope,
-      base: { injectMaxChars: DEFAULT_WORKSPACE_INJECT_MAX_CHARS },
+      base: {
+        injectMaxChars: DEFAULT_WORKSPACE_INJECT_MAX_CHARS,
+        homeVendors: ["agents", "claude", "codex"],
+        workspaceVendors: ["agents", "claude", "codex", "cursor", "github"],
+        extraStandingRoots: [],
+        extraWorkspaceRoots: [],
+      },
       applies: "live",
     },
     {
@@ -1086,7 +1161,11 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
     {
       ns: "ui-conversation",
       schema: schemasteryJson(UiConversationConfig) as FaceSchemaEnvelope,
-      base: { busyEnter: "queue", toolsDefaultExpanded: false },
+      base: {
+        busyEnter: "queue",
+        toolsDefaultExpanded: false,
+        transcriptView: "standard",
+      },
       applies: "live",
     },
     {

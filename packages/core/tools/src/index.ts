@@ -21,10 +21,12 @@ export {
   subsequenceCoverage,
 } from "./fuzzy-match.js";
 export {
+  MINIMAL_STANDING_DIRECT_TOOL_NAMES,
   STANDING_DEFERRED_TOOL_NAMES,
   TOOL_CATALOG_MAX_BYTES,
   TOOL_SEARCH_DEFAULT_LIMIT,
   TOOL_SEARCH_NAME,
+  applyMinimalStandingDeferredExposure,
   applyStandingDeferredExposure,
   countExposures,
   exposureOf,

@@ -36,6 +36,30 @@ export interface ReadBlockLine {
   text: string
 }
 
+/**
+ * Display copy for the read banner / expand chrome. Owners pass localized
+ * labels; omitted fields keep the built-in Chinese defaults.
+ */
+export interface ReadBlockLabels {
+  showing: (visible: number, total: number) => string
+  copy: string
+  copied: string
+  collapseAria: string
+  collapse: string
+  expandAria: (hidden: number) => string
+  expand: (hidden: number) => string
+}
+
+const DEFAULT_READ_LABELS: ReadBlockLabels = {
+  showing: (visible, total) => `显示 ${visible} / ${total} 行`,
+  copy: '复制',
+  copied: '复制成功',
+  collapseAria: '收起内容',
+  collapse: '收起',
+  expandAria: hidden => `展开其余 ${hidden} 行`,
+  expand: hidden => `… 其余 ${hidden} 行`,
+}
+
 export interface ReadBlockProps {
   /** Banner label (the file path, or a tool-supplied replacement title); omitted draws no label. */
   label?: string | undefined
@@ -49,6 +73,8 @@ export interface ReadBlockProps {
   maxLines?: number | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
+  /** Localized display copy; omitted fields keep the built-in defaults. */
+  labels?: Partial<ReadBlockLabels> | undefined
 }
 
 /**

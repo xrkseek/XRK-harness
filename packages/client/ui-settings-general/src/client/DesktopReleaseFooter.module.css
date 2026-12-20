@@ -47,11 +47,6 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.hit:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-
 /* Update status pills — one stable label (no ConnectionIndicator hover swap). */
 .statusProgress,
 .statusReady {
@@ -85,12 +80,6 @@
   grid-template-columns: minmax(0, max-content);
   background: var(--dsw-alias-state-warn-tertiary);
   color: var(--dsw-alias-state-warn-label);
-}
-
-.statusProgress:focus-visible,
-.statusReady:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
 }
 
 .statusReady:focus-visible {

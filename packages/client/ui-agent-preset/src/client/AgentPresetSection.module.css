@@ -148,11 +148,6 @@
   cursor: default;
 }
 
-.cardMain:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: -2px;
-}
-
 .cardHead {
   display: flex;
   align-items: center;
@@ -244,11 +239,6 @@
 .iconButton:hover:not(:disabled) {
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
-}
-
-.iconButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary);
-  outline-offset: -1px;
 }
 
 .iconButton::after {
@@ -346,8 +336,12 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.input:focus {
+.input:focus:not(:focus-visible) {
   outline: none;
+}
+
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.input:focus {
   border-color: var(--dsw-alias-brand-primary);
 }
 

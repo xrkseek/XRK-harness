@@ -1,4 +1,4 @@
-import { isNullable } from "./misc.js";
+import { isNullable } from './misc.ts';
 /** Test values using `instanceof` with a `toStringTag` fallback. */
 export function is(type, value) {
     if (arguments.length === 1)

@@ -20,17 +20,17 @@
   margin: 2px 0 4px 4px;
 }
 
-/* Player surface: one rounded strip on the raised layer, matching the IN/OUT
-   card radius so a transcript with mixed cards still reads as one rhythm. */
+/* Player surface: floor-safe wash (not opaque layer-2) so TTS rows match
+   Schedule / inject chips on the conversation floor. */
 .player {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 32px;
   padding: 2px 8px 2px 2px;
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-2);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
 }
 
 .playButton,
@@ -45,13 +45,13 @@
   border: none;
   border-radius: 50%;
   background: none;
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   cursor: pointer;
 }
 
 .playButton:hover,
 .action:hover {
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-interactive-bg-hover, color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent));
 }
 
 .action {
@@ -76,24 +76,13 @@
   min-width: 48px;
   height: 16px;
   margin: 0;
-  accent-color: var(--dsw-alias-state-business-primary);
+  accent-color: var(--dsw-alias-accent-primary);
   cursor: pointer;
 }
 
 .seek:disabled {
   cursor: default;
   opacity: 0.5;
-}
-
-.seek:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 2px;
-}
-
-.playButton:focus-visible,
-.action:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: 1px;
 }
 
 /* Honest failures ("no attachment store", "audio could not be read") share one

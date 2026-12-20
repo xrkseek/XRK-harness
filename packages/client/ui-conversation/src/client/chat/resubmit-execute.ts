@@ -84,7 +84,13 @@ export function echoFromPromptParts(
 async function rollbackFailure(
   session: {
     command(line: string): Promise<
-      | { readonly ok: true; readonly value: { readonly matched: boolean } }
+      | {
+        readonly ok: true
+        readonly value: {
+          readonly matched: boolean
+          readonly outcome?: { readonly kind: 'success' | 'error'; readonly text?: string }
+        }
+      }
       | { readonly ok: false; readonly error: { readonly message: string } }
     >
   },
@@ -94,6 +100,13 @@ async function rollbackFailure(
     const result = await session.command(`/rollback seq:${seq}`)
     if (!result.ok) return result.error.message
     if (!result.value.matched) return 'the face has no /rollback command'
+    // `/rollback` reports "no checkpoint at or before seq N" in its outcome
+    // (matched=true, kind=error) rather than a transport error. Treat it as a
+    // failed revert: proceeding would cut the conversation while files stay.
+    const outcome = result.value.outcome
+    if (outcome?.kind === 'error') {
+      return outcome.text?.trim() || 'rollback failed'
+    }
     return undefined
   } catch (error: unknown) {
     return error instanceof Error ? error.message : String(error)
@@ -216,11 +229,17 @@ export async function executeResubmitAfterChoice(
   const retireEcho = (reason: 'observed' | 'failed'): void => {
     opts.onEchoRetire?.({ reason })
   }
+  // Face beforeSeq is an exclusive durable-log offset; mux seq can jump above
+  // the kept length after a prior truncate (monotonic FaceSeqClock). `/rollback
+  // seq:N` compares against `checkpoint.seq` (event count at snapshot), so it
+  // reads the same durable clock — map once and feed both.
+  const beforeSeq = source?.exclusiveBeforeSeqForWireSeq(opts.seq)
+    ?? Math.max(0, Math.floor(opts.seq) - 1)
   if (opts.choice === 'revert-files' && source !== undefined) {
     // `/rollback` finds the checkpoint by the PRE-truncate seq, so it has to run
     // first. If it fails, stop here: continuing would cut the conversation while
     // the files stayed where they were, and the user would be told neither half.
-    const failure = await rollbackFailure(source, opts.seq)
+    const failure = await rollbackFailure(source, beforeSeq)
     if (failure !== undefined) {
       source.reportError('resubmit', {
         code: 'internal',
@@ -233,10 +252,6 @@ export async function executeResubmitAfterChoice(
   }
   // Face session.truncate cancels an active drain itself — skip a separate
   // cancel RPC so regenerate / edit-resubmit / delete is one round trip (+ prompt).
-  // Face beforeSeq is an exclusive durable-log offset; mux seq can jump above
-  // the kept length after a prior truncate (monotonic FaceSeqClock).
-  const beforeSeq = source?.exclusiveBeforeSeqForWireSeq(opts.seq)
-    ?? Math.max(0, Math.floor(opts.seq) - 1)
   // ISessions.truncate is Promise<void>: success resolves, business/transport
   // failures throw. Do not read `.ok` on the return (it is undefined → toast
   // "Cannot read properties of undefined (reading 'ok')").

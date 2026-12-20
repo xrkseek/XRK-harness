@@ -9,8 +9,20 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { DEFAULT_TERMINAL_MAX_LINES, TerminalBlock } from '../src/index.ts'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  DEFAULT_TERMINAL_COMMAND_MAX_LINES,
+  DEFAULT_TERMINAL_MAX_LINES,
+  TerminalBlock,
+} from '../src/index.ts'
 import { writeClipboard } from '../src/clipboard.ts'
+
+const terminalCss = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '../src/TerminalBlock.module.css'),
+  'utf8',
+)
 
 const ESC = '\u001b'
 
@@ -90,6 +102,54 @@ describe('TerminalBlock prompt label', () => {
   it('renders the command verbatim after the label', () => {
     render(<TerminalBlock command="git log --oneline | head -3" cwd="/Users/me/app" />)
     expect(screen.getByText('git log --oneline | head -3')).toBeTruthy()
+  })
+
+  it('marks the card as a selectable transcript island (data-terminal)', () => {
+    // ConversationRoot user-select:none only re-enables [data-terminal] (and
+    // siblings); without the attr, bash commands cannot be drag-copied.
+    const view = render(<TerminalBlock command="echo hi" output="hi\n" exitCode={0} />)
+    expect(view.container.firstElementChild?.getAttribute('data-terminal')).toBe('')
+  })
+
+  it('opts into fill mode for height-bounded hosts without changing transcript cards', () => {
+    const plain = render(<TerminalBlock command="echo" output="a\n" exitCode={0} />)
+    expect(plain.container.firstElementChild?.hasAttribute('data-terminal-fill')).toBe(false)
+    plain.unmount()
+    const filled = render(<TerminalBlock command="echo" output="a\n" exitCode={0} fill />)
+    expect(filled.container.firstElementChild?.getAttribute('data-terminal-fill')).toBe('')
+  })
+
+  it('fill hosts put every command line in a scrollport with no expand chrome', () => {
+    const script = Array.from({ length: 12 }, (_, i) => `print(${i})`).join('\n')
+    const view = render(
+      <TerminalBlock command={script} output={'out\n'} exitCode={0} fill maxLines={Number.POSITIVE_INFINITY} />,
+    )
+    expect(view.container.querySelector('[data-terminal-command-scroll]')).not.toBeNull()
+    expect(view.queryByRole('button', { name: /展开其余 \d+ 行命令/ })).toBeNull()
+    expect(view.container.querySelectorAll('[class*="promptLine"]').length).toBe(12)
+  })
+
+  it('keeps copy/status in a sticker chrome sibling (not inside the prompt scrollport)', () => {
+    const view = render(
+      <TerminalBlock command={"echo long\n".repeat(6)} output={'ok\n'} exitCode={1} fill />,
+    )
+    const header = view.container.querySelector('[data-terminal-header]') as HTMLElement | null
+    const chrome = view.container.querySelector('[data-terminal-chrome]') as HTMLElement | null
+    const scroll = view.container.querySelector('[data-terminal-command-scroll]') as HTMLElement | null
+    expect(header).not.toBeNull()
+    expect(chrome).not.toBeNull()
+    expect(scroll).not.toBeNull()
+    // Chrome is a header sibling of the prompt — never nested in the scrollport.
+    expect(header!.contains(chrome!)).toBe(true)
+    expect(scroll!.contains(chrome!)).toBe(false)
+    expect(chrome!.contains(view.getByRole('button', { name: '复制' }))).toBe(true)
+    expect(chrome!.textContent).toContain('退出码 1')
+  })
+
+  it('insets the copy sticker past the theme scrollbar rail', () => {
+    expect(terminalCss).toMatch(
+      /\.chrome\s*\{[^}]*right:\s*calc\(var\(--dsh-scrollbar-width,\s*8px\)\s*\+\s*2px\)/s,
+    )
   })
 })
 
@@ -243,27 +303,39 @@ describe('TerminalBlock run-state dot', () => {
 
   // The cwd labels the call, not each line: a `cd` in the command moves later
   // lines elsewhere, so repeating the label would state a directory per line
-  // that the view does not know.
-  it('labels only the first row with the cwd, leaving later rows a bare $', () => {
+  // that the view does not know. Continuation rows keep a gutter, not another `$`
+  // — PowerShell `$x = 1` must not render as `$$x = 1`.
+  it('labels only the first row with the cwd; continuation rows stay gutter-only', () => {
     const view = render(<TerminalBlock command={'cd ~\nls'} cwd="/srv/app" output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['appcd ~', '$ls'])
+    expect(promptRows(view.container)).toEqual(['appcd ~', 'ls'])
   })
 
-  it('gives a multi-line command one row per line', () => {
+  it('gives a multi-line command one row per line without repeating $', () => {
     const view = render(<TerminalBlock command={'echo one\necho two'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$echo two'])
+    expect(promptRows(view.container)).toEqual(['$echo one', 'echo two'])
+  })
+
+  it('does not double-$ a PowerShell script that starts lines with $vars', () => {
+    const view = render(
+      <TerminalBlock command={"$ErrorActionPreference = 'Stop'\n$limit = 110"} output="a" exitCode={0} />,
+    )
+    expect(promptRows(view.container)).toEqual([
+      "$ErrorActionPreference = 'Stop'",
+      '$limit = 110',
+    ])
+    expect(view.container.textContent).not.toContain('$$')
   })
 
   // A heredoc or an editor-authored command commonly ends in a newline; that
   // terminator is not a further, empty command to draw a row for.
   it('drops a trailing newline instead of drawing an empty final row', () => {
     const view = render(<TerminalBlock command={'echo one\necho two\n'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$echo two'])
+    expect(promptRows(view.container)).toEqual(['$echo one', 'echo two'])
   })
 
   it('keeps a genuinely blank command line when the command ends with two newlines', () => {
     const view = render(<TerminalBlock command={'echo one\n\n'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$'])
+    expect(promptRows(view.container)).toEqual(['$echo one', ''])
   })
 
   // The exit status the view carries is the whole call's — bash reports no
@@ -279,6 +351,71 @@ describe('TerminalBlock run-state dot', () => {
     expect(rows[0]!.querySelector('[data-state]')).not.toBeNull()
     expect(rows[1]!.querySelector('[data-state]')).toBeNull()
     expect(rows[2]!.querySelector('[data-state]')).toBeNull()
+  })
+
+  it('caps a long multi-line command banner and expands on click', () => {
+    const command = Array.from(
+      { length: DEFAULT_TERMINAL_COMMAND_MAX_LINES + 3 },
+      (_, i) => `echo ${i + 1}`,
+    ).join('\n')
+    const view = render(<TerminalBlock command={command} output="ok" exitCode={0} />)
+    expect(promptRows(view.container)).toHaveLength(DEFAULT_TERMINAL_COMMAND_MAX_LINES)
+    const toggle = view.getByRole('button', { name: '展开其余 3 行命令' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(promptRows(view.container)).toHaveLength(DEFAULT_TERMINAL_COMMAND_MAX_LINES + 3)
+    const collapse = view.getByRole('button', { name: '收起命令' })
+    expect(collapse.getAttribute('aria-expanded')).toBe('true')
+    // Expanded: every line in one scrollport;「收起命令」sits *below* it.
+    const rows = [...view.container.querySelectorAll('[class^="_promptLine_"]')]
+    const scroll = view.container.querySelector('[data-terminal-command-scroll]') as HTMLElement | null
+    expect(scroll).not.toBeNull()
+    expect(scroll!.contains(rows[0]!)).toBe(true)
+    expect(scroll!.contains(rows[rows.length - 1]!)).toBe(true)
+    expect(
+      Boolean(scroll!.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+    fireEvent.click(collapse)
+    expect(promptRows(view.container)).toHaveLength(DEFAULT_TERMINAL_COMMAND_MAX_LINES)
+    expect(view.container.querySelector('[data-terminal-command-scroll]')).toBeNull()
+    expect(view.container.querySelector('[data-terminal-command-plain]')).not.toBeNull()
+  })
+
+  it('sticks live output to the floor until the reader scrolls away', () => {
+    const { rerender, container } = render(
+      <TerminalBlock command="tick" output={'a\n'} running />,
+    )
+    const output = container.querySelector('[data-terminal-output]') as HTMLElement | null
+    expect(output).not.toBeNull()
+    Object.defineProperty(output!, 'scrollHeight', { configurable: true, get: () => 400 })
+    Object.defineProperty(output!, 'clientHeight', { configurable: true, get: () => 100 })
+    let scrollTop = 0
+    Object.defineProperty(output!, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = value },
+    })
+    rerender(<TerminalBlock command="tick" output={'a\nb\nc\n'} running />)
+    expect(scrollTop).toBe(400)
+
+    scrollTop = 50
+    fireEvent.scroll(output!)
+    rerender(<TerminalBlock command="tick" output={'a\nb\nc\nd\n'} running />)
+    expect(scrollTop).toBe(50)
+
+    scrollTop = 400 - 100
+    fireEvent.scroll(output!)
+    rerender(<TerminalBlock command="tick" output={'a\nb\nc\nd\ne\n'} running />)
+    expect(scrollTop).toBe(400)
+  })
+
+  it('shows every command line when maxCommandLines is Infinity', () => {
+    const command = Array.from({ length: 12 }, (_, i) => `echo ${i + 1}`).join('\n')
+    const view = render(
+      <TerminalBlock command={command} output="ok" exitCode={0} maxCommandLines={Number.POSITIVE_INFINITY} />,
+    )
+    expect(promptRows(view.container)).toHaveLength(12)
+    expect(view.container.querySelector('[aria-label*="行命令"]')).toBeNull()
   })
 
   it('keeps the running dot even while a settled-looking status pill is supplied', () => {
@@ -313,6 +450,14 @@ describe('TerminalBlock height cap', () => {
     const collapse = view.getByRole('button', { name: '收起输出' })
     expect(collapse.getAttribute('aria-expanded')).toBe('true')
     expect(collapse.textContent).toBe('收起')
+    // Same as the command banner: collapse sits after the head slice.
+    const outLines = [...view.container.querySelectorAll('[class^="_line_"]')]
+    expect(
+      Boolean(outLines[1]!.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
+    expect(
+      Boolean(collapse.compareDocumentPosition(outLines[2]!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    ).toBe(true)
 
     fireEvent.click(collapse)
     expect(outputLines(view.container)).toEqual(['line 1', 'line 2', 'line 9', 'line 10'])

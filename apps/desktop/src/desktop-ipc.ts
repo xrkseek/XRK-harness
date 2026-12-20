@@ -5,7 +5,11 @@
 
 import type { DesktopLocale } from "./locale.js";
 import { resolveDesktopLocale } from "./locale.js";
-import { DESKTOP_IPC, type DesktopUpdateState } from "./ipc.js";
+import {
+  DESKTOP_IPC,
+  type DesktopProductHomeState,
+  type DesktopUpdateState,
+} from "./ipc.js";
 
 export interface DesktopIpcMain {
   handle(
@@ -77,6 +81,10 @@ export interface RegisterDesktopIpcOptions {
     turnRunning: boolean;
     blocking: boolean;
   };
+  getProductHome?: () => DesktopProductHomeState;
+  setProductHome?: (path: string | null) => DesktopProductHomeState;
+  /** Full app relaunch so a saved product-home pref applies. */
+  relaunchForProductHome?: () => void;
 }
 
 const idleUpdate: DesktopUpdateState = { phase: "idle" };
@@ -194,4 +202,36 @@ export function registerDesktopIpcHandlers(
       );
     },
   );
+  ipcMain.handle(DESKTOP_IPC.productHomeGet, (): DesktopProductHomeState => {
+    return (
+      options.getProductHome?.() ?? {
+        activePath: "",
+        prefPath: "",
+        source: "default",
+        restartRequired: false,
+      }
+    );
+  });
+  ipcMain.handle(
+    DESKTOP_IPC.productHomeSet,
+    (_event, homePath): DesktopProductHomeState => {
+      const next =
+        typeof homePath === "string"
+          ? homePath
+          : homePath === null
+            ? null
+            : null;
+      return (
+        options.setProductHome?.(next) ?? {
+          activePath: "",
+          prefPath: "",
+          source: "default",
+          restartRequired: false,
+        }
+      );
+    },
+  );
+  ipcMain.handle(DESKTOP_IPC.productHomeRelaunch, (): void => {
+    options.relaunchForProductHome?.();
+  });
 }

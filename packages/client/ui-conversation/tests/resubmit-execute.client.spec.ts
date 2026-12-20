@@ -14,7 +14,7 @@ function makeSessions(opts: {
   readonly truncateOk?: boolean
   readonly live?: boolean
   /** `/rollback` outcome: restored, no such command on this face, or failed. */
-  readonly rollback?: 'ok' | 'unmatched' | 'failed'
+  readonly rollback?: 'ok' | 'unmatched' | 'failed' | 'outcome-error'
 } = { truncateOk: true }) {
   const prompt = vi.fn(async () => ({ ok: true as const, value: { accepted: true as const } }))
   const reportError = vi.fn()
@@ -24,6 +24,14 @@ function makeSessions(opts: {
         ok: false as const,
         error: { code: 'rollback-failed' as const, message: 'checkpoint missing' },
       }
+      : opts.rollback === 'outcome-error'
+        ? {
+          ok: true as const,
+          value: {
+            matched: true,
+            outcome: { kind: 'error' as const, text: 'Unknown checkpoint seq:7. Try /rollback to list.' },
+          },
+        }
       : { ok: true as const, value: { matched: opts.rollback !== 'unmatched' } },
   )
   const cancel = vi.fn(async () => ({ ok: true as const, value: { accepted: true as const } }))
@@ -132,7 +140,7 @@ describe('executeResubmitAfterChoice', () => {
       text: 'edited',
     })
 
-    expect(s.command).toHaveBeenCalledWith('/rollback seq:7')
+    expect(s.command).toHaveBeenCalledWith('/rollback seq:6')
     // Face `session.truncate` cancels an active drain itself (it drops the open
     // turn whose `turn/start` sits before the cut), so a separate cancel RPC
     // would only add a round trip the re-prompt then races.
@@ -159,7 +167,7 @@ describe('executeResubmitAfterChoice', () => {
       text: 'edited',
     })
 
-    expect(s.command).toHaveBeenCalledWith('/rollback seq:7')
+    expect(s.command).toHaveBeenCalledWith('/rollback seq:6')
     expect(s.truncate).not.toHaveBeenCalled()
     expect(s.prompt).not.toHaveBeenCalled()
     expect(s.reportError).toHaveBeenCalledWith(
@@ -180,5 +188,28 @@ describe('executeResubmitAfterChoice', () => {
 
     expect(s.truncate).not.toHaveBeenCalled()
     expect(s.reportError).toHaveBeenCalledTimes(1)
+  })
+
+  // `/rollback` may match the command yet fail inside the outcome (unknown
+  // checkpoint / no checkpoint at-or-before seq). That is still a failed
+  // revert — never cut the conversation on it.
+  it('treats a matched /rollback with an error outcome as a failed revert', async () => {
+    const s = makeSessions({ live: true, rollback: 'outcome-error' })
+
+    await executeResubmitAfterChoice(s.sessions, SID, {
+      seq: 7,
+      choice: 'revert-files',
+      text: 'edited',
+    })
+
+    expect(s.command).toHaveBeenCalledWith('/rollback seq:6')
+    expect(s.truncate).not.toHaveBeenCalled()
+    expect(s.prompt).not.toHaveBeenCalled()
+    expect(s.reportError).toHaveBeenCalledWith(
+      'resubmit',
+      expect.objectContaining({
+        message: expect.stringContaining('Unknown checkpoint'),
+      }),
+    )
   })
 })

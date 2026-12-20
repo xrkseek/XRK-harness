@@ -25,7 +25,7 @@
         if (v) return v;
       }
     } catch (_e) { /* ignore */ }
-    return '49';
+    return '50';
   })();
   var SCRIPT_BASE = '/presence/emotion-ball/';
   var IDLE_MS = 15000;
@@ -398,6 +398,11 @@
     dropProxy(this);
     this._post({ type: 'destroy', id: this.id });
     this._events = {};
+    // Drop the transferred blank canvas so a cancelled create cannot leave an
+    // empty bordered seat after React setReady raced the cleanup.
+    if (this._mount) {
+      try { this._mount.replaceChildren(); } catch (_e) { /* ignore */ }
+    }
     this._canvas = null;
     this._mount = null;
     scheduleIdle();

@@ -2,11 +2,11 @@ import { access, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
-  USER_HOME_SKILL_REL_DIRS,
+  HOME_CONVENTION_SKILL_REL_DIRS,
   WORKSPACE_SKILL_REL_DIRS,
 } from "./inject-sources.js";
 import { shouldSkipScanDir } from "./scan-guards.js";
-import { resolveUnderUserProductHome } from "./user-product-home.js";
+import { resolveUserProductHome } from "./user-product-home.js";
 
 /** Shared skill-source options (DSH / Codex multi-root). */
 export interface SkillDirSourceOptions {
@@ -17,7 +17,13 @@ export interface SkillDirSourceOptions {
   readonly extraSkillDirs?: readonly string[];
   /** Clash / catalog-budget prefer (usually same as extraSkillDirs). */
   readonly preferredSkillDirs?: readonly string[];
+  /** Product `{XRK_HOME}/skills` (relocatable). Default true. */
   readonly includeUserHome?: boolean;
+  /**
+   * Industry `~/.agents/skills` … under OS home (never remapped by XRK_HOME).
+   * Default true — independent of {@link includeUserHome}.
+   */
+  readonly includeUserHomeSkills?: boolean;
   /**
    * When `workspaceRoot` is set, include workspace vendor skill trees
    * (default **true**). Set false to resolve home-only roots.
@@ -38,8 +44,9 @@ async function dirExists(p: string): Promise<boolean> {
 
 /**
  * Existing skill directories only — never creates paths.
- * Order: user homes (if enabled) → project vendors → optional productDir/skills.
- * Policy: {@link USER_HOME_SKILL_REL_DIRS} · {@link WORKSPACE_SKILL_REL_DIRS}.
+ * Order: product home → industry homes → project vendors → productDir/skills.
+ * Prefer passing an explicit `skillDirs` list from
+ * {@link standingCatalogSkillDirCandidates}.
  */
 export async function resolveSkillDirs(
   options: SkillDirSourceOptions,
@@ -61,12 +68,21 @@ export async function resolveSkillDirs(
   } else {
     if (options.workspaceRoot) {
       const root = path.resolve(options.workspaceRoot);
-      const includeUser = options.includeUserHome !== false;
-      if (includeUser) {
+      const includeProduct = options.includeUserHome !== false;
+      // Legacy callers only set includeUserHome: false for hermetic desks —
+      // treat unset includeUserHomeSkills as following that gate. Standing
+      // catalog always passes an explicit skillDirs list instead.
+      const includeConvention =
+        options.includeUserHomeSkills !== undefined
+          ? options.includeUserHomeSkills
+          : includeProduct;
+      if (includeProduct) {
+        await push(path.join(resolveUserProductHome(options.homeDir), "skills"));
+      }
+      if (includeConvention) {
         const home = path.resolve(options.homeDir ?? homedir());
-        for (const rel of USER_HOME_SKILL_REL_DIRS) {
-          const underProduct = resolveUnderUserProductHome(rel, options.homeDir);
-          await push(underProduct ?? path.join(home, rel));
+        for (const rel of HOME_CONVENTION_SKILL_REL_DIRS) {
+          await push(path.join(home, rel));
         }
       }
       if (options.includeWorkspaceSkills !== false) {

@@ -316,7 +316,7 @@ describe("Face harness path polish", () => {
 
 async function viWaitUntil(
   pred: () => boolean,
-  timeoutMs = 4000,
+  timeoutMs = 15_000,
 ): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {

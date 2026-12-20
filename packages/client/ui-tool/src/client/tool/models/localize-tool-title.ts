@@ -2,10 +2,19 @@
  * Localize tool-row titles through the conversation dictionary.
  * Wire names and VARIANT_TITLES stay English for tests / fallbacks; render
  * sites that hold `t` prefer these keys.
+ * Seat words (老板 / 经理 / 干员 / 外包) come from live Settings titles.
  */
+import { speechSeatTitlesSnapshot } from '@xrkseek/client-runtime/client'
 import type { ToolRowVariant } from './tool-call-model.ts'
 
 type Translate = (key: string, params?: Record<string, string | number>) => string
+
+const FALLBACK_SEAT_PARAMS = {
+  boss: '老板',
+  manager: '经理',
+  agent: '干员',
+  outsource: '外包',
+} as const
 
 const VARIANT_KEYS: Record<ToolRowVariant, string> = {
   search: 'tool.variant.search',
@@ -94,13 +103,22 @@ export function localizeToolTitle(
   fallback: string,
   t: Translate,
 ): string {
+  const live = speechSeatTitlesSnapshot()
+  const seatParams = live
+    ? {
+        boss: live.boss,
+        manager: live.manager,
+        agent: live.agent,
+        outsource: live.outsource,
+      }
+    : FALLBACK_SEAT_PARAMS
   const toolKey = TOOL_NAME_KEYS[toolName]
   if (toolKey !== undefined) {
-    const labeled = t(toolKey)
+    const labeled = t(toolKey, seatParams)
     if (labeled !== toolKey) return labeled
   }
   const variantKey = VARIANT_KEYS[variant]
-  const labeled = t(variantKey)
+  const labeled = t(variantKey, seatParams)
   if (labeled !== variantKey) return labeled
   return fallback
 }

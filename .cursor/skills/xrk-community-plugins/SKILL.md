@@ -2,14 +2,14 @@
 name: xrk-community-plugins
 description: >-
   社区 client 包、xrk.host.json、host.mjs 与 dsh-compat 兼容器（A–J 层级）。
-  装社区壳、写 host 半包或改 packages/server/http/dsh-compat 时使用。
+  装社区壳、写 host 半包或改 packages/dsh-compat / Host optional load 时使用。
 disable-model-invocation: true
 user-invocable: false
 ---
 
 # 笔记 · 社区插件与 dsh-compat
 
-教科书：[docs/community-plugins.md](../../../docs/community-plugins.md) · 实现笔记：[packages/server/http/src/dsh-compat/README.md](../../../packages/server/http/src/dsh-compat/README.md) · 迁出检查单：[PACKAGE.md](../../../packages/server/http/src/dsh-compat/PACKAGE.md)（**0.9 → `@xrkseek/dsh-compat`**）。
+教科书：[docs/community-plugins.md](../../../docs/community-plugins.md) · 实现笔记：[packages/dsh-compat/README.md](../../../packages/dsh-compat/README.md) · 发包：[PACKAGE.md](../../../packages/dsh-compat/PACKAGE.md)（**已迁出 `@xrkseek/dsh-compat`**）。
 
 **不要**把第一方原生产品插件当社区包：`xrk-sunflower-free` · `@xrkseek/xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office`（清单：[client-plugin-development.md](../../../docs/client-plugin-development.md)）。侧栏 HTTP 契约可对照 community-plugins「侧栏」节，但分类仍是原生。
 
@@ -19,7 +19,19 @@ user-invocable: false
 
 社区 **`client.js`** 走 Face / 同源 HTTP → **能力表** + XRK 底层（`~/.xrk`）→ **bridge** → 未列路径诚实 JSON（非 SPA 404）。
 
-内置兼容器：`extensions/dsh-compat`（`kind: host`；可选桥，非原生作者前置）。
+可选兼容器：npm `@xrkseek/dsh-compat`（`plugin add`；本仓 `extensions/dsh-compat` 仅维护者入口，Host 不自动扫）。  
+原生同源 HTTP 用 **`kind: host`**（`extensions/example-host`）——**不要**为自研路由强装 dsh-compat。
+
+## Host optional 接线（改 loader / PIN 前必读）
+
+| 点 | 契约 |
+|----|------|
+| 加载 | `tryLoadDshCompat`：裸 import → `{pluginsDir}/@xrkseek/dsh-compat`；磁盘入口失败要 `onWarn`，勿当「未安装」吞掉 |
+| 注册 | `ensureDshCompatHostPlugin` → `loader.register` 同实例；`preserveIds` 含 `dsh-compat-host` |
+| Mid-session | ensure **前**采样 `hadDshBefore`，再 `rewire` / `detach`；否则 Desktop PIN 会卡在 fail-closed |
+| Desktop 无包 | `desktop-access-fallback` fail-closed（loopback / shell mark / ownLan）；有包才走 `mobile-gate-kit` PIN；header 真源 `@xrkseek/server-http` `DESKTOP_SHELL_MARK_HEADER` |
+| Teardown | 只用 `getDshCompat` + `resetDshCompatCache`；**禁止** stop 时再 `tryLoad` |
+| 验收槽 | 手测只复用 `.xrk-smoke` 或 Desktop `development/home`（rule `xrk-local-artifacts`） |
 
 ## 接入层级 A–J（装包前先归类）
 
@@ -65,6 +77,9 @@ user-invocable: false
 ## 常见陷阱
 
 - 按**包名**堆适配器 — Harness 按**路径与 RPC 形状**接线。根 Cordis `index.js` 按磁盘布局装包（`stageRootCordisHost`）；缺 Host 半用 `package.json` main/exports/`dsh.bundle.patch` 检测再 reconcile 补。Catch-all 默认 `incomplete`；Settings 硬依赖数组时在 `incomplete-api-shapes` 加 **URL 前缀**（不是 npm name）。  
+- **装上 dsh 仍无 PIN / 无社区桥**：多半是 mid-session ensure 后跳过 rewire（`hadDshBefore` 采样时机错）——查 Host `syncDshCompatAfterPluginReconcile` / `rewireDshCompatAfterLoad`。  
+- **Desktop 无 dsh 却想远程开**：应 fail-closed；先 `plugin add`，不要在 Host 里写回 `gate => true`。  
+- **自研 HTTP 硬依赖 dsh-compat** — 用 `kind: host`（`example-host`）。  
 
 - 对上游第三方仓提 PR — **禁止**（产品身份规则；ADR-0002）。  
 - 把 maintainer `.cursor` 笔记当社区包规格。  

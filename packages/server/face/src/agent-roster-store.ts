@@ -119,6 +119,36 @@ export const MEMBER_COLORS = [
   /* ---- 玉 ---- */
   "jade",
 ] as const;
+
+/**
+ * Preset ids removed when free-form `bodyColor` / `eyeColor` landed. Old
+ * `settings.yaml` rows still carry them; rejecting the whole `ui-presence`
+ * namespace (including `enabled`) bricks the Plugins switch until a human
+ * edits yaml. Map to the nearest live swatch, else cream.
+ */
+export const LEGACY_PRESENCE_COLORS: Readonly<Record<string, (typeof MEMBER_COLORS)[number]>> = {
+  ice: "mist",
+  sand: "oat",
+  ink: "midnight",
+  matcha: "jade",
+};
+
+/**
+ * Rewrite retired `ui-presence.color` (and future whitelist shrinks) in place.
+ * @returns true when the user layer was mutated.
+ */
+export function coerceRetiredPresenceUserFields(
+  user: Record<string, unknown>,
+): boolean {
+  const raw = user.color;
+  if (typeof raw !== "string" || !raw.trim()) return false;
+  const color = raw.trim();
+  if ((MEMBER_COLORS as readonly string[]).includes(color)) return false;
+  const next = LEGACY_PRESENCE_COLORS[color] ?? "cream";
+  user.color = next;
+  return true;
+}
+
 /* Legacy single-slot kit. New writes use kitHat / kitGlasses / kitHeld (free
  * strings); this list only has to keep old imports from being rejected, so it
  * carries every newer id too. */
@@ -353,6 +383,13 @@ interface PersistShape {
 
 const ID_RE = /^mem_[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const TOOL_NAME_RE = /^[a-zA-Z][a-zA-Z0-9._-]{0,63}$/;
+
+/** Tool policy entry grammar — deny may end with `*` for a prefix pattern. */
+export const TOOL_POLICY_NAME_RE = /^[a-zA-Z][a-zA-Z0-9._-]{0,63}\*?$/;
+
+export function isToolPolicyName(name: string): boolean {
+  return TOOL_POLICY_NAME_RE.test(name);
+}
 
 /**
  * `mem_`-prefixed id, or `undefined` when none was given (caller mints one).
@@ -685,14 +722,14 @@ const CONFIG_MOUNT_EXACT = new Set(
     "memory",
     "cronjob",
     "sidebar_open",
-    "terminal_create",
-    "terminal_list",
-    "terminal_send",
-    "terminal_read",
-    "terminal_wait_for",
-    "terminal_resize",
-    "terminal_signal",
-    "terminal_close",
+    "sidebar_terminal_create",
+    "sidebar_terminal_list",
+    "sidebar_terminal_send",
+    "sidebar_terminal_read",
+    "sidebar_terminal_wait_for",
+    "sidebar_terminal_resize",
+    "sidebar_terminal_signal",
+    "sidebar_terminal_close",
     "settings_get",
     "settings_mutate",
     "im_send",
@@ -709,6 +746,21 @@ export function isConfigMountToolName(toolName: string): boolean {
   const key = toolName.toLowerCase();
   if (CONFIG_MOUNT_EXACT.has(key)) return true;
   return CONFIG_MOUNT_PREFIXES.some((p) => key.startsWith(p));
+}
+
+/**
+ * Closed-loop self-revise tools. Member `tools` allow|deny must never strip
+ * these — otherwise a community pack that omits / denies `team_self` locks
+ * the seat out of unlocking its own blacklist (PPT deny image_generate).
+ * Channel `desk_self` is rebound after trim too; keep it here as belt+suspenders.
+ */
+const SELF_LOOP_EXACT = new Set(
+  ["team_list", "team_self", "desk_self"].map((n) => n.toLowerCase()),
+);
+
+/** True when roster/channel policy must keep this tool for self-revise. */
+export function isSelfLoopToolName(toolName: string): boolean {
+  return SELF_LOOP_EXACT.has(toolName.toLowerCase());
 }
 
 function briefOf(name: string, playbook: string, explicit?: string): string {
@@ -747,7 +799,6 @@ export const DELEGATED_INHERIT_DENY = [
   "team_export",
   "team_remove",
   "propose_skill",
-  "exit_plan_mode",
   "settings_*",
   "workspace_*",
   "canvas_*",
@@ -769,7 +820,11 @@ export function applyDelegatedInheritMask(tools: {
   return removed;
 }
 
-/** Deny-only: a 干员 may weaken the parent preset, never add tools. */
+/**
+ * Apply member/desk tool policy. Allow|deny can only carve the live registry
+ * (never invent missing tools). Self-loop + config-mount names always survive
+ * so a seat can `team_self` / `desk_self` its own blacklist away.
+ */
 export function applyRosterToolPolicy(
   tools: {
     list(): readonly { readonly name: string }[];
@@ -788,8 +843,10 @@ export function applyRosterToolPolicy(
     const keep = new Set(policy.names.map((name) => name.toLowerCase()));
     for (const row of tools.list()) {
       const key = row.name.toLowerCase();
-      // Config mounts stay orthogonal to surface allow-lists.
-      if (isConfigMountToolName(row.name)) continue;
+      // Config mounts + self-revise stay orthogonal to surface allow-lists.
+      if (isConfigMountToolName(row.name) || isSelfLoopToolName(row.name)) {
+        continue;
+      }
       if (!keep.has(key) || toolNameDenied(key, denied)) {
         tools.unregister(row.name);
       }
@@ -797,6 +854,7 @@ export function applyRosterToolPolicy(
     return;
   }
   for (const row of tools.list()) {
+    if (isSelfLoopToolName(row.name)) continue;
     if (toolNameDenied(row.name, denied)) tools.unregister(row.name);
   }
 }

@@ -416,12 +416,14 @@ function emptyConversationSnapshot(id: SessionId): ConversationSnapshot {
     promptError: null,
     blank: true,
     lastAgentError: null,
+    waitYield: null,
   } as unknown as ConversationSnapshot
 }
 
 /** The standing summary a fixture's `summary` patch merges over. */
 function baseSummary(id: SessionId): SessionSummary {
   return {
+    id,
     sessionId: id,
     title: id,
     displayTitle: id,
@@ -973,6 +975,89 @@ export class TestWorkspaces implements IWorkspaces {
       ;(draft.items as WorkspaceView[]).push(view)
     })
     return Promise.resolve(view)
+  }
+
+  /**
+   * Record an outsource sandbox mint.
+   * @param input - Host createChannel payload.
+   * @returns the stubbed view, else a minimal channel row.
+   */
+  createChannel(input: {
+    path?: string
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    members?: ReadonlyArray<string>
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+  }): Promise<WorkspaceView> {
+    this.record('createChannel', [input])
+    const stub = this.stubs.get('createChannel')
+    if (stub !== undefined) return stub(input) as Promise<WorkspaceView>
+    const title = input.title?.trim() || input.path || 'Sandbox'
+    const deskPath = input.path?.trim() || `/tmp/channel-sandboxes/${title}`
+    const view = {
+      workspaceId: deskPath,
+      title,
+      path: deskPath,
+      kind: 'channel',
+      channel: {
+        toolSurface: input.toolSurface ?? 'custom',
+        bridges: input.bridges ?? ['none'],
+        bridgeState: 'wired',
+        hintKey: 'custom',
+        hang: input.hang ?? 'coding',
+        injectProfile: input.injectProfile ?? 'sandbox-thin',
+        ...(input.tools ? { tools: input.tools } : {}),
+      },
+    } as unknown as WorkspaceView
+    void this.update(draft => {
+      ;(draft.items as WorkspaceView[]).push(view)
+    })
+    return Promise.resolve(view)
+  }
+
+  /**
+   * Record an outsource DeployManifest patch.
+   * @param input - workspaceId + optional patches.
+   * @returns the stubbed / patched view.
+   */
+  patchChannel(input: {
+    workspaceId: WorkspaceId
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> } | null
+  }): Promise<WorkspaceView> {
+    this.record('patchChannel', [input])
+    const stub = this.stubs.get('patchChannel')
+    if (stub !== undefined) return stub(input) as Promise<WorkspaceView>
+    const row = this.list.getSnapshot().items.find(item => item.workspaceId === input.workspaceId)
+    if (row !== undefined) {
+      void this.update(draft => {
+        const target = (draft.items as WorkspaceView[])
+          .find(item => item.workspaceId === input.workspaceId)
+        if (target === undefined) return
+        if (input.title?.trim()) (target as { title?: string }).title = input.title.trim()
+        const ch = (target as {
+          channel?: {
+            hang?: string
+            injectProfile?: string
+            tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+          }
+        }).channel
+        if (!ch) return
+        if (input.hang) ch.hang = input.hang
+        if (input.injectProfile) ch.injectProfile = input.injectProfile
+        if (input.tools === null) delete ch.tools
+        else if (input.tools) ch.tools = input.tools
+      })
+    }
+    return Promise.resolve(
+      this.list.getSnapshot().items.find(item => item.workspaceId === input.workspaceId)
+        ?? row as WorkspaceView,
+    )
   }
 
   /**

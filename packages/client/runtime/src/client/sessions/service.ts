@@ -60,6 +60,12 @@ export interface SessionSummary {
    * session actually runs rather than the deployment's current default.
    */
   agentPreset?: string
+  /** Inject profile (company / seat / sandbox-thin / sandbox-zero) the session runs under. */
+  injectProfile?: string
+  /** Channel desk tool surface id (outsource workspace sessions only). */
+  channelSurface?: string
+  /** Mint template id when the desk came from a preset ball. */
+  channelTemplate?: string
   /** Workspace 主线 label; {@link displayTitle} prefers this when present. */
   mainline?: string
   mainlineId?: string
@@ -116,6 +122,12 @@ export interface SessionListState {
    * `session/band`. Absent key = no band drawn (or cleared on re-subscribe).
    */
   bandBySession: Readonly<Record<SessionId, BandSnapshot>>
+  /**
+   * Count of **running** direct `origin:subagent` children per parent, projected
+   * once per list update from {@link byId}. Soft-poll selectors must use this
+   * (or `subagentsByParent`) — never `Object.values(byId)` on every notify.
+   */
+  runningDirectSubagentCounts: Readonly<Record<SessionId, number>>
   /** Current session's catalog-derived address, absent on ordinary navigation. */
   currentAddress: SubagentAddress | undefined
 }
@@ -412,7 +424,8 @@ export class SessionRuntime implements ISessions {
     )
     this.list = createSnapshotStore<SessionListState>({
       ids: [], byId: {}, current: undefined, phase: 'pending',
-      subagentsByParent: {}, jobsBySession: {}, bandBySession: {}, currentAddress: undefined,
+      subagentsByParent: {}, jobsBySession: {}, bandBySession: {},
+      runningDirectSubagentCounts: {}, currentAddress: undefined,
     })
     // The manager owns wire truth; the store is its projection. Manager
     // notifications are already microtask-batched.
@@ -668,7 +681,6 @@ export class SessionRuntime implements ISessions {
    *   wire takes integers only.
    * @returns the child session id.
    * @throws {SessionForkError} with the source id.
-   * @throws {Error} when a requested child-title rename fails after creation.
    */
   async fork(opts: {
     sessionId: SessionId
@@ -692,9 +704,24 @@ export class SessionRuntime implements ISessions {
     const childId = result.value.sessionId
     if (sourceTitle !== undefined) {
       const child = this.binding(childId)?.session
-      if (child === undefined) throw new Error(`fork child "${childId}" is not locally addressable`)
-      const renamed = await child.rename(increasedForkTitle(sourceTitle))
-      if (!renamed.ok) throw new Error(`fork child rename failed: ${renamed.error.code}: ${renamed.error.message}`)
+      if (child === undefined) {
+        // The fork landed; only the title bump could not run. Report it on the
+        // source instead of discarding a child id the caller must still open.
+        this.binding(opts.sessionId)?.session?.reportError('fork', {
+          code: 'internal',
+          message: `fork child "${childId}" is not locally addressable`,
+          details: {},
+        })
+      } else {
+        const renamed = await child.rename(increasedForkTitle(sourceTitle))
+        if (!renamed.ok) {
+          child.reportError('fork', {
+            code: 'internal',
+            message: `fork child rename failed: ${renamed.error.code}: ${renamed.error.message}`,
+            details: {},
+          })
+        }
+      }
     }
     return childId
   }
@@ -937,6 +964,9 @@ export class SessionRuntime implements ISessions {
         ...(entry.parentSessionId !== undefined ? { parentId: entry.parentSessionId } : {}),
         ...(entry.origin !== undefined ? { origin: entry.origin } : {}),
         ...(entry.agentPreset !== undefined ? { agentPreset: entry.agentPreset } : {}),
+        ...(entry.injectProfile !== undefined ? { injectProfile: entry.injectProfile } : {}),
+        ...(entry.channelSurface !== undefined ? { channelSurface: entry.channelSurface } : {}),
+        ...(entry.channelTemplate !== undefined ? { channelTemplate: entry.channelTemplate } : {}),
         // Drop Host auto-mint stub so byId.mainline cannot sticky-rename chrome.
         ...(entry.mainline !== undefined && !isPlaceholderMainline(entry.mainline.trim())
           ? { mainline: entry.mainline }
@@ -1019,8 +1049,29 @@ export class SessionRuntime implements ISessions {
       }
     }
     syncDesktopPreventIdleSleepTurnRunning(anyRunning)
+    // One O(sessions) pass here — soft-poll Presence/Overview read O(1) counts.
+    const runningDirectSubagentCounts: Record<SessionId, number> = {}
+    for (const row of Object.values(byId)) {
+      if (
+        row?.origin === 'subagent'
+        && row.parentId !== undefined
+        && row.running
+      ) {
+        const parent = row.parentId
+        runningDirectSubagentCounts[parent] =
+          (runningDirectSubagentCounts[parent] ?? 0) + 1
+      }
+    }
     this.list.set({
-      ids, byId, current, phase, subagentsByParent, jobsBySession, bandBySession, currentAddress,
+      ids,
+      byId,
+      current,
+      phase,
+      subagentsByParent,
+      jobsBySession,
+      bandBySession,
+      runningDirectSubagentCounts,
+      currentAddress,
     })
     this.pruneScopes()
     this.reclaimOffStageScopes()

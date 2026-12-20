@@ -34,8 +34,16 @@ async function bench() {
   const fork = vi.fn(async () => 'forked' as never)
   ctx.provide('workspaces', {
     create, startSession, rename, insertSessionBefore,
+    list: { getSnapshot: () => ({ archivedSessionIds: [] as string[] }) },
+    unarchiveSession: vi.fn(async () => ({})),
   } as never)
   ctx.provide('sessions', { open, clear, search, searchResultLimit: 20, binding, fork } as never)
+  // `ui-workspace` injects `remote` + its dotted thread/team faces; the
+  // callbacks below only touch sessions/workspaces/connection, so empty
+  // doubles satisfy the fiber's inject gate.
+  ctx.provide('remote', { $on: () => () => {}, $dispatch: () => {} } as never)
+  ctx.provide('remote.threads', {} as never)
+  ctx.provide('remote.team', {} as never)
   const hostDescription = { getSnapshot: () => ({ home: '/home/user' }), subscribe: () => () => {} }
   ctx.provide('connection', { hostDescription } as never)
   ctx.provide('settingsScope', {

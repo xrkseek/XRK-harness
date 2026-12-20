@@ -3,16 +3,19 @@
  */
 
 import path from "node:path";
-import {
-  loadSkill,
-  standingSkillToolSourceOptions,
-} from "@xrkseek/workspace";
+import { loadSkill } from "@xrkseek/workspace";
 import type { FaceRuntime } from "./context.js";
 import type { FaceRpcResult } from "./types.js";
 import { classifySkillSource } from "./skill-source.js";
 import { readInjectDocument } from "./skill-documents.js";
 import { readSessionInjectDocument } from "./session-inject-documents.js";
 import { resolveSessionCwd } from "./session-cwd.js";
+import { resolveSessionInjectProfile } from "./resolve-inject-profile.js";
+import { standingSkillSourceForInjectProfile } from "./skill-standing-options.js";
+import { resolveAgentPresetProfile } from "./presets-catalog.js";
+import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
+import { readWorkspaceInjectConvention } from "./workspace-inject-settings.js";
+import { injectProfilePolicy } from "@xrkseek/workspace";
 
 const MAX_SKILL_CHARS = 200_000;
 
@@ -66,6 +69,11 @@ export async function skillRead(
   }
 
   const root = path.resolve(resolveSessionCwd(runtime, sessionId));
+  const injectProfile = resolveSessionInjectProfile(runtime, sessionId);
+  const convention = readWorkspaceInjectConvention(runtime.settingsNamespaces);
+  const skillToolsOn = resolveAgentPresetProfile(
+    effectiveSessionAgentPreset(runtime, sessionId),
+  ).tools.skill;
 
   if (document) {
     const sessionDoc = readSessionInjectDocument(runtime, sessionId, document);
@@ -79,7 +87,19 @@ export async function skillRead(
         },
       };
     }
-    const loaded = await readInjectDocument(root, document);
+    const loaded = await readInjectDocument(root, document, {
+      injectProfile,
+      homeVendors: convention.homeVendors,
+      workspaceVendors: convention.workspaceVendors,
+      ...(convention.extraStandingRoots.length > 0
+        ? { extraStandingRoots: convention.extraStandingRoots }
+        : {}),
+      ...(convention.extraWorkspaceRoots.length > 0
+        ? { extraWorkspaceRoots: convention.extraWorkspaceRoots }
+        : {}),
+      // Only force-off for PI; sandbox-zero still gated by inject profile.
+      ...(skillToolsOn ? {} : { skillCatalog: false }),
+    });
     if (!loaded) {
       return {
         ok: false,
@@ -92,11 +112,28 @@ export async function skillRead(
     };
   }
 
+  // skillCatalog off (e.g. sandbox-zero): no skill bodies either — same gate
+  // as the catalog list / durable inject.
+  if (!injectProfilePolicy(injectProfile).skillCatalog) {
+    return {
+      ok: false,
+      error: {
+        code: "not-found",
+        message: `skill catalog is off for inject profile "${injectProfile}"`,
+      },
+    };
+  }
+
   const skill = await loadSkill({
-    ...standingSkillToolSourceOptions({
-      workspaceRoot: root,
-      productDir: path.join(root, ".xrk"),
-      audience: "user",
+    ...standingSkillSourceForInjectProfile(root, injectProfile, {
+      homeVendors: convention.homeVendors,
+      workspaceVendors: convention.workspaceVendors,
+      ...(convention.extraStandingRoots.length > 0
+        ? { extraStandingRoots: convention.extraStandingRoots }
+        : {}),
+      ...(convention.extraWorkspaceRoots.length > 0
+        ? { extraWorkspaceRoots: convention.extraWorkspaceRoots }
+        : {}),
     }),
     name,
   });

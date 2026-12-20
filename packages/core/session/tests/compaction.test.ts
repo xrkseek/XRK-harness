@@ -520,7 +520,8 @@ describe("deriveMessages compaction window", () => {
     expect(plan?.role).toBe("user");
     expect(plan?.content).toContain("[in_progress] ship notes");
     expect(plan?.content).toContain("[pending] bump version");
-    expect(String(plan?.content)).toMatch(/stale in_progress|same turn/i);
+    // List-only trailer — discipline lives on todo_write description / habits.
+    expect(String(plan?.content)).not.toMatch(/stale in_progress|same turn/i);
     expect(plan?.content).not.toContain("old-ask");
   });
 

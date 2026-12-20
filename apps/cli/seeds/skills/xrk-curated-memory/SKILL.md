@@ -26,7 +26,7 @@ description: >-
 
 **session 层是工作台，不是"每个会话各一间"。** 父会话和它 `subagent` 出来的每一层共享同一个 `sessions/<rootSid>/`；兄弟会话（另开的对话）各有各的。判据是 `humanFacingSessionId()` —— 沿 parent 链向上走到头，遇 fork 就停。
 
-**agent 层跟着人不跟着座位。** 同一个干员坐在自己 agent-home 里、被 `subagent` 派出去干活、被 `followup_task` 唤醒，读写的都是 `agents/<同一个 memberId>/`。这就是为什么它换座位不丢经验。项目工作区的顶层会话是经理（`mem_seed_manager`）；向阳空间是向日葵（`mem_seed_xrkseek`）——两个不同的人，两层记忆，绝不混用。
+**agent 层跟着人不跟着座位。** 同一个 Agent-kind 成员（干员）坐在自己 agent-home 里、被 `subagent` 派出去干活、被 `followup_task` 唤醒，读写的都是 `agents/<同一个 memberId>/`。这就是为什么它换座位不丢经验。项目工作区的顶层会话是经理 / manager-kind（`mem_seed_manager`）；向阳空间是向日葵（`mem_seed_xrkseek`）——两个不同的人，两层记忆，绝不混用。
 
 **USER.md 不是你的。** 每个 zone 里的 `USER.md` 是**注入层**：它描述"这个人是谁"，手工维护。`memory` 工具只接受 `target=memory`（MEMORY.md），不提供 `user` 写入入口。需要改画像时告诉用户，由人改。
 

@@ -205,9 +205,9 @@ describe('context menu rows', () => {
 })
 
 describe('context menu clipboard probe', () => {
-  it('reports nothing when the engine exposes no clipboard', async () => {
-    // jsdom ships no navigator.clipboard; that must degrade, not throw.
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: false, hasFiles: false })
+  it('stays optimistic when the engine exposes no clipboard', async () => {
+    // jsdom ships no navigator.clipboard — unknown ≠ empty (Ctrl+V still works).
+    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
   })
 
   it('separates text from other payload types', async () => {
@@ -222,12 +222,28 @@ describe('context menu clipboard probe', () => {
     vi.unstubAllGlobals()
   })
 
-  it('greys paste out when the clipboard read is refused', async () => {
+  it('keeps paste enabled when the clipboard read is refused', async () => {
+    // Permission denied is not proof of an empty OS clipboard.
     vi.stubGlobal('navigator', {
       ...navigator,
       clipboard: { read: async () => { throw new Error('denied') } },
     })
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: false, hasFiles: false })
+    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
     vi.unstubAllGlobals()
+  })
+
+  it('uses the same-origin write mirror when present', async () => {
+    const { rememberClipboardWrite, resetClipboardMirrorForTests } = await import(
+      '../src/clipboard.ts'
+    )
+    resetClipboardMirrorForTests()
+    rememberClipboardWrite('from-copy')
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { read: async () => { throw new Error('denied') } },
+    })
+    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
+    vi.unstubAllGlobals()
+    resetClipboardMirrorForTests()
   })
 })

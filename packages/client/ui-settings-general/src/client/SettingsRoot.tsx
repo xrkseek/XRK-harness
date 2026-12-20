@@ -423,7 +423,9 @@ export function SettingsRoot(props: SettingsRootComponentProps) {
           {renderSlot('settings.trigger', { wide })}
         </button>
         <ConnectionIndicator
-          state={wide ? connectionIndicator : undefined}
+          // Rail (narrow) must still show outage/reconnect — composer locks on
+          // reconnecting with no other recovery control when the indicator is hidden.
+          state={connectionIndicator}
           disconnectedLabel={t('connection.error')}
           reconnectLabel={t('connection.retry')}
           connectingLabel={t('connection.connecting')}

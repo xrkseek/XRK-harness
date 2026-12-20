@@ -18,12 +18,14 @@ describe("inject-fingerprint", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
     await writeFile(path.join(product, "AGENTS.md"), "v2", "utf8");
     const after = await computeInjectFingerprint({
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
     expect(after).not.toBe(before);
   });
@@ -42,7 +44,47 @@ describe("inject-fingerprint", () => {
     expect(b).not.toBe(a);
   });
 
-  it("ignores home skill churn unless includeUserHomeSkills is true", async () => {
+  it("ignores .agents/context churn (progressive — not standing-injected)", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-fp-ctx-"));
+    const product = path.join(root, ".xrk");
+    const home = path.join(root, "fake-home");
+    await mkdir(product, { recursive: true });
+    await mkdir(path.join(home, ".agents", "context"), { recursive: true });
+    await mkdir(path.join(root, ".agents", "context"), { recursive: true });
+    await writeFile(
+      path.join(home, ".agents", "context", "note.md"),
+      "home note v1",
+      "utf8",
+    );
+    await writeFile(
+      path.join(root, ".agents", "context", "note.md"),
+      "ws note v1",
+      "utf8",
+    );
+    const before = await computeInjectFingerprint({
+      root,
+      productDir: product,
+      homeDir: home,
+    });
+    await writeFile(
+      path.join(home, ".agents", "context", "note.md"),
+      "home note v2 — should not invalidate standing inject",
+      "utf8",
+    );
+    await writeFile(
+      path.join(root, ".agents", "context", "note.md"),
+      "ws note v2 — same",
+      "utf8",
+    );
+    const after = await computeInjectFingerprint({
+      root,
+      productDir: product,
+      homeDir: home,
+    });
+    expect(after).toBe(before);
+  });
+
+  it("tracks ~/.agents/skills churn by default; hermetic opt-out ignores it", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xrk-fp-home-"));
     const product = path.join(root, ".xrk");
     const home = path.join(root, "fake-home");
@@ -71,14 +113,25 @@ describe("inject-fingerprint", () => {
       productDir: product,
       homeDir: home,
     });
-    expect(afterDefault).toBe(before);
+    expect(afterDefault).not.toBe(before);
 
-    const withHome = await computeInjectFingerprint({
+    const hermeticBefore = await computeInjectFingerprint({
       root,
       productDir: product,
       homeDir: home,
-      includeUserHomeSkills: true,
+      includeUserHomeSkills: false,
     });
-    expect(withHome).not.toBe(before);
+    await writeFile(
+      path.join(home, ".agents", "skills", "home-only", "SKILL.md"),
+      "---\ndescription: h3\n---\n",
+      "utf8",
+    );
+    const hermeticAfter = await computeInjectFingerprint({
+      root,
+      productDir: product,
+      homeDir: home,
+      includeUserHomeSkills: false,
+    });
+    expect(hermeticAfter).toBe(hermeticBefore);
   });
 });

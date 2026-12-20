@@ -1,17 +1,27 @@
-# Standing seeds (`~/.xrk`)
+# Standing seeds — product home
 
-**Audience:** product employees (every seat). Write **handbook** behavior here — not inject architecture, fingerprint policy, or monorepo maintainer notes (those stay in repo-root `AGENTS.md` · `docs/workspace-inject.md` · skill `xrk-inject-layer`).
+Copied into `~/.xrk/` on establish (fingerprint overwrite).
 
-`AGENTS.md` / `SOUL.md` are shared across **every** product surface (coding · 干员工作区 · Xiangyang · IM). Keep that layer **common** — no badge-, workspace-, or tool-gated playbooks. Product axis in AGENTS: **经理工作区** vs **干员工作区**; seat-specific who/report stays in Face `<seat_identity>` / posture.
+| File | Role |
+|------|------|
+| `AGENTS.md` | Full-seat employee handbook (how to work) |
+| `SOUL.md` | Voice / tone |
+| `XRK.md` | Manager ledger (workspace-frequent seats; `audience=user` only) |
+| `IDENTITY.md` | Optional name/emoji |
+| `USER.md` | Optional user profile (hand-edited) |
 
-| File | Policy | Inject | Purpose |
-|------|--------|--------|---------|
-| `AGENTS.md` | **fingerprint** — Host overwrites `~/.xrk` when the bundle moves | **every** audience | Employee handbook: stance · seats · how you work (skills via inject **catalog**, not a standing skill table) |
-| `SOUL.md` | **fingerprint** — same | **every** audience | Default persona tone |
-| `XRK.md` | **fingerprint** — same path / refresh as AGENTS | **`audience=user` only**（经理 · 向日葵 · 经理特调父席） | Workspace-frequent ledger；**never** 干员家 / delegated child |
+## Product axis (same words as `AGENTS.md`)
 
-**User lasting persona:** `{workspace}/.xrk/SOUL.md` (or `IDENTITY.md`). Optional project overlay ledger: `{workspace}/.xrk/XRK.md` (same audience gate). Industry overlays: workspace `.agents/` (AGENTS/rules/context/skills) — not SOUL.
+| Kind | Who | Rule |
+|------|-----|------|
+| **Manager-kind** | 向阳 · coding repos | Peer leads. 向阳 routes / coordinates — no coding-desk badge swap. Coding manager alone may change PI→Harness and may `subagent` after the ask is clear. |
+| **Agent-kind** | agent-home | Specialty playbook — not a swappable manager desk. Home = `team_home` / UI only. |
+| **Channel (outsource)** | `kind=channel` sandbox | Receive / route / dispatch. DeployManifest locks tools + thin inject. Not an agent-home. |
 
-**When seeds run:** every Host establish — `xrkh web` / `serve` / `restart`, Desktop Host boot. Bundle: `@xrkseek/harness-cli/seeds/`.
+Display titles (`boss` / `manager` / `agent` / `outsource`) come from Settings via `<seat_identity>` — do not invent seat words.
 
-Do **not** copy standing files or `seeds/skills` into a workspace `.agents/` wholesale — Host already injects `~/.xrk/` plus the overlay.
+## Not here
+
+- Skills live under `apps/cli/seeds/skills/` → `~/.xrk/skills/`
+- Workspace overlay: `{workspace}/.agents/` / `{workspace}/.xrk/` (user opt-in)
+- Xiangyang-only playbooks (e.g. demand-translate) are Face workspace seeds — not product-home copies

@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Menu } from "./Menu.tsx";
+import { Menu, revealMenuItem } from "./Menu.tsx";
 import type { MenuEntry } from "./Menu.tsx";
 import menuCss from "./Menu.module.css";
 import { Toast } from "./Toast.tsx";
@@ -24,7 +24,8 @@ import type {
   ContextMenuHit,
   ContextMenuLabels,
 } from "./context-menu.ts";
-import { resolveContextMenuPlacement } from "./contextMenuPlacement.ts";
+import { isCoarsePointer, resolveContextMenuPlacement } from "./contextMenuPlacement.ts";
+import { isSelectionScrollGestureActive } from "./selection-scroll-latch.ts";
 import { translateSelectionText } from "./selection-translate.ts";
 
 /**
@@ -122,6 +123,12 @@ export function ContextMenuHost({
   const listRef = useRef<HTMLDivElement>(null);
   /** Who owned the caret before the menu opened; gets it back on close. */
   const restoreRef = useRef<HTMLElement | null>(null);
+  /**
+   * True when we autofocused a menuitem on open. Coarse selection menus skip
+   * autofocus (IME / highlight); restoring focus on close would steal it back
+   * and collapse the selection the user still needs for a second gesture.
+   */
+  const didAutofocusRef = useRef(false);
   /** Monotonic ticket so a slow clipboard probe cannot open a stale menu. */
   const probeRef = useRef(0);
   /** Abort the previous translate when a newer one starts (or the host unmounts). */
@@ -190,6 +197,17 @@ export function ContextMenuHost({
       ) {
         return;
       }
+      // Lexical composer: phone long-press must keep the soft keyboard — a
+      // portaled menuitem.focus() blurs contenteditable and drops the IME.
+      // Desktop (fine pointer) still gets the product menu (bookmark restores
+      // the highlight for Cut/Copy).
+      if (
+        target !== null
+        && isCoarsePointer()
+        && target.closest("[data-composer-input]") !== null
+      ) {
+        return;
+      }
       const hit = readContextMenuHit(event);
       // Nothing to offer: leave the event alone so blank panels stay quiet.
       if (!hit.isEditable && hit.selectionText === "" && hit.linkUrl === "") return;
@@ -243,7 +261,11 @@ export function ContextMenuHost({
     setRequest(null);
     const restore = restoreRef.current;
     restoreRef.current = null;
-    if (restore !== null && restore.isConnected) restore.focus();
+    const shouldRestore = didAutofocusRef.current;
+    didAutofocusRef.current = false;
+    if (shouldRestore && restore !== null && restore.isConnected) {
+      restore.focus({ preventScroll: true });
+    }
   }, []);
 
   // Dismiss on *reader* scroll only. Stick-to-bottom / edge-scroll /
@@ -251,8 +273,12 @@ export function ContextMenuHost({
   // while Copy/Translate was still on screen. Arm from wheel/touchmove, but
   // only for a short window: a wheel that never scrolls must not leave a
   // latch that a later floor re-pin can trip.
+  // Coarse + selection: skip scroll-dismiss entirely — phone handle-drag and
+  // keyboard inset reflows fire scroll/touchmove; outside tap / Escape / row
+  // still close via Menu.
   useEffect(() => {
     if (request === null) return;
+    if (isCoarsePointer() && request.hit.selectionText !== "") return;
     let readerArmed = false;
     let armTimer = 0;
     const disarm = (): void => {
@@ -275,6 +301,9 @@ export function ContextMenuHost({
     };
     const onScroll = (): void => {
       if (!readerArmed) return;
+      // Selection handle-drag edge-scrolls the transcript; that is not a
+      // reader flick — closing here collapsed Copy mid bottom-up gesture.
+      if (isSelectionScrollGestureActive()) return;
       disarm();
       close();
     };
@@ -307,9 +336,13 @@ export function ContextMenuHost({
           : key === "End"
             ? rows.length - 1
             : key === "ArrowDown"
-              ? (current + 1) % rows.length
-              : (current - 1 + rows.length) % rows.length;
-      rows[next]?.focus({ preventScroll: true });
+              ? current < 0 ? 0 : (current + 1) % rows.length
+              : current < 0 ? rows.length - 1 : (current - 1 + rows.length) % rows.length;
+      const target = rows[next];
+      target?.focus({ preventScroll: true });
+      if (target !== undefined && listRef.current !== null) {
+        revealMenuItem(listRef.current, target);
+      }
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => {
@@ -318,13 +351,25 @@ export function ContextMenuHost({
   }, [request]);
 
   // The portaled list paints hidden until Menu places it, so focus follows the
-  // placement frame rather than the commit.
+  // placement frame rather than the commit. Coarse (phone) selection menus
+  // skip autofocus: focusing a menuitem blurs the selection host and can
+  // collapse the highlight / soft the soft keyboard before Copy runs.
   useLayoutEffect(() => {
     if (request === null) return;
+    if (isCoarsePointer() && request.hit.selectionText !== "") {
+      didAutofocusRef.current = false;
+      return;
+    }
     const frame = requestAnimationFrame(() => {
       // preventScroll: focusing a menuitem must not scroll the page under a
       // dialog / composer (that reflow reads as the shell "squeezing").
-      menuRows(listRef.current)[0]?.focus({ preventScroll: true });
+      const first = menuRows(listRef.current)[0];
+      if (first === undefined) {
+        didAutofocusRef.current = false;
+        return;
+      }
+      first.focus({ preventScroll: true });
+      didAutofocusRef.current = true;
     });
     return () => {
       cancelAnimationFrame(frame);

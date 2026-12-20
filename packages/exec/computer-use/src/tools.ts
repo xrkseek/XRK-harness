@@ -68,22 +68,37 @@ export interface CreateComputerUseToolsOptions {
 }
 
 function fail(err: unknown): ToolResultContent {
-  const message = isComputerUseError(err)
-    ? `Error: ${err.message}`
-    : `Error: ${err instanceof Error ? err.message : String(err)}`;
-  return { content: message, isError: true };
+  if (isComputerUseError(err)) {
+    return {
+      content: `Error: ${err.message}`,
+      isError: true,
+      error: { name: "ComputerUseError", code: err.code },
+    };
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return {
+    content: `Error: ${message}`,
+    isError: true,
+    error: { name: "ComputerUseError", code: "COMPUTER_USE_BACKEND" },
+  };
 }
 
 function parseAction(
   raw: unknown,
   allowed: readonly ComputerUseAction[],
 ): ComputerUseAction {
-  const action = String(raw ?? "").trim() as ComputerUseAction;
+  // Models often mirror the CLI verb `press`; product action is `key`.
+  const rawAction = String(raw ?? "").trim();
+  const action = (
+    rawAction === "press" ? "key" : rawAction
+  ) as ComputerUseAction;
   if (!(allowed as readonly string[]).includes(action)) {
-    const known = (COMPUTER_USE_ACTIONS as readonly string[]).includes(action);
+    const known =
+      (COMPUTER_USE_ACTIONS as readonly string[]).includes(action) ||
+      rawAction === "press";
     throw new ComputerUseError(
       known
-        ? `action=${action} is not available on this computer_use Provider (allowed: ${allowed.join(", ")})`
+        ? `action=${rawAction} is not available on this computer_use Provider (allowed: ${allowed.join(", ")})`
         : `action must be one of ${allowed.join(", ")}`,
       "COMPUTER_USE_BAD_ARGS",
     );
@@ -94,29 +109,21 @@ function parseAction(
 function toolDescriptionForDelivery(delivery: string | undefined): string {
   if (delivery === "uia") {
     return (
-      "Drive the native desktop GUI via Windows UI Automation (delivery=uia). " +
-      "Supported actions only: capture/find/list_windows/list_displays/status/focus_window/" +
-      "click/type/key/scroll/clipboard_*. " +
-      "Hollow AX apps (e.g. WeChat): focus_window → capture mode=vision → headed=true coordinate click. " +
-      "For launch/get/overlay/… use Settings → Computer use → agent-desktop (product default)."
+      "Drive native Windows apps via UI Automation. Prefer keyboard when the AX tree is thin; " +
+      "Settings → Computer use → agent-desktop for custom-drawn apps."
     );
   }
   if (delivery === "memory") {
-    return (
-      "In-memory computer_use fake (CI/demo). Limited actions: capture/find/list_windows/click/type/key/scroll."
-    );
+    return "In-memory computer_use Provider (tests).";
   }
   if (delivery === "background") {
-    return (
-      "Desktop input via Background helper (act) + UIA capture on Windows. " +
-      "Action surface matches UIA; helper must be installed (XRK_COMPUTER_USE_BACKGROUND)."
-    );
+    return "Background helper act + UIA capture (needs XRK_COMPUTER_USE_BACKGROUND).";
   }
+  // Page-vs-desktop routing lives in web-family guidance — keep this affirmative.
   return (
-    "Drive the native desktop GUI through agent-desktop (not browser pages, not PowerShell). " +
-    "Session + cursor overlay show where actions land. " +
-    "capture/find return element indices; a newer capture or find invalidates older ones. " +
-    "Prefer accessibility element indices; headed=true moves the real mouse — ask the user first."
+    "Drive the native desktop via agent-desktop. Prefer headless click/set_value " +
+    "(xrkh overlay travels; OS pointer stays put). Thin AX: keyboard/clipboard into the focused app. " +
+    "headed=true needs user consent."
   );
 }
 
@@ -177,6 +184,7 @@ export function createComputerUseTools(
     predicate?: string;
     timeoutMs?: number;
     label?: string;
+    key?: string;
   }> = {
     name: "computer_use",
     description: toolDescriptionForDelivery(delivery),
@@ -188,21 +196,21 @@ export function createComputerUseTools(
           enum: [...allowedActions],
           description:
             delivery === "agent-desktop" || delivery === undefined
-              ? "Which agent-desktop action to run."
-              : `Which action to run (delivery=${delivery ?? "unknown"}; subset of agent-desktop).`,
+              ? "Action to run (press aliases to key)."
+              : `Action to run (delivery=${delivery ?? "unknown"}).`,
         },
         mode: {
           type: "string",
           enum: ["ax", "som", "vision"],
           description:
-            "ax returns the accessibility tree only (default). vision and som also return a PNG; on agent-desktop som is a vision alias (no index labels are drawn — read indices from the AX tree).",
+            "ax = accessibility tree (default). vision/som also return a PNG; on agent-desktop som aliases vision — read indices from the AX tree.",
         },
         app: {
           type: "string",
           description:
             delivery === "uia" || delivery === "background" || delivery === "memory"
-              ? "App or window filter for capture, find, and focus_window."
-              : "App or window filter for capture, find, launch, close_app, focus_window, and related actions.",
+              ? "App/window filter for capture, find, focus_window."
+              : "App/window filter for capture, find, launch, close_app, focus_window, …",
         },
         element: {
           type: "number",
@@ -239,6 +247,10 @@ export function createComputerUseTools(
           type: "string",
           description: "Key combo for action=key (e.g. ctrl+s, return).",
         },
+        key: {
+          type: "string",
+          description: "Alias of keys= for action=key.",
+        },
         direction: {
           type: "string",
           enum: ["up", "down", "left", "right"],
@@ -255,7 +267,7 @@ export function createComputerUseTools(
           minItems: 2,
           maxItems: 2,
           description:
-            "[x, y] for click/hover/mouse_move/mouse_wheel/drag. Default is screenshot pixels (coordinateSpace=window) — do not add the window origin yourself. Click needs headed=true.",
+            "[x, y] for click/hover/mouse_move/mouse_wheel/drag. Default = last-capture screenshot pixels (window space). Click needs headed=true.",
         },
         coordinate2: {
           type: "array",
@@ -268,31 +280,30 @@ export function createComputerUseTools(
           type: "string",
           enum: ["window", "screen"],
           description:
-            "Space for coordinate: window (default) = pixels measured on the last capture screenshot; the provider adds the window frame + client inset. screen = absolute logical desktop pixels.",
+            "window (default) = last-capture screenshot pixels; screen = absolute desktop pixels.",
         },
         preserveCursor: {
           type: "boolean",
           description:
-            "After a headed coordinate click, put the user's pointer back where it was (default true). Set false only when the pointer must stay at the click point (e.g. consecutive drags).",
+            "After headed click, restore the user's pointer (default true). false keeps it at the click point.",
         },
         headed: {
           type: "boolean",
-          description:
-            "Allow real mouse (--headed). Steals the cursor; set true only with user consent.",
+          description: "Real mouse (--headed). Needs user consent.",
         },
         property: {
           type: "string",
           description:
             delivery === "agent-desktop" || delivery === undefined
-              ? "For get/is: text|value|title|bounds|role|states / visible|enabled|checked|…"
-              : "Unused on this Provider (get/is are agent-desktop-only).",
+              ? "get/is: text|value|title|bounds|role|states / visible|enabled|checked|…"
+              : "agent-desktop get/is only.",
         },
         predicate: {
           type: "string",
           description:
             delivery === "agent-desktop" || delivery === undefined
-              ? "wait --predicate; open_system_surface id; launch --activate when set to activate."
-              : "Unused on this Provider.",
+              ? "wait predicate; open_system_surface id; launch=activate; click --wait-for as role:text (button:Send)."
+              : "agent-desktop wait/launch/click helpers only.",
         },
         timeoutMs: {
           type: "number",
@@ -302,8 +313,8 @@ export function createComputerUseTools(
           type: "string",
           description:
             delivery === "agent-desktop" || delivery === undefined
-              ? "cursor-overlay intent text (action=overlay or any act to refresh label). Use off to disable."
-              : "Unused on this Provider (overlay is agent-desktop-only).",
+              ? "cursor-overlay intent (action=overlay or any act). off disables."
+              : "agent-desktop overlay only.",
         },
       },
       required: ["action"],
@@ -316,7 +327,14 @@ export function createComputerUseTools(
     }),
     async execute(args, signal) {
       if (!options.service) {
-        return { content: missing, isError: true };
+        return {
+          content: missing,
+          isError: true,
+          error: {
+            name: "ComputerUseError",
+            code: "COMPUTER_USE_UNAVAILABLE",
+          },
+        };
       }
       try {
         const action = parseAction(args?.action, allowedActions);
@@ -354,6 +372,7 @@ export function createComputerUseTools(
               mode: snap.mode,
               attachmentId: ref.attachmentId,
               elementCount: snap.elements.length,
+              hollow: /hollow AX/i.test(snap.note ?? ""),
               ...(multimodal !== undefined ? { multimodal } : {}),
             });
             return {
@@ -373,6 +392,7 @@ export function createComputerUseTools(
               snapshotText: snap.text,
               mode: snap.mode,
               elementCount: snap.elements.length,
+              hollow: /hollow AX/i.test(snap.note ?? ""),
               ...(multimodal !== undefined ? { multimodal } : {}),
             }),
             meta: {
@@ -416,6 +436,7 @@ export function createComputerUseTools(
               snapshotText: snap.text,
               mode: snap.mode,
               elementCount: snap.elements.length,
+              hollow: /hollow AX/i.test(snap.note ?? ""),
               ...(multimodal !== undefined ? { multimodal } : {}),
             }),
             meta: { mode: snap.mode, action: "find" },
@@ -429,7 +450,11 @@ export function createComputerUseTools(
             ? { element: Number(args.element) }
             : {}),
           ...(args?.text !== undefined ? { text: String(args.text) } : {}),
-          ...(args?.keys !== undefined ? { keys: String(args.keys) } : {}),
+          ...(args?.keys !== undefined
+            ? { keys: String(args.keys) }
+            : args?.key !== undefined
+              ? { keys: String(args.key) }
+              : {}),
           ...(args?.direction !== undefined
             ? {
                 direction: String(args.direction) as

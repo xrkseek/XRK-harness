@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "workspaceId": "ws_outsource_research",
+  "title": "调研",
+  "members": [],
+  "toolSurface": "opencode-compat",
+  "injectProfile": "sandbox-zero",
+  "bridges": [
+    "none"
+  ],
+  "hang": "coding",
+  "template": "research",
+  "seed": true
+}

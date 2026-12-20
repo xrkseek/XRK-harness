@@ -2,7 +2,7 @@
 
 对标 DSH 委派习惯 + Codex review/plan：子代理是**独立会话**，不是免费线程。
 
-> **`subagent` ≠ `minimal`。** `subagent` = 父席用来派子会话的**工具**（以及被派出的子会话）。`minimal` = 一种**瘦工具面/徽章**（本地向、常无 peer 协作）。二者不要混着比「谁有员工手册」——手册（`~/.xrk`）两边都可以有。
+> **`subagent` ≠ `minimal`。** `subagent` = 父席用来派子会话的**工具**（以及被派出的子会话）。`minimal` = 一种**瘦工具面/徽章**（本地向、常无 peer 协作）。InjectProfile `seat`（干员家 / 子代理）**不**灌公司家站立 `~/.xrk` 百科；席位规矩写 playbook / `{ws}/.xrk`。
 
 ## 默认
 

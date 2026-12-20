@@ -6,7 +6,9 @@
 
 .block {
   --dsl-terminal-radius: 12px;
-  --dsl-terminal-line-height: 22px;
+  /* Match the code-block font's own line box (19px) so min-heights and the
+     prompt rows share one rhythm in light and dark themes. */
+  --dsl-terminal-line-height: var(--dsw-font-markdown-code-block-line-height, 19px);
   /* Rebindable by consumers (CodeBlock's --dsl-code-block-content-font
      pattern): a surface wanting the smaller code size rebinds this together
      with --dsl-terminal-line-height on its own container. */
@@ -16,6 +18,7 @@
   --dsl-terminal-gutter: 30px;
 
   position: relative;
+  box-sizing: border-box;
   margin: 16px 0;
   /* The gutter is the card's OWN padding, not a margin: every consumer rewrites
      `margin` wholesale (each render site sets its own indent), which silently
@@ -32,10 +35,75 @@
   overflow: hidden;
 }
 
+/* Height-bounded hosts (jobs dock / header menu): two fixed scrollports —
+   command (`--dsl-terminal-command-scroll-max-height`) and output
+   (`--dsl-terminal-output-max-height`). No command expand chrome. Transcript
+   cards omit `.fill`. */
+.fill {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 100%;
+  margin: 0;
+}
+
+.fill .header {
+  flex: none;
+  min-width: 0;
+  overflow: visible;
+  /* Drop the transcript banner's right inset: `.commandScroll` must share the
+     same right edge as `.output` (and host job lists). The 14px pad was the
+     Host repro where the command bar sat ~14px left of the result bar. */
+  padding-right: 0;
+}
+
+/* Every command line lives in `.commandScroll`; height is pinned (scroll
+   inside), never a collapse toggle under the prompt. */
+.fill .commandScroll {
+  box-sizing: border-box;
+  height: var(
+    --dsl-terminal-command-scroll-max-height,
+    calc(var(--dsl-terminal-line-height) * 5)
+  );
+  max-height: var(
+    --dsl-terminal-command-scroll-max-height,
+    calc(var(--dsl-terminal-line-height) * 5)
+  );
+}
+
+.fill .output,
+.fill .empty {
+  box-sizing: border-box;
+  flex: none;
+  height: var(
+    --dsl-terminal-output-max-height,
+    calc(var(--dsl-terminal-line-height) * 8)
+  );
+  max-height: var(
+    --dsl-terminal-output-max-height,
+    calc(var(--dsl-terminal-line-height) * 8)
+  );
+  min-height: 0;
+  /* Match command scrollport: no right pad, bar flush to the card edge. */
+  padding-right: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
+/* Same track end-margins so command + result thumbs share one vertical rail. */
+.fill .commandScroll::-webkit-scrollbar-track,
+.fill .output::-webkit-scrollbar-track {
+  margin: 4px 0;
+}
+
 /* The status pill and copy control top-align to the FIRST prompt row (their
    heights are capped to the prompt line, so on a multi-line command they sit
    with the first command instead of floating mid-banner). */
 .header {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -47,24 +115,19 @@
   padding: 9px 14px 9px var(--dsl-terminal-gutter);
   border-top-left-radius: var(--dsl-terminal-radius);
   border-top-right-radius: var(--dsl-terminal-radius);
-  /* Banner is NOT a scrollport: a max-height + overflow-y:auto here used to
-     sit above `.output` and create two side-by-side scrollbars. Worse,
-     `overscroll-behavior: contain` on a non-overflowing banner ate wheel
-     events over the middle of the card (nothing scrolled; only the thin
-     output track on the right felt alive). Long commands stay one-line via
-     `.command` ellipsis; multi-line snippets grow the banner instead. */
+  /* Banner does not scroll as a whole — expanded commands live in
+     `.commandScroll`, and「收起命令」stays pinned *under* that port. */
   overflow: visible;
-}
-
-/* Full-width l2 hairline between the command banner and the body 閳?the same
-   divider the IN/OUT card draws between its sections. A running card is
-   banner-only, so it draws none. */
-.block:not([data-running]) .header {
+  min-width: 0;
+  /* Command ↔ result divider on every card (running included) so the two
+     sections read as one surface, not a floating prompt over a blank pane. */
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 
-/* One row per command line. The prompt column is the only element allowed to
-   shrink; the status pill and the copy control keep their intrinsic width. */
+/* Prompt owns the full banner width — scrollbars stay flush to the card edge.
+   Status + copy stay an absolute sticker (never a flex sibling that steals
+   width / shoves the bar inward); `.chrome` insets by `--dsh-scrollbar-width`
+   so the sticker does not paint over the vertical rail. */
 .prompt {
   display: flex;
   flex-direction: column;
@@ -115,13 +178,33 @@
 
 /* `pre`, not `nowrap`: the prompt row renders the command verbatim, and
    `nowrap` collapses the repeated spaces, tabs, and alignment of an indented
-   continuation. Both hold the single row and the ellipsis. */
+   continuation. Horizontal scroll lives on `.commandPlain` / `.commandScroll`
+   — never per-line — so a long row does not stack a second scrollbar under
+   the section scroller (Host repro: two horizontal bars). */
 .command {
   min-width: 0;
   color: var(--dsw-alias-label-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
   white-space: pre;
+}
+
+/* Status + copy as one corner sticker (header menu / Overview / transcript /
+   jobs dock). Keep absolute — do not rejoin flex. Clear the theme scrollbar
+   rail (`--dsh-scrollbar-width` from ui-theme scrollbar.css; phone rebinds). */
+.chrome {
+  position: absolute;
+  top: 9px;
+  right: calc(var(--dsh-scrollbar-width, 8px) + 2px);
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  /* Opaque plate so scrolled command text does not bleed through the sticker. */
+  background-color: var(--dsw-alias-markdown-code-block);
+  border-radius: 4px;
+  padding: 0 2px;
+  pointer-events: auto;
 }
 
 /* Capped to the prompt's line height (Pill's own 24px height would exceed a
@@ -130,18 +213,26 @@
   flex: none;
   height: var(--dsl-terminal-line-height);
   color: var(--dsw-alias-state-error-primary);
+  user-select: none;
 }
 
 .copyButton {
   flex: none;
-  background-color: var(--dsw-alias-markdown-code-block);
+  background-color: transparent;
   border: none;
-  padding: 0;
+  border-radius: 4px;
+  padding: 0 4px;
   margin: 0;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: var(--dsw-font-xs-13);
   line-height: var(--dsl-terminal-line-height);
+  /* Banner chrome — not part of a drag-select / ContextMenu copy. */
+  user-select: none;
+}
+
+.copyButton:hover {
+  color: var(--dsw-alias-label-primary);
 }
 
 /* Vertical scrolling lives on the OUTPUT, not the card root: a root scroller
@@ -154,6 +245,8 @@
   font: var(--dsl-terminal-font);
   overflow-x: auto;
   overflow-y: auto;
+  /* Firefox: theme thumbs so dark sheets are not invisible thin tracks. */
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
   /* Cap + scroll inside the card; at the edge, chain into the transcript so
      nested bash / tool windows do not trap the wheel. */
   overscroll-behavior: auto;
@@ -180,7 +273,8 @@
   white-space: pre;
 }
 
-.expand {
+.expand,
+.commandExpand {
   display: block;
   width: 100%;
   padding: 0;
@@ -190,9 +284,55 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  user-select: none;
 }
 
-.expand:hover {
+.commandExpand {
+  flex: none;
+  margin-top: 2px;
+  line-height: var(--dsl-terminal-line-height);
+}
+
+/* Collapsed multi-line (or short) command: one horizontal scroller for the
+   whole prompt stack — not a bar per row. */
+.commandPlain {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+/* Expanded long command: single 2-axis scrollport; toggle sits *below* it.
+   Cap via --dsl-terminal-command-scroll-max-height (jobs dock / tool cards
+   rebind); default keeps ~8 prompt rows so expanding 20+ lines never
+   crushes a sibling list or the output scrollport. */
+.commandScroll {
+  max-height: var(
+    --dsl-terminal-command-scroll-max-height,
+    calc(var(--dsl-terminal-line-height) * 8)
+  );
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+.commandPlain::-webkit-scrollbar-thumb,
+.commandScroll::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+
+.commandPlain::-webkit-scrollbar-track,
+.commandScroll::-webkit-scrollbar-track {
+  margin: 4px;
+}
+
+.expand:hover,
+.commandExpand:hover {
   color: var(--dsw-alias-label-secondary);
 }
 

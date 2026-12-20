@@ -63,9 +63,6 @@ interface BenchOptions {
   /** Notices the shell already holds when the bar mounts (a past failure the
    * store survived; the bar must adopt it instead of re-announcing). */
   notify?: ReadonlyArray<['info' | 'error', string]>
-  planEntry?: React.ReactNode
-  /** The `plan` projection value the standard-kit useProjection serves. */
-  plan?: { active: boolean; pending: boolean }
   modelEntry?: React.ReactNode
   /** Hot text-ref lexicon (injects a minimal slash stub exposing only lexicon()). */
   lexicon?: ReadonlyMap<'/' | '@', readonly string[]>
@@ -199,7 +196,6 @@ function bench(over?: BenchOptions) {
   const slotCalls: { key: string; owner: unknown }[] = []
   const renderSlot = ((key: string, owner: object) => {
     slotCalls.push({ key, owner })
-    if (key === 'conversation.input.plan') return over?.planEntry ?? null
     if (key === 'conversation.input.model') return over?.modelEntry ?? null
     return null
   }) as InputBarProps['renderSlot']
@@ -209,7 +205,7 @@ function bench(over?: BenchOptions) {
     useSession: bindSnapshotSelector(session),
     useSessions: bindSnapshotSelector(createSnapshotStore({
       ids: [], byId: {}, current: undefined, phase: 'ready',
-      subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined,
+      subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {}, currentAddress: undefined,
     })),
     useWorkspaces: bindSnapshotSelector(createSnapshotStore({
       items: [], archivedSessionIds: [], pinnedSessionIds: [], pinnedWorkspaceIds: [], state: 'idle', phase: 'ready', error: null,
@@ -219,10 +215,9 @@ function bench(over?: BenchOptions) {
     useProjection: ((key: string, selector?: (v: unknown) => unknown) =>
       (selector ?? (v => v))(key === 'permissions'
         ? over?.permissions
-        : key === 'plan' ? over?.plan
-          : key === 'imageLimits' ? over?.imageLimits
-            : key === 'fileLimits' ? over?.fileLimits
-              : undefined)),
+        : key === 'imageLimits' ? over?.imageLimits
+          : key === 'fileLimits' ? over?.fileLimits
+            : undefined)),
     useInput: bindSnapshotSelector(shell.state),
     inputActions: shell.actions,
     keyboard: shell,
@@ -666,12 +661,9 @@ describe('Enter semantics', () => {
       queue: [row('q-1')],
       steerQueue: vi.fn(),
     }).textarea.getAttribute('data-placeholder')).toBe('给智能体发消息')
-    // The steer hint intentionally outranks the plan placeholder: while it
-    // shows, the whole-queue gesture is genuinely available in plan mode.
     expect(bench({
       running: true,
       queue: [row('q-1')],
-      plan: { active: true, pending: false },
     }).textarea.getAttribute('data-placeholder')).toBe('Cmd/Ctrl+Enter 将全部排队改为插队（当前工具步后立刻答）')
   })
 
@@ -753,6 +745,23 @@ describe('Enter semantics', () => {
     })
     fireEvent.keyDown(steerPref.textarea, { key: 'Enter', metaKey: true })
     expect(steerPref.steerQueue).toHaveBeenCalledTimes(1)
+  })
+
+  it('empty-draft Ctrl+Enter still flushes the queue when delivery chrome has no live opener', () => {
+    // Host `running` + QueueDock rows, but chat has no live-turn user seqs
+    // (inject / settle lag). deliveryBusy is false; Stop still works — flush
+    // must share that latch, not silently no-op into empty-draft submit.
+    const steerQueue = vi.fn()
+    const { textarea, sink } = bench({
+      running: true,
+      queue: [row('q-1')],
+      steerQueue,
+      chat: chatSnapshotFixture({ turnTimings: new Map([[1, { startTime: 1 }]]) }),
+    })
+    expect(textarea.getAttribute('data-placeholder')).toBe('Cmd/Ctrl+Enter 将全部排队改为插队（当前工具步后立刻答）')
+    fireEvent.keyDown(textarea, { key: 'Enter', metaKey: true })
+    expect(steerQueue).toHaveBeenCalledTimes(1)
+    expect(sink).not.toHaveBeenCalled()
   })
 
   it('queue steering stays gated: idle, subagent, plain Enter, empty queue, or steering-only rows', () => {
@@ -1194,6 +1203,7 @@ describe('running and lock semantics', () => {
     expect(textarea.getAttribute('data-placeholder')).toBe('会话不可用')
     const lockedTools = view.getAllByRole('group', { name: '会话不可用' })
     expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
+  })
 
   it('idle primary sends and disables on empty draft', () => {
     const { button, sink } = bench({ draft: 'go' })
@@ -1452,7 +1462,6 @@ describe('running and lock semantics', () => {
     expect(textarea.getAttribute('contenteditable')).toBe('false')
     expect(textarea.getAttribute('aria-haspopup')).toBe('menu')
     expect(textarea.getAttribute('aria-expanded')).toBe('false')
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
     // Inert hero: tools lock with the workspace-pick hint, not idle "命令".
     const lockedTools = view.getAllByRole('group', { name: '选择一个工作区开始' })
     expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
@@ -1476,19 +1485,6 @@ describe('running and lock semantics', () => {
     expect(onDocumentPointerDown).not.toHaveBeenCalled()
   })
 
-  it('the plan projection swaps the placeholder while its effective target is plan mode', () => {
-    const active = bench({ plan: { active: true, pending: false } })
-    expect(active.textarea.getAttribute('data-placeholder')).toBe('描述你的任务以生成计划')
-    // /plan just ran: pending entry already reads as the plan target.
-    const entering = bench({ plan: { active: false, pending: true } })
-    expect(entering.textarea.getAttribute('data-placeholder')).toBe('描述你的任务以生成计划')
-    // Pending exit: target is default again.
-    const leaving = bench({ plan: { active: true, pending: true } })
-    expect(leaving.textarea.getAttribute('data-placeholder')).toBe('给智能体发消息')
-    // Owner placeholder outranks the plan swap.
-    const custom = bench({ plan: { active: true, pending: false }, placeholder: 'Custom placeholder' })
-    expect(custom.textarea.getAttribute('data-placeholder')).toBe('Custom placeholder')
-  })
 })
 
 describe('machine pending lock', () => {
@@ -1856,9 +1852,8 @@ describe('command launcher chrome and control seats', () => {
     expect(view.queryByLabelText(/^访问模式/)).toBeNull()
     // Every seat dispatched, nothing rendered.
     expect(slotCalls.map(c => c.key)).toEqual([
-      'conversation.input.attachments', 'conversation.input.plan', 'conversation.input.model',
+      'conversation.input.attachments', 'conversation.input.model',
     ])
-    expect(view.queryByLabelText('Plan mode')).toBeNull()
     expect(view.queryByLabelText('Model')).toBeNull()
   })
 
@@ -2008,10 +2003,8 @@ describe('command launcher chrome and control seats', () => {
   it('a registered entry fills its seat and receives the locked owner prop', () => {
     const { view, slotCalls } = bench({
       disabled: true,
-      planEntry: <i data-testid="plan-entry" />,
       modelEntry: <i data-testid="model-entry" />,
     })
-    expect(view.getByTestId('plan-entry')).toBeTruthy()
     expect(view.getByTestId('model-entry')).toBeTruthy()
     // The bar hands its chrome disable state to the filling entry.
     const controls = slotCalls.filter(call => call.key !== 'conversation.input.attachments')
@@ -2027,7 +2020,6 @@ describe('command launcher chrome and control seats', () => {
   it('disabled paints Access as a static chip; running keeps the menu trigger', () => {
     const permissions = { options: [{ value: 'workspace-write', name: 'workspace-write' }], currentValue: 'workspace-write' }
     const { view } = bench({ disabled: true, permissions })
-    expect((view.getByLabelText('命令') as HTMLButtonElement).disabled).toBe(true)
     const lockedTools = view.getAllByRole('group', { name: '会话不可用' })
     expect(lockedTools[0]!.querySelector('button')!.disabled).toBe(true)
     // Locked seat: static chip with locked aria (not the live "访问模式" trigger).

@@ -15,13 +15,29 @@ import {
 import { readSessionEvents } from "./seq.js";
 import type { SessionStore } from "./store.js";
 
+/** Latest compaction index — local copy to avoid compaction ↔ offload cycles. */
+function latestCompactionIndex(
+  events: readonly SessionEvent[],
+): number | undefined {
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i]!.type === "context/compaction") return i;
+  }
+  return undefined;
+}
+
 /** Match `@xrkseek/attachment` request bound (DSH rc.8). */
 export const DEFAULT_MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024;
 
 /**
- * Max shadowed image turns named by id after a compaction window swap.
- * Ids are text — the bound is there to keep the pointer message short, not to
- * bound vision payload (no pixels are projected any more).
+ * Soft count cap for retained (non-offloaded) images on the current surface
+ * (DSH pi-ai `DEFAULT_MAX_REQUEST_IMAGES=50`). Many small images can still
+ * blow vision tokens under the byte bound alone.
+ */
+export const DEFAULT_MAX_REQUEST_IMAGES = 50;
+
+/**
+ * Max unique shadowed attachment ids named after a compaction window swap.
+ * Ids are text — the bound keeps the pointer message short (no pixels).
  */
 export const MAX_DESCRIBED_SHADOWED_IMAGES = 8;
 
@@ -33,6 +49,14 @@ export function messageHasImageBlocks(content: MessageContent): boolean {
 
 function base64PayloadBytes(bytes: number): number {
   return Math.ceil((bytes * 4) / 3);
+}
+
+function imageContentFromEvent(
+  ev: SessionEvent,
+): MessageContent | undefined {
+  if (ev.type === "user/message") return ev.content;
+  if (ev.type === "tool/result") return ev.result.content;
+  return undefined;
 }
 
 /** Fold all `image/offload` marks: log index → selected image indexes. */
@@ -94,11 +118,8 @@ export function projectOffloadedImages(
   return changed ? projected : content;
 }
 
-function contentImageBytes(content: MessageContent): {
-  readonly bytes: number[];
-  readonly count: number;
-} {
-  if (typeof content === "string") return { bytes: [], count: 0 };
+function contentImageBytes(content: MessageContent): readonly number[] {
+  if (typeof content === "string") return [];
   const bytes: number[] = [];
   for (const block of asContentBlocks(content)) {
     if (block.type !== "image") continue;
@@ -106,30 +127,46 @@ function contentImageBytes(content: MessageContent): {
       block.offloaded === true ? 0 : base64PayloadBytes(block.attachment.bytes),
     );
   }
-  return { bytes, count: bytes.length };
+  return bytes;
 }
 
 /**
  * Plan additional offload targets so retained (non-offloaded) image payload
- * fits `maxBytes`. Walks the log in order; skips assistant nodes.
+ * fits `maxBytes`. Skips assistant nodes.
+ *
+ * Scope = **current model surface only** (events after the latest
+ * `context/compaction`), matching DSH `offloadOldestImages(session,
+ * session.surface.nodes, …)`. Shadowed pre-compaction images are already
+ * text pointers via {@link describeShadowedImages}; counting their bytes
+ * would inflate the budget and force offloads of live window images that
+ * still fit on the wire.
+ *
+ * Prefer **oldest** retained occurrences first (DSH `offloadOldestImages`).
+ * Keeping the newest images on the wire matters for model UX: a fresh
+ * `read_image` / user paste must still be visible after the budget trip.
+ *
+ * Cost (DSH-documented, intentional): rewriting an early image ends provider
+ * conversation-prefix reuse at that message. Callers must not pile on
+ * series/tools baseline breaks for this — that would be an extra cache cliff.
  */
 export function planImageOffloadTargets(
   events: readonly SessionEvent[],
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
+  maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
 ): ImageOffloadTarget[] {
-  if (maxBytes <= 0) return [];
+  if (maxBytes <= 0 && maxImages <= 0) return [];
   const marks = foldImageOffloadMarks(events);
   type Occ = { seq: number; imageIndex: number; bytes: number };
   const occurrences: Occ[] = [];
   let total = 0;
+  const compactIndex = latestCompactionIndex(events);
+  const startSeq = compactIndex === undefined ? 0 : compactIndex + 1;
 
-  for (let seq = 0; seq < events.length; seq++) {
-    const ev = events[seq]!;
-    if (ev.type !== "user/message" && ev.type !== "tool/result") continue;
-    const content =
-      ev.type === "user/message" ? ev.content : ev.result.content;
+  for (let seq = startSeq; seq < events.length; seq++) {
+    const content = imageContentFromEvent(events[seq]!);
+    if (content === undefined) continue;
     const projected = projectOffloadedImages(content, marks.get(seq));
-    const { bytes } = contentImageBytes(projected);
+    const bytes = contentImageBytes(projected);
     for (let imageIndex = 0; imageIndex < bytes.length; imageIndex++) {
       const b = bytes[imageIndex]!;
       if (b <= 0) continue;
@@ -138,15 +175,22 @@ export function planImageOffloadTargets(
     }
   }
 
-  if (total <= maxBytes) return [];
+  let count = occurrences.length;
+  const bytesOk = maxBytes <= 0 || total <= maxBytes;
+  const countOk = maxImages <= 0 || count <= maxImages;
+  if (bytesOk && countOk) return [];
 
   const bySeq = new Map<number, number[]>();
+  // Oldest-first: chronological occurrence order (stable within a seq).
   for (const occ of occurrences) {
-    if (total <= maxBytes) break;
+    const underBytes = maxBytes <= 0 || total <= maxBytes;
+    const underCount = maxImages <= 0 || count <= maxImages;
+    if (underBytes && underCount) break;
     const list = bySeq.get(occ.seq) ?? [];
     list.push(occ.imageIndex);
     bySeq.set(occ.seq, list);
     total -= occ.bytes;
+    count -= 1;
   }
 
   const targets: ImageOffloadTarget[] = [];
@@ -161,36 +205,32 @@ export function planImageOffloadTargets(
 /**
  * Shadowed pre-compaction images, described by id instead of re-attached.
  *
- * A window swap drops the shadowed prefix to text, and the pixels used to be
- * re-projected so vision survived. That backfired twice: every subsequent turn
- * re-sent the same base64 (vision tokens on the wire for a stale screenshot),
- * and a user message carrying an image *inside the current window* reads to the
- * model as a fresh paste — which is how a single attachment turned into "the
- * user pasted this seven times" after repeated compactions. The bytes stay in
- * the log and in the attachment store, so a single line naming the ids lets the
- * model pull back exactly what it still needs via `read_image`.
- *
- * Returns at most one user message listing ids (newest turn first kept in
- * chronological order); the original turns themselves are covered by the
- * compaction summary and recent tail text.
+ * Re-projecting pixels charged vision tokens every turn and read as a fresh
+ * paste after repeated compactions. Name unique ids from user **and**
+ * tool/result (most screenshots arrive via `read_image`) so the model can
+ * pull one back. Newest shadowed first; duplicate attachmentIds collapse.
  */
 export function describeShadowedImages(
   events: readonly SessionEvent[],
   compactIndex: number,
-  maxMessages: number = MAX_DESCRIBED_SHADOWED_IMAGES,
+  maxIds: number = MAX_DESCRIBED_SHADOWED_IMAGES,
 ): ChatMessage[] {
-  if (maxMessages <= 0 || compactIndex <= 0) return [];
+  if (maxIds <= 0 || compactIndex <= 0) return [];
   const marks = foldImageOffloadMarks(events);
+  const seen = new Set<string>();
   const lines: string[] = [];
-  for (let seq = compactIndex - 1; seq >= 0 && lines.length < maxMessages; seq--) {
-    const ev = events[seq]!;
-    if (ev.type !== "user/message") continue;
-    const content = projectOffloadedImages(ev.content, marks.get(seq));
-    if (!messageHasImageBlocks(content)) continue;
-    for (const block of asContentBlocks(content)) {
+  for (let seq = compactIndex - 1; seq >= 0 && lines.length < maxIds; seq--) {
+    const content = imageContentFromEvent(events[seq]!);
+    if (content === undefined) continue;
+    const projected = projectOffloadedImages(content, marks.get(seq));
+    if (!messageHasImageBlocks(projected)) continue;
+    for (const block of asContentBlocks(projected)) {
       if (block.type !== "image") continue;
       const a = block.attachment;
+      if (seen.has(a.attachmentId)) continue;
+      seen.add(a.attachmentId);
       lines.push(`- ${a.attachmentId} (${a.mediaType} ${a.width}x${a.height})`);
+      if (lines.length >= maxIds) break;
     }
   }
   if (lines.length === 0) return [];
@@ -199,10 +239,7 @@ export function describeShadowedImages(
     {
       role: "user",
       content:
-        "Images sent before this compaction were left behind and are NOT " +
-        "re-attached (re-sending them costs vision tokens on every turn). " +
-        "They are still readable on demand with " +
-        "`read_image file_path=<attachmentId>`:\n" +
+        "Prior images (not re-attached; `read_image file_path=<id>`):\n" +
         lines.join("\n"),
     },
   ];
@@ -217,9 +254,10 @@ export function ensureDurableImageOffloads(
   sessionId: string,
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   now: () => number = () => Date.now(),
+  maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
 ): boolean {
   const events = readSessionEvents(store, sessionId);
-  const targets = planImageOffloadTargets(events, maxBytes);
+  const targets = planImageOffloadTargets(events, maxBytes, maxImages);
   if (targets.length === 0) return false;
   store.append(sessionId, {
     type: "image/offload",

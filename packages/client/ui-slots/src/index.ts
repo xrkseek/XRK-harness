@@ -1121,6 +1121,21 @@ export class SlotCore {
   }
 
   /**
+   * Bring an abdicated entry back into {@link SlotCore.entriesOfSlot} so a
+   * product Retry can remount it. No-op when the entry was never abdicated.
+   * @param key - slot key the entry rendered under.
+   * @param entry - the previously abdicated entry.
+   * @returns true when the entry was revived.
+   */
+  reviveEntry(key: string, entry: StoredEntry): boolean {
+    if (!this.abdicated.has(entry)) return false
+    this.abdicated.delete(entry)
+    const rec = this.records.get(key)
+    if (rec !== undefined) this.markDirty(key, rec)
+    return true
+  }
+
+  /**
    * Observe entry boundary crashes (every render-time entry failure the
    * boundaries contain, abdicating or not) — the supervision seam for hosts
    * mirroring contribution health. Fires synchronously per report, after the

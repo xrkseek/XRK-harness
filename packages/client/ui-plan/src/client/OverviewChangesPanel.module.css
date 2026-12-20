@@ -100,11 +100,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.pickTrigger:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
-}
-
 .pickTrigger[aria-expanded='true'] {
   border-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 40%, var(--dsw-alias-border-l2));
 }
@@ -194,11 +189,6 @@
   color: var(--dsw-alias-label-primary);
   border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 14%, var(--dsw-alias-border-l2));
   background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
-}
-
-.openFile:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
 }
 
 .empty {

@@ -445,7 +445,7 @@
   padding: 5px 9px;
   border-radius: var(--dsw-radius-control, 8px);
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 11px;
@@ -653,17 +653,7 @@
   box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, transparent);
 }
 
-.tab:focus-visible,
-.close:focus-visible,
-.trigger:focus-visible,
-.sectionHeader:focus-visible,
-.spillOpen:focus-visible,
-.teamAction:focus-visible,
-.summaryToggle:focus-visible,
-.presenceCollapse:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-accent-primary) 45%, transparent);
-}
+/* Tab ring: interaction.css floor — overview chrome shares the product cue. */
 
 .close {
   display: grid;
@@ -882,8 +872,8 @@
 }
 
 .todoItem[data-status='in_progress'] {
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, var(--dsw-alias-border-l2));
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, var(--dsw-alias-bg-layer-1));
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 35%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 6%, transparent);
 }
 
 .todoStatus {
@@ -899,9 +889,9 @@
 }
 
 .todoItem[data-status='in_progress'] .todoStatus {
-  color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-accent-primary);
   font-weight: 600;
-  border-color: color-mix(in srgb, var(--dsw-alias-state-business-primary) 40%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 40%, transparent);
 }
 
 .todoItem[data-status='completed'] .todoStatus {
@@ -936,8 +926,9 @@
   padding: 12px 12px 10px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+  /* Overview sits on bg-base — wash, not opaque layer-1 pierce. */
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
+  box-shadow: none;
   transition:
     border-color var(--ds-motion-fast, 150ms) var(--ds-ease-out, ease),
     box-shadow var(--ds-motion-fast, 150ms) var(--ds-ease-out, ease);
@@ -1147,11 +1138,11 @@
   box-sizing: border-box;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-alias-bg-layer-1);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
   overflow: hidden;
   min-width: 0;
   max-width: 100%;
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--dsw-alias-label-primary) 2.5%, transparent);
+  box-shadow: none;
   transition: border-color var(--ds-motion-instant, 100ms) var(--ds-ease-out, ease);
 }
 
@@ -1335,15 +1326,10 @@
 }
 
 .jobTrigger:hover,
-.jobTrigger:focus-visible {
+.jobTrigger:focus-visible,
+.jobTrigger[aria-expanded='true'] {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.jobTrigger:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary);
-}
-
 .jobChevron {
   flex: none;
   opacity: 0.55;
@@ -1391,9 +1377,68 @@
 .jobPanel {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
-  margin: 0 0 2px 18px;
+  /* Flush with `.jobTrigger` gray — no 18px stair past the focus row. */
+  margin: 2px 0 4px;
+  /* Cap only (page scroller). Dock/menu keep forced fill heights; Overview
+     must not leave a tall blank command/result slab for short peeks. */
+  --xrk-job-command-lines: 3;
+  --xrk-job-output-lines: 5;
+  --dsl-terminal-command-scroll-max-height: calc(
+    var(--dsl-terminal-line-height, 19px) * var(--xrk-job-command-lines)
+  );
+  --dsl-terminal-output-max-height: min(
+    18vh,
+    calc(var(--dsl-terminal-line-height, 19px) * var(--xrk-job-output-lines))
+  );
+}
+
+.jobPanel :global([data-terminal]) {
+  /* Page scroller: content-tall card, not height:100% of nowhere.
+     Rebind gutter on the card itself — `.block` sets 30px locally. */
+  --dsl-terminal-gutter: 22px;
+  height: auto;
+  max-height: none;
+  margin: 0;
+}
+
+/* Override TerminalBlock `.fill` forced `height` → max-height only
+   (command scroll, output, and the empty placeholder). */
+.jobPanel :global([data-terminal-fill] [data-terminal-command-scroll]),
+.jobPanel :global([data-terminal-fill] [data-terminal-output]),
+.jobPanel :global([data-terminal-fill] > div:not([data-terminal-header])) {
+  height: auto;
+}
+
+.jobPanel :global([data-terminal-fill] [data-terminal-header]) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.jobPanel :global([data-terminal-fill] [data-terminal-output]) {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+@media (max-width: 767px) {
+  .jobPanel {
+    --xrk-job-command-lines: 2;
+    --xrk-job-output-lines: 4;
+    --dsl-terminal-output-max-height: min(
+      16vh,
+      calc(var(--dsl-terminal-line-height, 19px) * var(--xrk-job-output-lines))
+    );
+  }
+}
+
+:global(html[data-xrk-layout-phone]) .jobPanel {
+  --xrk-job-command-lines: 2;
+  --xrk-job-output-lines: 4;
+  --dsl-terminal-output-max-height: min(
+    16vh,
+    calc(var(--dsl-terminal-line-height, 19px) * var(--xrk-job-output-lines))
+  );
 }
 
 .jobNotice {
@@ -1481,13 +1526,13 @@
 }
 
 .kindChip[data-kind='spawn'] {
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
+  color: var(--dsw-alias-accent-primary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 16%, transparent);
 }
 
 .kindChip[data-kind='message'] {
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-accent-primary);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
 }
 
 .kindChip[data-kind='tool'] {
@@ -1530,11 +1575,11 @@
 .modelBarFill {
   height: 100%;
   border-radius: inherit;
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
   opacity: 1;
 }
 
-.modelBarFill[data-tone='0'] { background: var(--dsw-alias-state-business-primary); }
+.modelBarFill[data-tone='0'] { background: var(--dsw-alias-accent-primary); }
 .modelBarFill[data-tone='1'] { background: var(--dsw-alias-state-success-primary); }
 .modelBarFill[data-tone='2'] { background: var(--dsw-alias-state-success-secondary); }
 .modelBarFill[data-tone='3'] { background: var(--dsw-alias-state-warn-primary); }
@@ -1591,10 +1636,10 @@
   background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 80%, transparent);
 }
 .barLegendSwatch[data-cat='tools'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 70%, transparent);
 }
 .barLegendSwatch[data-cat='user'] {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
 }
 .barLegendSwatch[data-cat='inject'] {
   background: var(--dsw-alias-state-success-secondary);
@@ -1653,7 +1698,7 @@
   border-radius: var(--dsw-radius-md, 6px);
   padding: 1px 6px;
   overflow: hidden;
-  background: var(--dsw-alias-bg-layer-1);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 6%, transparent);
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
   line-height: 16px;
@@ -1759,12 +1804,6 @@
 .teamTaskMain:hover {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.teamTaskMain:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary, #14b8a6);
-}
-
 .teamTaskHead {
   display: flex;
   align-items: flex-start;
@@ -1853,10 +1892,10 @@
   background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 80%, transparent);
 }
 .barSeg[data-cat='tools'] {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 70%, transparent);
 }
 .barSeg[data-cat='user'] {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-accent-primary);
 }
 .barSeg[data-cat='inject'] {
   background: var(--dsw-alias-state-success-secondary);
@@ -1904,8 +1943,8 @@
   white-space: nowrap;
 }
 
-/* Same squeeze ladder as JobListAction: drop the label before it stacks. */
-@container (max-width: 420px) {
+/* Same squeeze ladder as JobListAction: drop the label before digit/icon. */
+@container (max-width: 360px) {
   .triggerLabel {
     display: none;
   }

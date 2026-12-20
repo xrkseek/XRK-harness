@@ -16,9 +16,8 @@ export type GitWorktreesCardProps =
 export function GitWorktreesCard(props: GitWorktreesCardProps) {
   const { t } = props
   const state = props.useGitWorktreesCard((snapshot) => snapshot)
-  // Always mount: product optional lives on Plugins → configuration (not the
-  // inventory list). Hiding on !available made the card vanish between MCP and
-  // Web Search when inventory refresh lagged or missed the row.
+  // Always mount + keep the switch writable. Inventory list can race Face
+  // connect on first paint; locking as "read-only" made the card look dead.
   return (
     <PluginCard
       t={t}
@@ -26,16 +25,17 @@ export function GitWorktreesCard(props: GitWorktreesCardProps) {
       descriptionKey="gitWorktreesDescription"
       state={{
         available: true,
-        writable: state.available && !state.busy,
+        writable: !state.busy,
         dirty: false,
         invalid: false,
         saving: state.busy,
-        failed: state.failed || !state.available,
+        failed: state.failed,
       }}
       masterSwitch={booleanMasterSwitch(state.enabled, (value) => {
-        props.setEnabled(value)
+        props.setEnabled(value === 'true')
       })}
       switchOnly
+      badge={state.failed ? t('gitWorktreesSyncHint') : undefined}
     >
       <p className={css.note} role="note">{t('gitWorktreesLiveHint')}</p>
     </PluginCard>

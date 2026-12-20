@@ -110,6 +110,8 @@ export class TaskStore {
   list(options: {
     readonly contextId?: string;
     readonly state?: string;
+    /** When set, only tasks created by this authenticated peer. */
+    readonly peer?: string;
     readonly pageSize?: number;
     readonly offset?: number;
   } = {}): {
@@ -121,11 +123,13 @@ export class TaskStore {
     const offset = Math.max(0, options.offset ?? 0);
     const contextId = options.contextId?.trim() ?? "";
     const state = options.state?.trim() ?? "";
+    const peer = options.peer?.trim() ?? "";
     const all = [...this.tasks.values()]
       .filter(
         (r) =>
           (!contextId || r.contextId === contextId) &&
-          (!state || r.state === state),
+          (!state || r.state === state) &&
+          (!peer || r.peer === peer),
       )
       .sort((a, b) => b.createdAt - a.createdAt)
       .map((r) => ({ ...r }));

@@ -1,6 +1,6 @@
 /**
- * `presence_set` — 支线 (`tips`) + optional Overview emotion mood.
- * Bound only on surfaces that register it; description is the playbook.
+ * `presence_set` — Overview mood + optional tips when there is no todo beat.
+ * Multi-step 支线 comes from todo_write in_progress.
  */
 import type { ToolDefinition, ToolRegistry } from "@xrkseek/core-tools";
 import type { FaceRuntime } from "./context.js";
@@ -36,17 +36,10 @@ export function bindPresenceTools(
 ): void {
   const { runtime, sessionId } = options;
   const catalogHint = formatPresenceEmotionToolHint();
-  const child = Boolean(runtime.subagents.getByChild(sessionId));
-  // tips = 支线 (sidebar). Emotion ball is optional chrome; tips are the product line.
-  const description = child
-    ? "Update 支线 (`tips`) and sticky mood for this child session. "
-      + "Call when what you are doing or your mood shifts. tips ≤200 chars under the session name. "
-      + `Catalog: ${catalogHint}. emotionId "auto" clears sticky mood. Do not use 38 to decline work.`
-    : "Update 支线: `tips` is the caption under the session name (primary signal). "
-      + "`emotionId` drives the Overview ball when that chrome is on — accessory, not a gate for tips. "
-      + "Call when work or mood shifts. tips ≤200 chars. "
-      + `Full catalog: ${catalogHint}. `
-      + 'Pass emotionId "auto" only to clear sticky mood. Do not use 38 to decline work.';
+  // Multi-step 支线 follows todo in_progress — presence_set is mood / no-todo caption.
+  const description =
+    "Sticky mood (+ tips only when no open todo). tips ≤200. "
+    + `Catalog: ${catalogHint}. "auto" clears mood. Do not use 38 to decline.`;
 
   registerTool(tools, {
     name: "presence_set",
@@ -62,7 +55,7 @@ export function bindPresenceTools(
         tips: {
           type: "string",
           description:
-            "支线 caption under the session name (≤200 chars). Applies even when Overview ball is hidden.",
+            "支线 caption when no open todo (≤200). Ball off still applies.",
         },
       },
       required: ["emotionId"],

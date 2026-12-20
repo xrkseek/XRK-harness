@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "workspaceId": "ws_acp",
+  "title": "ACP 协作",
+  "members": [],
+  "toolSurface": "acp-editor",
+  "injectProfile": "sandbox-thin",
+  "bridges": [
+    "acp"
+  ],
+  "hang": "coding",
+  "seed": true
+}

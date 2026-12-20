@@ -11,13 +11,14 @@ XRK-Harness 把扩展面收成 **XRK Plug**（`@xrkseek/plug`）：进程半部�
 | 模型工具 | 进程 `kind: tools` | `extensions/example-tools` · [plugin-development](./plugin-development.md) |
 | System 段 | `kind: prompt` | `example-prompt` |
 | 斜杠 / 命令 | `kind: commands` | `example-commands` |
+| 同源 HTTP（SPA 前） | `kind: host` | **`example-host`**（**不需要** dsh-compat） |
 | 策略 / 钩子 / LLM brand / 通道 | `policy` · `hooks` · `llm` · `channel` | 同表金样 |
 | 输入区 / 槽位 UI | `xrk.client` | `example-composer-action` · [client-plugin-development](./client-plugin-development.md) |
 | 主题 token | `xrk.client` + ThemeRuntime | `example-theme-tokens` |
 | 壳叠层（壁纸 / 小宠物） | `shell.overlay` 等槽 | `example-shell-wallpaper` · `example-shell-pet` |
 | **浮动工作台让位** | `ctx.layout.reserveSide` / `reserveBottom` | `example-workbench-push` · [sidebar-workbench](./sidebar-workbench.md) |
 | MCP 服务器 | Settings → MCP | [modules/mcp.md](./modules/mcp.md) |
-| 社区已有壳包 | `xrkh plugin add` | [community-plugins](./community-plugins.md) |
+| 社区已有壳包（需可选兼容器） | `plugin add` + `@xrkseek/dsh-compat` | [community-plugins](./community-plugins.md) |
 
 表面分级（P0–P3）：[plugin-surface-map](./plugin-surface-map.md)。能力是否可依赖：[status](./status.md)。
 
@@ -79,9 +80,11 @@ import {
 
 1. `example-tools` → 模型能调你的工具  
 2. `example-composer-action` → 输入区多一颗钮  
-3. `example-workbench-push` → 侧栏让位 / 收回，看对话列是否被盖住  
-4. `example-hooks` / `example-policy` → 管道与守卫  
-5. 再读 [http-api](./http-api.md) / [host-face](./host-face.md) 接无头集成  
+3. `example-host` → 自研同源 HTTP（`GET /example-host/ping`），**无需** dsh-compat  
+4. `example-workbench-push` → 侧栏让位 / 收回，看对话列是否被盖住  
+5. `example-hooks` / `example-policy` → 管道与守卫  
+6. 再读 [http-api](./http-api.md) / [host-face](./host-face.md) 接无头集成  
+7. 只有接社区 `client.js` / Cordis 包时，再装 `@xrkseek/dsh-compat`  
 
 ---
 
@@ -98,13 +101,14 @@ XRK-Harness exposes extensions through **XRK Plug** (`@xrkseek/plug`): process h
 | Model tools | Process `kind: tools` | `extensions/example-tools` · [plugin-development](./plugin-development.md) |
 | System sections | `kind: prompt` | `example-prompt` |
 | Slash / commands | `kind: commands` | `example-commands` |
+| Same-origin HTTP (before SPA) | `kind: host` | **`example-host`** (**no** dsh-compat) |
 | Policy / hooks / LLM brand / channels | `policy` · `hooks` · `llm` · `channel` | Matching samples |
 | Composer / slot UI | `xrk.client` | `example-composer-action` · [client-plugin-development](./client-plugin-development.md) |
 | Theme tokens | `xrk.client` + ThemeRuntime | `example-theme-tokens` |
 | Shell overlays | `shell.overlay` etc. | `example-shell-wallpaper` · `example-shell-pet` |
 | **Floating workbench yield** | `ctx.layout.reserveSide` / `reserveBottom` | `example-workbench-push` · [sidebar-workbench](./sidebar-workbench.md) |
 | MCP servers | Settings → MCP | [modules/mcp.md](./modules/mcp.md) |
-| Existing community shells | `xrkh plugin add` | [community-plugins](./community-plugins.md) |
+| Community shells (optional adapter) | `plugin add` + `@xrkseek/dsh-compat` | [community-plugins](./community-plugins.md) |
 
 Surface classes (P0–P3): [plugin-surface-map](./plugin-surface-map.md). Dependability: [status](./status.md).
 
@@ -156,6 +160,8 @@ Dependability: [status](./status.md).
 
 1. `example-tools` → the model can call your tool  
 2. `example-composer-action` → a composer button  
-3. `example-workbench-push` → side yield / release; confirm chat is not covered  
-4. `example-hooks` / `example-policy` → pipeline and guards  
-5. Then [http-api](./http-api.md) / [host-face](./host-face.md) for headless integration  
+3. `example-host` → first-party same-origin HTTP (`GET /example-host/ping`); **no** dsh-compat  
+4. `example-workbench-push` → side yield / release; confirm chat is not covered  
+5. `example-hooks` / `example-policy` → pipeline and guards  
+6. Then [http-api](./http-api.md) / [host-face](./host-face.md) for headless integration  
+7. Install `@xrkseek/dsh-compat` only when wiring community `client.js` / Cordis packages  

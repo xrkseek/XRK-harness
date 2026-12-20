@@ -1,20 +1,11 @@
 /**
- * Plan control plugin, browser half: occupies the composer's named
- * `conversation.input.plan` seat with an active-state status chip, a session
- * header Status toggle (`conversation.session.header.actions`), compact
- * PresenceBall dock on `conversation.input.dock` (right, on the composer card
- * top edge) while Overview is closed, and the details column with session
- * Status (subagents · jobs · timeline · cost · channels; Face `session.status`
- * ≡ `/status`) plus todos / plan / Office tabs. Session tools (export log ·
- * open workspace in app) contribute to `details.status.utilities` inside
- * Overview — not the conversation header.
- * Plan mode is entered through the command source; while the projection's
- * effective target is plan mode the chip renders and executes /plan off through
- * `command.execute`, otherwise the seat stays empty. Status loads via Face
- * unary; plan / todos ride live projections; Office reads `/office` status.
- * Spill rows in the live timeline open via Host `host.openPath`.
- * Teams Status rows: open/pause/resume (subagents.*) · cold resume ·
- * merge-to-parent via Face `worktree.merge`.
+ * Status / Overview plugin (`ui-plan` name is historical): session header
+ * Status toggle, PresenceBall on `conversation.input.dock`, and the details
+ * column (subagents · jobs · timeline · cost · channels · todos · Canvas ·
+ * Office). Product `/plan` mode is retired — no composer plan chip.
+ * Status loads via Face unary; todos ride live projections; Office reads
+ * `/office` status. Spill rows open via Host `host.openPath`.
+ * Teams Status rows: open/pause/resume · cold resume · worktree.merge.
  */
 import type {} from '@xrkseek/xrk-api-remotes/client'
 import type { ConnectionHandle } from '@xrkseek/client-connection/client'
@@ -23,7 +14,7 @@ import {
   allowNativeWorkspaceOpen, downloadWorkspaceFile, resolveWorkspacePath, routeWorkspaceOpenFile,
 } from '@xrkseek/client-runtime/client'
 import type { BoundActions } from '@xrkseek/client-ui-slots'
-// Type-only: pulls the ui-conversation SlotMap merge (the input.plan seat).
+// Type-only: pulls the ui-conversation SlotMap merge (details / composer seats).
 import type {} from '@xrkseek/client-ui-conversation/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@xrkseek/client-locale/client'
@@ -33,20 +24,21 @@ import type {} from '@xrkseek/client-ui-layout/client'
 import type {} from '@xrkseek/client-ui-settings/client'
 // Type-only: `settings.plugin.item` SlotMap (presence is a Plugins-home card).
 import type {} from '@xrkseek/client-ui-settings-plugins/client'
-// Type-only: pulls the `plan` SessionProjectionMap merge for useProjection.
+// Type-only: pulls the `plan` SessionProjectionMap merge for useProjection
+// (old log folds / Status card; product /plan mode is retired).
 import type {} from '@xrkseek/xrk-plan-mode/client'
 import {
   PRESENCE_SETTINGS_NAMESPACE,
   resolveStatusPresetsForLocale,
   type PresenceSettings,
 } from '../presence-settings.ts'
-import { PlanChip } from './PlanModeControl.tsx'
 import { bindPresenceSettingsRuntime, bindPresenceUiLocale } from './PresenceBall.tsx'
 import { PresenceDock } from './PresenceDock.tsx'
 import { PresenceShapeRow, type PresenceShapeRowInjected } from './PresenceShapeRow.tsx'
 import { PresenceSettingsRuntime } from './presence-settings-runtime.ts'
 import { createPresenceShapeRowStore } from './presence-settings-store.ts'
 import { PreviewOpenButton, PreviewTabs, type PreviewTabsInjected } from './PreviewTabs.tsx'
+import type { CanvasBuildTarget } from './OverviewCanvasPanel.tsx'
 import { peekJobOutput as defaultPeekJobOutput } from './job-output-peek.ts'
 import { createOverviewSessionSoftFaces } from './overview-session-faces.ts'
 import { en, ja, zh, type PlanKey } from './locales.ts'
@@ -56,22 +48,13 @@ export { openCanvasInOverview } from './canvas-focus.ts'
 
 declare module '@xrkseek/client-ui-slots' {
   interface LocaleNamespaceMap {
-    /** The composer plan chip's copy. */
+    /** Status / Overview / Presence copy (namespace id `plan` is historical). */
     plan: PlanKey
   }
 }
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'plan'
-
-/** Injected business face of the composer plan seat. */
-export interface PlanChipInjected {
-  /**
-   * Leave plan mode by executing /plan off.
-   * @returns null on admitted execution; a user-visible failure line otherwise.
-   */
-  exitPlanMode: () => Promise<string | null>
-}
 
 /** Required services: slots, commands Remote, locale, layout, workspaces, sessions, settings. */
 export const inject = [
@@ -80,7 +63,7 @@ export const inject = [
 ]
 
 /**
- * Client plugin body: register the plan chip over the command channel.
+ * Client plugin body: Status header, Presence dock, details column.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -109,6 +92,7 @@ export function apply(ctx: ClientContext): void {
       titleBoss: presenceSettings.getTitleBoss(),
       titleManager: presenceSettings.getTitleManager(),
       titleAgent: presenceSettings.getTitleAgent(),
+      titleOutsource: presenceSettings.getTitleOutsource(),
       revision: presenceSettings.getRevision(),
     })
   }
@@ -137,20 +121,6 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: presencePrefsInjected,
   }, PresenceShapeRow))
-
-  ctx.slots.inject('conversation.input.plan', () => ctx.slots.register({
-    name: 'conversation.input.plan',
-    locale: NS,
-    inject: (sessionId: SessionId): PlanChipInjected => ({
-      // Failure strings stay English (error-surface policy: not localized).
-      exitPlanMode: async () => {
-        const result = await ctx.remote.commands.execute(sessionId, '/plan off')
-        if (!result.ok) return `${result.error.message} (${result.error.code})`
-        if (result.value === undefined) return 'unknown command: /plan off'
-        return null
-      },
-    }),
-  }, PlanChip))
 
   // Header action (not composer.dock): Status sits with Files / Jobs so the
   // composer foot stays for live stats only — less bottom chrome, clearer IA.
@@ -268,21 +238,18 @@ export function apply(ctx: ClientContext): void {
         if (!result.ok) throw new Error(result.error.message)
         return result.value.canvas
       },
-      // Build = optional shortcut: exit plan + steer implement (does not gate turns).
-      buildFromCanvas: async (canvasTitle: string) => {
-        const exit = await ctx.remote.commands.execute(sessionId, '/plan off')
-        if (!exit.ok) return `${exit.error.message} (${exit.error.code})`
-        if (exit.value === undefined) return 'unknown command: /plan off'
+      // Build = queue implement steer anchored to the canvas doc (does not gate turns).
+      buildFromCanvas: async (canvas: CanvasBuildTarget) => {
         const session = ctx.sessions.binding(sessionId)?.session
         if (session === undefined) return 'session not bound'
-        const text = `Implement from the current plan canvas: ${canvasTitle}`
+        const text = `Implement from the current canvas: ${canvas.title} (canvas id: ${canvas.id}, revision ${canvas.revision})`
         const prompted = await session.prompt([{ type: 'text', text }], 'queue')
         if (!prompted.ok) {
           return `${prompted.error.message} (${prompted.error.code})`
         }
         return null
       },
-      // Soft face: deliverables may load after plan; resolve live on each call.
+      // Soft face: deliverables may load after overview; resolve live on each call.
       changesReview: {
         getSnapshot: () => {
           const face = ctx.get('changesReview') as PreviewTabsInjected['changesReview'] | undefined

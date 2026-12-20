@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { scheduler } from "node:timers/promises";
-import { assertModelVisible, assertToolCallsSettled, assertAssistantToolCallAdjacency, deriveMessages, durableModelHistory, ensureDurableImageOffloads, estimateRequestTokens, estimateTokens, flushSession, isStandingPlanMessage, priceCurrentSurfaceWindow, projectedInputPressureTokens, pruneOversizedToolResults, pruneToolResultContent, promotePendingSteers, promotedUserMessageSource, repairOpenTurnEvents, settleDanglingTools, COMPACT_RECENT_MAX_TOKENS, DEFAULT_COMPACTION_KEEP_TOKENS, DEFAULT_MAX_REQUEST_IMAGE_BYTES, DEFAULT_SOFT_BUDGET_COMPACT_ATTEMPTS, DEFAULT_SOFT_BUDGET_PEEL_ATTEMPTS, SOFT_BUDGET_COMPACT_TRIGGER_RATIO, deriveAutoCompactMaxTokens, resolveSoftBudgetCeiling, resolveSoftBudgetTriggerTokens, resolveSoftBudgetTokens, resolveCompactionStrategy, type CompactionOptions, type SessionStore, readSessionEvents } from "@xrkseek/core-session";
+import { assertModelVisible, assertToolCallsSettled, assertAssistantToolCallAdjacency, deriveMessages, durableModelHistory, ensureDurableImageOffloads, estimateRequestTokens, estimateTokens, flushSession, isStandingPlanMessage, priceCurrentSurfaceWindow, projectedInputPressureTokens, pruneOversizedToolResults, pruneToolResultContent, promotePendingSteers, promotedUserMessageSource, repairOpenTurnEvents, settleDanglingTools, COMPACT_RECENT_MAX_TOKENS, DEFAULT_COMPACTION_KEEP_TOKENS, DEFAULT_MAX_REQUEST_IMAGE_BYTES, DEFAULT_MAX_REQUEST_IMAGES, DEFAULT_SOFT_BUDGET_COMPACT_ATTEMPTS, DEFAULT_SOFT_BUDGET_PEEL_ATTEMPTS, SOFT_BUDGET_COMPACT_TRIGGER_RATIO, deriveAutoCompactMaxTokens, resolveSoftBudgetCeiling, resolveSoftBudgetTriggerTokens, resolveSoftBudgetTokens, resolveCompactionStrategy, type CompactionOptions, type SessionStore, readSessionEvents } from "@xrkseek/core-session";
 import {
   assembleThreeLayers,
   isMetadataOnlyUserMessage,
@@ -1050,11 +1050,18 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
     let forceRequestHeader = false;
 
     const buildReq = async () => {
+      // Oldest-first durable offload (DSH `offloadOldestImages`). Rewriting an
+      // early image slot ends conversation KV reuse at that message — accepted
+      // cost so the newest read stays visible. Do NOT breakSeriesBaseline /
+      // breakToolsBaseline / forceRequestHeader here: DSH only bumps
+      // contentGeneration and may log reason:"series" when config is unchanged;
+      // wiping system/tools anchors would be an extra cache cliff we refuse.
       ensureDurableImageOffloads(
         input.store,
         input.sessionId,
         DEFAULT_MAX_REQUEST_IMAGE_BYTES,
         now,
+        DEFAULT_MAX_REQUEST_IMAGES,
       );
       const toolNames = (table?.list() ?? []).map((t) => t.name);
       const resolvedPersona = input.assemble
@@ -1254,11 +1261,25 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
           // trigger percent 100). Still compact once usage is over either line.
           if (used > softTrigger || used > softCeiling) {
             if (strategy === "prune-summary" || strategy === "prune-only") {
-              pruneOversizedToolResults(input.store, input.sessionId, {
-                now,
-                turnId,
-                stepId,
-              });
+              const pruned = pruneOversizedToolResults(
+                input.store,
+                input.sessionId,
+                {
+                  now,
+                  turnId,
+                  stepId,
+                },
+              );
+              // Late rewrite of early tool/result surfaces busts the chat
+              // prefix — drop series anchors so the next wire rebaselines
+              // honestly (write-time prune makes this a no-op for new results).
+              if (pruned.pruned > 0) {
+                seriesBaselineSystem = undefined;
+                toolsBaselineWire = undefined;
+                breakSeriesBaseline(input.sessionId);
+                breakToolsBaseline(input.sessionId);
+                forceRequestHeader = true;
+              }
               // Always remeasure after the prune pass (DSH posture), even if pruned===0.
               req = await buildReq();
               used = measure();
@@ -1611,6 +1632,12 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
             stepId,
           });
           if (pruned.pruned > 0) {
+            // foldChat replaces early callId surfaces in place — series prefix
+            // is already gone; clear anchors before the retry wire.
+            seriesBaselineSystem = undefined;
+            toolsBaselineWire = undefined;
+            breakSeriesBaseline(input.sessionId);
+            breakToolsBaseline(input.sessionId);
             try {
               response = await retryAfterWindowChange();
               cleared = true;

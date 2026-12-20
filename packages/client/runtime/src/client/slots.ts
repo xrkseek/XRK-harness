@@ -348,6 +348,14 @@ export class SlotRegistry extends Service {
   }
 
   /**
+   * Undo an abdicating crash so Retry can remount the entry.
+   * @returns true when the entry was revived.
+   */
+  reviveEntry(key: string, entry: StoredEntry): boolean {
+    return this._core.reviveEntry(key, entry)
+  }
+
+  /**
    * Look up a declared spec (register-declared or the built-in 'root').
    * @param key - SlotMap key.
    * @returns spec or undefined.
@@ -436,6 +444,7 @@ export class SlotRegistry extends Service {
       entriesOf: key => this._core.entries(key),
       entriesOfSlot: key => this._core.entriesOfSlot(key),
       reportEntryError: (key, entry, error, info) => { this._core.reportEntryError(key, entry, error, info) },
+      reviveEntry: (key, entry) => this._core.reviveEntry(key, entry),
       specOf: key => this._core.specDynamic(key),
       isLive: entry => this._core.isLive(entry),
       storeOf: (entry, scopeKey) =>

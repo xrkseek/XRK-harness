@@ -10,7 +10,11 @@ import path from "node:path";
 import { createMemorySessionStore } from "@xrkseek/core-session";
 import { createFaceRuntime } from "../src/runtime.js";
 import { dispatchFaceMethod } from "../src/dispatch.js";
-import { sessionSeatMemberId } from "../src/agent-home-boundary.js";
+import {
+  resolvePaintSeatMemberId,
+  resolveSpawnInheritMemberId,
+  sessionSeatMemberId,
+} from "../src/agent-home-boundary.js";
 import {
   GLOBAL_ROSTER_ID,
   MANAGER_MEMBER_ID,
@@ -112,8 +116,9 @@ describe("sessionSeatMemberId", () => {
     });
     if (!blank.result.ok) throw new Error("blank create failed");
     const blankId = (blank.result.value as { sessionId: string }).sessionId;
-    // No sessionIdentities bind — same shape as Host cron runAgent attach.
-    expect(runtime.sessionIdentities.get(blankId)).toBeUndefined();
+    // session.create on agent-home without memberId auto-binds boundMember
+    // (same contract Host cron must honor after attachSession).
+    expect(runtime.sessionIdentities.get(blankId)?.memberId).toBe("mem_builder");
     expect(sessionSeatMemberId(runtime, blankId)).toBe("mem_builder");
     expect(sessionSeatMemberId(runtime, blankId)).not.toBe(MANAGER_MEMBER_ID);
   });
@@ -203,5 +208,79 @@ describe("sessionSeatMemberId", () => {
     expect(runtime.subagents.humanFacingSessionId(grandA)).toBe(rootA);
     // 树 B 独立。
     expect(runtime.subagents.humanFacingSessionId(rootB)).toBe(rootB);
+  });
+});
+
+describe("resolvePaintSeatMemberId", () => {
+  it("walks anonymous tool child up to identity dispatcher", async () => {
+    const { root, runtime } = await runtimeAt();
+    const homeDir = path.join(root, "agent-homes", "mem_seed_worker");
+    mkdirSync(homeDir, { recursive: true });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: homeDir,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const home = await dispatchFaceMethod(runtime, "session.create", "ph", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+      agentPreset: "harness",
+    });
+    if (!home.result.ok) throw new Error("home");
+    const homeId = (home.result.value as { sessionId: string }).sessionId;
+    const child = await dispatchFaceMethod(runtime, "session.create", "pc", {
+      parentSessionId: homeId,
+      label: "无名",
+    });
+    if (!child.result.ok) throw new Error("child");
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+    expect(sessionSeatMemberId(runtime, childId)).toBeUndefined();
+    expect(resolvePaintSeatMemberId(runtime, childId)).toBe("mem_seed_worker");
+  });
+
+  it("spawn inherit skips bare project 经理", async () => {
+    const { root, runtime } = await runtimeAt();
+    const { workspace } = runtime.workspaces.create(path.join(root, "proj"));
+    const made = await dispatchFaceMethod(runtime, "session.create", "mgr", {
+      workspaceId: workspace.workspaceId,
+      agentPreset: "harness",
+    });
+    if (!made.result.ok) throw new Error("mgr");
+    const sid = (made.result.value as { sessionId: string }).sessionId;
+    expect(sessionSeatMemberId(runtime, sid)).toBe(MANAGER_MEMBER_ID);
+    expect(resolveSpawnInheritMemberId(runtime, sid)).toBeUndefined();
+  });
+
+  it("walks UI fork lineage to parent seat", async () => {
+    const { root, runtime } = await runtimeAt();
+    const homeDir = path.join(root, "agent-homes", "mem_seed_worker");
+    mkdirSync(homeDir, { recursive: true });
+    const { workspace } = runtime.workspaces.ensureAgentHome({
+      absPath: homeDir,
+      memberId: "mem_seed_worker",
+      title: "施工员",
+    });
+    const home = await dispatchFaceMethod(runtime, "session.create", "fh", {
+      workspaceId: workspace.workspaceId,
+      memberId: "mem_seed_worker",
+      agentPreset: "harness",
+    });
+    if (!home.result.ok) throw new Error("home");
+    const homeId = (home.result.value as { sessionId: string }).sessionId;
+    runtime.store.append(homeId, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: "hi",
+    });
+    const forked = await dispatchFaceMethod(runtime, "session.fork", "ff", {
+      sessionId: homeId,
+      beforeSeq: runtime.store.get(homeId).events.length,
+      newSessionId: `fork-walk-${Date.now().toString(36)}`,
+    });
+    if (!forked.result.ok) throw new Error("fork");
+    const forkId = (forked.result.value as { sessionId: string }).sessionId;
+    runtime.sessionIdentities.forget(forkId);
+    expect(resolvePaintSeatMemberId(runtime, forkId)).toBe("mem_seed_worker");
   });
 });

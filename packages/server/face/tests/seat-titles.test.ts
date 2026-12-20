@@ -12,9 +12,11 @@ describe("seat-titles", () => {
       boss: "老板",
       manager: "经理",
       agent: "干员",
+      outsource: "外包",
     });
     expect(seatTitlesForScheme("guild", "en").boss).toBe("Guild master");
     expect(seatTitlesForScheme("corp", "ja").manager).toBe("課長");
+    expect(seatTitlesForScheme("office", "en").outsource).toBe("Outsource");
   });
 
   it("custom fields win over scheme defaults", () => {
@@ -25,10 +27,16 @@ describe("seat-titles", () => {
           titleBoss: "主公",
           titleManager: "",
           titleAgent: "侠客",
+          titleOutsource: "驻外",
         },
         "zh",
       ),
-    ).toEqual({ boss: "主公", manager: "经理", agent: "侠客" });
+    ).toEqual({
+      boss: "主公",
+      manager: "经理",
+      agent: "侠客",
+      outsource: "驻外",
+    });
   });
 
   it("fingerprint ignores mood / kit so remount stays title-only", () => {
@@ -50,5 +58,7 @@ describe("seat-titles", () => {
     expect(all).toContain("Guild master");
     expect(all).toContain("課長");
     expect(all).toContain("水手");
+    expect(all).toContain("外包");
+    expect(all).toContain("Contractor");
   });
 });

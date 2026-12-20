@@ -3,9 +3,11 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  indexSubagentDescendants, type SessionId, type SessionListState, type SessionProjectionMap,
+  indexSubagentDescendants, projectSubagentHeaderCounts,
+  type SessionId, type SessionListState, type SessionProjectionMap,
   type SessionSummary, type SubagentAddress, type SubagentCatalogSnapshot,
 } from '@xrkseek/client-runtime/client'
+import { subagentIdleOutcomeKey } from './catalog-outcome.ts'
 import {
   IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconRefreshOutlineRegular, StateDot,
   subagentActivityDot,
@@ -299,25 +301,13 @@ function CatalogRows({
         const summary = summaries[entry.id]
         const label = entry.label ?? entry.id
         const mode = entry.mode === 'one-shot' ? t('mode.oneShot') : t('mode.continuable')
-        // `inactive` is the live axis; the terminal verdict is what separates a
-        // child that delivered from one a wait budget / Stop cut off. Falling
-        // back to `inactive` keeps pre-`outcome` catalogs rendering as before.
-        const outcomeKind = entry.outcome?.kind
-        const outcomeLabel
-          = outcomeKind === 'completed' ? t('outcome.completed')
-            : outcomeKind === 'aborted'
-              ? entry.outcome?.cause === 'parent' ? t('outcome.abortedByParent')
-                : entry.outcome?.cause === 'user' ? t('outcome.abortedByUser')
-                  : t('outcome.abortedOther')
-              : outcomeKind === 'error' ? t('outcome.error')
-                : outcomeKind === 'interrupted' ? t('outcome.interrupted')
-                  : outcomeKind === 'max-tokens' ? t('outcome.maxTokens')
-                    : outcomeKind === 'blocked' ? t('outcome.blocked')
-                      : outcomeKind === 'none' ? t('outcome.none')
-                        : undefined
+        // `inactive` is the live axis; the terminal verdict separates delivered
+        // from Stop / wait-budget kills. `none` stays off idle rows (see
+        // {@link subagentIdleOutcomeKey}).
+        const outcomeKey = subagentIdleOutcomeKey(entry.outcome)
         const activity = entry.activity === 'running'
           ? t('activity.running')
-          : outcomeLabel ?? t('activity.inactive')
+          : outcomeKey !== undefined ? t(outcomeKey) : t('activity.inactive')
         // The route is what makes "same model as parent" checkable rather than
         // assumed; Fleet-wide overrides show up here as a different string.
         const secondary = [summary?.title, mode, entry.model, activity]
@@ -534,35 +524,16 @@ function CatalogDropdown({
   const switcherDisplayTitle = !weakCatalogLabel && catalogLabel !== undefined
     ? catalogLabel
     : (displayTitle ?? currentSessionId ?? rootSessionId)
-  const healthy = catalog?.entries.filter(entry => entry.kind === 'child') ?? []
   const descendants = useMemo(
     () => indexSubagentDescendants(summaries).get(rootSessionId) ?? NO_DESCENDANTS,
     [rootSessionId, summaries],
   )
-  // When the descriptor catalog is ready, direct rows that are missing from it
-  // are purged spawn shells still lingering in session-list summaries — do not
-  // let them inflate the chip. Nested grandchildren (parent catalog not yet
-  // pulled) still count via the summary index.
-  const orphanDirectCount = useMemo(() => {
-    // Ready+empty is the summary-backed bootstrap window — do not treat every
-    // summary child as an orphan or the chip disappears before list RPC lands.
-    if (catalog?.state !== 'ready' || catalog.entries.length === 0) return 0
-    const listed = new Set<SessionId>()
-    for (const entry of catalog.entries) {
-      if (entry.kind === 'child') listed.add(entry.id)
-    }
-    let orphans = 0
-    for (const row of Object.values(summaries)) {
-      if (row.origin !== 'subagent' || row.parentId !== rootSessionId) continue
-      if (!listed.has(row.id)) orphans += 1
-    }
-    return orphans
-  }, [catalog, rootSessionId, summaries])
-  // The catalog can arrive before the session-list baseline; never undercount
-  // the already-visible direct rows during that short bootstrap window.
-  const descendantCount = Math.max(healthy.length, descendants.count - orphanDirectCount)
+  const { descendantCount, runningDisplayCount } = useMemo(
+    () => projectSubagentHeaderCounts(summaries, rootSessionId, catalog, descendants),
+    [summaries, rootSessionId, catalog, descendants],
+  )
   const totalCountKey = descendantCount === 1 ? 'count.total.one' : 'count.total.other'
-  const runningCountKey = descendants.runningCount === 1 ? 'count.running.one' : 'count.running.other'
+  const runningCountKey = runningDisplayCount === 1 ? 'count.running.one' : 'count.running.other'
   // Session summaries can announce membership before the descriptor-backed catalog catches up.
   // Keep that entry point visible through disabled loading rows; only catalog rows are navigable.
   const summaryBackedLoading = (descendants.count > 0 || variant === 'switcher')
@@ -713,10 +684,10 @@ function CatalogDropdown({
   }, [open])
 
   useEffect(() => {
-    if (!open || descendants.runningCount === 0) return
+    if (!open || runningDisplayCount === 0) return
     const timer = setInterval(() => { setNow(Date.now()) }, 1_000)
     return () => { clearInterval(timer) }
-  }, [open, descendants.runningCount])
+  }, [open, runningDisplayCount])
 
   useEffect(() => () => {
     cancelHoverOpen()
@@ -794,16 +765,24 @@ function CatalogDropdown({
         aria-label={variant === 'switcher'
           ? t('switcher.aria', { title: switcherDisplayTitle })
           : t(
-            descendants.runningCount > 0 ? runningCountKey : totalCountKey,
-            { count: descendants.runningCount > 0 ? descendants.runningCount : descendantCount },
+            runningDisplayCount > 0 ? runningCountKey : totalCountKey,
+            { count: runningDisplayCount > 0 ? runningDisplayCount : descendantCount },
           )}
-        onClick={openTitle === undefined
-          ? undefined
-          : () => {
-            cancelHoverOpen()
-            if (open) changeOpen(false)
-            openTitle()
-          }}
+        onClick={() => {
+          cancelHoverOpen()
+          // Fine pointer: hover opens the tree; click opens the title when
+          // provided (or no-ops when there is no title). Coarse pointer:
+          // click toggles the tree — touch has no hover.
+          const coarse = typeof matchMedia === 'function'
+            && matchMedia('(pointer: coarse)').matches
+          if (coarse) {
+            changeOpen(!open)
+            return
+          }
+          if (openTitle === undefined) return
+          if (open) changeOpen(false)
+          openTitle()
+        }}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowDown') return
           event.preventDefault()
@@ -815,7 +794,7 @@ function CatalogDropdown({
           ? <span className={css.switcherTitle}>{switcherDisplayTitle}</span>
           : (
             <>
-              {descendants.runningCount > 0 && (
+              {runningDisplayCount > 0 && (
                 <span className={css.activitySlot}>
                   <StateDot state="ongoing" />
                 </span>

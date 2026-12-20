@@ -66,11 +66,12 @@ Vitest 别名把 `@xrkseek/*` 指到各包 **src**（见根 `vitest.config.ts`�
 7. **Preset**：`@xrkseek/testkit` 的 `makeHarness` 或直接 `createMinimalComposition`。  
 8. **Face 闲置 runtime**：共用 `tests/helpers/bare-runtime.ts`（自建 temp 须在测后删除）。  
 9. **Node**：本地/CI 用系统 Node ≥26；让系统 Node ≥26 优先（IDE 自带旧 Node 会抢 PATH）。  
-10. **产品 home 隔离**：**禁止** vitest / 手工验收写进正在使用的 `~/.xrk`。  
+10. **产品 home 隔离**：**禁止** vitest / 手工验收写进正在使用的 `~/.xrk`（主人明确授权除外）。  
     - 单元 / Host：`mkdtemp` 或 `withIsolatedXrkHome`（`XRK_HOME` 指向临时目录，结束后删除）。  
-    - CLI 手工 smoke：`XRK_HOME=%USERPROFILE%\.xrk-smoke`（或等价路径），会话库与插件目录全部落在该根下。  
-    - Desktop 未打包：`apps/desktop/.desktop-build/development/home`（已隔离）。打包安装验收另开测试用户或临时 `XRK_HOME`，勿碰日用家目录。  
-    - 门禁后若 `%TEMP%` 残留 `xrk-*`：`pnpm clean:test-temp`。
+    - **手工验收两类**（不要并行开第三槽）：  
+      - 示例 Host / Web：唯一 `XRK_HOME=%USERPROFILE%\.xrk-smoke`（会话与插件都在此根；脏了删掉重建，**不要**再建 `%TEMP%\xrk-smoke-*`）。  
+      - 示例 Desktop：`apps/desktop/.desktop-build/development/home`。打包安装验收另开测试用户或征得同意的临时 `XRK_HOME`。  
+    - 门禁 / Agent 冒烟收尾：停 Host 监听；`pnpm clean:test-temp` 清 `%TEMP%/xrk-*` vitest 残留。
 
 Vitest：一律 `import { describe, expect, it } from "vitest"`（`globals: false`）。
 
@@ -151,11 +152,12 @@ Vitest aliases map `@xrkseek/*` to each package **src** (see root `vitest.config
 7. **Preset**: `@xrkseek/testkit` `makeHarness` or direct `createMinimalComposition`.  
 8. **Face idle runtime**: shared `tests/helpers/bare-runtime.ts` (temps it creates must be deleted after the test).  
 9. **Node**: local/CI use system Node ≥26; do not let an IDE-bundled older Node win PATH.  
-10. **Product home isolation**: vitest and manual acceptance **must not** write the live `~/.xrk`.  
+10. **Product home isolation**: vitest and manual acceptance **must not** write the live `~/.xrk` (unless the owner explicitly authorizes it).  
     - Unit / Host: `mkdtemp` or `withIsolatedXrkHome` (`XRK_HOME` → temp; delete afterward).  
-    - CLI smoke: `XRK_HOME=%USERPROFILE%\.xrk-smoke` (or equivalent); sessions and plugins stay under that root.  
-    - Unpackaged Desktop: `apps/desktop/.desktop-build/development/home`. Packaged install tests use a separate profile / temporary `XRK_HOME`, never the daily home.  
-    - After a large gate run, clear leftover `%TEMP%/xrk-*` with `pnpm clean:test-temp`.
+    - **Two manual surfaces only** (do not open a third parallel home):  
+      - Example Host / Web: sole slot `XRK_HOME=%USERPROFILE%\.xrk-smoke` (sessions and plugins under that root; wipe and recreate when dirty — **do not** spawn `%TEMP%\xrk-smoke-*`).  
+      - Example Desktop: `apps/desktop/.desktop-build/development/home`. Packaged install tests use a separate profile or an owner-approved temporary `XRK_HOME`.  
+    - After gates / Agent smoke: stop Host listeners; `pnpm clean:test-temp` clears leftover `%TEMP%/xrk-*` from vitest.
 
 Vitest: always `import { describe, expect, it } from "vitest"` (`globals: false`).
 

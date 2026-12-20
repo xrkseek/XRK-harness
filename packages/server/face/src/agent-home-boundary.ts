@@ -12,7 +12,7 @@ import {
   SUNFLOWER_MEMBER_ID,
 } from "./agent-roster-store.js";
 import {
-  IM_WORKSPACE_ID,
+  isChannelWorkspaceId,
 } from "./im-workspace.js";
 import { XIANGYANG_WORKSPACE_ID } from "./xiangyang-workspace.js";
 
@@ -59,8 +59,17 @@ export function sessionCollabLane(
     const ws = runtime.workspaces.workspaceIdOf(cur);
     if (ws && isAgentHomeWorkspace(runtime, ws)) return "agent-home";
     const link = runtime.subagents.getByChild(cur);
-    if (!link || link.mode === "fork") break;
-    cur = link.parentSessionId;
+    if (link && link.mode !== "fork") {
+      cur = link.parentSessionId;
+      continue;
+    }
+    // UI fork of an agent-home / identity seat stays on that lane.
+    const fork = runtime.forkLineage.getByChild(cur);
+    if (fork) {
+      cur = fork.parentSessionId;
+      continue;
+    }
+    break;
   }
   return "project";
 }
@@ -104,8 +113,11 @@ export function sessionSeatMemberId(
   const workspaceId = runtime.workspaces.workspaceIdOf(sessionId);
   if (!workspaceId) return undefined;
   if (workspaceId === XIANGYANG_WORKSPACE_ID) return SUNFLOWER_MEMBER_ID;
-  // IM is a channel surface, not an office: nobody's agent zone.
-  if (workspaceId === IM_WORKSPACE_ID) return undefined;
+  // Channel sandboxes are field offices, not an office lead / agent zone.
+  const rowEarly = runtime.workspaces.get(workspaceId);
+  if (isChannelWorkspaceId(workspaceId, rowEarly?.kind)) {
+    return undefined;
+  }
   // 干员家 (incl. cron / blank seats parked there): memory follows the home's
   // bound member — never the project 经理 id.
   const row = runtime.workspaces.get(workspaceId);
@@ -115,6 +127,136 @@ export function sessionSeatMemberId(
   }
   // Project top-level seat → office lead (经理).
   return MANAGER_MEMBER_ID;
+}
+
+/**
+ * Roster member for Overview paint / UI-fork inherit / opener provenance.
+ *
+ * Unlike {@link sessionSeatMemberId} (memory zones — anonymous tool children
+ * stay unbound), this walks:
+ * - identity bind
+ * - delegated `memberId`
+ * - anonymous tool child → dispatcher parent
+ * - UI fork lineage → fork parent
+ * - agent-home `boundMemberId` / 向日葵 / project 经理
+ *
+ * Stops inventing a blank seat that Overview then paints as 经理.
+ */
+export function resolvePaintSeatMemberId(
+  runtime: FaceRuntime,
+  sessionId: string,
+): string | undefined {
+  const id = sessionId.trim();
+  if (!id) return undefined;
+  const seen = new Set<string>();
+  let cur: string | undefined = id;
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+
+    const identity = runtime.sessionIdentities.get(cur)?.memberId?.trim();
+    if (identity) return identity;
+
+    const link = runtime.subagents.getByChild(cur);
+    if (link && link.mode !== "fork") {
+      const linked =
+        typeof link.memberId === "string" ? link.memberId.trim() : "";
+      if (linked) return linked;
+      cur = link.parentSessionId;
+      continue;
+    }
+
+    const fork = runtime.forkLineage.getByChild(cur);
+    if (fork) {
+      cur = fork.parentSessionId;
+      continue;
+    }
+
+    const workspaceId = runtime.workspaces.workspaceIdOf(cur);
+    if (!workspaceId) return undefined;
+    if (workspaceId === XIANGYANG_WORKSPACE_ID) return SUNFLOWER_MEMBER_ID;
+    const row = runtime.workspaces.get(workspaceId);
+    if (isChannelWorkspaceId(workspaceId, row?.kind)) return undefined;
+    if (row?.kind === "agent-home") {
+      return row.boundMemberId?.trim() || undefined;
+    }
+    return MANAGER_MEMBER_ID;
+  }
+  return undefined;
+}
+
+/**
+ * Self roster member for tool binding / capability / Status look fingerprint.
+ * - Delegated child → link `memberId` only (anonymous stays unset)
+ * - Identity bind → that member
+ * - Unbound agent-home → `boundMemberId`
+ * - UI-fork paint walk of a 干员 on a project canvas → that 干员
+ *
+ * Bare project 经理 / 向阳 向日葵 return undefined so Host keeps full office
+ * `team_*` mint (向日葵 is the office lead, not a listOnly seat).
+ */
+export function resolveOfficeSelfMemberId(
+  runtime: FaceRuntime,
+  sessionId: string,
+): string | undefined {
+  const id = sessionId.trim();
+  if (!id) return undefined;
+  const link = runtime.subagents.getByChild(id);
+  if (link && link.mode !== "fork") {
+    const linked =
+      typeof link.memberId === "string" ? link.memberId.trim() : "";
+    return linked || undefined;
+  }
+  const identity = runtime.sessionIdentities.get(id)?.memberId?.trim();
+  if (identity) return identity;
+  const workspaceId = runtime.workspaces.workspaceIdOf(id);
+  const row = workspaceId ? runtime.workspaces.get(workspaceId) : undefined;
+  if (row?.kind === "agent-home") {
+    return row.boundMemberId?.trim() || undefined;
+  }
+  const paint = resolvePaintSeatMemberId(runtime, id)?.trim();
+  if (
+    paint
+    && paint !== MANAGER_MEMBER_ID
+    && paint !== SUNFLOWER_MEMBER_ID
+  ) {
+    return paint;
+  }
+  return undefined;
+}
+
+/**
+ * Member id to copy onto a spawn / team-fork child link.
+ * Identity, delegated member, agent-home bound, or walked anonymous ancestry.
+ * Never invents bare project {@link MANAGER_MEMBER_ID} for an unlabeled top seat.
+ */
+export function resolveSpawnInheritMemberId(
+  runtime: FaceRuntime,
+  sessionId: string,
+): string | undefined {
+  const id = sessionId.trim();
+  if (!id) return undefined;
+
+  const identity = runtime.sessionIdentities.get(id)?.memberId?.trim();
+  if (identity) return identity;
+
+  const link = runtime.subagents.getByChild(id);
+  if (link && link.mode !== "fork") {
+    const linked =
+      typeof link.memberId === "string" ? link.memberId.trim() : "";
+    if (linked) return linked;
+    return (
+      resolvePaintSeatMemberId(runtime, link.parentSessionId)?.trim()
+      || undefined
+    );
+  }
+
+  const workspaceId = runtime.workspaces.workspaceIdOf(id);
+  if (!workspaceId) return undefined;
+  const row = runtime.workspaces.get(workspaceId);
+  if (row?.kind === "agent-home") {
+    return row.boundMemberId?.trim() || undefined;
+  }
+  return undefined;
 }
 
 /**

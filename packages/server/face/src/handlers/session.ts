@@ -44,6 +44,7 @@ import {
   sessionNotFoundMessage,
 } from "../face-error-text.js";
 import { dressingFromPresence } from "../presence-dressing.js";
+import { channelLeadBallFromPresence } from "../channel-lead-dressing.js";
 import { toWireHistoryEntry, collectToolCallArgsForPage, routeFromRequestHeader } from "../adapt/index.js";
 import { rewritePendingAdmit } from "../update-queue-rewrite.js";
   import {
@@ -59,12 +60,22 @@ import {
   parseEventWindowPayload,
   readSessionEventWindow,
 } from "../session-event-window.js";
-import { IM_AGENT_PRESET_ID, IM_WORKSPACE_ID } from "../im-workspace.js";
+import {
+  IM_AGENT_PRESET_ID,
+  IM_WORKSPACE_ID,
+  isBuiltInChannelId,
+  isChannelWorkspaceId,
+} from "../im-workspace.js";
+import { channelSeedSpec } from "../channel-workspace.js";
+import { readChannelDeploy } from "../channel-deploy-store.js";
+import { wearableChannelProblem } from "../channel-predicates.js";
+import { toolSurfaceProfile } from "../tool-surface-profile.js";
+import { resolveHarnessHome } from "../settings-document.js";
 import { ensureImWorkspace } from "../im-workspace-ensure.js";
 import {
   QICHUANG_AGENT_PRESET_ID,
   XIANGYANG_WORKSPACE_ID,
-  isOrchestrationWorkspaceId,
+  isLockedFullAccessWorkspaceId,
 } from "../xiangyang-workspace.js";
 import {
   durablePromptContent,
@@ -83,8 +94,13 @@ import {
 } from "../message-source.js";
 import {
   markSessionHumanSpoke,
+  readSessionOpener,
   rememberSessionOpener,
 } from "../session-opener.js";
+import {
+  resolvePaintSeatMemberId,
+  resolveSpawnInheritMemberId,
+} from "../agent-home-boundary.js";
 import { contentPartsToText } from "../external-agent-runtime.js";
 import { asRecord, type FaceHandler } from "./types.js";
 import { killLiveSessionJobs } from "./job.js";
@@ -97,6 +113,7 @@ import {
 } from "../list-work-slice.js";
 import {
   defaultPermissionPreset,
+  ensureChannelWorkspaceAccess,
   ensureOrchestrationFullAccess,
   pinInheritedPermission,
   pinInitialPermission,
@@ -138,6 +155,7 @@ import {
 } from "../projections/snapshot-keys.js";
 import { buildSessionStatusSnapshot } from "../session-status.js";
 import { buildRolloutTraceState } from "../rollout-trace.js";
+import { resolveSessionInjectProfile } from "../resolve-inject-profile.js";
 import type { FaceRuntime } from "../context.js";
 
 /**
@@ -171,12 +189,30 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
     }
   }
 
-  // Materialize ws_im only when something actually attaches to it.
-  if (
-    typeof p.workspaceId === "string" &&
-    p.workspaceId.trim() === IM_WORKSPACE_ID
-  ) {
-    await ensureImWorkspace(runtime);
+  // Wear target validation: a child may only wear a user outsource desk with a
+  // live DeployManifest (same predicate as the subagent tool) — never a
+  // protocol reserve / IM / unknown id.
+  const channelWorkspaceIdEarly =
+    typeof p.channelWorkspaceId === "string" ? p.channelWorkspaceId.trim() : "";
+  if (channelWorkspaceIdEarly) {
+    const wearProblem = wearableChannelProblem(runtime, channelWorkspaceIdEarly);
+    if (wearProblem) {
+      return {
+        ok: false,
+        error: { code: "invalid-payload", message: wearProblem },
+      };
+    }
+  }
+
+  // Materialize channel seeds when something attaches (IM still gateway-lazy).
+  if (typeof p.workspaceId === "string") {
+    const want = p.workspaceId.trim();
+    if (want === IM_WORKSPACE_ID) {
+      await ensureImWorkspace(runtime);
+    } else if (isBuiltInChannelId(want)) {
+      const { ensureChannelSeeds } = await import("../channel-workspace-ensure.js");
+      await ensureChannelSeeds(runtime);
+    }
   }
 
   const inheritParent =
@@ -314,13 +350,30 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
     attach.workspaceId === undefined
       ? undefined
       : runtime.workspaces.attachSession(sessionId, attach.workspaceId);
-  // 向阳空间 locks 奇创; IM locks im (Host admit also pins im).
+  // 向阳空间 locks 奇创; channel sandboxes lock DeployManifest tool surface;
   // Agent-home identity: roster basePreset only — ignore client agentPreset picker.
+  // Coding project desks alone may pick / escalate PI→Harness.
   const attachWs = attach.workspaceId;
+  const attachKind = attachWs
+    ? runtime.workspaces.get(attachWs)?.kind
+    : undefined;
   if (attachWs === XIANGYANG_WORKSPACE_ID) {
     pinSessionAgentPreset(runtime, sessionId, QICHUANG_AGENT_PRESET_ID);
-  } else if (attachWs === IM_WORKSPACE_ID) {
-    pinSessionAgentPreset(runtime, sessionId, IM_AGENT_PRESET_ID);
+  } else if (attachWs && isChannelWorkspaceId(attachWs, attachKind)) {
+    const seed = channelSeedSpec(attachWs);
+    // User sandboxes: DeployManifest toolSurface → profile badge (custom
+    // allowlists need harness catalog before trim). Seeds keep their pin.
+    const deploy = !seed
+      ? readChannelDeploy(resolveHarnessHome(runtime), attachWs)
+      : undefined;
+    const fromDeploy = deploy?.toolSurface
+      ? toolSurfaceProfile(deploy.toolSurface).preferPreset
+      : undefined;
+    pinSessionAgentPreset(
+      runtime,
+      sessionId,
+      seed?.agentPreset ?? fromDeploy ?? IM_AGENT_PRESET_ID,
+    );
   } else if (identityMemberIdEarly) {
     const home = runtime.agentRoster.findHome(identityMemberIdEarly);
     const member = home
@@ -371,6 +424,10 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
         : "subagent";
     const memberId =
       typeof p.memberId === "string" ? p.memberId.trim() : "";
+    const channelWorkspaceId =
+      typeof p.channelWorkspaceId === "string"
+        ? p.channelWorkspaceId.trim()
+        : "";
     const memberRosterWs =
       typeof p.workspaceId === "string" && p.workspaceId.trim()
         ? p.workspaceId.trim()
@@ -378,12 +435,15 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
     const member = memberId
       ? runtime.agentRoster.get(memberRosterWs, memberId)
       : undefined;
+    const channelTitle = channelWorkspaceId
+      ? runtime.workspaces.get(channelWorkspaceId)?.title?.trim()
+      : undefined;
     runtime.subagents.attach({
       parentSessionId,
       childSessionId: sessionId,
       mode: p.mode === "one-shot" ? "one-shot" : "continuable",
-      // Task label for bubble/sidebar; memberId carries roster identity.
-      label: label || member?.name || "subagent",
+      // Task label for bubble/sidebar; memberId / channelWorkspaceId carry identity.
+      label: label || member?.name || channelTitle || "subagent",
       ...(isAgentTeamSpawnRole(p.role)
         ? { role: p.role }
         : member?.role && member.role !== "default"
@@ -402,6 +462,25 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
             ...(member.tools ? { tools: member.tools } : {}),
           }
         : {}),
+      ...(channelWorkspaceId && !member
+        ? {
+            channelWorkspaceId,
+            // Wear: stamp 外包负责人 look (not cream blob fallback).
+            appearance: channelLeadBallFromPresence(
+              runtime.settingsNamespaces.view("ui-presence").value as Record<
+                string,
+                unknown
+              >,
+              channelWorkspaceId,
+              dressingFromPresence(
+                runtime.settingsNamespaces.view("ui-presence").value as Record<
+                  string,
+                  unknown
+                >,
+              ).stickers,
+            ),
+          }
+        : {}),
     });
     runtime.sessionThreads.unbind(
       canvasWorkspaceIdForSession(runtime, parentSessionId),
@@ -413,6 +492,21 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
       memberId: identityMemberIdEarly,
       workspaceId: attach.workspaceId,
     });
+  } else if (!parentSessionId && attach.workspaceId) {
+    // Top-level blank on 干员家 without memberId (cron-style / Host attach):
+    // bind boundMember so Status + seat_identity never fall through to 经理.
+    const homeRow = runtime.workspaces.get(attach.workspaceId);
+    const homeBound =
+      homeRow?.kind === "agent-home"
+        ? homeRow.boundMemberId?.trim() ?? ""
+        : "";
+    if (homeBound) {
+      runtime.sessionIdentities.bind({
+        sessionId,
+        memberId: homeBound,
+        workspaceId: attach.workspaceId,
+      });
+    }
   }
   const bound =
     runtime.sessionAgentPresets.get(sessionId) ?? agentPreset;
@@ -428,11 +522,20 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
       runtime.pathAllowlist.hydrate(runtime.store, parentSessionId);
     }
     runtime.pathAllowlist.hydrate(runtime.store, sessionId);
-    // Settings permission.defaultPreset applies to coding workspaces only.
-    // IM / 向阳空间: one locked permission (full access / path open).
+    // Settings permission.defaultPreset applies to coding desks.
+    // Only 向阳 / IM pin locked full access (path open). Other channel sandboxes
+    // pin workspace-write so the Access chip matches Host jail (never inherit
+    // Settings danger-full and then lie about confinement).
     // Must run after inherit — pinInitialPermission no-ops when knobs exist.
-    if (isOrchestrationWorkspaceId(attachWs)) {
+    if (isLockedFullAccessWorkspaceId(attachWs)) {
       ensureOrchestrationFullAccess(runtime.store, sessionId, {
+        autoGate: runtime.permissionAuto,
+      });
+    } else if (
+      attachWs &&
+      isChannelWorkspaceId(attachWs, attachKind)
+    ) {
+      pinInitialPermission(runtime.store, sessionId, "workspace-write", {
         autoGate: runtime.permissionAuto,
       });
     } else {
@@ -565,6 +668,11 @@ export const sessionList: FaceHandler = async (runtime) => {
       const wsId = runtime.workspaces.workspaceIdOf(sessionId);
       const wsRow = wsId ? runtime.workspaces.get(wsId) : undefined;
       const agentPreset = effectiveSessionAgentPreset(runtime, sessionId);
+      const injectProfile = resolveSessionInjectProfile(runtime, sessionId);
+      const channelDeploy =
+        wsId && isChannelWorkspaceId(wsId, wsRow?.kind)
+          ? readChannelDeploy(resolveHarnessHome(runtime), wsId)
+          : undefined;
       const lineage = runtime.subagents.getByChild(sessionId);
       const forkParent = runtime.forkLineage.getByChild(sessionId);
       const workspaceKey = canvasWorkspaceIdForSession(runtime, sessionId);
@@ -585,8 +693,17 @@ export const sessionList: FaceHandler = async (runtime) => {
                   forkParent?.parentSessionId ?? lineage!.parentSessionId,
                 origin: "fork" as const,
               }
-            : wsId === IM_WORKSPACE_ID
-              ? { origin: "im" as const }
+            : wsId &&
+                isChannelWorkspaceId(
+                  wsId,
+                  runtime.workspaces.get(wsId)?.kind,
+                )
+              ? {
+                  origin:
+                    wsId === IM_WORKSPACE_ID
+                      ? ("im" as const)
+                      : ("channel" as const),
+                }
               : undefined;
       const identityMemberId = runtime.sessionIdentities.get(sessionId)?.memberId?.trim();
       items.push({
@@ -598,6 +715,15 @@ export const sessionList: FaceHandler = async (runtime) => {
         ...(wsId ? { workspaceId: wsId } : {}),
         ...(wsRow?.title ? { workspaceTitle: wsRow.title } : {}),
         agentPreset,
+        injectProfile,
+        ...(channelDeploy
+          ? {
+              channelSurface: channelDeploy.toolSurface,
+              ...(channelDeploy.template
+                ? { channelTemplate: channelDeploy.template }
+                : {}),
+            }
+          : {}),
         ...(parentOrigin ?? {}),
         title: snap?.values.title ?? null,
         // Placeholder auto-mint is bind-only — omit mainline so chrome keeps
@@ -633,6 +759,8 @@ export const sessionHistory: FaceHandler = async (runtime, _rpcId, payload) => {
       error: { code: "invalid-payload", message: "sessionId required" },
     };
   }
+  // Heal legacy Settings danger-full pins on outsource desks (chip vs Host jail).
+  ensureChannelWorkspaceAccess(runtime, sessionId);
 
   const beforeSeq =
     typeof p.beforeSeq === "number" ? p.beforeSeq : undefined;
@@ -1560,12 +1688,12 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
     if (!("error" in target)) parentWs = target.workspaceId;
   }
   // Fork seed may carry Auto — refuse without live Guardian (DSH pinInitial).
-  // Orch workspaces stay locked full access after attach (ignore Settings).
+  // 向阳 / IM stay locked full access after attach (ignore Settings).
   // The seed usually already carries the full-access identity, and
   // ensureOrchestrationFullAccess is a no-op then, so re-locking here cannot
   // append a second copy of the knobs into the child's log.
   try {
-    if (isOrchestrationWorkspaceId(parentWs)) {
+    if (isLockedFullAccessWorkspaceId(parentWs)) {
       ensureOrchestrationFullAccess(runtime.store, child.id, {
         autoGate: runtime.permissionAuto,
       });
@@ -1603,6 +1731,35 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
       childSessionId: child.id,
       ...(cut.atSeq !== undefined ? { atSeq: cut.atSeq } : {}),
     });
+    // Walk identity / delegated member / anonymous child → dispatcher /
+    // agent-home bound — never fall through to 经理 on a 施工员 fork.
+    const inheritMemberId =
+      resolvePaintSeatMemberId(runtime, sessionId)?.trim() ?? "";
+    const parentIdentity = runtime.sessionIdentities.get(sessionId);
+    const inheritWorkspaceId =
+      parentIdentity?.workspaceId?.trim()
+      || parentWs
+      || "";
+    if (inheritMemberId && inheritWorkspaceId) {
+      runtime.sessionIdentities.bind({
+        sessionId: child.id,
+        memberId: inheritMemberId,
+        workspaceId: inheritWorkspaceId,
+      });
+    }
+    // Keep 委派方 after UI fork (in-memory opener map is not in the event log).
+    const parentOpener = readSessionOpener(runtime, sessionId);
+    if (parentOpener) {
+      runtime.sessionOpeners.set(child.id, { ...parentOpener });
+    } else {
+      const asChild = runtime.subagents.getByChild(sessionId);
+      if (asChild && asChild.mode !== "fork") {
+        rememberSessionOpener(runtime, child.id, asChild.parentSessionId);
+      }
+    }
+    if (runtime.sessionHumanSpoke.has(sessionId)) {
+      runtime.sessionHumanSpoke.add(child.id);
+    }
     const wsKey = canvasWorkspaceIdForSession(runtime, sessionId);
     const parentBind = runtime.sessionThreads.bindOf(wsKey, sessionId);
     if (parentBind) {
@@ -1619,6 +1776,14 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
       }
     }
   } else {
+    // Team/spawn fork: inherit roster seat when the parent already wears one.
+    // Bare project 经理 stays unlabeled — do not invent mem_seed_manager.
+    const seatMemberId =
+      resolveSpawnInheritMemberId(runtime, sessionId)?.trim() ?? "";
+    const rosterWs = canvasWorkspaceIdForSession(runtime, sessionId);
+    const member = seatMemberId
+      ? runtime.agentRoster.get(rosterWs, seatMemberId)
+      : undefined;
     runtime.subagents.attach({
       parentSessionId: sessionId,
       childSessionId: child.id,
@@ -1628,8 +1793,26 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
           ? p.label.trim()
           : typeof title === "string" && title.trim()
             ? title.trim()
-            : "subagent",
+            : member?.name?.trim() || "subagent",
       ...(isAgentTeamSpawnRole(p.role) ? { role: p.role } : {}),
+      ...(member
+        ? {
+            memberId: member.id,
+            inject: member.inject,
+            appearance: appearanceLookWire(
+              member.appearance,
+              dressingFromPresence(
+                runtime.settingsNamespaces.view("ui-presence").value as Record<
+                  string,
+                  unknown
+                >,
+              ).stickers,
+            ),
+            ...(member.tools ? { tools: member.tools } : {}),
+          }
+        : seatMemberId
+          ? { memberId: seatMemberId }
+          : {}),
     });
   }
   publishSessionAdded(runtime, child.id);
@@ -1902,7 +2085,7 @@ export const sessionRename: FaceHandler = async (runtime, _rpcId, payload) => {
     const { title, seq } = runtime.titles.rename(sessionId, titleRaw);
     // Sidebar display prefers 主线 when bound (`displayTitleOf`). User rename
     // must revise that pin too — otherwise the edit is invisible until unbind.
-    // AI `thread_upsert` still overrides later (mainline is the live title).
+    // AI `todo_write` title still overrides later (mainline is the live title).
     const workspaceId = canvasWorkspaceIdForSession(runtime, sessionId);
     const bind = runtime.sessionThreads.bindOf(workspaceId, sessionId);
     if (bind) {

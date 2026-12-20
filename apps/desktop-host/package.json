@@ -26,7 +26,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -b"
+    "build": "tsc -b && node ../desktop/scripts/bundle-host-cold.mjs ."
   },
   "dependencies": {
     "@xrkseek/harness-cli": "workspace:*",

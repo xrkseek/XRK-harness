@@ -34,6 +34,7 @@ import { SkillsCatalogTab } from './SkillsCatalogTab.tsx'
 import { ComputerUseCard } from './ComputerUseCard.tsx'
 import { CronCard } from './CronCard.tsx'
 import { DesktopCard } from './DesktopCard.tsx'
+import { ProductHomeCard } from './ProductHomeCard.tsx'
 import { CuratedMemoryCard } from './CuratedMemoryCard.tsx'
 import { A2aInboundCard } from './A2aInboundCard.tsx'
 import { ExternalAgentCard } from './ExternalAgentCard.tsx'
@@ -108,7 +109,7 @@ import {
 import { ConfigurablePluginsTabController } from './tab-store.ts'
 import { fetchSessionSkills, fetchSessionTools, fetchSkillContent } from './catalog-fetch.ts'
 import { en, ja, zh } from './locales.ts'
-import type { SessionId } from '@xrkseek/xrk-api-remotes/client'
+import type { PluginEntryId, SessionId } from '@xrkseek/xrk-api-remotes/client'
 
 export type { PluginsSettingsSectionInjected, PluginsSettingsSectionProps } from './PluginsSettingsSection.tsx'
 export type { ConfigurablePluginsTabProps } from './ConfigurablePluginsTab.tsx'
@@ -181,7 +182,8 @@ const NS = 'settings.plugins'
 
 /** Required services (cordis fiber inject). */
 export const inject = [
-  'slots', 'locale', 'connection', 'remote', 'settingsScope', 'settingsNav',
+  'slots', 'locale', 'connection', 'remote', 'remote.pluginInventory',
+  'settingsScope', 'settingsNav',
 ]
 
 /**
@@ -489,6 +491,15 @@ export function apply(ctx: ClientContext): void {
     inject: () => gitAttribution.inject(),
   }, GitAttributionCard))
 
+  // Desktop product-home relocate (Electron userData pref) — own General card.
+  // Hidden without `xrkDesktop.productHome` (Web / CLI / Mobile).
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'desktop-product-home',
+    order: 36,
+    locale: NS,
+  }, ProductHomeCard))
+
   // Desktop power / notify on General (not the Plugins compact entry).
   // Hidden when `xrkDesktop.preventIdleSleep` is missing (browser).
   ctx.slots.inject('settings.general.item', () => ctx.slots.register({
@@ -518,14 +529,37 @@ export function apply(ctx: ClientContext): void {
   // Stable Plugins order (ui-presence registers at 10 from ui-plan).
   // Common / daily: MCP + worktree next to presence; rarer tools further down.
   pluginCard(MCP_NS, 12, () => mcp.inject(), McpCard)
+  // Same rule as voice: never capture `ctx.remote.pluginInventory` through the
+  // inject-checked proxy unless this fiber declared it (we do above). Still
+  // resolve via the gateway own-property so a late `$bindFace` mount works.
+  type PluginInventoryRemote = {
+    readonly list: () => Promise<{
+      readonly ok: boolean
+      readonly value?: { readonly entries?: readonly { readonly entryId: string; readonly enabled: boolean }[] }
+    }>
+    readonly setEnabled: (
+      entryId: PluginEntryId,
+      enabled: boolean,
+    ) => Promise<{ readonly ok: boolean }>
+  }
+  const readPluginInventory = (): PluginInventoryRemote | undefined => {
+    const gateway = ctx.get('remote') as object | undefined
+    return gateway === undefined
+      ? undefined
+      : Object.getOwnPropertyDescriptor(gateway, 'pluginInventory')?.value as
+        | PluginInventoryRemote
+        | undefined
+  }
   const gitWorktrees = new GitWorktreesCardController({
     list: async () => {
-      const result = await ctx.remote.pluginInventory.list()
-      return result
+      const inventory = readPluginInventory()
+      if (inventory === undefined) return { ok: false as const }
+      return inventory.list()
     },
     setEnabled: async (entryId, enabled) => {
-      const result = await ctx.remote.pluginInventory.setEnabled(entryId, enabled)
-      return result
+      const inventory = readPluginInventory()
+      if (inventory === undefined) return { ok: false as const }
+      return inventory.setEnabled(entryId, enabled)
     },
   })
   ctx.effect(() => () => { gitWorktrees.dispose() }, 'ui-settings-plugins: git-worktrees')

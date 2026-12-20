@@ -64,6 +64,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
+  user-select: none;
 }
 
 .block :where(pre) {

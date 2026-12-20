@@ -117,11 +117,13 @@ export function MessageIconActions({
       data-clock={clock}
     >
       {clock === 'start' ? clockEl : null}
-      <Tooltip label={copied ? t('copied') : t('copy')} side="bottom">
-        <button type="button" className={css.action} aria-label={copied ? t('copied') : t('copy')} onClick={onCopy}>
-          {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
-        </button>
-      </Tooltip>
+      {text.trim() !== '' && (
+        <Tooltip label={copied ? t('copied') : t('copy')} side="bottom">
+          <button type="button" className={css.action} aria-label={copied ? t('copied') : t('copy')} onClick={onCopy}>
+            {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}
+          </button>
+        </Tooltip>
+      )}
       {extraActions}
       {(onEdit !== undefined || reserveEditDelete) && (
         <Tooltip

@@ -63,7 +63,7 @@ export const OPENAI_CHAT_BRANDS: readonly BrandEntry[] = [
       { id: "stealth/glyph-cluster:free", name: "Glyph Cluster" },
     ],
     notes:
-      "Provider API (GOAT+); CMD_API_KEY accepted as env fallback; outbound x-session-id only — never x-opencode-session; optional x-cmd-zdr via extra headers",
+      "Provider API (GOAT+); CMD_API_KEY accepted as env fallback; outbound CommandCode-Session-Id + x-session-id — never x-opencode-session; optional x-cmd-zdr via extra headers",
   },
   {
     id: "openrouter",

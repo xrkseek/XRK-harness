@@ -17,8 +17,8 @@ import type { RpcRequest, RpcResponse } from './rpc.ts'
  */
 export type WorkspaceId = Branded<'WorkspaceId'>
 
-/** Project trees vs 干员 home directories (sidebar upper / lower panes). */
-export type WorkspaceKind = 'project' | 'agent-home'
+/** Project trees vs 干员 homes vs outsource sandboxes (sidebar panes). */
+export type WorkspaceKind = 'project' | 'agent-home' | 'channel'
 
 /** One workspace row: the record projection every workspace.* value carries. */
 export interface WorkspaceView {
@@ -37,8 +37,8 @@ export interface WorkspaceView {
   /** ISO-8601 last-mutation instant. */
   updatedAt: string
   /**
-   * `project` (default / legacy) for the upper sidebar pane; `agent-home` for
-   * a 干员 home directory in the lower pane.
+   * `project` — coding / 向阳; `channel` — outsource sandbox (驻外);
+   * `agent-home` — 干员 home in the lower pane.
    */
   kind?: WorkspaceKind
   /** Roster member id when kind is agent-home. */
@@ -59,6 +59,23 @@ export interface WorkspaceView {
     overlayHat?: string
     overlayGlasses?: string
     overlayHeld?: string
+  }
+  /**
+   * Outsource sandbox DeployManifest + honest bridge state (kind=channel).
+   * Absent on project / agent-home rows.
+   */
+  channel?: {
+    toolSurface: string
+    bridges: ReadonlyArray<string>
+    bridgeState: 'wired' | 'disconnected' | 'error' | 'unknown'
+    seed?: boolean
+    /** Client locale stem: a2a | acp | lightTools | im | custom. */
+    hintKey: 'a2a' | 'acp' | 'lightTools' | 'im' | 'custom'
+    hang: 'sunflower' | 'coding' | 'both'
+    injectProfile: string
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+    /** Desk-level extra writable dirs (whitelist under workspace-write). */
+    extraWritableRoots?: ReadonlyArray<string>
   }
 }
 
@@ -87,6 +104,70 @@ export interface WorkspaceApi {
    */
   create(request: RpcRequest<{ path: string }>):
   Promise<RpcResponse<{ workspace: WorkspaceView; created: boolean }>>
+
+  /**
+   * Mint a user outsource sandbox (`kind=channel`) with DeployManifest.
+   * Not an agent-home. Built-in seed ids cannot be overwritten.
+   */
+  createChannel(request: RpcRequest<{
+    /** Omit to mint under `{XRK_HOME}/channel-sandboxes/<slug>/`. */
+    path?: string
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    members?: ReadonlyArray<string>
+    /** Optional allow|deny tool names persisted on DeployManifest. */
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+    /** Desk-level extra writable dirs (absolute dedicated paths). */
+    extraWritableRoots?: ReadonlyArray<string>
+  }>): Promise<RpcResponse<{
+    workspace: WorkspaceView
+    created: boolean
+    deploy?: {
+      version: 1
+      workspaceId: string
+      title: string
+      members: ReadonlyArray<string>
+      toolSurface: string
+      injectProfile: string
+      bridges: ReadonlyArray<string>
+      hang: 'sunflower' | 'coding' | 'both'
+      seed?: boolean
+      tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+      extraWritableRoots?: ReadonlyArray<string>
+    }
+  }>>
+
+  /**
+   * Revise an outsource desk DeployManifest (title · tools · inject · hang).
+   * IM seed may rename only — tools/inject/hang stay locked.
+   */
+  patchChannel(request: RpcRequest<{
+    workspaceId: WorkspaceId
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> } | null
+    extraWritableRoots?: ReadonlyArray<string>
+  }>): Promise<RpcResponse<{
+    workspace: WorkspaceView
+    deploy?: {
+      version: 1
+      workspaceId: string
+      title: string
+      members: ReadonlyArray<string>
+      toolSurface: string
+      injectProfile: string
+      bridges: ReadonlyArray<string>
+      hang: 'sunflower' | 'coding' | 'both'
+      seed?: boolean
+      tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+      extraWritableRoots?: ReadonlyArray<string>
+    }
+  }>>
 
   /**
    * Renames a workspace. `title` is trimmed and must be non-empty

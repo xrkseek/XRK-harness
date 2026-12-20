@@ -179,10 +179,12 @@ export function listWorkspacesForDiscovery(
       row.sessionIds,
       row.updatedAt,
     );
+    const isChannel =
+      row.kind === "channel" || row.workspaceId === IM_WORKSPACE_ID;
     const pinned =
       row.workspaceId === currentId
       || row.workspaceId === XIANGYANG_WORKSPACE_ID
-      || row.workspaceId === IM_WORKSPACE_ID;
+      || isChannel;
     const active = pinned || lastActiveAt >= cutoff;
     const scoredRow: ScoredWorkspace = {
       workspaceId: row.workspaceId,
@@ -193,7 +195,7 @@ export function listWorkspacesForDiscovery(
       lastActiveAt,
       ...(isAgentHomeWorkspace(runtime, row.workspaceId)
         ? { member: row.boundMemberId ?? null }
-        : row.workspaceId === IM_WORKSPACE_ID
+        : isChannel
           ? { im: true as const }
           : row.workspaceId === XIANGYANG_WORKSPACE_ID
             ? { xiangyang: true as const }

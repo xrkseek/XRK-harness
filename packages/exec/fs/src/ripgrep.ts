@@ -15,7 +15,10 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
-import { createLocalSubprocess } from "@xrkseek/exec-subprocess";
+import {
+  assertSpawnCwd,
+  createLocalSubprocess,
+} from "@xrkseek/exec-subprocess";
 import { resolveWithinRoot } from "./paths.js";
 import type { FsGrepHit, FsGrepOptions, FsGlobOptions } from "./search.js";
 
@@ -258,6 +261,7 @@ export async function globWithRipgrep(
   options?: FsGlobOptions,
 ): Promise<readonly string[]> {
   const rootAbs = path.resolve(root);
+  assertSpawnCwd(rootAbs);
   const maxResults = options?.maxResults ?? 200;
   const bin = await resolveRgPath();
   const subprocess = createLocalSubprocess();
@@ -297,6 +301,7 @@ export async function grepWithRipgrep(
   options?: FsGrepOptions,
 ): Promise<readonly FsGrepHit[]> {
   const rootAbs = path.resolve(root);
+  assertSpawnCwd(rootAbs);
   const maxResults = options?.maxResults ?? 100;
   const scope = options?.path;
   let scopedPath: string | undefined;

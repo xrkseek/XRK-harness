@@ -26,6 +26,18 @@
   opacity: 1;
 }
 
+/* Turn-tail / always-on footers: attribute is set by TurnTailNodeView. */
+.actions[data-actions-reveal='always'],
+[data-actions-reveal='always'] .actions {
+  opacity: 1;
+}
+
+@media (pointer: coarse) {
+  .actions {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .actions {
     transition: none;
@@ -91,12 +103,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
 }
-
-.action:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
-}
-
 /* Unavailable stays focusable and hoverable so Tooltip can explain why. */
 .action[data-unavailable] {
   cursor: default;

@@ -25,8 +25,29 @@ import {
 import { computeInjectFingerprint } from "./inject-fingerprint.js";
 import { resolveUserProductHome } from "./user-product-home.js";
 import { standingCatalogSkillDirCandidates } from "./standing-skill-dirs.js";
+import {
+  DEFAULT_HOME_VENDORS,
+  DEFAULT_WORKSPACE_VENDORS,
+  type HomeVendorId,
+  type WorkspaceVendorId,
+} from "./convention-vendors.js";
+import {
+  injectProfilePolicy,
+  resolveInjectProfile,
+  type InjectProfileId,
+} from "./inject-profile.js";
+import type { ExtraStandingRoot } from "./extra-standing-roots.js";
 
 export type { WorkspaceBudgetEvent } from "./durable-inject.js";
+export {
+  INJECT_PROFILE_IDS,
+  injectProfilePolicy,
+  isSandboxInjectProfile,
+  parseInjectProfileId,
+  resolveInjectProfile,
+  type InjectProfileId,
+  type InjectProfilePolicy,
+} from "./inject-profile.js";
 
 export {
   collectEcosystemInstructions,
@@ -47,6 +68,9 @@ export {
   formatProductHomeAnchor,
   formatRuntimeSurfaceAnchor,
   formatSessionPolicyAnchor,
+  isDesktopShellSurface,
+  isFastQuitSurface,
+  isListenFirstSurface,
   normalizeRuntimeSurface,
   RUNTIME_SURFACE_ENV,
 } from "./workspace-anchor.js";
@@ -67,22 +91,53 @@ export interface WorkspaceInjector {
 
 export interface WorkspaceInjectorOptions {
   readonly root: string;
-  /** Product inject overlay — default `{root}/.xrk` (see ecosystem paths). */
+  /**
+   * Standing / recipes overlay root for this injector.
+   * Default `{root}/.xrk`. Harness preset often passes harness home (`XRK_HOME`)
+   * so global standing wins; workspace `.xrk` still arrives via vendor roots.
+   * **Not** FaceRuntime.`productDir` (that field is a harness-home *test*
+   * override for settings/credentials — see rule `xrk-runtime-surface`).
+   */
   readonly productDir?: string;
-  /** Include user-home global layer for instructions (default true). */
+  /**
+   * Product home `{XRK_HOME}` standing + skills (relocatable). Default true.
+   * Independent of industry `~/.agents` — see {@link includeUserHomeSkills}.
+   */
   readonly includeUserHome?: boolean;
   /**
-   * Also list non-product home skill trees (`~/.agents/skills`, …) in the
-   * standing catalog (default **false**). Product-home `{XRK_HOME}/skills`
-   * always enters when {@link includeUserHome} is on. Workspace trees always
-   * enter (progressive disclosure = catalog vs skill body, not thinner trees).
+   * Industry home vendor allowlist (instructions + skills). Explicit empty = none.
+   * When omitted, legacy {@link includeUserHomeSkills} (default all).
+   */
+  readonly homeVendors?: readonly HomeVendorId[];
+  /**
+   * @deprecated Prefer {@link homeVendors}. `false` → no industry home.
    */
   readonly includeUserHomeSkills?: boolean;
   /**
-   * Only gates manager ledger `XRK.md`. Standing + home/workspace convention
-   * + skill catalog roots are the same for every audience.
+   * Workspace convention vendor allowlist. Explicit empty = none.
+   * Does not gate `{workspace}/.xrk/` or root `AGENTS.md`.
+   */
+  readonly workspaceVendors?: readonly WorkspaceVendorId[];
+  /**
+   * @deprecated Prefer {@link workspaceVendors}. `false` → no workspace vendors.
+   */
+  readonly includeWorkspaceConvention?: boolean;
+  /**
+   * Extra standing roots (Settings `extraStandingRoots`) — home or workspace.
+   * Same file shape as `.xrk`.
+   */
+  readonly extraStandingRoots?: readonly ExtraStandingRoot[];
+  /**
+   * @deprecated Prefer {@link extraStandingRoots} with `scope: 'workspace'`.
+   */
+  readonly extraWorkspaceRoots?: readonly string[];
+  /**
+   * Legacy audience (maps to InjectProfile seat when subagent/minimal).
+   * Prefer {@link injectProfile}.
    */
   readonly audience?: "user" | "subagent" | "minimal";
+  /** 0.9 寸土寸金 — how much handbook enters durable inject. */
+  readonly injectProfile?: InjectProfileId;
   /**
    * Extra skills roots merged into the standing catalog (e.g. advanced 干员
    * pack on children — never on the parent session).
@@ -90,6 +145,12 @@ export interface WorkspaceInjectorOptions {
   readonly extraSkillDirs?: readonly string[];
   /** Test override for user-home root. */
   readonly homeDir?: string;
+  /**
+   * Override {@link InjectProfilePolicy.skillCatalog}.
+   * PI / badges with `skillTools: false` must set `false` — names-only catalog
+   * howto points at `skill_search` / `skill`, which are not on that wire.
+   */
+  readonly skillCatalog?: boolean;
 }
 
 /**
@@ -108,22 +169,65 @@ export function createWorkspaceInjector(
   let cachedMaxChars: number | undefined;
   let cachedFingerprint: string | undefined;
 
-  const fingerprintOptions = () => ({
-    root,
-    productDir,
-    ...(options.audience !== undefined
-      ? { audience: options.audience }
-      : {}),
-    ...(options.includeUserHome !== undefined
-      ? { includeUserHome: options.includeUserHome }
-      : {}),
-    ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
-    // Catalog defaults off; fingerprint must match what inject() lists.
-    includeUserHomeSkills: options.includeUserHomeSkills === true,
-    ...(options.extraSkillDirs?.length
-      ? { extraSkillDirs: options.extraSkillDirs }
-      : {}),
-  });
+  const resolveVendors = (profileHomeConvention: boolean, profileWorkspaceConvention: boolean) => {
+    const homeVendors: readonly HomeVendorId[] = !profileHomeConvention
+      ? []
+      : options.homeVendors !== undefined
+        ? options.homeVendors
+        : options.includeUserHomeSkills === false
+          ? []
+          : DEFAULT_HOME_VENDORS;
+    const workspaceVendors: readonly WorkspaceVendorId[] =
+      !profileWorkspaceConvention
+        ? []
+        : options.workspaceVendors !== undefined
+          ? options.workspaceVendors
+          : options.includeWorkspaceConvention === false
+            ? []
+            : DEFAULT_WORKSPACE_VENDORS;
+    return { homeVendors, workspaceVendors };
+  };
+
+  const fingerprintOptions = () => {
+    const profile = injectProfilePolicy(
+      resolveInjectProfile({
+        ...(options.injectProfile !== undefined
+          ? { injectProfile: options.injectProfile }
+          : {}),
+        ...(options.audience !== undefined
+          ? { audience: options.audience }
+          : {}),
+      }),
+    );
+    const { homeVendors, workspaceVendors } = resolveVendors(
+      profile.homeConvention,
+      profile.workspaceConvention,
+    );
+    return {
+      root,
+      productDir,
+      ...(options.audience !== undefined
+        ? { audience: options.audience }
+        : {}),
+      ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+      includeUserHome:
+        profile.homeProductStanding && options.includeUserHome !== false,
+      homeVendors,
+      workspaceVendors,
+      ...(options.extraSkillDirs?.length
+        ? { extraSkillDirs: options.extraSkillDirs }
+        : {}),
+      ...(options.extraStandingRoots?.length
+        ? { extraStandingRoots: options.extraStandingRoots }
+        : {}),
+      ...(options.extraWorkspaceRoots?.length
+        ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+        : {}),
+      ...(options.skillCatalog !== undefined
+        ? { skillCatalog: options.skillCatalog }
+        : {}),
+    };
+  };
 
   return {
     clearCache() {
@@ -151,6 +255,20 @@ export function createWorkspaceInjector(
 
       const budget = createInjectBudget(maxChars);
 
+      const profile = injectProfilePolicy(
+        resolveInjectProfile({
+          ...(options.injectProfile !== undefined
+            ? { injectProfile: options.injectProfile }
+            : {}),
+          ...(options.audience !== undefined
+            ? { audience: options.audience }
+            : {}),
+        }),
+      );
+      const { homeVendors, workspaceVendors } = resolveVendors(
+        profile.homeConvention,
+        profile.workspaceConvention,
+      );
       const sections = await collectEcosystemInstructions({
         root,
         productDir,
@@ -158,8 +276,18 @@ export function createWorkspaceInjector(
         ...(options.audience !== undefined
           ? { audience: options.audience }
           : {}),
-        ...(options.includeUserHome !== undefined
-          ? { includeUserHome: options.includeUserHome }
+        ...(options.injectProfile !== undefined
+          ? { injectProfile: options.injectProfile }
+          : {}),
+        includeUserHome:
+          profile.homeProductStanding && options.includeUserHome !== false,
+        homeVendors,
+        workspaceVendors,
+        ...(options.extraStandingRoots?.length
+          ? { extraStandingRoots: options.extraStandingRoots }
+          : {}),
+        ...(options.extraWorkspaceRoots?.length
+          ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
           : {}),
         ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
       });
@@ -167,40 +295,58 @@ export function createWorkspaceInjector(
       const changes = sectionsToInstructionChanges(sections);
 
       // Catalog + skill-tool roots: {@link standingCatalogSkillDirCandidates}.
-      const skillDirs = await resolveSkillDirs({
-        skillDirs: standingCatalogSkillDirCandidates({
+      // Badge owns tools: when skill tools are off, skip catalog (no howto→missing tools).
+      const skillCatalogOn =
+        options.skillCatalog !== undefined
+          ? options.skillCatalog
+          : profile.skillCatalog;
+      let skillCatalog: ReturnType<typeof buildSkillCatalogPayload> | undefined;
+      let skillBlock = "";
+      if (skillCatalogOn) {
+        // Product home vs industry home follow inject-profile policy independently
+        // (sandbox: no `{XRK_HOME}/skills`, still `~/.agents/skills`).
+        const skillDirs = await resolveSkillDirs({
+          skillDirs: standingCatalogSkillDirCandidates({
+            workspaceRoot: root,
+            productDir,
+            ...(options.audience !== undefined
+              ? { audience: options.audience }
+              : {}),
+            ...(options.extraSkillDirs?.length
+              ? { extraSkillDirs: options.extraSkillDirs }
+              : {}),
+            ...(options.extraStandingRoots?.length
+              ? { extraStandingRoots: options.extraStandingRoots }
+              : {}),
+            ...(options.extraWorkspaceRoots?.length
+              ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+              : {}),
+            includeUserHome:
+              profile.homeProductStanding
+              && options.includeUserHome !== false,
+            homeVendors,
+            workspaceVendors,
+            ...(options.homeDir !== undefined
+              ? { homeDir: options.homeDir }
+              : {}),
+          }),
+        });
+        const preferred =
+          options.extraSkillDirs?.length ? options.extraSkillDirs : undefined;
+        const skills =
+          skillDirs.length === 0
+            ? []
+            : await listSkills({
+                skillDirs,
+                workspaceRoot: root,
+                ...(preferred ? { preferredSkillDirs: preferred } : {}),
+              });
+        skillCatalog = buildSkillCatalogPayload(skills, budget, {
           workspaceRoot: root,
-          productDir,
-          ...(options.audience !== undefined
-            ? { audience: options.audience }
-            : {}),
-          ...(options.extraSkillDirs?.length
-            ? { extraSkillDirs: options.extraSkillDirs }
-            : {}),
-          ...(options.includeUserHome !== undefined
-            ? { includeUserHome: options.includeUserHome }
-            : {}),
-          includeUserHomeSkills: options.includeUserHomeSkills === true,
-          ...(options.homeDir !== undefined
-            ? { homeDir: options.homeDir }
-            : {}),
-        }),
-      });
-      const preferred =
-        options.extraSkillDirs?.length ? options.extraSkillDirs : undefined;
-      const skills =
-        skillDirs.length === 0
-          ? []
-          : await listSkills({
-              skillDirs,
-              workspaceRoot: root,
-              ...(preferred ? { preferredSkillDirs: preferred } : {}),
-            });
-      const skillCatalog = buildSkillCatalogPayload(skills, budget, {
-        workspaceRoot: root,
-        ...(preferred ? { preferredSkillDirs: preferred } : {}),
-      });
-      const skillBlock = formatSkillCatalog(skills);
+          ...(preferred ? { preferredSkillDirs: preferred } : {}),
+        });
+        skillBlock = formatSkillCatalog(skills) ?? "";
+      }
 
       const previewBlocks = [
         ...instructionBlocks,
@@ -258,16 +404,63 @@ export {
 
 export {
   HOME_CONVENTION_INJECT,
+  HOME_CONVENTION_SKILL_REL_DIRS,
   HOME_INSTRUCTION_FINGERPRINT_MARKERS,
   HOME_OS_INSTRUCTION_FINGERPRINT_MARKERS,
   HOME_PRODUCT_INSTRUCTION_FINGERPRINT_MARKERS,
   SKILL_VENDOR_PRIORITY,
   USER_HOME_SKILL_REL_DIRS,
+  WORKSPACE_CONVENTION_FINGERPRINT_MARKERS,
   WORKSPACE_CONVENTION_INJECT,
+  WORKSPACE_CONVENTION_SKILL_REL_DIRS,
   WORKSPACE_INSTRUCTION_FINGERPRINT_MARKERS,
+  WORKSPACE_PRODUCT_SKILL_REL_DIRS,
   WORKSPACE_SKILL_REL_DIRS,
   type ConventionInjectProfile,
 } from "./inject-sources.js";
+
+export {
+  computeInjectFingerprint,
+  type InjectFingerprintOptions,
+} from "./inject-fingerprint.js";
+
+export {
+  DEFAULT_HOME_VENDORS,
+  DEFAULT_WORKSPACE_VENDORS,
+  HOME_VENDOR_IDS,
+  HOME_VENDOR_SKILL_REL,
+  WORKSPACE_VENDOR_IDS,
+  WORKSPACE_VENDOR_SKILL_REL,
+  canonicalizeHomeVendors,
+  canonicalizeWorkspaceVendors,
+  hasHomeVendors,
+  hasWorkspaceVendors,
+  homeConventionProfileFromVendors,
+  homeSkillRelsForVendors,
+  resolveHomeVendors,
+  resolveWorkspaceVendors,
+  workspaceConventionProfileFromVendors,
+  workspaceSkillRelsForVendors,
+  type HomeVendorId,
+  type WorkspaceVendorId,
+} from "./convention-vendors.js";
+
+export {
+  coalesceExtraStandingRoots,
+  extraStandingRootKey,
+  fingerprintMarkersForExtraRoot,
+  homePathsOf,
+  normalizeExtraStandingRelativePath,
+  normalizeExtraStandingRoot,
+  normalizeExtraWorkspaceRoot,
+  relativizeUnderHome,
+  resolveExtraStandingRoots,
+  resolveExtraWorkspaceRoots,
+  workspacePathsOf,
+  type ExtraStandingRoot,
+  type ExtraStandingRootScope,
+  type NormalizeExtraStandingRootOptions,
+} from "./extra-standing-roots.js";
 
 export {
   createInstructionAuthorityRegistry,
@@ -417,16 +610,30 @@ export interface ResolveWorkspaceInjectOptions {
    */
   readonly sessionPolicy?: SessionPolicyAnchor;
   /**
-   * Who this inject is for. Every audience keeps product standing (`~/.xrk`
-   * AGENTS/SOUL). `subagent` / `minimal` skip home **convention** drafts
-   * (`~/.agents` AGENTS/rules/context). Seat identity still comes from spawn /
-   * playbook. `minimal` skips workspace skill trees (公文包 via extraSkillDirs).
+   * Legacy audience → maps to InjectProfile `seat` when subagent/minimal.
+   * Prefer {@link injectProfile}.
    */
   readonly audience?: "user" | "subagent" | "minimal";
+  /** 0.9 寸土寸金 handbook weight. */
+  readonly injectProfile?: InjectProfileId;
   /** Child-only pack skill roots (see WorkspaceInjectorOptions.extraSkillDirs). */
   readonly extraSkillDirs?: readonly string[];
   /** Test override for OS home (product-home anchor + injector homeDir). */
   readonly homeDir?: string;
+  /** Settings `homeVendors` allowlist (empty = none). */
+  readonly homeVendors?: readonly HomeVendorId[];
+  /** @deprecated Prefer {@link homeVendors}. */
+  readonly includeUserHomeSkills?: boolean;
+  /** Settings `workspaceVendors` allowlist (empty = none). */
+  readonly workspaceVendors?: readonly WorkspaceVendorId[];
+  /** @deprecated Prefer {@link workspaceVendors}. */
+  readonly includeWorkspaceConvention?: boolean;
+  /** Extra standing roots (Settings `extraStandingRoots`). */
+  readonly extraStandingRoots?: readonly ExtraStandingRoot[];
+  /**
+   * @deprecated Prefer {@link extraStandingRoots} with `scope: 'workspace'`.
+   */
+  readonly extraWorkspaceRoots?: readonly string[];
 }
 
 export interface ResolvedWorkspaceInject {
@@ -453,10 +660,31 @@ export async function resolveWorkspaceInject(
         ? { productDir: options.productDir }
         : {}),
       ...(options.audience !== undefined ? { audience: options.audience } : {}),
+      ...(options.injectProfile !== undefined
+        ? { injectProfile: options.injectProfile }
+        : {}),
       ...(options.extraSkillDirs?.length
         ? { extraSkillDirs: options.extraSkillDirs }
         : {}),
       ...(options.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+      ...(options.homeVendors !== undefined
+        ? { homeVendors: options.homeVendors }
+        : {}),
+      ...(options.includeUserHomeSkills !== undefined
+        ? { includeUserHomeSkills: options.includeUserHomeSkills }
+        : {}),
+      ...(options.workspaceVendors !== undefined
+        ? { workspaceVendors: options.workspaceVendors }
+        : {}),
+      ...(options.includeWorkspaceConvention !== undefined
+        ? { includeWorkspaceConvention: options.includeWorkspaceConvention }
+        : {}),
+      ...(options.extraStandingRoots?.length
+        ? { extraStandingRoots: options.extraStandingRoots }
+        : {}),
+      ...(options.extraWorkspaceRoots?.length
+        ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+        : {}),
     });
 
   const out = await injector.inject(

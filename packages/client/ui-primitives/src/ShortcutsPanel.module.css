@@ -31,9 +31,10 @@
 }
 
 .search:focus {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  border-color: var(--dsw-alias-state-business-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, var(--dsw-alias-border-l2));
 }
+
+/* Tab ring from interaction.css floor — do not restyle outline here. */
 
 .empty {
   margin: 8px 0 0;

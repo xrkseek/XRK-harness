@@ -45,6 +45,11 @@ export interface CreateLayeredCuratedMemoryStoreOptions
    * omitted fields keep the shipped defaults (2200 / 1375).
    */
   readonly limits?: CuratedMemoryLimits;
+  /**
+   * Zones that must not open for this seat. Channel sandboxes exclude
+   * `global` (and usually `agent`) so company home MEMORY never rides along.
+   */
+  readonly excludeScopes?: readonly CuratedMemoryScopeKind[];
 }
 
 /** Zone headers; the agent word comes from Settings seat titles. */
@@ -75,13 +80,17 @@ function pickDefaultScope(
   return "global";
 }
 
-/** Open every zone that has ids; always includes global. */
+/** Open every zone that has ids; includes global unless excluded. */
 export function openCuratedMemoryLayers(
-  ids: CuratedMemoryScopeIds,
+  ids: CuratedMemoryScopeIds & {
+    readonly excludeScopes?: readonly CuratedMemoryScopeKind[];
+  },
   limits?: CuratedMemoryLimits,
 ): MemoryScopeLayer[] {
+  const exclude = new Set(ids.excludeScopes ?? []);
   const layers: MemoryScopeLayer[] = [];
   for (const scope of CURATED_MEMORY_SCOPE_KINDS) {
+    if (exclude.has(scope)) continue;
     if (!canOpenCuratedMemoryScope(scope, ids)) continue;
     layers.push({
       scope,
@@ -108,7 +117,13 @@ export function createLayeredCuratedMemoryStore(
     readonly isLayered: boolean;
     storeFor(scope: CuratedMemoryScopeKind): CuratedMemoryStore | undefined;
   } {
-  const layers = openCuratedMemoryLayers(options, options.limits);
+  const layers = openCuratedMemoryLayers(
+    {
+      ...options,
+      ...(options.excludeScopes ? { excludeScopes: options.excludeScopes } : {}),
+    },
+    options.limits,
+  );
   const defaultScope = pickDefaultScope(layers, options.defaultScope);
   const byScope = new Map(layers.map((l) => [l.scope, l.store] as const));
   const primary = byScope.get(defaultScope) ?? layers[0]!.store;
@@ -213,7 +228,11 @@ export function createScopedCuratedMemoryTools(
           type: "string",
           enum: [...available],
           description:
-            `Memory zone: global (home) · workspace · session · agent (${agentLabel}). ` +
+            `Memory zone among: ${available
+              .map((s) =>
+                s === "agent" ? `agent (${agentLabel})` : s,
+              )
+              .join(" · ")}. ` +
             `Default ${layered.defaultScope}.`,
         },
       },
@@ -274,14 +293,35 @@ export function createScopedCuratedMemoryTools(
 }
 
 /** Policy text mentioning independent zones (when layered). */
-export function scopedCuratedMemoryPromptText(agentLabel?: string): string {
+export function scopedCuratedMemoryPromptText(
+  agentLabel?: string,
+  availableScopes?: readonly CuratedMemoryScopeKind[],
+): string {
   const label = normalizedAgentLabel(agentLabel);
+  const scopes =
+    availableScopes && availableScopes.length > 0
+      ? availableScopes
+      : CURATED_MEMORY_SCOPE_KINDS;
+  const hints: string[] = [];
+  if (scopes.includes("session")) {
+    hints.push("session for this conversation's facts");
+  }
+  if (scopes.includes("agent")) {
+    hints.push(`agent for a ${label}'s private notes`);
+  }
+  if (scopes.includes("workspace")) {
+    hints.push("workspace for project-wide facts");
+  }
+  if (scopes.includes("global")) {
+    hints.push("global for home-wide preferences");
+  }
+  const hintText =
+    hints.length > 0 ? ` Use ${hints.join(", ")}.` : "";
   return (
     CURATED_MEMORY_PROMPT_TEXT +
-    " Independent zones share the same tool: scope=global|workspace|session|agent. " +
-    `Use session for this conversation's facts, agent for a ${label}'s private notes, ` +
-    "workspace for project-wide facts, global for home-wide preferences. " +
-    "Per-file char caps come from Plugins → Curated memory " +
+    ` Independent zones share the same tool: scope=${scopes.join("|")}.` +
+    hintText +
+    " Per-file char caps come from Plugins → Curated memory " +
     "(defaults: MEMORY.md 2200, USER.md 1375); when a cap blocks a write the " +
     "tool returns `prune_candidates`."
   );

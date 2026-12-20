@@ -34,10 +34,6 @@
 }
 .header:hover:not(:disabled),
 .header:focus-visible { background: var(--changes-hover); }
-.header:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary);
-}
 .tile {
   display: grid;
   flex: none;
@@ -115,10 +111,6 @@
 }
 .row:hover:not(:disabled),
 .row:focus-visible { background: var(--dsw-alias-interactive-bg-hover); }
-.row:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 2px var(--dsw-alias-border-l3);
-}
 .row[data-selected='true'] {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
@@ -178,10 +170,6 @@
 .selectorButton:hover,
 .selectorButton:focus-visible {
   background: var(--changes-hover);
-}
-.selectorButton:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
 }
 .selectorPath {
   min-width: 0;

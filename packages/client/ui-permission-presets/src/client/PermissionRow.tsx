@@ -37,13 +37,33 @@ export type PermissionRowProps =
   & PropsLocale<'settings.permission'>
   & InjectFace<PermissionRowInjected>
 
+/**
+ * True when the token is an absolute root (or `~/…`) the Host jail can keep.
+ * Relative tokens and drive/FS roots are dropped — Host also sanitizes, but
+ * the compose field should not persist junk that widens nothing.
+ */
+export function looksAbsoluteWritableRoot(entry: string): boolean {
+  if (entry === '' || entry.includes('\0')) return false
+  if (entry === '~' || entry.startsWith('~/') || entry.startsWith('~\\')) {
+    return true
+  }
+  // Drive / FS root alone would unlock the volume — never accept.
+  if (entry === '/' || entry === '\\' || /^[A-Za-z]:[\\/]?$/u.test(entry)) {
+    return false
+  }
+  if (entry.startsWith('/') || entry.startsWith('\\\\') || entry.startsWith('//')) {
+    return true
+  }
+  return /^[A-Za-z]:[\\/]/u.test(entry)
+}
+
 /** Split a compose field into unique absolute-looking path tokens. */
 export function parseRootPaths(raw: string): string[] {
   const seen = new Set<string>()
   const out: string[] = []
   for (const entry of raw.split(/[,;\n]/u)) {
     const path = entry.trim()
-    if (path === '' || seen.has(path)) continue
+    if (!looksAbsoluteWritableRoot(path) || seen.has(path)) continue
     seen.add(path)
     out.push(path)
   }
@@ -83,9 +103,20 @@ const ExtraWritableRootsInput = memo(function ExtraWritableRootsInput({
   save: (roots: readonly string[]) => Promise<boolean>
 }): ReactNode {
   const [draft, setDraft] = useState('')
+  const [invalid, setInvalid] = useState(false)
   const addFromDraft = (): void => {
+    const trimmed = draft.trim()
+    if (trimmed === '') {
+      setInvalid(false)
+      return
+    }
     const parsed = parseRootPaths(draft)
-    if (parsed.length === 0) return
+    if (parsed.length === 0) {
+      // Relative / drive-root — tell the user instead of a silent no-op.
+      setInvalid(true)
+      return
+    }
+    setInvalid(false)
     const next = mergeRoots(value, parsed)
     if (next.length === value.length) {
       setDraft('')
@@ -137,7 +168,12 @@ const ExtraWritableRootsInput = memo(function ExtraWritableRootsInput({
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="done"
-          onChange={(event) => { setDraft(event.target.value) }}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            if (invalid) setInvalid(false)
+          }}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? 'xrk-permission-extra-roots-err' : undefined}
         />
         <button
           type="submit"
@@ -147,6 +183,17 @@ const ExtraWritableRootsInput = memo(function ExtraWritableRootsInput({
           {t('roots.add')}
         </button>
       </form>
+      {invalid
+        ? (
+          <p
+            id="xrk-permission-extra-roots-err"
+            className={css.rootsError}
+            role="alert"
+          >
+            {t('roots.invalid')}
+          </p>
+        )
+        : null}
       <p className={css.rootsHint}>{t('roots.hint')}</p>
     </div>
   )

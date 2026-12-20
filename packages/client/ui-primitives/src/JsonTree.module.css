@@ -168,11 +168,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.copyButton:focus-visible {
-  outline: 1px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -1px;
-}
-
 .copyButton[data-state='failed'] {
   color: var(--dsw-alias-state-error-primary);
 }
@@ -211,10 +206,6 @@
 
 .expander:hover {
   color: var(--dsw-alias-label-primary);
-}
-
-.expander:focus-visible {
-  outline: none;
 }
 
 .collapsedContent {

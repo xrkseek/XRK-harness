@@ -444,9 +444,19 @@ export function composerFloorBubbleText(
   return `${name}\n${line}`
 }
 
+/** Split Face multiline 支线 (one in_progress per line) for tip carousel. */
+export function sidelineCaptionParts(captionHint: string | undefined): string[] {
+  if (!captionHint) return []
+  return captionHint
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+}
+
 /**
  * Prefer session 支线 most of the time; flash the presence status tip on every
  * 4th ambient phase. Busy / sticky tips always win over the sideline.
+ * Multiple in_progress lines (Face joins with `\n`) rotate by phase.
  */
 export function resolvePresenceTipLine(input: {
   readonly tip?: string
@@ -454,8 +464,14 @@ export function resolvePresenceTipLine(input: {
   readonly captionHint?: string
   readonly phase: number
 }): string | undefined {
-  const hint = input.captionHint?.trim()
+  const parts = sidelineCaptionParts(input.captionHint)
   const tip = input.tip?.trim()
+  const hint =
+    parts.length === 0
+      ? undefined
+      : parts.length === 1
+        ? parts[0]
+        : parts[Math.abs(input.phase) % parts.length]
   if (!hint) return tip || undefined
   if (!tip) return hint
   if (input.tipKey && !IDLE_PRESENCE_TIP_KEYS.has(input.tipKey)) return tip

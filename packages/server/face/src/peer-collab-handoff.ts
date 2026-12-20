@@ -431,7 +431,13 @@ export function deliverPeerCollabIdleHandoffs(
     opts,
   );
   if (waiters.length === 0) return;
-  const events = readSessionEvents(runtime.store, peerSessionId);
+  // Soft-read: Host stop may close SQLite while deferred idle still runs.
+  let events: ReturnType<typeof readSessionEvents>;
+  try {
+    events = readSessionEvents(runtime.store, peerSessionId);
+  } catch {
+    return;
+  }
   for (const w of waiters) {
     // Restart / re-arm can re-queue the same waiter×peer stretch; skip when
     // the waiter log already carries a handoff for this peer idle stretch.

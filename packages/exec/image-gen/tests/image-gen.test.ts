@@ -12,6 +12,7 @@ import {
   createOpenAiImageGenProvider,
   IMAGE_GEN_CAPABILITIES_TEXT_ONLY,
   imageGenSupportsEdit,
+  isLocalImageRef,
   minimalPngBytes,
   resolveImageGenCapabilities,
   resolveImageGenReferenceImages,
@@ -121,6 +122,50 @@ describe("exec-image-gen", () => {
             .join("\n");
     expect(editText).toMatch(/modality=image/);
     expect(editText).toMatch(/refs=1/);
+  });
+
+  it("isLocalImageRef accepts workspace paths and rejects attachment/https", () => {
+    expect(isLocalImageRef("C:\\pics\\a.jpg")).toBe(true);
+    expect(isLocalImageRef("./refs/face.png")).toBe(true);
+    expect(isLocalImageRef("file:///tmp/a.webp")).toBe(true);
+    expect(isLocalImageRef("sha256:abc")).toBe(false);
+    expect(isLocalImageRef("attachment:sha256:abc")).toBe(false);
+    expect(isLocalImageRef("https://cdn.example/a.png")).toBe(false);
+  });
+
+  it("resolves local paths via readLocalImage + AttachmentStore admit", async () => {
+    const attachments = createMemoryAttachmentStore();
+    const refs = await resolveImageGenReferenceImages({
+      maxReferenceImages: 4,
+      imageUrl: "C:\\Users\\demo\\face.jpg",
+      attachments,
+      readLocalImage: async (p) => {
+        expect(p).toBe("C:\\Users\\demo\\face.jpg");
+        return {
+          bytes: minimalPngBytes(),
+          mimeType: "image/png",
+          fileName: "face.jpg",
+          sourcePath: p,
+        };
+      },
+    });
+    expect(refs).toHaveLength(1);
+    expect(refs[0]!.bytes).toEqual(minimalPngBytes());
+    // Admitted into the store — durable id, not a planted objects/ hash.
+    const saved = await attachments.saveImage({
+      data: minimalPngBytes(),
+      mediaType: "image/png",
+    });
+    expect(refs[0]!.label).toBe(saved.attachmentId);
+  });
+
+  it("fails closed on local paths when Host FS is not wired", async () => {
+    await expect(
+      resolveImageGenReferenceImages({
+        maxReferenceImages: 2,
+        imageUrl: "./photo.png",
+      }),
+    ).rejects.toThrow(/Host FS/);
   });
 
   it("tools reject refs when Provider is text-only", async () => {

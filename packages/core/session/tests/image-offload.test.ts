@@ -88,7 +88,7 @@ describe("image/offload", () => {
     expect(content[0]).toMatchObject({ type: "image", offloaded: true });
   });
 
-  it("plans oldest retained occurrences under a byte budget", () => {
+  it("plans oldest retained occurrences under a byte budget (DSH / model-visible newest)", () => {
     const store = createMemorySessionStore();
     const s = store.create("budget");
     const mid = {
@@ -107,7 +107,8 @@ describe("image/offload", () => {
         { type: "image", attachment: { ...mid, attachmentId: "mid2" } },
       ],
     });
-    // Two ~16MiB base64 payloads exceed 20MiB; offloading the oldest leaves one.
+    // Two ~16MiB base64 payloads exceed 20MiB; offload the oldest so the
+    // newest image (just attached / read) stays on the wire for the model.
     const targets = planImageOffloadTargets(store.get(s.id).events, 20 * 1024 * 1024);
     expect(targets).toEqual([{ seq: 0, imageIndexes: [0] }]);
 
@@ -121,6 +122,183 @@ describe("image/offload", () => {
     expect(ensureDurableImageOffloads(store, s.id, 20 * 1024 * 1024)).toBe(
       false,
     );
+  });
+
+  it("plans oldest-first when over the soft image count cap", () => {
+    const store = createMemorySessionStore();
+    const s = store.create("count-cap");
+    const tiny = {
+      attachmentId: "t0",
+      mediaType: "image/png" as const,
+      bytes: 64,
+      width: 2,
+      height: 2,
+    };
+    for (let i = 0; i < 4; i++) {
+      store.append(s.id, {
+        type: "user/message",
+        ts: i + 1,
+        turnId: `t${i}`,
+        content: [
+          {
+            type: "image",
+            attachment: { ...tiny, attachmentId: `t${i}` },
+          },
+        ],
+      });
+    }
+    // Far under byte budget; count cap 2 → offload the two oldest.
+    const targets = planImageOffloadTargets(
+      store.get(s.id).events,
+      20 * 1024 * 1024,
+      2,
+    );
+    expect(targets).toEqual([
+      { seq: 0, imageIndexes: [0] },
+      { seq: 1, imageIndexes: [0] },
+    ]);
+  });
+
+  it("prefers offloading an earlier message over dropping a later one", () => {
+    const store = createMemorySessionStore();
+    const s = store.create("oldest-first");
+    const mid = {
+      attachmentId: "a",
+      mediaType: "image/png" as const,
+      bytes: 12 * 1024 * 1024,
+      width: 100,
+      height: 100,
+    };
+    store.append(s.id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t1",
+      content: [{ type: "image", attachment: mid }],
+    });
+    store.append(s.id, {
+      type: "user/message",
+      ts: 2,
+      turnId: "t2",
+      content: [
+        {
+          type: "image",
+          attachment: { ...mid, attachmentId: "b" },
+        },
+      ],
+    });
+    const targets = planImageOffloadTargets(
+      store.get(s.id).events,
+      20 * 1024 * 1024,
+    );
+    expect(targets).toEqual([{ seq: 0, imageIndexes: [0] }]);
+  });
+
+  it("describes shadowed tool/result images and dedupes attachment ids", () => {
+    const store = createMemorySessionStore();
+    const s = store.create("shadow-tool");
+    const shot = {
+      attachmentId: "sha256:shot",
+      mediaType: "image/png" as const,
+      bytes: 8,
+      width: 2,
+      height: 2,
+    };
+    store.append(s.id, {
+      type: "assistant/message",
+      ts: 1,
+      turnId: "t0",
+      stepId: "s0",
+      content: "",
+      toolCalls: [{ id: "c1", name: "read_image", arguments: {} }],
+    });
+    store.append(s.id, {
+      type: "tool/result",
+      ts: 2,
+      turnId: "t0",
+      stepId: "s0",
+      result: {
+        toolCallId: "c1",
+        name: "read_image",
+        content: [
+          { type: "text", text: "ok" },
+          { type: "image", attachment: shot },
+        ],
+      },
+    });
+    store.append(s.id, {
+      type: "user/message",
+      ts: 3,
+      turnId: "t0b",
+      content: [
+        { type: "image", attachment: shot },
+        { type: "text", text: "same id again" },
+      ],
+    });
+    store.append(s.id, {
+      type: "context/compaction",
+      ts: 4,
+      reason: "auto",
+      summary: "## Objective\n- prior",
+      recent: "",
+    });
+    store.append(s.id, {
+      type: "user/message",
+      ts: 5,
+      turnId: "t1",
+      content: "recall",
+    });
+    const derived = deriveMessages(store.get(s.id).events);
+    const pointer = derived.find(
+      (m) =>
+        typeof m.content === "string" && m.content.includes("sha256:shot"),
+    );
+    expect(pointer?.content).toContain("Prior images");
+    expect(pointer?.content).toContain("read_image");
+    // One line for the shared id (tool + user paste), not two.
+    expect(String(pointer?.content).match(/sha256:shot/g)?.length).toBe(1);
+  });
+
+  it("plans only the post-compaction surface (ignores shadowed bytes)", () => {
+    const store = createMemorySessionStore();
+    const s = store.create("surface-scope");
+    const heavy = {
+      attachmentId: "shadowed",
+      mediaType: "image/png" as const,
+      bytes: 18 * 1024 * 1024,
+      width: 100,
+      height: 100,
+    };
+    const light = {
+      attachmentId: "live",
+      mediaType: "image/png" as const,
+      bytes: 4 * 1024 * 1024,
+      width: 80,
+      height: 80,
+    };
+    store.append(s.id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t0",
+      content: [{ type: "image", attachment: heavy }],
+    });
+    store.append(s.id, {
+      type: "context/compaction",
+      ts: 2,
+      reason: "auto",
+      summary: "## Objective\n- prior",
+      recent: "[User]: old",
+    });
+    store.append(s.id, {
+      type: "user/message",
+      ts: 3,
+      turnId: "t1",
+      content: [{ type: "image", attachment: light }],
+    });
+    // Shadowed ~24MiB base64 alone would force an offload if counted; the
+    // live window image (~5.3MiB) fits under 20MiB and must stay.
+    expect(
+      planImageOffloadTargets(store.get(s.id).events, 20 * 1024 * 1024),
+    ).toEqual([]);
   });
 
   it("projectOffloadedImages is idempotent on already marked blocks", () => {

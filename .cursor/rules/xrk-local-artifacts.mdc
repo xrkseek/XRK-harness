@@ -1,5 +1,5 @@
 ---
-description: 本机产物落点、≤5 版备份、subst 仅 X:、测试不得写日用 ~/.xrk
+description: 本机产物落点、≤5 版备份、subst 仅 X:、唯一 .xrk-smoke / Desktop development home、禁 TEMP 并行槽
 alwaysApply: true
 xrk-inject: false
 ---
@@ -19,20 +19,31 @@ xrk-inject: false
 | 手机本地 engine tgz（AGT `ENGINE_TGZ`） | `.release/mobile-engine/xrkseek-harness-cli-<ver>.tgz`（`pack-local-engine.ps1`；可未提交） |
 | 手测 exe | `.release/desktop/<ver>/` |
 | Desktop 开发 home | `apps/desktop/.desktop-build/development/home` |
-| CLI / Host 手工 smoke home | `%USERPROFILE%\.xrk-smoke`（`XRK_HOME`） |
+| CLI / Host 手工 smoke home | **唯一槽** `%USERPROFILE%\.xrk-smoke`（`XRK_HOME`） |
 | vitest Host home | `mkdtemp` / `withIsolatedXrkHome`（测后删除） |
 | 手机 APK ASCII 构建树 | `C:\xrk-mobile\`（实拷贝；**禁止**在「主仓库」中文路径上 `flutter build`） |
 | 手机手测 APK | `C:\xrk-mobile\out\xrk-harness-*-arm64-release.apk`（真机；**禁 MuMu**）· skill `xrk-mobile-apk` · 总控 `xrk-dev-surfaces` |
+
+## 手工验收两类（不要第三种）
+
+| 类 | home | 入口 |
+|----|------|------|
+| **示例 Host / Web** | 只复用 `%USERPROFILE%\.xrk-smoke` | `XRK_HOME=…\.xrk-smoke` + `node apps/cli/dist/bin.js web --port 17890`（或现网同槽） |
+| **示例 Desktop** | `apps/desktop/.desktop-build/development/home` | `pnpm start:desktop` / 开发投影 |
+
+日用 `~/.xrk` **默认禁写**；主人明确允许后才可作第三槽，且一次只开一个 Host。
 
 ## 硬禁止
 
 - 把安装包或 tarball **散落用户桌面根目录**（例外：主人要求的「给朋友」单份 `xrk-harness-<ver>-win-x64.exe`，见 `xrk-desktop-update-feed`）
 - 在 `.release/` 堆积一次性 `.log` / `.py` / `.cjs` / 调试脚本
-- vitest 或验收写入正在使用的 **`~/.xrk`**
+- vitest 或验收写入正在使用的 **`~/.xrk`**（除非主人当场授权）
+- 为手工 smoke 再堆 **`%TEMP%\xrk-smoke-*`** / 多份并行 `XRK_HOME`（污染磁盘与会话锁；用唯一 `.xrk-smoke`，要干净就删掉重建）
 - 在 **`C:\` 根**或用户家目录堆 `xrk-h-upload-*` / `.xrk-sandbox-*` 等临时目录（上传 stage 只进 `.desktop-build` / `.release`）
 - 为打包新建 **Y:/Z:** 等临时盘符并残留。NSIS 非 ASCII 路径时：**优先**复用已有 ASCII 结 `C:\xrk-h`（指向本仓）；否则临时 `subst X:` → 仓库根，结束（含失败）必须 `subst X: /d`
 - **手机 Flutter APK**：禁止 `subst` / junction 指回中文仓；只用 `C:\xrk-mobile` 实拷贝（skill `xrk-mobile-apk`）。Desktop 的 X: / `C:\xrk-h` **不要**拿来打手机包
 - 版本快照超过 **5** 个还不跑 `pnpm prune:local`
+- 冒烟结束仍占着 17890 等端口 / 留下 `sessions.write.lock` 死 PID
 
 ## 裁剪命令
 
@@ -43,4 +54,4 @@ pnpm clean:desktop            # 清当前工作槽；版本快照用 prune
 pnpm clean:test-temp          # 清 %TEMP%/xrk-*（vitest 残留）
 ```
 
-打包 / `upload:desktop` / 发版收尾后执行 `pnpm prune:local`。门禁大跑后可 `pnpm clean:test-temp`。开跑前 `subst` 自检，结束后再查，不得残留。
+打包 / `upload:desktop` / 发版收尾后执行 `pnpm prune:local`。门禁大跑或 Agent 冒烟收尾：`pnpm clean:test-temp`（清 `%TEMP%/xrk-*` vitest 残留，**不是**再建新 smoke home）。开跑前 `subst` 自检，结束后再查，不得残留。

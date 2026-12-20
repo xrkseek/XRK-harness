@@ -65,6 +65,19 @@ function mount(controller: PermissionPresetSettingsController) {
   )
 }
 
+function mountRoots(controller: PermissionPresetSettingsController) {
+  return render(
+    <ExtraWritableRootsRow
+      {...runtime}
+      load={() => controller.load()}
+      select={preset => controller.select(preset)}
+      saveRoots={roots => controller.saveRoots(roots)}
+      usePermission={bindSnapshotSelector(controller.store)}
+      t={t}
+    />,
+  )
+}
+
 describe('PermissionRow', () => {
   it('loads the descriptor, opens the menu, and selects a new default', async () => {
     const mutate = vi.fn(() => Promise.resolve(ok(view('workspace-write', 1))))
@@ -106,24 +119,25 @@ describe('PermissionRow', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Full access' }))
     expect(mutate).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    expect(screen.queryByRole('dialog', { name: 'Enable Full access?' })).toBeNull()
+    // Modal keeps the dialog mounted through its exit phase — wait for closed.
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Enable Full access?' })).toBeNull()
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Read Only' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Full access' }))
     const dialog = screen.getByRole('dialog', { name: 'Enable Full access?' })
     const enable = screen.getByRole('button', { name: 'Enable Full access' })
     expect((enable as HTMLButtonElement).disabled).toBe(true)
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: 'Enable Full access?' })).toBeNull()
-    })
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(enable)
     await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
-    expect(dialog.isConnected).toBe(false)
+    await waitFor(() => { expect(dialog.isConnected).toBe(false) })
   })
 
   it('hides an unavailable namespace and disables a read-only provider', async () => {
     const absent = new PermissionPresetSettingsController({
       settings: {
-    await waitFor(() => { expect(dialog.isConnected).toBe(false) })
+        describe: () => Promise.resolve(ok({ writable: true, hasDocument: false, namespaces: [] })),
         mutate: vi.fn(),
       } as never,
     })
@@ -167,11 +181,38 @@ describe('PermissionRow', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('changed elsewhere')
   })
 
-  it('parses compose text into unique trimmed paths', () => {
+  it('parses compose text into unique trimmed absolute paths', () => {
     expect(parseRootPaths('  C:\\one; C:\\one, /tmp/two\n /tmp/two ')).toEqual([
       'C:\\one',
       '/tmp/two',
     ])
+  })
+
+  it('drops relative paths and filesystem roots from compose text', () => {
+    expect(parseRootPaths('relative; ..; ./data; C:\\; /; C:\\safe; ~/xrk')).toEqual([
+      'C:\\safe',
+      '~/xrk',
+    ])
+  })
+
+  it('surfaces an alert when compose only has invalid roots', async () => {
+    const controller = new PermissionPresetSettingsController({
+      settings: {
+        describe: () => Promise.resolve(ok({
+          writable: true,
+          hasDocument: false,
+          namespaces: [view('read-only', 0, [])],
+        })),
+        mutate: vi.fn(),
+      } as never,
+    })
+    mountRoots(controller)
+    const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
+    fireEvent.change(field, { target: { value: 'relative-only' } })
+    fireEvent.submit(field.closest('form')!)
+    expect((await screen.findByRole('alert')).textContent ?? '').toMatch(
+      /absolute path|~/i,
+    )
   })
 
   it('adds and removes extra writable roots immediately', async () => {
@@ -189,12 +230,6 @@ describe('PermissionRow', () => {
         mutate,
       } as never,
     })
-    mount(controller)
-    expect(await screen.findByTitle('C:\\one')).toBeTruthy()
-    const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
-    fireEvent.change(field, { target: { value: 'D:\\shared' } })
-    fireEvent.submit(field.closest('form')!)
-    await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
     mountRoots(controller)
     expect(await screen.findByTitle('C:\\one')).toBeTruthy()
     const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
@@ -230,6 +265,12 @@ describe('PermissionRow', () => {
       } as never,
     })
     mountRoots(controller)
+    const field = await screen.findByPlaceholderText('Absolute path (defaults include ~/.xrk)')
+    fireEvent.change(field, { target: { value: 'D:\\shared' } })
+    fireEvent.submit(field.closest('form')!)
+    await waitFor(() => { expect(mutate).toHaveBeenCalledOnce() })
+    await waitFor(() => {
+      expect((field as HTMLInputElement).value).toBe('D:\\shared')
     })
     expect(screen.getByRole('alert').textContent).toContain('stale')
   })

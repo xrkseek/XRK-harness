@@ -7,7 +7,11 @@ import {
   resolveXrkHome,
 } from "@xrkseek/xrk-home-paths";
 
-/** Product data root (`XRK_HOME` / `~/.xrk`). Never the session workspace. */
+/**
+ * Harness home (`XRK_HOME` / `~/.xrk`). Alias of {@link resolveXrkHome}.
+ * Prefer that name in new code — `productHome` / Face `productDir` historically
+ * collided with workspace overlay `{workspace}/.xrk`.
+ */
 export function resolveProductHome(
   env: NodeJS.ProcessEnv = process.env,
 ): string {

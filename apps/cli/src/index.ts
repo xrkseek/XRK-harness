@@ -1,24 +1,39 @@
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { helpText, parseArgs } from "./parse-args.js";
 import { jsonFlagRequested, writeJsonError } from "./json-stream.js";
 import { readCliVersion } from "./product-paths.js";
 
-export { helpText, parseArgs, readCliVersion };
-export {
-  ensureUserHomeSeeds,
-  ensureUserStandingSeeds,
-  ensureUserSkillSeeds,
-  ensureUserRecipeSeeds,
-  establishProductHomeSeeds,
-  formatHomeSeedLogLines,
-  formatHomeSeedDoctorDetail,
-  bundledStandingSeedsRoot,
-  bundledSkillSeedsRoot,
-  bundledRecipeSeedsRoot,
-  type EnsureUserHomeSeedsResult,
-  type EnsureUserSkillSeedsResult,
-  type FlatSeedPolicy,
-} from "./user-skill-seeds.js";
+/**
+ * Arm Node ≥22 compile cache before Host command modules load.
+ * Desktop child already sets `NODE_COMPILE_CACHE`; CLI `web`/`serve` did not —
+ * every cold start re-parsed the server-host ESM graph (~1s+).
+ */
+export function armCliNodeCompileCache(
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const existing = env.NODE_COMPILE_CACHE?.trim();
+  if (existing) return existing;
+  const home =
+    env.XRK_HOME?.trim() ||
+    env.XRK_DSH_HOME?.trim() ||
+    env.DSH_HOME?.trim() ||
+    path.join(homedir(), ".xrk");
+  const dir = path.join(path.resolve(home), "cache", "cli-compile");
+  try {
+    mkdirSync(dir, { recursive: true });
+  } catch {
+    return undefined;
+  }
+  env.NODE_COMPILE_CACHE = dir;
+  return dir;
+}
 
+export { helpText, parseArgs, readCliVersion };
+// Home-seed helpers: import `@xrkseek/harness-cli/home-seeds` (not this barrel) —
+// re-exporting them here forced every `xrkh` invocation to parse the seed tree
+// module before the first log line.
 
 /**
  * Commands that host an agent runtime → the surface the model should assume.
@@ -94,6 +109,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   try {
     if (HOST_RUNTIME_COMMANDS.has(args.command)) {
       assertHostNodeRuntime();
+      // Before dynamic-importing serve/run — otherwise every cold start
+      // recompiles the server-host graph with an empty cache.
+      armCliNodeCompileCache();
     }
     // Command modules are loaded lazily: bare `--version` / `--help` /
     // parse errors are answered before any command module (and its
@@ -102,6 +120,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     // but only when actually invoked.
     switch (args.command) {
       case "run": {
+        process.stderr.write("xrkh: loading runtime…\n");
         const { runCommand } = await import("./commands/run.js");
         return await runCommand(args);
       }
@@ -113,12 +132,27 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         }
         return result.ok ? 0 : 1;
       }
+      case "prepare-tools": {
+        const { runPrepareTools } = await import("./commands/prepare-tools.js");
+        const result = await runPrepareTools({ force: args.force });
+        for (const line of result.lines) {
+          process.stdout.write(`${line}\n`);
+        }
+        if (!result.ok) {
+          process.stderr.write(
+            "prepare-tools incomplete — Desktop app ships both CLIs; or fix network/registry and retry.\n",
+          );
+        }
+        return result.ok ? 0 : 1;
+      }
       case "dump-config": {
         const { runDumpConfig } = await import("./commands/dump-config.js");
         await runDumpConfig(args);
         return 0;
       }
       case "serve": {
+        // Visible before serve.js + server-host graph evaluate (cold disk).
+        process.stderr.write("xrkh web: loading…\n");
         const { runServe } = await import("./commands/serve.js");
         return await runServe(args);
       }

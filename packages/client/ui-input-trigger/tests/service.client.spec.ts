@@ -469,6 +469,9 @@ describe('programmatic source launcher', () => {
     controller.track('', 0, { tier: 'plain' }, 0)
     await tick()
     expect(controller.menu.getSnapshot().open).toBe(true)
+    // The launcher flag survives too: composer chrome subscribes to it for the
+    // expanded state, so clearing it left an open menu with launcher === null.
+    expect(controller.launcher.getSnapshot()).toBe('command')
 
     // Typing takes the ordinary path.
     controller.track('/g', 2, { tier: 'plain' }, 1)
@@ -624,6 +627,17 @@ describe('pick / scoped input events', () => {
     expect(begins).toHaveLength(0)
     expect(inserts).toHaveLength(0)
     expect(controller.menu.getSnapshot().open).toBe(false)
+  })
+
+  it('keeps the menu open when the input declines the picked claim/text/insert outcome', async () => {
+    const claim = claimOf('/goal ')
+    const cmd = readySource('/', 'command', [{ name: 'goal' }], () => ({ claim }))
+    const { controller, actx } = controllerBench([cmd.source])
+    actx.on('slash/input-begin-command', () => undefined) // input declines (CAS miss)
+    controller.track('/g', 2, { tier: 'plain' }, 3)
+    await tick()
+    controller.pick('command', 0)
+    expect(controller.menu.getSnapshot().open).toBe(true)
   })
 
   it('closed menu / vanished candidate picks are no-ops', async () => {

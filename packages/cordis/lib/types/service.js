@@ -1,6 +1,6 @@
 import { defineProperty } from '@xrkseek/cosmokit';
-import { Context } from "./context.js";
-import { createCallable, joinPrototype, symbols } from "./utils.js";
+import { Context } from './context.ts';
+import { createCallable, joinPrototype, symbols } from './utils.ts';
 /**
  * Base class for services that expose a named API on `ctx`.
  *

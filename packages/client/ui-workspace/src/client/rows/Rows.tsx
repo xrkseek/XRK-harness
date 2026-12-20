@@ -18,7 +18,7 @@ import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
 import { relativeTime } from '../tree.ts'
 import { CompanionBall } from '../CompanionBall.tsx'
-import { usePresenceModuleEnabled } from '../dressing-scope.ts'
+import { usePresenceModuleEnabled, useSeatTitles } from '../dressing-scope.ts'
 import css from './Rows.module.css'
 
 /** The standard locale seat, prop-passed from the browser root. */
@@ -155,6 +155,20 @@ function sameCompanionLook(
     && a.overlayGlasses === b.overlayGlasses && a.overlayHeld === b.overlayHeld
 }
 
+function sameChannelMeta(
+  a: GroupNode['channel'],
+  b: GroupNode['channel'],
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.bridgeState === b.bridgeState
+    && a.hintKey === b.hintKey
+    && a.toolSurface === b.toolSurface
+    && a.seed === b.seed
+    && a.bridges.length === b.bridges.length
+    && a.bridges.every((id, i) => id === b.bridges[i])
+}
+
 function sameGroupHeader(a: GroupNode, b: GroupNode): boolean {
   return a.key === b.key && a.workspaceId === b.workspaceId && a.label === b.label
     && a.cwd === b.cwd && a.createdAt === b.createdAt && a.pinned === b.pinned
@@ -162,6 +176,43 @@ function sameGroupHeader(a: GroupNode, b: GroupNode): boolean {
     && a.containsCurrent === b.containsCurrent
     && a.memberReady === b.memberReady
     && sameCompanionLook(a.companionLook, b.companionLook)
+    && sameChannelMeta(a.channel, b.channel)
+}
+
+/** Product seed titles — wire may still say A2A / OpenCode until Host migrates. */
+function channelSeedLabel(
+  workspaceId: string | undefined,
+  fallback: string,
+  t: RowTranslate,
+): string {
+  switch (workspaceId) {
+    case 'ws_a2a': return t('channel.seed.a2a')
+    case 'ws_acp': return t('channel.seed.acp')
+    case 'ws_opencode_compat': return t('channel.seed.lightTools')
+    case 'ws_im': return t('channel.seed.im')
+    default: return fallback
+  }
+}
+
+function channelBridgeChip(
+  channel: NonNullable<GroupNode['channel']>,
+  t: RowTranslate,
+): { label: string; local: boolean } {
+  const bridges = channel.bridges
+  const localOnly = bridges.length === 0 || bridges.every(b => b === 'none')
+  if (localOnly) {
+    return { label: t('channel.bridge.local'), local: true }
+  }
+  if (channel.bridgeState === 'wired') {
+    return { label: t('channel.bridge.wired'), local: false }
+  }
+  if (channel.bridgeState === 'error') {
+    return { label: t('channel.bridge.error'), local: false }
+  }
+  if (channel.bridgeState === 'unknown') {
+    return { label: t('channel.bridge.unknown'), local: false }
+  }
+  return { label: t('channel.bridge.disconnected'), local: false }
 }
 
 /**
@@ -201,14 +252,35 @@ export const ProjectRowItem = memo(function ProjectRowItem(
 ) {
   const row = group
   const presenceOn = usePresenceModuleEnabled()
+  const seatTitles = useSeatTitles()
+  const notReadyHint = t('actions.newSession.notReady', { agent: seatTitles.agent })
   const companionLook = presenceOn ? row.companionLook : undefined
   // The ungrouped bucket has no workspace title: its label is dictionary copy.
   // Xiangyang wire title is English; zh UI remaps via locale.
+  // Channel seeds remap acronyms (A2A / OpenCode) to product display names.
   const label = row.workspaceId === undefined
     ? t('group.ungrouped')
     : row.workspaceId === 'ws_default'
       ? t('workspace.xiangyang')
-      : row.label
+      : channelSeedLabel(row.workspaceId, row.label, t)
+  const channelHint = row.channel
+    ? t(`channel.seed.${row.channel.hintKey}.hint` as 'channel.seed.a2a.hint')
+    : row.workspaceId === 'ws_a2a' || row.workspaceId === 'ws_acp'
+      || row.workspaceId === 'ws_opencode_compat' || row.workspaceId === 'ws_im'
+      ? t(`channel.seed.${
+        row.workspaceId === 'ws_a2a' ? 'a2a'
+          : row.workspaceId === 'ws_acp' ? 'acp'
+            : row.workspaceId === 'ws_opencode_compat' ? 'lightTools'
+              : 'im'
+      }.hint` as 'channel.seed.a2a.hint')
+      : undefined
+  const bridgeChip = row.channel ? channelBridgeChip(row.channel, t) : undefined
+  const surfaceChip = row.channel
+    ? {
+      label: t(`channel.surface.${row.channel.hintKey}` as 'channel.surface.a2a'),
+      key: row.channel.hintKey,
+    }
+    : undefined
   const active = group.expanded && group.containsCurrent
   const [menuOpen, setMenuOpen] = useState(false)
   const reorder = useLongPressReorder(drag !== undefined, {
@@ -237,6 +309,13 @@ export const ProjectRowItem = memo(function ProjectRowItem(
       ? [{ id: 'delete', label: t('delete.workspace'), icon: MENU_DELETE_ICON, danger: true }]
       : []),
   ], [isXiangyangWorkspace, row.pinned, t])
+  const channelSurfaceClass = row.channel
+    ? row.channel.hintKey === 'a2a' ? css.channelSurfaceA2a
+      : row.channel.hintKey === 'acp' ? css.channelSurfaceAcp
+        : row.channel.hintKey === 'lightTools' ? css.channelSurfaceLight
+          : row.channel.hintKey === 'im' ? css.channelSurfaceIm
+            : css.channelSurfaceCustom
+    : undefined
   const ownRow = (
     <div
       ref={reorder.rowRef as RefObject<HTMLDivElement | null>}
@@ -245,6 +324,7 @@ export const ProjectRowItem = memo(function ProjectRowItem(
         menuOpen && css.menuOpen,
         row.pinned && css.projectPinned,
         reorder.armed && css.projectLongPress,
+        channelSurfaceClass,
       )}
       style={reorder.touchAction === undefined ? undefined : { touchAction: reorder.touchAction }}
       role="treeitem"
@@ -301,13 +381,38 @@ export const ProjectRowItem = memo(function ProjectRowItem(
       <span className={clsx(css.slot, css.chevron)}>
         <IconTriangleRightFillRegular className={clsx(css.arrow, row.expanded && css.arrowOpen)} />
       </span>
-      <span className={css.projectText}>
+      <span className={css.projectText} title={channelHint}>
         <span className={css.title}>{label}</span>
-        {isImWorkspace && (
+        {isImWorkspace && !bridgeChip && (
           <span className={css.imBadge} aria-label="IM">IM</span>
         )}
         {isXiangyangWorkspace && (
           <span className={css.xiangyangBadge} aria-label={t('badge.qichuang')}>{t('badge.qichuang')}</span>
+        )}
+        {surfaceChip && (
+          <span
+            className={css.channelSurfaceBadge}
+            aria-label={surfaceChip.label}
+            title={channelHint ?? surfaceChip.label}
+          >
+            {surfaceChip.label}
+          </span>
+        )}
+        {bridgeChip && (
+          <span
+            className={clsx(
+              css.channelBridgeBadge,
+              bridgeChip.local && css.channelBridgeLocal,
+              !bridgeChip.local && bridgeChip.label === t('channel.bridge.disconnected')
+                && css.channelBridgeDisconnected,
+              !bridgeChip.local && bridgeChip.label === t('channel.bridge.wired')
+                && css.channelBridgeWired,
+            )}
+            aria-label={bridgeChip.label}
+            title={channelHint ?? bridgeChip.label}
+          >
+            {bridgeChip.label}
+          </span>
         )}
         {row.pinned && (
           <span className={css.pinBadge} aria-hidden="true">
@@ -315,7 +420,7 @@ export const ProjectRowItem = memo(function ProjectRowItem(
           </span>
         )}
         {row.memberReady === false && (
-          <span className={css.notReadyBadge} title={t('actions.newSession.notReady')}>
+          <span className={css.notReadyBadge} title={notReadyHint}>
             {t('agent.notReady')}
           </span>
         )}
@@ -368,9 +473,9 @@ export const ProjectRowItem = memo(function ProjectRowItem(
             type="button"
             className={css.iconButton}
             aria-label={row.memberReady === false
-              ? t('actions.newSession.notReady')
+              ? notReadyHint
               : t('actions.newSession.aria', { name: label })}
-            title={row.memberReady === false ? t('actions.newSession.notReady') : undefined}
+            title={row.memberReady === false ? notReadyHint : undefined}
             disabled={row.memberReady === false}
             onClick={(e) => {
               e.stopPropagation()
@@ -478,7 +583,7 @@ function SessionHoverContent({ node, now, t }: { node: SessionNode; now: number;
       {node.sideline ? (
         <div className={css.hoverSideline} title={t('hint.sideline')}>
           <span className={css.hoverSidelineMark} aria-hidden>{t('mark.sideline')}</span>
-          {node.sideline}
+          {node.sideline.split(/\n+/).map((s) => s.trim()).filter(Boolean).join(' · ') || node.sideline}
         </div>
       ) : null}
       {node.mainline ? (
@@ -768,7 +873,8 @@ export const SessionNodeItem = memo(function SessionNodeItem(
             <span className={css.sidelineMark} aria-hidden>
               {t('mark.sideline')}
             </span>
-            {row.sideline}
+            {/* Face may join multiple in_progress with \\n; sidebar shows ·. */}
+            {row.sideline.split(/\n+/).map((s) => s.trim()).filter(Boolean).join(' · ') || row.sideline}
           </span>
         ) : null}
       </span>

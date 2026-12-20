@@ -2583,9 +2583,14 @@ export function TrajectoryTable({
             onPointerUp={(event) => {
               if (detailsResizeDrag.current?.pointerId !== event.pointerId) return
               detailsResizeDrag.current = null
-              event.currentTarget.releasePointerCapture(event.pointerId)
+              if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                event.currentTarget.releasePointerCapture(event.pointerId)
+              }
             }}
             onPointerCancel={() => {
+              detailsResizeDrag.current = null
+            }}
+            onLostPointerCapture={() => {
               detailsResizeDrag.current = null
             }}
             onKeyDown={(event) => {

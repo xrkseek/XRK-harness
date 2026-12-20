@@ -2,7 +2,7 @@
 
 > **读者**：贡献者 · 维护者（改 `apps/web` / `packages/client` / Desktop 壳）
 
-**原则：动效与手感保留，去掉多余布局工作。** 栏位滑动、座位收放、进出场仍在；优化只针对「每帧重排重内容」这类常见问题。存储 / 打开链路取证见 [perf-ux-audit](./perf-ux-audit.md)。
+**原则：动效与手感保留，去掉多余布局工作。** 栏位滑动、座位收放、进出场仍在；优化只针对「每帧重排重内容」这类常见问题。存储 / 打开链路取证见 [perf-ux-audit](./perf-ux-audit.md)。壳交互质量积攒见 [ux-quality-backlog](./ux-quality-backlog.md)。
 
 ## 目标
 
@@ -16,7 +16,7 @@
 
 | 做法 | 含义 | 落点 |
 |------|------|------|
-| **轨道缓动 + 内容钉宽** | `grid-template-columns` 仍缓动；概况/侧栏子树钉在开态宽，由 `overflow: hidden` 裁切，避免每帧重排 | `ui-layout` `AppFrame` · `--xrk-details-anim-width` / `--xrk-sidebar-anim-width` |
+| **概况抽屉** | 桌面概况：轨道**瞬切**；开=`translateX` 滑入；关=轨宽立刻归零、面板绝对定位滑出。禁止缓动 `grid-template-columns` | `ui-layout` `AppFrame` · `--xrk-details-anim-width` · `xrk-details-drawer-*` |
 | **座位缓宽 + 芯片钉宽** | 顶栏座位 `width` 可缓；芯片几何固定（勿在 `height:0` 座位上加 `overflow:hidden` / `contain:paint`，会裁掉球） | `ui-plan` `PresenceDock` |
 | **合成器属性** | 手机抽屉 / 表用 `transform` + `opacity` | `AppFrame` phone 路径 |
 | **开栏后 hydrate** | 重引擎等退场完成再启 | `PRESENCE_RAIL_HANDOFF_MS` |
@@ -47,7 +47,7 @@ pnpm build:desktop && pnpm start:desktop   # 隔离 userData，勿与已安装�
 
 > **Audience**: Contributors · maintainers (`apps/web` / `packages/client` / Desktop shell)
 
-**Keep motion and feel; cut redundant layout work.** Column slides, seat collapse, and enter/exit stay. Optimize the common failure mode: reflowing heavy subtrees every animation frame. Forensics for storage / open path: [perf-ux-audit](./perf-ux-audit.md).
+**Keep motion and feel; cut redundant layout work.** Column slides, seat collapse, and enter/exit stay. Optimize the common failure mode: reflowing heavy subtrees every animation frame. Forensics for storage / open path: [perf-ux-audit](./perf-ux-audit.md). Shell interaction quality backlog: [ux-quality-backlog](./ux-quality-backlog.md).
 
 ## Goals
 
@@ -61,7 +61,7 @@ pnpm build:desktop && pnpm start:desktop   # 隔离 userData，勿与已安装�
 
 | Pattern | Meaning | Where |
 |---------|---------|--------|
-| **Ease tracks, pin content** | Keep `grid-template-columns` easing; pin Overview/sidebar children to open width; clip with `overflow: hidden` | `ui-layout` `AppFrame` · `--xrk-details-anim-width` / `--xrk-sidebar-anim-width` |
+| **Overview drawer** | Desktop Overview: tracks **snap**; open slides in with `translateX`; close zeros the track immediately and slides an absolute panel out. Do not ease `grid-template-columns` | `ui-layout` `AppFrame` · `--xrk-details-anim-width` · `xrk-details-drawer-*` |
 | **Ease seat, pin chip** | Seat `width` may ease; chip geometry stays fixed (do not put `overflow:hidden` / `contain:paint` on the `height:0` seat — that clips the ball away) | `ui-plan` `PresenceDock` |
 | **Compositor props** | Phone drawer/sheet: `transform` + `opacity` | `AppFrame` phone path |
 | **Hydrate after open** | Heavy engines after dock exit | `PRESENCE_RAIL_HANDOFF_MS` |

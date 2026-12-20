@@ -7,9 +7,16 @@ import path from "node:path";
 import {
   collectEcosystemInstructions,
   createInjectBudget,
+  DEFAULT_HOME_VENDORS,
+  DEFAULT_WORKSPACE_VENDORS,
   formatAvailableSkillsXml,
+  injectProfilePolicy,
   listStandingCatalogSkills,
+  type HomeVendorId,
+  type InjectProfileId,
+  type WorkspaceVendorId,
 } from "@xrkseek/workspace";
+import { standingCatalogOptionsForInjectProfile } from "./skill-standing-options.js";
 
 /** Catalog layer for one inject document. */
 export type InjectDocumentLayer = "workspace" | "home" | "session";
@@ -50,23 +57,81 @@ function layerForPath(logicalPath: string): InjectDocumentLayer {
 }
 
 /**
- * List inject sections Host would put on the standing prompt for this cwd
- * (audience=user, home layer on, workspace skills catalog on).
+ * List inject sections Host would put on the standing prompt for this cwd.
+ * Pass {@link options.injectProfile} so channel sandboxes do not list manager
+ * ledger `XRK.md` (sandbox-thin / sandbox-zero).
  */
+function resolveDocHomeVendors(
+  policyHomeConvention: boolean,
+  options?: {
+    readonly homeVendors?: readonly HomeVendorId[]
+    readonly includeUserHomeSkills?: boolean
+  },
+): readonly HomeVendorId[] {
+  if (!policyHomeConvention) return [];
+  if (options?.homeVendors !== undefined) return options.homeVendors;
+  if (options?.includeUserHomeSkills === false) return [];
+  return DEFAULT_HOME_VENDORS;
+}
+
+function resolveDocWorkspaceVendors(
+  policyWorkspaceConvention: boolean,
+  options?: {
+    readonly workspaceVendors?: readonly WorkspaceVendorId[]
+    readonly includeWorkspaceConvention?: boolean
+  },
+): readonly WorkspaceVendorId[] {
+  if (!policyWorkspaceConvention) return [];
+  if (options?.workspaceVendors !== undefined) return options.workspaceVendors;
+  if (options?.includeWorkspaceConvention === false) return [];
+  return DEFAULT_WORKSPACE_VENDORS;
+}
+
 export async function listInjectDocuments(
   workspaceRoot: string,
-  options?: { readonly homeDir?: string; readonly maxChars?: number },
+  options?: {
+    readonly homeDir?: string
+    readonly maxChars?: number
+    readonly injectProfile?: InjectProfileId
+    readonly audience?: "user" | "subagent" | "minimal"
+    /**
+     * Override inject-profile skill-catalog gate. PI / badges without skill
+     * tools pass false so Inject matches Host (no howto→missing tools).
+     */
+    readonly skillCatalog?: boolean
+    readonly homeVendors?: readonly HomeVendorId[]
+    readonly workspaceVendors?: readonly WorkspaceVendorId[]
+    readonly extraWorkspaceRoots?: readonly string[]
+    /** @deprecated Prefer {@link homeVendors}. */
+    readonly includeUserHomeSkills?: boolean
+    /** @deprecated Prefer {@link workspaceVendors}. */
+    readonly includeWorkspaceConvention?: boolean
+  },
 ): Promise<readonly InjectDocumentEntry[]> {
   const root = path.resolve(workspaceRoot);
   const productDir = path.join(root, ".xrk");
+  const injectProfile = options?.injectProfile ?? "company";
+  const audience = options?.audience ?? "user";
   const maxChars = options?.maxChars ?? LIST_BUDGET_CHARS;
   const budget = createInjectBudget(maxChars);
+  const policy = injectProfilePolicy(injectProfile);
+  const homeVendors = resolveDocHomeVendors(policy.homeConvention, options);
+  const workspaceVendors = resolveDocWorkspaceVendors(
+    policy.workspaceConvention,
+    options,
+  );
   const sections = await collectEcosystemInstructions({
     root,
     productDir,
     budget,
-    includeUserHome: true,
-    audience: "user",
+    includeUserHome: policy.homeProductStanding,
+    homeVendors,
+    workspaceVendors,
+    audience,
+    injectProfile,
+    ...(options?.extraWorkspaceRoots?.length
+      ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+      : {}),
     ...(options?.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
   });
 
@@ -80,20 +145,33 @@ export async function listInjectDocuments(
     }));
 
   // Standing skill catalog (= Host inject + skill tool roots).
-  const skills = await listStandingCatalogSkills({
-    workspaceRoot: root,
-    productDir: path.join(root, ".xrk"),
-    audience: "user",
+  // sandbox-zero / PI skillTools off: omit skills://catalog document.
+  const catalogOpts = standingCatalogOptionsForInjectProfile(root, injectProfile, {
+    audience,
+    productDir,
+    homeVendors,
+    workspaceVendors,
+    ...(options?.extraWorkspaceRoots?.length
+      ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+      : {}),
     ...(options?.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
   });
-  const catalog = formatAvailableSkillsXml(skills);
-  if (catalog.trim()) {
-    out.push({
-      path: SKILL_CATALOG_PATH,
-      layer: "workspace",
-      kind: "skill-catalog",
-      bytes: catalog.length,
-    });
+  const skillCatalogOn =
+    options?.skillCatalog !== undefined
+      ? options.skillCatalog
+      : catalogOpts.skillCatalogEnabled;
+  if (skillCatalogOn) {
+    const { skillCatalogEnabled: _e, ...listOpts } = catalogOpts;
+    const skills = await listStandingCatalogSkills(listOpts);
+    const catalog = formatAvailableSkillsXml(skills);
+    if (catalog.trim()) {
+      out.push({
+        path: SKILL_CATALOG_PATH,
+        layer: "workspace",
+        kind: "skill-catalog",
+        bytes: catalog.length,
+      });
+    }
   }
 
   return out;
@@ -105,30 +183,72 @@ export async function listInjectDocuments(
 export async function readInjectDocument(
   workspaceRoot: string,
   logicalPath: string,
-  options?: { readonly homeDir?: string; readonly maxChars?: number },
+  options?: {
+    readonly homeDir?: string
+    readonly maxChars?: number
+    readonly injectProfile?: InjectProfileId
+    readonly audience?: "user" | "subagent" | "minimal"
+    readonly skillCatalog?: boolean
+    readonly homeVendors?: readonly HomeVendorId[]
+    readonly workspaceVendors?: readonly WorkspaceVendorId[]
+    readonly extraWorkspaceRoots?: readonly string[]
+    readonly includeUserHomeSkills?: boolean
+    readonly includeWorkspaceConvention?: boolean
+  },
 ): Promise<{ readonly path: string; readonly content: string } | undefined> {
   const root = path.resolve(workspaceRoot);
+  const injectProfile = options?.injectProfile ?? "company";
+  const audience = options?.audience ?? "user";
+  const productDir = path.join(root, ".xrk");
+  const policy = injectProfilePolicy(injectProfile);
+  const homeVendors = resolveDocHomeVendors(policy.homeConvention, options);
+  const workspaceVendors = resolveDocWorkspaceVendors(
+    policy.workspaceConvention,
+    options,
+  );
+
   if (logicalPath === SKILL_CATALOG_PATH) {
-    const skills = await listStandingCatalogSkills({
-      workspaceRoot: root,
-      productDir: path.join(root, ".xrk"),
-      audience: "user",
-      ...(options?.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
-    });
+    const policyOn = policy.skillCatalog;
+    const skillCatalogOn =
+      options?.skillCatalog !== undefined ? options.skillCatalog : policyOn;
+    if (!skillCatalogOn) {
+      return undefined;
+    }
+    const catalogOpts = standingCatalogOptionsForInjectProfile(
+      root,
+      injectProfile,
+      {
+        audience,
+        productDir,
+        homeVendors,
+        workspaceVendors,
+        ...(options?.extraWorkspaceRoots?.length
+          ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+          : {}),
+        ...(options?.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
+      },
+    );
+    const { skillCatalogEnabled: _e, ...listOpts } = catalogOpts;
+    const skills = await listStandingCatalogSkills(listOpts);
     const catalog = formatAvailableSkillsXml(skills);
     if (!catalog.trim()) return undefined;
     return { path: SKILL_CATALOG_PATH, content: catalog };
   }
 
-  const productDir = path.join(root, ".xrk");
   const maxChars = options?.maxChars ?? LIST_BUDGET_CHARS;
   const budget = createInjectBudget(maxChars);
   const sections = await collectEcosystemInstructions({
     root,
     productDir,
     budget,
-    includeUserHome: true,
-    audience: "user",
+    includeUserHome: policy.homeProductStanding,
+    homeVendors,
+    workspaceVendors,
+    audience,
+    injectProfile,
+    ...(options?.extraWorkspaceRoots?.length
+      ? { extraWorkspaceRoots: options.extraWorkspaceRoots }
+      : {}),
     ...(options?.homeDir !== undefined ? { homeDir: options.homeDir } : {}),
   });
   const hit = sections.find((s) => s.path === logicalPath);

@@ -1,0 +1,13 @@
+XRK brand export (Plan A)
+========================
+Geometry: brand/master/logo-mark.svg (Plan A Bezier + seasonal hat)
+Masters:  brand/master/*.png @ 4096 (vector-rasterized)
+
+Do NOT use optical-small cursors from old refined packs (path starts M 163.35).
+All files here share petal gap of logo-mark.svg (M 170.31 …).
+
+Surfaces:
+  logo-mark.svg/.png     transparent dark petals
+  logo-mark-invert.png   transparent cream petals (phone / dark UI)
+  logo-plate.png         cream board + dark mark (Desktop / light UI)
+  favicon* · apple-touch · logo-cursor* · android/mipmap-*

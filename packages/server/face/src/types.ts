@@ -225,7 +225,7 @@ export type HostFrame =
         readonly sessionIds: readonly string[];
         readonly createdAt: string;
         readonly updatedAt: string;
-        readonly kind?: "project" | "agent-home";
+        readonly kind?: "project" | "agent-home" | "channel";
         readonly boundMemberId?: string;
         readonly boundMemberAppearance?: {
           readonly shape: string;
@@ -237,6 +237,20 @@ export type HostFrame =
           readonly overlayHat?: string;
           readonly overlayGlasses?: string;
           readonly overlayHeld?: string;
+        };
+        readonly channel?: {
+          readonly toolSurface: string;
+          readonly bridges: readonly string[];
+          readonly bridgeState: "wired" | "disconnected" | "error" | "unknown";
+          readonly seed?: boolean;
+          readonly hintKey: "a2a" | "acp" | "lightTools" | "im" | "custom";
+          readonly hang: "sunflower" | "coding" | "both";
+          readonly injectProfile: string;
+          readonly tools?: {
+            readonly mode: "allow" | "deny";
+            readonly names: readonly string[];
+          };
+          readonly extraWritableRoots?: readonly string[];
         };
       };
     }

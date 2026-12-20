@@ -18,6 +18,8 @@ export interface ReleaseNotesState {
   /** Whether any note newer than the acknowledged marker is unread. */
   unread: boolean
   error: string | null
+  /** Which operation failed — drives load vs mark-read copy in the dialog. */
+  errorKind: 'load' | 'mark' | null
 }
 
 function messageOf(error: unknown): string {
@@ -45,7 +47,7 @@ function hasUnread(acknowledged: string | undefined): boolean {
 export class ReleaseNotesStore {
   /** uSES-safe state source shared by the registered button. */
   readonly store: SnapshotStore<ReleaseNotesState> = createSnapshotStore({
-    status: 'idle', unread: true, error: null,
+    status: 'idle', unread: true, error: null, errorKind: null,
   })
 
   private generation = 0
@@ -67,10 +69,15 @@ export class ReleaseNotesStore {
         state.status = 'ready'
         state.unread = false
         state.error = null
+        state.errorKind = null
       })
       return
     }
-    this.store.update((state) => { state.status = 'loading'; state.error = null })
+    this.store.update((state) => {
+      state.status = 'loading'
+      state.error = null
+      state.errorKind = null
+    })
     try {
       const response = await this.api.settings.describe({})
       if (!response.result.ok) throw new Error(response.result.error.message)
@@ -83,6 +90,7 @@ export class ReleaseNotesStore {
         state.status = 'ready'
         state.unread = hasUnread(readMarker(view))
         state.error = null
+        state.errorKind = null
       })
     } catch (error) {
       if (generation !== this.generation) return
@@ -92,6 +100,7 @@ export class ReleaseNotesStore {
         state.status = 'error'
         state.unread = true
         state.error = messageOf(error)
+        state.errorKind = 'load'
       })
     }
   }
@@ -109,10 +118,15 @@ export class ReleaseNotesStore {
         state.status = 'ready'
         state.unread = false
         state.error = null
+        state.errorKind = null
       })
       return true
     }
-    this.store.update((state) => { state.status = 'saving'; state.error = null })
+    this.store.update((state) => {
+      state.status = 'saving'
+      state.error = null
+      state.errorKind = null
+    })
     try {
       const response = await this.api.settings.mutate({
         ns: RELEASE_NOTES_SETTINGS_NAMESPACE,
@@ -124,6 +138,7 @@ export class ReleaseNotesStore {
           state.status = 'ready'
           state.unread = false
           state.error = null
+          state.errorKind = null
         })
       }
       return true
@@ -133,6 +148,7 @@ export class ReleaseNotesStore {
           state.status = 'error'
           state.unread = true
           state.error = messageOf(error)
+          state.errorKind = 'mark'
         })
       }
       return false

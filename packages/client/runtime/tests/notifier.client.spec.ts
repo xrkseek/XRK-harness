@@ -245,20 +245,49 @@ describe('Notifier', () => {
     expect(attempts).toBe(2)
   })
 
-  it('flush restores dirty after rebuild throw so the next markDirty recovers', async () => {
+  it('flush recovers a one-shot rebuild throw without a second markDirty', async () => {
     let attempts = 0
     const notifier = new Notifier(() => {
       attempts += 1
       if (attempts === 1) throw new Error('turn-tail location data')
     })
+    let notifications = 0
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    notifier.subscribe(() => { notifications++ })
+    notifier.markDirty()
+    // Drain the scheduled flush and its deferred recovery (recovery is queued
+    // inside the first flush, so one await can settle both before the test
+    // continuation — assert the settled pair).
+    await microtask()
+    await microtask()
+    expect(attempts).toBe(2)
+    expect(notifications).toBe(1)
+    spy.mockRestore()
+  })
+
+  it('stops after one recovery when rebuild stays broken (no infinite microtask spin)', async () => {
+    let attempts = 0
+    const notifier = new Notifier(() => {
+      attempts += 1
+      throw new Error('sticky projection')
+    })
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     notifier.subscribe(() => undefined)
     notifier.markDirty()
     await microtask()
-    expect(attempts).toBe(1)
-    notifier.markDirty()
     await microtask()
     expect(attempts).toBe(2)
+    await microtask()
+    await microtask()
+    expect(attempts).toBe(2)
+    // A later host dirty gets a fresh one-shot recovery budget.
+    notifier.markDirty()
+    await microtask()
+    await microtask()
+    expect(attempts).toBe(4)
+    await microtask()
+    await microtask()
+    expect(attempts).toBe(4)
     spy.mockRestore()
   })
 

@@ -196,7 +196,13 @@ export function ValueField(props: FieldProps & {
       </div>
       <input
         id={props.id}
-        className={props.invalid ? `${css.input} ${css.inputInvalid}` : css.input}
+        className={
+          [
+            css.input,
+            props.numeric === true ? css.inputCompact : '',
+            props.invalid ? css.inputInvalid : '',
+          ].filter(Boolean).join(' ')
+        }
         type="text"
         {...props.numeric === true ? { inputMode: 'numeric' as const } : {}}
         {...props.invalid ? { 'aria-invalid': true } : {}}

@@ -13,6 +13,7 @@ import type { FaceRuntime } from "./context.js";
 import { persistWorkspaceDoc } from "./workspace-store.js";
 import { liveMemberPlaybook } from "./agent-roster-tools.js";
 import type { AgentRosterMember, ListedRosterMember } from "./agent-roster-store.js";
+import { normalizeMemberId } from "./agent-roster-store.js";
 import { resolveHarnessHome } from "./settings-document.js";
 import { publishWorkspaceChanged } from "./workspace-member-look.js";
 
@@ -25,7 +26,10 @@ export function agentHomeDir(
   memberId: string,
   productHome?: string,
 ): string {
-  const id = memberId.trim();
+  const id = normalizeMemberId(memberId);
+  if (!id) {
+    throw new Error(`agentHomeDir: invalid memberId "${memberId}"`);
+  }
   const root = path.resolve(productHome ?? resolveXrkHome());
   return path.join(root, "agent-homes", id);
 }

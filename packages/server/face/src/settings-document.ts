@@ -20,6 +20,7 @@ import {
   MEMBER_COLORS,
   MEMBER_KITS,
   MEMBER_SHAPES,
+  coerceRetiredPresenceUserFields,
   parseMemberBallSize,
 } from "./agent-roster-store.js";
 import {
@@ -45,6 +46,7 @@ import {
 } from "./llm-provider-context.js";
 import { mergeLayers } from "./settings-layers.js";
 import type { FaceSettingsNamespaces } from "./settings-credentials.js";
+import { migrateWorkspaceInjectLegacyVendors } from "./workspace-inject-settings.js";
 import {
   ConfigParseError,
   classifyConfigDoc,
@@ -57,8 +59,10 @@ import {
 export { mergeLayers } from "./settings-layers.js";
 export { ConfigParseError } from "./last-good-config.js";
 
-/** Harness home: explicit `productDir` (tests isolate settings/workspaces), else `XRK_HOME` / `~/.xrk`.
- * Not the workspace product tree — that is always `{workspaceRoot}/.xrk` via `resolveProductDir`.
+/**
+ * Harness home: explicit Face `productDir` (tests isolate settings/workspaces),
+ * else `XRK_HOME` / `~/.xrk`. Not the workspace overlay — that is always
+ * `{workspaceRoot}/.xrk` via `resolveWorkspaceOverlayDir`.
  */
 export function resolveHarnessHome(runtime: FaceRuntime): string {
   if (runtime.productDir?.trim()) return path.resolve(runtime.productDir);
@@ -316,6 +320,38 @@ export function hydrateFaceSettingsDocument(runtime: FaceRuntime): void {
       (err: unknown) => {
         console.warn(
           `[face] locale en → system persist failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      },
+    );
+  }
+  // Retired palette ids (ice/sand/…) must not brick the whole ui-presence
+  // namespace — Plugins → 表情球 enabled writes share the same validate gate.
+  if (
+    coerceRetiredPresenceUserFields(
+      runtime.settingsNamespaces.ensure("ui-presence").user,
+    )
+  ) {
+    void persistSettingsDocument(runtime, runtime.settingsNamespaces).catch(
+      (err: unknown) => {
+        console.warn(
+          `[face] ui-presence legacy color migrate persist failed: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      },
+    );
+  }
+  if (
+    migrateWorkspaceInjectLegacyVendors(
+      runtime.settingsNamespaces.ensure("workspace-inject").user,
+    )
+  ) {
+    void persistSettingsDocument(runtime, runtime.settingsNamespaces).catch(
+      (err: unknown) => {
+        console.warn(
+          `[face] workspace-inject legacy vendor migrate persist failed: ${
             err instanceof Error ? err.message : String(err)
           }`,
         );

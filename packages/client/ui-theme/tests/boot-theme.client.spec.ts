@@ -29,6 +29,8 @@ afterEach(() => {
   document.documentElement.style.removeProperty('color-scheme')
   document.body.removeAttribute(DARK_ATTRIBUTE)
   document.body.style.removeProperty('--dsh-content-font-size')
+  document.body.style.removeProperty('--dsh-code-font-size')
+  document.body.style.removeProperty('--dsh-terminal-font-size')
 })
 
 describe('theme boot index transform', () => {
@@ -67,10 +69,12 @@ describe('theme boot index transform', () => {
     expect(document.body.hasAttribute(DARK_ATTRIBUTE)).toBe(false)
   })
 
-  it('writes the durable content font size onto body', () => {
+  it('writes the durable content font size onto body and mirrors the code/terminal axes', () => {
     mockSystemDark(false)
     executeBootstrap('system', 17)
     expect(document.body.style.getPropertyValue('--dsh-content-font-size')).toBe('17px')
+    expect(document.body.style.getPropertyValue('--dsh-code-font-size')).toBe('17px')
+    expect(document.body.style.getPropertyValue('--dsh-terminal-font-size')).toBe('17px')
   })
 
   it('appends the script to a body-less fragment', () => {

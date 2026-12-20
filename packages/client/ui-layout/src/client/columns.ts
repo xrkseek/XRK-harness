@@ -129,6 +129,11 @@ export function computeColumns(viewport: number, sidebar: number, details: numbe
   const vp = Math.max(0, Math.round(viewport))
   const sRail = SIDEBAR_COLLAPSED
 
+  // Workbench-squeezed frames can be narrower than the icon rail itself.
+  // Returning SIDEBAR_COLLAPSED (56) would overflow the frame: the rail takes
+  // the whole frame and both other tracks collapse.
+  if (vp < sRail) return { sidebar: vp, center: 0, details: 0 }
+
   // Step 1: everything fits at preferred widths with a hard chat floor.
   if (s0 + d0 + CENTER_MIN <= vp) {
     return { sidebar: s0, center: vp - s0 - d0, details: d0 }

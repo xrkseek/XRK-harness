@@ -48,6 +48,8 @@ export const STANDING_DEFERRED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "job_kill",
   "cronjob",
   "propose_skill",
+  /** Outsource desk self-edit — rare; expand via tool_search. */
+  "desk_self",
 ]);
 
 /**
@@ -59,6 +61,80 @@ export function applyStandingDeferredExposure(tools: ToolRegistry): void {
     const tool = tools.get(name);
     if (!tool) continue;
     if (exposureOf(tool) !== "direct") continue;
+    tools.replace({ ...tool, exposure: "deferred" });
+  }
+}
+
+/**
+ * PI (minimal) standing whitelist — keep only edit/read cores + light session
+ * helpers + tool_search on the wire; everything else Deferred.
+ * Call **after** {@link applyStandingDeferredExposure}.
+ */
+export const MINIMAL_STANDING_DIRECT_TOOL_NAMES: ReadonlySet<string> = new Set([
+  TOOL_SEARCH_NAME,
+  "read_file",
+  "write_file",
+  "apply_edit",
+  "apply_patch",
+  "grep",
+  "glob",
+  "ask_user",
+  "present",
+  "todo_write",
+]);
+
+/**
+ * Prefix families deferred on PI even when not in STANDING_DEFERRED.
+ * Fat schemas (a2a / voice / image / settings / MCP resources) stay searchable.
+ */
+const MINIMAL_DEFER_PREFIXES = [
+  "a2a_",
+  "voice_",
+  "text_to_speech",
+  "image_",
+  "video_",
+  "browser_",
+  "computer_",
+  "settings_",
+  "mcp_",
+  "memory",
+  "terminal_",
+  "job_",
+  "cron",
+  "web_",
+  "lsp_",
+  "team_",
+  "thread_",
+  "workspace_",
+  "subagent",
+  "session_search",
+  "session_inspect",
+  "session_query",
+  "session_list",
+  "im_",
+  "skill",
+  "propose_skill",
+] as const;
+
+function shouldDeferOnMinimal(name: string): boolean {
+  if (MINIMAL_STANDING_DIRECT_TOOL_NAMES.has(name)) return false;
+  if (STANDING_DEFERRED_TOOL_NAMES.has(name)) return true;
+  for (const prefix of MINIMAL_DEFER_PREFIXES) {
+    if (name === prefix || name.startsWith(prefix)) return true;
+  }
+  // Default: defer unknown fat tools on PI (keep whitelist small).
+  return true;
+}
+
+/**
+ * PI / minimal badge: aggressive Deferred so hello-turns stay thin.
+ * Requires `tool_search` on the registry so expand still works.
+ */
+export function applyMinimalStandingDeferredExposure(tools: ToolRegistry): void {
+  applyStandingDeferredExposure(tools);
+  for (const tool of tools.list()) {
+    if (exposureOf(tool) !== "direct") continue;
+    if (!shouldDeferOnMinimal(tool.name)) continue;
     tools.replace({ ...tool, exposure: "deferred" });
   }
 }

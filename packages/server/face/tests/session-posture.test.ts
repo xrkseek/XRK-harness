@@ -125,11 +125,11 @@ describe("session_posture", () => {
       if (!im.result.ok) return;
       const imId = (im.result.value as { sessionId: string }).sessionId;
       const imText = formatSessionPosture(runtime, imId);
-      expect(imText).toMatch(/kind=orchestrator \(IM\)/);
-      expect(imText).toMatch(/path=open/);
-      expect(imText).toMatch(/subagent\(workspace_id\)|workspace_session_prompt/);
-      expect(imText).toMatch(/thread_message/);
-      expect(imText).toMatch(/team_\*/);
+      expect(imText).toMatch(/kind=channel_sandbox/);
+      expect(imText).toMatch(/外包沙盒|independent desk/);
+      expect(imText).toMatch(/NOT a .+工作区|not a .+工作区|never claim/i);
+      expect(imText).toMatch(/im_send|bridge/);
+      expect(imText).not.toMatch(/You are a 经理/);
 
       const frags = createSessionPostureFragmentProvider(runtime).produce({
         sessionId: imId,

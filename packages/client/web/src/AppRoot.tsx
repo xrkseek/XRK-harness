@@ -29,7 +29,6 @@ import {
   resolveBootLang,
   type BootLang,
 } from './boot-hints.ts'
-import { BrandMark } from '@xrkseek/client-ui-primitives'
 import { BootDinoRunner } from './BootDinoRunner.tsx'
 import { BootWindowChrome } from './BootWindowChrome.tsx'
 import { clearBooting, stampBooting } from './boot-stamp.ts'
@@ -107,21 +106,32 @@ export function AppRoot(props: AppRootProps) {
   }, [settled, lang])
 
   // After settle: keep splash over the first product paint, then lift.
+  // Prefer double rAF (one commit under the gate). Background / embedded
+  // tabs often starve rAF — fall back to a short timer so the gate cannot
+  // stay forever over a live shell (pointer-events trap).
   useLayoutEffect(() => {
     if (!settled) return
-    let cancelled = false
+    let done = false
     let inner = 0
-    const outer = requestAnimationFrame(() => {
-      inner = requestAnimationFrame(() => {
-        if (cancelled) return
-        setRevealed(true)
-        clearBooting()
-      })
-    })
-    return () => {
-      cancelled = true
+    let fallback = 0
+    const reveal = (): void => {
+      if (done) return
+      done = true
       cancelAnimationFrame(outer)
       cancelAnimationFrame(inner)
+      window.clearTimeout(fallback)
+      setRevealed(true)
+      clearBooting()
+    }
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(reveal)
+    })
+    fallback = window.setTimeout(reveal, 120)
+    return () => {
+      done = true
+      cancelAnimationFrame(outer)
+      cancelAnimationFrame(inner)
+      window.clearTimeout(fallback)
     }
   }, [settled])
 
@@ -146,9 +156,6 @@ export function AppRoot(props: AppRootProps) {
             <BootWindowChrome lang={lang} />
             <div className={css.ambient} aria-hidden />
             <div className={css.card}>
-              <div className={css.wordmark} aria-label="XRK">
-                <BrandMark size={22} className={css.wordmarkMark} />
-              </div>
               {!loud
                 ? (
                   <>

@@ -1,5 +1,15 @@
 import { defineProperty, hyphenate } from '@xrkseek/cosmokit';
-import { createCallable, joinPrototype, symbols } from "./utils.js";
+import { Context } from './context.ts';
+import { Fiber } from './fiber.ts';
+import { createCallable, joinPrototype, symbols } from './utils.ts';
+/** Numeric severity used when exporters decide whether to emit a message. */
+export var LoggerLevel;
+(function (LoggerLevel) {
+    LoggerLevel[LoggerLevel["ERROR"] = 0] = "ERROR";
+    LoggerLevel[LoggerLevel["INFO"] = 1] = "INFO";
+    LoggerLevel[LoggerLevel["WARN"] = 2] = "WARN";
+    LoggerLevel[LoggerLevel["DEBUG"] = 3] = "DEBUG";
+})(LoggerLevel || (LoggerLevel = {}));
 /** Built-in placeholder formatters used by `Logger.format()`. */
 export const defaultFormatters = {
     s: (value) => String(value),
@@ -68,10 +78,10 @@ export class Logger {
     constructor(options, service) {
         this.service = service;
         Object.assign(this, options);
-        this.error = this._method('error', 0 /* LoggerLevel.ERROR */);
-        this.info = this._method('info', 1 /* LoggerLevel.INFO */);
-        this.warn = this._method('warn', 2 /* LoggerLevel.WARN */);
-        this.debug = this._method('debug', 3 /* LoggerLevel.DEBUG */);
+        this.error = this._method('error', LoggerLevel.ERROR);
+        this.info = this._method('info', LoggerLevel.INFO);
+        this.warn = this._method('warn', LoggerLevel.WARN);
+        this.debug = this._method('debug', LoggerLevel.DEBUG);
     }
     _method(type, level) {
         return (...args) => {
@@ -87,7 +97,7 @@ export class Logger {
             const sn = ++this.service._snMessage;
             const ts = Date.now();
             for (const exporter of this.service.exporters.values()) {
-                const targetLevel = exporter.levels?.[this.name] ?? exporter.levels?.default ?? this.level ?? 1 /* LoggerLevel.INFO */;
+                const targetLevel = exporter.levels?.[this.name] ?? exporter.levels?.default ?? this.level ?? LoggerLevel.INFO;
                 if (targetLevel < level)
                     continue;
                 const message = { sn, ts, type, level, name: this.name, ...this.meta, args };

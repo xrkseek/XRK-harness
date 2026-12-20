@@ -39,6 +39,13 @@ describe('coexistence floors (author contract alignment)', () => {
 })
 
 describe('computeColumns', () => {
+  it('frames narrower than the icon rail collapse every track inside the frame', () => {
+    expect(computeColumns(SIDEBAR_COLLAPSED - 1, open(SIDEBAR_DEFAULT), open(DETAILS_DEFAULT)))
+      .toEqual({ sidebar: SIDEBAR_COLLAPSED - 1, center: 0, details: 0 })
+    expect(computeColumns(20, closed(300), closed(360))).toEqual({ sidebar: 20, center: 0, details: 0 })
+    expect(computeColumns(0, open(SIDEBAR_DEFAULT), 0)).toEqual({ sidebar: 0, center: 0, details: 0 })
+  })
+
   it('step 1: everything fits at preferred widths', () => {
     const cols = computeColumns(1920, open(SIDEBAR_DEFAULT), open(DETAILS_DEFAULT))
     expect(cols).toEqual({

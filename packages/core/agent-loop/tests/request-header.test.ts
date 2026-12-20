@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createMemorySessionStore } from "@xrkseek/core-session";
 import { foldRequestHeader } from "@xrkseek/core-session";
+import type { LlmAdapter } from "@xrkseek/llm";
 import { createReplayAdapter } from "@xrkseek/llm-replay";
 import { createRoutingLlmAdapter } from "@xrkseek/llm-registry";
 import {
@@ -8,6 +9,10 @@ import {
   forgetRequestHeaderCache,
   maybeAppendRequestHeader,
 } from "../src/request-header-log.js";
+import {
+  clearSeriesBaselineAnchors,
+  hydrateSeriesBaselineFromLog,
+} from "../src/series-baseline.js";
 
 describe("diffToolRegistryNames", () => {
   it("sorts added and removed; ignores schema-only identity", () => {
@@ -29,6 +34,7 @@ describe("diffToolRegistryNames", () => {
 describe("maybeAppendRequestHeader", () => {
   beforeEach(() => {
     forgetRequestHeaderCache();
+    clearSeriesBaselineAnchors();
   });
 
   it("logs request/header when routing LLM route is known", () => {
@@ -142,11 +148,53 @@ describe("maybeAppendRequestHeader", () => {
       .get(sessionId)
       .events.filter((e) => e.type === "request/header");
     expect(afterExplicit).toHaveLength(3);
-    expect(afterExplicit[2]?.header.system).toBeUndefined();
+    // Explicit reason (compact / overflow) must land the full system body so
+    // hydrateSeriesBaselineFromLog can recover the post-compact series head.
+    expect(afterExplicit[2]?.header.system).toBe("after compact");
     expect(typeof afterExplicit[2]?.header.systemTokens).toBe("number");
     expect(afterExplicit[2]?.header.systemHash).not.toBe(
       headers[1]?.header.systemHash,
     );
+
+    // Simulate Host restart after a real compaction cut: forced header must
+    // carry the full system body so in-history hydrate can recover message-0.
+    store.append(sessionId, {
+      type: "context/compaction",
+      ts: 1003,
+      reason: "auto",
+      summary: "old",
+      recent: "",
+    });
+    maybeAppendRequestHeader({
+      store,
+      sessionId,
+      turnId: "turn_2",
+      llm,
+      now: () => 1004,
+      reason: "change",
+      system: "post-compact head",
+      tools,
+    });
+    const postCut = store
+      .get(sessionId)
+      .events.filter((e) => e.type === "request/header")
+      .at(-1);
+    expect(postCut?.header.system).toBe("post-compact head");
+    clearSeriesBaselineAnchors();
+    const flash = {
+      id: "ds",
+      systemPromptUpdate: "in-history",
+      async chat() {
+        return { content: "" };
+      },
+    } as LlmAdapter;
+    expect(
+      hydrateSeriesBaselineFromLog(
+        sessionId,
+        flash,
+        store.get(sessionId).events,
+      ),
+    ).toBe("post-compact head");
   });
 
   it("emits tool-registry inject on name add/remove; skips schema-only", () => {

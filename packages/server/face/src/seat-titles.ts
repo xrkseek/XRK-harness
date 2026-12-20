@@ -1,8 +1,8 @@
 /**
- * Classic three-tier seat titles for inject + Overview.
+ * Four-tier seat titles for inject + Overview (boss · manager · agent · outsource).
  * Live in Settings `ui-presence` — independent of the presence-ball appearance
  * switch. Built-in presets are locale-aware (zh/en/ja); optional
- * `titleBoss` / `titleManager` / `titleAgent` are free-form (any language).
+ * `titleBoss` / `titleManager` / `titleAgent` / `titleOutsource` are free-form.
  */
 
 export const SEAT_TITLE_SCHEMES = [
@@ -20,6 +20,7 @@ export type SeatTitles = {
   readonly boss: string;
   readonly manager: string;
   readonly agent: string;
+  readonly outsource: string;
 };
 
 export const DEFAULT_SEAT_TITLE_SCHEME: SeatTitleSchemeId = "office";
@@ -29,24 +30,24 @@ const SCHEME_TITLES: Readonly<
   Record<SeatTitleSchemeId, Readonly<Record<SeatTitleLocale, SeatTitles>>>
 > = {
   office: {
-    zh: { boss: "老板", manager: "经理", agent: "干员" },
-    en: { boss: "Boss", manager: "Manager", agent: "Agent" },
-    ja: { boss: "ボス", manager: "マネージャー", agent: "エージェント" },
+    zh: { boss: "老板", manager: "经理", agent: "干员", outsource: "外包" },
+    en: { boss: "Boss", manager: "Manager", agent: "Agent", outsource: "Outsource" },
+    ja: { boss: "ボス", manager: "マネージャー", agent: "エージェント", outsource: "外包" },
   },
   corp: {
-    zh: { boss: "总裁", manager: "主管", agent: "专员" },
-    en: { boss: "CEO", manager: "Lead", agent: "Specialist" },
-    ja: { boss: "社長", manager: "課長", agent: "担当" },
+    zh: { boss: "总裁", manager: "主管", agent: "专员", outsource: "外协" },
+    en: { boss: "CEO", manager: "Lead", agent: "Specialist", outsource: "Contractor" },
+    ja: { boss: "社長", manager: "課長", agent: "担当", outsource: "外注" },
   },
   crew: {
-    zh: { boss: "船长", manager: "大副", agent: "水手" },
-    en: { boss: "Captain", manager: "First mate", agent: "Crew" },
-    ja: { boss: "船長", manager: "一等航海士", agent: "船員" },
+    zh: { boss: "船长", manager: "大副", agent: "水手", outsource: "外雇" },
+    en: { boss: "Captain", manager: "First mate", agent: "Crew", outsource: "Hireling" },
+    ja: { boss: "船長", manager: "一等航海士", agent: "船員", outsource: "臨時" },
   },
   guild: {
-    zh: { boss: "会长", manager: "干部", agent: "成员" },
-    en: { boss: "Guild master", manager: "Officer", agent: "Member" },
-    ja: { boss: "会長", manager: "幹部", agent: "メンバー" },
+    zh: { boss: "会长", manager: "干部", agent: "成员", outsource: "客卿" },
+    en: { boss: "Guild master", manager: "Officer", agent: "Member", outsource: "Affiliate" },
+    ja: { boss: "会長", manager: "幹部", agent: "メンバー", outsource: "客員" },
   },
 };
 
@@ -95,7 +96,18 @@ export function readSeatTitles(
     boss: clipSeatTitle(presenceUser?.titleBoss) || defaults.boss,
     manager: clipSeatTitle(presenceUser?.titleManager) || defaults.manager,
     agent: clipSeatTitle(presenceUser?.titleAgent) || defaults.agent,
+    outsource: clipSeatTitle(presenceUser?.titleOutsource) || defaults.outsource,
   };
+}
+
+/** Section / desk fallback: `{outsource}沙盒` (locale-aware suffix). */
+export function outsourceSandboxLabel(
+  titles: SeatTitles,
+  locale: SeatTitleLocale = "zh",
+): string {
+  if (locale === "en") return `${titles.outsource} sandbox`;
+  if (locale === "ja") return `${titles.outsource}サンドボックス`;
+  return `${titles.outsource}沙盒`;
 }
 
 /** Preference from Settings `locale` namespace (`zh` | `en` | `ja` | `system`). */
@@ -125,7 +137,7 @@ export function readUiLocalePreference(
 }
 
 /**
- * Fingerprint of the three-tier title fields — Host remounts Agents when this
+ * Fingerprint of the four-tier title fields — Host remounts Agents when this
  * changes so `agentLabel` / zone chrome pick up the new words without a restart.
  * Mood / kit / color are intentionally excluded (those broadcast live).
  */
@@ -137,6 +149,7 @@ export function seatTitlesFingerprint(
     String(presenceUser?.titleBoss ?? ""),
     String(presenceUser?.titleManager ?? ""),
     String(presenceUser?.titleAgent ?? ""),
+    String(presenceUser?.titleOutsource ?? ""),
   ].join("\0");
 }
 
@@ -149,6 +162,7 @@ export function allBuiltInSeatTitles(): readonly string[] {
       out.add(row.boss);
       out.add(row.manager);
       out.add(row.agent);
+      out.add(row.outsource);
     }
   }
   return [...out];

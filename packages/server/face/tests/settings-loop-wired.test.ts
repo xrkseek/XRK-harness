@@ -40,4 +40,50 @@ describe("agent-loop settings are consumed", () => {
     expect(readers).toContain("defaultPreset");
     expect(readers).toContain("extraWritableRoots");
   });
+
+  it("ui-conversation Face schema includes transcriptView (client Settings row)", () => {
+    const src = readFileSync(path.join(FACE, "settings-schemas.ts"), "utf8");
+    const block = src.match(
+      /const UiConversationConfig = Schema\.object\(\{([\s\S]*?)\n\}\);/,
+    );
+    if (!block?.[1]) throw new Error("UiConversationConfig block missing");
+    const keys = [...block[1].matchAll(/^\s{2}(\w+):/gm)].map((m) => m[1]!);
+    expect(keys).toEqual(
+      expect.arrayContaining([
+        "busyEnter",
+        "toolsDefaultExpanded",
+        "transcriptView",
+      ]),
+    );
+  });
+
+  it("workspace-inject mutate sanitizes extraStandingRoots like permission roots", () => {
+    const src = readFileSync(path.join(FACE, "settings-credentials.ts"), "utf8");
+    expect(src).toContain("sanitizeWorkspaceInjectUserRoots");
+    expect(src).toContain('ns === "workspace-inject"');
+  });
+});
+
+describe("agent-loop toolOrder reaches the Plugins card", () => {
+  it("AgentLoopCardController stages toolOrder (Host already reads it)", () => {
+    const root = path.join(import.meta.dirname, "../../../..");
+    const controller = readFileSync(
+      path.join(
+        root,
+        "packages/client/ui-settings-plugins/src/client/agent-loop-card-controller.ts",
+      ),
+      "utf8",
+    );
+    const card = readFileSync(
+      path.join(
+        root,
+        "packages/client/ui-settings-plugins/src/client/AgentLoopCard.tsx",
+      ),
+      "utf8",
+    );
+    expect(controller).toContain("toolOrderField");
+    expect(controller).toContain("field: 'toolOrder'");
+    expect(card).toContain("agentLoopToolOrder");
+    expect(card).toContain("state.toolOrder");
+  });
 });

@@ -1885,7 +1885,6 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           { name: 'echo', description: 'fixture：回显参数', input: { hint: 'text to echo' } },
           { name: 'goal', description: 'set or view the goal for a long-running task', input: { hint: '<objective>' } },
           { name: 'permission', description: 'Switch the permission preset (sandbox mode + approval policy)', input: { hint: '<preset>' } },
-          { name: 'plan', description: 'Enter or leave plan mode', input: { hint: '[off|message]' } },
         ],
       }
     },
@@ -1943,21 +1942,15 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
       const outcomes: Record<string, string> = {
         compact: 'fixture：已压缩（假动作）',
         echo: args.trim(),
-        plan: args.trim() === 'off'
-          ? (running ? 'Leaving plan mode (applies from the next step).' : 'Plan mode off.')
-          : (running
-            ? 'Entering plan mode (applies from the next step). Use /plan off to leave.'
-            : 'Plan mode on. Use /plan off to leave.'),
+        plan: 'ok',
       }
       const text = name === undefined ? undefined : outcomes[name]
       if (name === undefined || text === undefined) return { ok: true, value: undefined }
       const commandId = `fx-cmd-${logOf(id).length}` as CommandId
       append(id, { type: 'command/run', data: { commandId, name, args, source: { kind: 'user' } } })
-      if (name === 'plan' && !running) {
-        const plan = foldPlan(logOf(id))
-        if (plan.wanted !== null && plan.wanted !== plan.active) {
-          append(id, { type: 'plan/mode', data: { active: plan.wanted } })
-        }
+      if (name === 'plan') {
+        // Match Face: settle inactive so pending does not stick.
+        append(id, { type: 'plan/mode', data: { active: false } })
       }
       const result: CommandResult = { kind: 'success', ...text === '' ? {} : { text } }
       append(id, { type: 'command/done', data: { commandId, ...result } })
@@ -2642,7 +2635,7 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         setRunning(id, true)
         append(id, { type: 'turn/start', data: { turn } })
         // Boundary flush parallel (the host's step/start observer): an outstanding
-        // /plan selection commits as plan/mode inside the opened turn.
+        // Legacy /plan settles plan/mode inactive (Face parity).
         const plan = foldPlan(logOf(id))
         if (plan.wanted !== null && plan.wanted !== plan.active) {
           append(id, { type: 'plan/mode', data: { active: plan.wanted } })
@@ -2729,28 +2722,46 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           cwd: '/tmp/fixture',
           workspaceLabel: 'fixture',
           disclosure: { direct: 3, deferred: 0, expanded: 0 },
+          contextCost: {
+            onModelChars: 120,
+            onModelTokens: 30,
+            deferredOffModelChars: 0,
+            deferredOffModelTokens: 0,
+            deferredNameIndexChars: 0,
+            listedChars: 120,
+            onModelBySurface: { filesystem: 40, shell: 40, mcp: 40 },
+          },
           tools: [
             {
               name: 'read_file',
               description: 'Read a file from the workspace',
               group: 'preset' as const,
               surface: 'filesystem' as const,
+              assignLocale: 'general' as const,
               exposure: 'direct' as const,
+              onModel: true as const,
+              schemaChars: 40,
             },
             {
               name: 'bash',
               description: 'Run a shell command',
               group: 'preset' as const,
               surface: 'shell' as const,
+              assignLocale: 'general' as const,
               exposure: 'direct' as const,
+              onModel: true as const,
+              schemaChars: 40,
             },
             {
               name: 'mcp__demo__search',
               description: 'Search via the demo MCP server',
               group: 'mcp' as const,
               surface: 'mcp' as const,
+              assignLocale: 'general' as const,
               mcpServer: 'demo',
               exposure: 'direct' as const,
+              onModel: true as const,
+              schemaChars: 40,
             },
           ],
         })
@@ -3155,6 +3166,12 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
             { path: '.agents/AGENTS.md', layer: 'workspace' as const, kind: 'instruction' as const, bytes: 80 },
             { path: 'skills://catalog', layer: 'workspace' as const, kind: 'skill-catalog' as const, bytes: 40 },
           ],
+          contextCost: {
+            totalChars: 240,
+            sessionTurnChars: 0,
+            standingChars: 200,
+            skillCatalogChars: 40,
+          },
           skills: [
             {
               name: 'fixture-demo',

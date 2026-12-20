@@ -60,6 +60,52 @@ describe("desktop host runtime paths", () => {
     );
   });
 
+  it("prefers packaged host.cold.js when present (cold-start entry)", () => {
+    const resources = mkdtempSync(join(tmpdir(), "xrk-desktop-cold-"));
+    mkdirSync(join(resources, "runtime", "node"), { recursive: true });
+    mkdirSync(join(resources, "host", "dist"), { recursive: true });
+    mkdirSync(
+      join(resources, "host", "node_modules", "@xrkseek", "server-host"),
+      { recursive: true },
+    );
+    mkdirSync(join(resources, "web"), { recursive: true });
+    writeFileSync(join(resources, "runtime", "node", "node.exe"), "");
+    writeFileSync(join(resources, "runtime", "node", "node"), "");
+    writeFileSync(join(resources, "host", "dist", "index.js"), "");
+    writeFileSync(join(resources, "host", "dist", "host.cold.js"), "");
+    writeFileSync(
+      join(
+        resources,
+        "host",
+        "node_modules",
+        "@xrkseek",
+        "server-host",
+        "package.json",
+      ),
+      "{}",
+    );
+    writeFileSync(join(resources, "web", "index.html"), "<html></html>");
+    mkdirSync(
+      join(resources, "host", "node_modules", "@xrkseek", "harness-cli", "dist"),
+      { recursive: true },
+    );
+    writeFileSync(
+      join(
+        resources,
+        "host",
+        "node_modules",
+        "@xrkseek",
+        "harness-cli",
+        "dist",
+        "bin.js",
+      ),
+      "",
+    );
+
+    const runtime = resolvePackagedDesktopHostRuntime(resources, "win32");
+    expect(runtime.entry).toBe(join(resources, "host", "dist", "host.cold.js"));
+  });
+
   it("refuses packaged Host without bundled harness-cli", () => {
     const resources = mkdtempSync(join(tmpdir(), "xrk-desktop-no-cli-"));
     mkdirSync(join(resources, "runtime", "node"), { recursive: true });
@@ -101,7 +147,10 @@ describe("desktop host runtime paths", () => {
       webDist,
       env: { [DESKTOP_HOST_NODE_ENV]: nodeBin },
     });
-    expect(runtime.entry).toContain(join("desktop-host", "dist", "index.js"));
+    expect(
+      runtime.entry.includes(join("desktop-host", "dist", "host.cold.js")) ||
+        runtime.entry.includes(join("desktop-host", "dist", "index.js")),
+    ).toBe(true);
     expect(runtime.webDist).toBe(webDist);
     expect(runtime.harnessCliBin.length).toBeGreaterThan(0);
   });

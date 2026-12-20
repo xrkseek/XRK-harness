@@ -3,6 +3,7 @@ import { HOST_RUNTIME_PRESET_IDS, isHostRuntimePresetId } from "@xrkseek/server-
 export type CliCommand =
   | "run"
   | "doctor"
+  | "prepare-tools"
   | "dump-config"
   | "serve"
   | "restart"
@@ -125,6 +126,7 @@ export function parseArgs(argv: readonly string[]): ParsedArgs {
   if (
     first === "run" ||
     first === "doctor" ||
+    first === "prepare-tools" ||
     first === "dump-config" ||
     first === "serve" ||
     first === "restart" ||
@@ -374,7 +376,8 @@ Commands:
   skill         Install / remove / list workspace skills (.agents/skills)
   mcp           OAuth device-code login for HTTP MCP servers
   acp           Stdio ACP server (editors spawn this process)
-  doctor        Check node / workspace / product shell
+  doctor        Check node / workspace / product shell / browser+desktop CLIs
+  prepare-tools Install agent-browser + agent-desktop under XRK_HOME/tools (CLI)
   dump-config   Print layered config JSON
   help          Show this help
 

@@ -61,6 +61,28 @@ function isLabel(entry: MenuEntry): entry is MenuLabel {
   return 'type' in entry && entry.type === 'label'
 }
 
+/**
+ * Keep a roving-focused menuitem visible inside the list's own scrollport.
+ * Walks ancestors inside `list` for the first scrollable box (the menu's
+ * `.viewport`) and nudges only that box's `scrollTop`, so `focus({
+ * preventScroll: true })` never yanks the page/dialog behind the menu.
+ * @param list - the menu list element that owns the item.
+ * @param item - the menuitem that just received focus.
+ */
+export function revealMenuItem(list: HTMLElement, item: HTMLElement): void {
+  let node: HTMLElement | null = item.parentElement
+  while (node !== null && node !== list) {
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const box = node.getBoundingClientRect()
+      const rect = item.getBoundingClientRect()
+      if (rect.top < box.top) node.scrollTop -= box.top - rect.top
+      else if (rect.bottom > box.bottom) node.scrollTop += rect.bottom - box.bottom
+      return
+    }
+    node = node.parentElement
+  }
+}
+
 /** Unplaced portal list: hidden but laid out at a fixed origin so offsetWidth/offsetHeight are real. */
 const MEASURE_STYLE = ANCHORED_MEASURE_STYLE
 
@@ -233,6 +255,11 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
       onCloseRef.current()
     }
     const onKeyDown = (e: KeyboardEvent) => {
+      // A menu host that already roved focus for this keystroke (the
+      // right-click ContextMenuHost runs in the capture phase and marks the
+      // event defaultPrevented) must not be answered a second time here —
+      // that stepped the focus twice per ArrowDown / ArrowUp.
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') {
         if (!isTopEscapeLayer(escapeToken)) return
         // Mark consumed so outer panels (SettingsRoot) that watch
@@ -245,7 +272,14 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
       // Enter/Space already work; only the roving focus keys were missing.
       const list = listRef.current
       if (list === null) return
-      if (!(e.target instanceof Node) || !list.contains(e.target)) return
+      if (!(e.target instanceof Node)) return
+      // Arrow keys work from the list itself and from the trigger (menu
+      // button pattern: ArrowDown from the button lands on the first item,
+      // ArrowUp on the last). Focus starts outside the list when the owner
+      // only toggles `open` on click/Enter.
+      const inList = list.contains(e.target)
+      const onTrigger = rootRef.current?.contains(e.target) === true
+      if (!inList && !onTrigger) return
       if (e.altKey || e.ctrlKey || e.metaKey) return
       const key = e.key
       if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return
@@ -260,7 +294,11 @@ export function Menu({ open, anchor, items, selectedId, selectedIds, onSelect, o
       else if (key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length
       else next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length
       e.preventDefault()
-      items[next]?.focus()
+      // preventScroll: roving focus must not yank the page under a dialog /
+      // composer (same contract as ContextMenuHost's arrow walk).
+      const target = items[next]
+      target?.focus({ preventScroll: true })
+      if (target !== undefined) revealMenuItem(list, target)
     }
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('keydown', onKeyDown)

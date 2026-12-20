@@ -125,6 +125,42 @@ describe("FaceAgentRosterStore", () => {
     expect(names).toEqual(["Bash", "read", "grep", "glob"]);
   });
 
+  it("keeps team_self / team_list under allow or deny policy (closed-loop)", () => {
+    const names = [
+      "bash",
+      "read_file",
+      "team_list",
+      "team_self",
+      "image_generate",
+    ];
+    const tools = {
+      list: () => names.map((name) => ({ name })),
+      unregister: (name: string) => {
+        const at = names.indexOf(name);
+        if (at < 0) return false;
+        names.splice(at, 1);
+        return true;
+      },
+    };
+    applyRosterToolPolicy(tools, "worker", {
+      mode: "allow",
+      names: ["bash", "read_file"],
+    });
+    expect(names).toEqual([
+      "bash",
+      "read_file",
+      "team_list",
+      "team_self",
+      "image_generate",
+    ]);
+    applyRosterToolPolicy(tools, "worker", {
+      mode: "deny",
+      names: ["image_generate", "team_self", "team_list"],
+    });
+    // deny can strip image_generate; self-loop names stay.
+    expect(names).toEqual(["bash", "read_file", "team_list", "team_self"]);
+  });
+
   it("keeps Playwright MCP tools on researcher unless member tools deny them", () => {
     const names = [
       "web_fetch",

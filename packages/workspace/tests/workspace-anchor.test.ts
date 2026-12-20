@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   formatProductHomeAnchor,
   formatWorkspaceRootAnchor,
+  isDesktopShellSurface,
+  isFastQuitSurface,
+  isListenFirstSurface,
   normalizeRuntimeSurface,
   resolveRuntimeSurface,
 } from "../src/workspace-anchor.js";
@@ -56,7 +59,12 @@ describe("workspace root anchor", () => {
   });
 
   it("omits the surface paragraph when the surface is unknown", () => {
-    expect(formatWorkspaceRootAnchor("/repo/app")).not.toContain("Runtime surface");
+    expect(formatWorkspaceRootAnchor("/repo/app")).not.toContain(
+      "Runtime surface",
+    );
+    const mobile = formatWorkspaceRootAnchor("/repo/app", undefined, "mobile");
+    expect(mobile).toContain("not a desktop window or a browser tab");
+    expect(mobile).not.toContain("Electron desktop app");
   });
 
   it("appends badge and permission when a session policy is given", () => {
@@ -75,6 +83,8 @@ describe("runtime surface resolution", () => {
     expect(normalizeRuntimeSurface(" Desktop ")).toBe("desktop");
     expect(normalizeRuntimeSurface("electron")).toBe("desktop");
     expect(normalizeRuntimeSurface("serve")).toBe("web");
+    expect(normalizeRuntimeSurface("android")).toBe("mobile");
+    expect(normalizeRuntimeSurface("phone")).toBe("mobile");
     expect(normalizeRuntimeSurface("terminal")).toBe("tui");
     expect(normalizeRuntimeSurface("")).toBeUndefined();
     expect(normalizeRuntimeSurface("nope")).toBeUndefined();
@@ -82,6 +92,19 @@ describe("runtime surface resolution", () => {
 
   it("resolves from an env bag (undefined when unset)", () => {
     expect(resolveRuntimeSurface({ XRK_SURFACE: "desktop" })).toBe("desktop");
+    expect(resolveRuntimeSurface({ XRK_SURFACE: "mobile" })).toBe("mobile");
     expect(resolveRuntimeSurface({})).toBeUndefined();
+  });
+
+  it("classifies listen-first / fast-quit / desktop-shell predicates", () => {
+    expect(isListenFirstSurface("desktop")).toBe(true);
+    expect(isListenFirstSurface("web")).toBe(true);
+    expect(isListenFirstSurface("mobile")).toBe(true);
+    expect(isListenFirstSurface("cli")).toBe(false);
+    expect(isFastQuitSurface("desktop")).toBe(true);
+    expect(isFastQuitSurface("mobile")).toBe(true);
+    expect(isFastQuitSurface("web")).toBe(false);
+    expect(isDesktopShellSurface("desktop")).toBe(true);
+    expect(isDesktopShellSurface("mobile")).toBe(false);
   });
 });

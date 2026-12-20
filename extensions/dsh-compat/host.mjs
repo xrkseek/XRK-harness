@@ -1,8 +1,9 @@
 /**
- * Built-in DSH community adapter (`kind: host`).
- * HTTP surface is implemented in @xrkseek/server-http/dsh-compat.
+ * Maintainer entry for the DSH community adapter (`kind: host`).
+ * Product Hosts do not auto-load this folder — use `plugin add`.
+ * Prefer relative import so the graph matches staged path-import.
  */
-import { createDshCompatHostPlugin } from "@xrkseek/server-http";
+import { createDshCompatHostPlugin } from "@xrkseek/dsh-compat";
 
 export function createPlugin() {
   return createDshCompatHostPlugin();

@@ -852,10 +852,165 @@ describe("subagent tools", () => {
         run_in_background: true,
       });
       expect(out.isError).toBe(true);
-      expect(out.content).toMatch(/IM \(ws_im\)/);
+      expect(out.content).toMatch(/channel_id/);
+      expect(out.content).toMatch(/workspace_id\/cwd only allowed from a channel/);
     } finally {
       rmSync(codingRoot, { recursive: true, force: true });
       rmSync(peerRoot, { recursive: true, force: true });
+      rmSync(productDir, { recursive: true, force: true });
+    }
+  });
+
+  it("outsource locale subagent has no member_id / team_graph", async () => {
+    const productDir = mkdtempSync(path.join(tmpdir(), "xrk-sa-out-locale-"));
+    try {
+      const store = createMemorySessionStore();
+      const runtime = createFaceRuntime({
+        store,
+        workspaceRoot: process.cwd(),
+        productDir,
+        drain: drain(),
+        resolveAgent: async () => stubAgent(),
+        defaultAgentPreset: "harness",
+      });
+      const parent = runtime.ensureSession("out-parent");
+      runtime.sessionAgentPresets.set(parent, "harness");
+      const tools = createToolRegistry();
+      bindSubagentTools(tools, {
+        runtime,
+        parentSessionId: parent,
+        locale: "outsource",
+      });
+      expect(tools.get("subagent")).toBeDefined();
+      expect(tools.get("team_graph")).toBeUndefined();
+      expect(tools.get("list_agents")).toBeDefined();
+      const props = (tools.get("subagent")!.parameters as {
+        properties: Record<string, unknown>;
+      }).properties;
+      expect(props.member_id).toBeUndefined();
+      expect(props.channel_id).toBeUndefined();
+      expect(props.workspace_id).toBeUndefined();
+      const refuse = await tools.get("subagent")!.execute({
+        prompt: "x",
+        member_id: "mem_seed_worker",
+        run_in_background: true,
+      });
+      expect(refuse.isError).toBe(true);
+      expect(refuse.content).toMatch(/thin/);
+    } finally {
+      rmSync(productDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses member_id + channel_id together", async () => {
+    const productDir = mkdtempSync(path.join(tmpdir(), "xrk-sa-mutex-"));
+    try {
+      const store = createMemorySessionStore();
+      const runtime = createFaceRuntime({
+        store,
+        workspaceRoot: process.cwd(),
+        productDir,
+        drain: drain(),
+        resolveAgent: async () => stubAgent(),
+        defaultAgentPreset: "harness",
+      });
+      const parent = runtime.ensureSession("mutex-parent");
+      runtime.sessionAgentPresets.set(parent, "harness");
+      const tools = createToolRegistry();
+      bindSubagentTools(tools, { runtime, parentSessionId: parent });
+      const out = await tools.get("subagent")!.execute({
+        prompt: "both",
+        member_id: "mem_seed_worker",
+        channel_id: "ws_anything",
+        run_in_background: true,
+      });
+      expect(out.isError).toBe(true);
+      expect(out.content).toMatch(/mutually exclusive/);
+    } finally {
+      rmSync(productDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses protocol-reserve channel_id; wears user outsource desk on parent cwd", async () => {
+    const codingRoot = mkdtempSync(path.join(tmpdir(), "xrk-sa-wear-code-"));
+    const productDir = mkdtempSync(path.join(tmpdir(), "xrk-sa-wear-home-"));
+    try {
+      const store = createMemorySessionStore();
+      const runtime = createFaceRuntime({
+        store,
+        workspaceRoot: process.cwd(),
+        productDir,
+        drain: drain(),
+        resolveAgent: async () => stubAgent(),
+        defaultAgentPreset: "harness",
+      });
+      const { workspace: coding } = runtime.workspaces.create(codingRoot);
+      const parent = runtime.ensureSession("wear-parent");
+      runtime.workspaces.attachSession(parent, coding.workspaceId);
+      runtime.sessionAgentPresets.set(parent, "harness");
+
+      const tools = createToolRegistry();
+      bindSubagentTools(tools, { runtime, parentSessionId: parent });
+
+      const { OPENCODE_COMPAT_WORKSPACE_ID } = await import(
+        "../src/channel-workspace.js"
+      );
+      const reserve = await tools.get("subagent")!.execute({
+        prompt: "light",
+        channel_id: OPENCODE_COMPAT_WORKSPACE_ID,
+        run_in_background: true,
+      });
+      expect(reserve.isError).toBe(true);
+      expect(reserve.content).toMatch(/protocol reserve|add an outsource/);
+
+      const { workspaceCreateChannelFace } = await import(
+        "../src/workspace-face.js"
+      );
+      const minted = await workspaceCreateChannelFace(runtime, {
+        title: "轻外包",
+        toolSurface: "opencode-compat",
+      });
+      expect(minted.ok).toBe(true);
+      if (!minted.ok) return;
+      const channelId = (
+        minted.value as { workspace: { workspaceId: string } }
+      ).workspace.workspaceId;
+
+      const out = await tools.get("subagent")!.execute({
+        prompt: "thin job",
+        channel_id: channelId,
+        description: "wear-light",
+        run_in_background: true,
+      });
+      expect(out.isError).toBeFalsy();
+      const children = runtime.subagents.listDelegated(parent);
+      expect(children.length).toBe(1);
+      const childId = children[0]!.childSessionId;
+      expect(children[0]!.channelWorkspaceId).toBe(channelId);
+      expect(children[0]!.memberId).toBeUndefined();
+      expect(runtime.workspaces.workspaceIdOf(childId)).toBe(coding.workspaceId);
+      // opencode-compat → toolSurfaceProfile.preferPreset (frugal), not shell.
+      expect(runtime.sessionAgentPresets.get(childId)).toBe("frugal");
+      // Wear paints 外包负责人 look — not cream blob agent fallback.
+      expect(children[0]!.appearance?.color).toBe("mint");
+      expect(children[0]!.appearance?.kitHeld).toBe("spark");
+
+      const { buildSessionStatusSnapshot } = await import(
+        "../src/session-status.js"
+      );
+      const snap = buildSessionStatusSnapshot(runtime, childId);
+      expect(snap.companionBall?.color).toBe("mint");
+      expect(snap.delegate?.childSeat).toBe("channel");
+
+      const { resolveSessionInjectProfile } = await import(
+        "../src/resolve-inject-profile.js"
+      );
+      expect(resolveSessionInjectProfile(runtime, childId)).toBe("sandbox-zero");
+
+      const { formatSeatIdentity } = await import("../src/seat-identity.js");
+      expect(formatSeatIdentity(runtime, childId)).toMatch(/worn on caller site/);
+    } finally {
+      rmSync(codingRoot, { recursive: true, force: true });
       rmSync(productDir, { recursive: true, force: true });
     }
   });

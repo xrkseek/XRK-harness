@@ -26,7 +26,7 @@ description: >-
 | fetch 失败 | 仍可手填 ID；查密钥 / Base URL / 代理 |
 | 列表太长 | 芯片搜索或 `/model` |
 | 要的是 MCP 不是模型 | **`xrk-capability-attach`** |
-| 要的是 干员不是模型 | **`xrk-delegate`** |
+| 要的是 Agent-kind / 干员不是模型 | **`xrk-delegate`** |
 
 ## 反模式
 

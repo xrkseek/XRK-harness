@@ -5,8 +5,33 @@ import type { ImageAttachmentRef } from "./types.js";
 /** Default bound for inlined base64 image payload (DSH rc.8). */
 export const DEFAULT_MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024;
 
+/** Soft count cap (DSH pi-ai `DEFAULT_MAX_REQUEST_IMAGES`). */
+export const DEFAULT_MAX_REQUEST_IMAGES = 50;
+
+/**
+ * Generic fallback when no attachment ref is available (tests / legacy).
+ * Prefer {@link requestImageOffloadPlaceholder} so the model can re-read by id.
+ */
 export const REQUEST_IMAGE_OFFLOAD_PLACEHOLDER =
-  "(image omitted from request due to size limit; attach again if needed)";
+  "(image omitted to fit request image limits; re-read with read_image if still needed)";
+
+/**
+ * Model-visible placeholder for one durable / wire offload (DSH-aligned).
+ * Names the attachment so the model can `read_image file_path=<id>` again.
+ */
+export function requestImageOffloadPlaceholder(
+  ref: ImageAttachmentRef,
+): string {
+  const dims =
+    Number.isFinite(ref.width) && Number.isFinite(ref.height)
+      ? ` ${ref.width}x${ref.height}`
+      : "";
+  return (
+    `[image omitted to fit request image limits; ${ref.attachmentId}` +
+    ` (${ref.mediaType}${dims}).` +
+    ` Re-read with read_image file_path=${ref.attachmentId} if still needed.]`
+  );
+}
 
 function base64PayloadBytes(ref: ImageAttachmentRef): number {
   return Math.ceil((ref.bytes * 4) / 3);
@@ -15,11 +40,12 @@ function base64PayloadBytes(ref: ImageAttachmentRef): number {
 function replaceImageBlock(
   content: MessageContent,
   blockIndex: number,
+  placeholder: string,
 ): MessageContent {
   const blocks = [...asContentBlocks(content)];
   blocks[blockIndex] = {
     type: "text",
-    text: REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
+    text: placeholder,
   };
   return blocks;
 }
@@ -33,8 +59,9 @@ function replaceImageBlock(
 export function offloadRequestImages(
   messages: readonly ChatMessage[],
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
+  maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
 ): readonly ChatMessage[] {
-  if (maxBytes <= 0) return messages;
+  if (maxBytes <= 0 && maxImages <= 0) return messages;
 
   let cloned: ChatMessage[] | undefined;
   const ensure = (): ChatMessage[] => {
@@ -55,7 +82,7 @@ export function offloadRequestImages(
       next ??= [...blocks];
       next[blockIndex] = {
         type: "text",
-        text: REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
+        text: requestImageOffloadPlaceholder(block.attachment),
       };
     }
     if (next) {
@@ -64,8 +91,12 @@ export function offloadRequestImages(
   }
 
   const working = cloned ?? messages;
-  const occurrences: { msgIndex: number; blockIndex: number; bytes: number }[] =
-    [];
+  const occurrences: {
+    msgIndex: number;
+    blockIndex: number;
+    bytes: number;
+    placeholder: string;
+  }[] = [];
   for (let msgIndex = 0; msgIndex < working.length; msgIndex++) {
     const msg = working[msgIndex]!;
     if (msg.role !== "user" && msg.role !== "tool") continue;
@@ -78,19 +109,23 @@ export function offloadRequestImages(
         msgIndex,
         blockIndex,
         bytes: base64PayloadBytes(block.attachment),
+        placeholder: requestImageOffloadPlaceholder(block.attachment),
       });
     }
   }
 
   let total = occurrences.reduce((sum, o) => sum + o.bytes, 0);
-  if (total <= maxBytes) return working;
+  let count = occurrences.length;
+  const bytesOk = maxBytes <= 0 || total <= maxBytes;
+  const countOk = maxImages <= 0 || count <= maxImages;
+  if (bytesOk && countOk) return working;
 
   const out = ensure();
-  const done = new Set<string>();
+  // Oldest-first (same order as durable planImageOffloadTargets / DSH).
   for (const occ of occurrences) {
-    if (total <= maxBytes) break;
-    const key = `${occ.msgIndex}:${occ.blockIndex}`;
-    if (done.has(key)) continue;
+    const underBytes = maxBytes <= 0 || total <= maxBytes;
+    const underCount = maxImages <= 0 || count <= maxImages;
+    if (underBytes && underCount) break;
     const msg = out[occ.msgIndex]!;
     if (
       (msg.role !== "user" && msg.role !== "tool") ||
@@ -100,10 +135,10 @@ export function offloadRequestImages(
     }
     out[occ.msgIndex] = {
       ...msg,
-      content: replaceImageBlock(msg.content, occ.blockIndex),
+      content: replaceImageBlock(msg.content, occ.blockIndex, occ.placeholder),
     };
-    done.add(key);
     total -= occ.bytes;
+    count -= 1;
   }
 
   return out;

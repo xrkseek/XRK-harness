@@ -46,6 +46,10 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
   },
   changes: [
     {
+      zh: '圣诞节快乐——愿这季里，忙得有劲，歇得安心。',
+      en: 'Merry Christmas — may this season leave room for good work and real rest.',
+    },
+    {
       zh: '感谢 XRK-Harness 制作组的大家。',
       en: 'Thanks to everyone on the XRK-Harness team.',
     },
@@ -68,6 +72,36 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  * sees no dot.
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
+  {
+    version: '0.9.0',
+    date: '2026-12-20',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '圣诞节快乐。0.9.x 正式线开张——外包默认三桌 · desk_self · channel_id 穿面 · 编码 escalate-only；伴生 default 编码仓与施工员家。',
+        en: 'Merry Christmas. 0.9.x formal opens — default outsource trio, desk_self, channel_id wear, coding escalate-only; companion default coding desk + 施工员 home.',
+      },
+      {
+        zh: '主线并进 todo_write（title/支线）；去掉 thread_upsert/switch；上下文一事一处保前缀缓存。',
+        en: '主线 via todo_write (title/支线); thread_upsert/switch removed; one-fact context keeps prefix cache.',
+      },
+      {
+        zh: 'web/手机冷开 listen；Desktop 设置→通用→产品家可改路径；Plan A 品牌真源；手机 Flutter 开屏/壳标补上圣诞帽；公告与空会话轻雪；节气按黄经推算；产品 IM 原生；dsh-compat 仅社区九路可选。',
+        en: 'Cold listen for web/phone; Desktop Settings→General→Product home; Plan A brand kit; phone Flutter mark gets the Santa hat; quiet snow on notes/hero; year-aware 节气; native product IM; dsh-compat optional for nine-vendor community only.',
+      },
+      {
+        zh: 'CLI：`xrkh prepare-tools` 钉 agent-browser 0.45.0 · agent-desktop 1.4.0；社区 remap 仍 pi-ai 1.6.0。从 0.8 升级见发行说明。',
+        en: 'CLI: `xrkh prepare-tools` pins agent-browser 0.45.0 · agent-desktop 1.4.0; community remap stays pi-ai 1.6.0. 0.8 upgrade notes in the full list.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.0.md。',
+        en: 'Full list: docs/releases/v0.9.0.md.',
+      },
+    ],
+  },
   {
     version: '0.8.29',
     date: '2026-12-07',

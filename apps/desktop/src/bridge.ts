@@ -6,6 +6,7 @@
 import {
   DESKTOP_BRIDGE_PROTOCOL_VERSION,
   DESKTOP_IPC,
+  type DesktopProductHomeState,
   type DesktopUpdateState,
   type XrkDesktopApi,
 } from "./ipc.js";
@@ -117,6 +118,17 @@ export function createXrkDesktopBridgeApi(
           turnRunning: boolean;
           blocking: boolean;
         }>,
+    },
+    productHome: {
+      get: () =>
+        ipc.invoke(DESKTOP_IPC.productHomeGet) as Promise<DesktopProductHomeState>,
+      set: (homePath: string | null) =>
+        ipc.invoke(
+          DESKTOP_IPC.productHomeSet,
+          homePath,
+        ) as Promise<DesktopProductHomeState>,
+      relaunch: () =>
+        ipc.invoke(DESKTOP_IPC.productHomeRelaunch) as Promise<void>,
     },
   };
 }

@@ -3,14 +3,19 @@
  * tree from `bandBySession` and forwards button presses through the session.
  */
 
+import { useCallback, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { BandNode, BandSnapshot, ClientContext, SessionId } from '@xrkseek/client-runtime/client'
 import type { PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
-import type { CSSProperties, ReactNode } from 'react'
+import { IconInfoOutlineRegular, Toast } from '@xrkseek/client-ui-primitives'
+import type { RpcResult } from '@xrkseek/xrk-host-apiproxy/api'
 import { NS } from '../locales.ts'
 import css from './ModBandDock.module.css'
 
 export interface ModBandInjected {
-  pressBand(generation: number, actionId: string): void
+  pressBand(
+    generation: number,
+    actionId: string,
+  ): Promise<RpcResult<{ generation: number; tree: readonly unknown[] | null }> | undefined>
 }
 
 export type ModBandDockProps =
@@ -34,7 +39,7 @@ function padStyle(props: Readonly<Record<string, string | number | boolean>>): C
 function renderNodes(
   nodes: readonly BandNode[],
   generation: number,
-  pressBand: (generation: number, actionId: string) => void,
+  onPress: (generation: number, actionId: string) => void,
 ): ReactNode {
   return nodes.map((node, index) => {
     if (typeof node === 'string') {
@@ -51,7 +56,7 @@ function renderNodes(
           className={css.button}
           disabled={disabled}
           onClick={() => {
-            if (node.actionId !== undefined) pressBand(generation, node.actionId)
+            if (node.actionId !== undefined) onPress(generation, node.actionId)
           }}
         >
           <span>{label}</span>
@@ -82,7 +87,7 @@ function renderNodes(
           data-underline={node.props.underline === true ? 'true' : undefined}
           style={style}
         >
-          {renderNodes(node.children, generation, pressBand)}
+          {renderNodes(node.children, generation, onPress)}
         </span>
       )
     }
@@ -94,7 +99,7 @@ function renderNodes(
         data-border={bordered ? 'true' : undefined}
         style={style}
       >
-        {renderNodes(node.children, generation, pressBand)}
+        {renderNodes(node.children, generation, onPress)}
       </div>
     )
   })
@@ -113,13 +118,66 @@ export function ModBandDock({
   const band = useSessions(
     (state): BandSnapshot | undefined => state.bandBySession[sessionId],
   )
-  if (band === undefined || band.tree === null || band.tree.length === 0) return null
+  const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
+  const toastSeq = useRef(0)
+  const rootRef = useRef<HTMLElement | null>(null)
+  const showToast = useCallback((text: string) => {
+    toastSeq.current += 1
+    setToast({ seq: toastSeq.current, text })
+  }, [])
+  const onPress = useCallback((generation: number, actionId: string) => {
+    void pressBand(generation, actionId).then((result) => {
+      if (result === undefined) {
+        showToast(t('band.pressFailed', { reason: t('band.pressFailed.fallback') }))
+        return
+      }
+      if (result.ok) return
+      const detail = result.error.message.trim()
+      showToast(t('band.pressFailed', {
+        reason: detail === '' ? t('band.pressFailed.fallback') : detail,
+      }))
+    }, (reason: unknown) => {
+      const detail = reason instanceof Error ? reason.message : String(reason)
+      showToast(t('band.pressFailed', {
+        reason: detail.trim() === '' ? t('band.pressFailed.fallback') : detail,
+      }))
+    })
+  }, [pressBand, showToast, t])
+
+  if (band === undefined || band.tree === null || band.tree.length === 0) {
+    return toast !== null
+      ? (
+        <Toast
+          key={toast.seq}
+          text={toast.text}
+          icon={<IconInfoOutlineRegular size={16} />}
+          onDone={() => { setToast(null) }}
+        />
+      )
+      : null
+  }
   return (
-    <section className={css.root} data-testid="mod-band-dock" aria-label={t('band.aria')}>
-      <div className={css.body}>
-        {renderNodes(band.tree, band.generation, pressBand)}
-      </div>
-    </section>
+    <>
+      <section
+        ref={rootRef}
+        className={css.root}
+        data-testid="mod-band-dock"
+        aria-label={t('band.aria')}
+      >
+        <div className={css.body}>
+          {renderNodes(band.tree, band.generation, onPress)}
+        </div>
+      </section>
+      {toast !== null ? (
+        <Toast
+          key={toast.seq}
+          text={toast.text}
+          icon={<IconInfoOutlineRegular size={16} />}
+          anchor={rootRef.current}
+          onDone={() => { setToast(null) }}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -131,7 +189,9 @@ export const modBandDockEntry = {
     const sessions = ctx.sessions
     const inject = (ownerSessionId: SessionId): ModBandInjected => ({
       pressBand(generation, actionId) {
-        void sessions.binding(ownerSessionId)?.session.pressBand(generation, actionId)
+        const binding = sessions.binding(ownerSessionId)
+        if (binding === undefined) return Promise.resolve(undefined)
+        return binding.session.pressBand(generation, actionId)
       },
     })
     ctx.slots.inject('conversation.input.dock', () =>

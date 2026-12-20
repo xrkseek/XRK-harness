@@ -456,6 +456,8 @@ export function JsonTree({
     if (root === null) throw new Error('JsonTree root is not mounted')
     const rootRect = root.getBoundingClientRect()
     const rowRect = row.getBoundingClientRect()
+    // `clientWidth` excludes the vertical scrollbar — keep the copy sticker
+    // inside the content band (same contract as TerminalBlock `.chrome`).
     return {
       left: rootRect.left + root.clientWidth - 26,
       side: rowRect.top - rootRect.top > root.clientHeight / 2 ? 'top' : 'bottom',
@@ -553,6 +555,7 @@ export function JsonTree({
     <div
       ref={rootRef}
       className={clsx(css.root, className)}
+      data-json-tree=""
       onMouseOver={handleRootMouseOver}
       onMouseLeave={() => {
         if (!copyMenuOpenRef.current) clearCopyTarget()

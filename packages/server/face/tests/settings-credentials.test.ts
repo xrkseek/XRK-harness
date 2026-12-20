@@ -277,9 +277,9 @@ describe("Face settings U2", () => {
       value: { mode: string };
       applies: string;
     };
-    // Desktop ships agent-desktop and defaults it on (ready out of the box);
-    // a headless Host turns it off from the Plugins card.
-    expect(computerUse.value.mode).toBe("off");
+    // Product default is agent-desktop (ready out of the box); turn off from
+    // the Plugins / Computer use card when a headless Host should stay quiet.
+    expect(computerUse.value.mode).toBe("agent-desktop");
     expect(computerUse.applies).toBe("live");
     expect(v.namespaces.some((n) => n.ns === "cron")).toBe(true);
     const cron = v.namespaces.find((n) => n.ns === "cron") as {
@@ -539,6 +539,63 @@ describe("Face settings U2", () => {
     expect(mut.result.value).toMatchObject({
       ns: "ui-presence",
       value: { shape: "squircle", color: "cream", kit: "none" },
+    });
+  });
+
+  it("ui-conversation mutate accepts transcriptView and rewrites compact", async () => {
+    const rt = runtime();
+    await dispatchFaceMethod(rt, "settings.describe", "ucd", {});
+    const mut = await dispatchFaceMethod(rt, "settings.mutate", "ucm", {
+      ns: "ui-conversation",
+      ops: [{ op: "set", path: ["transcriptView"], value: "verbose" }],
+    });
+    expect(mut.result.ok).toBe(true);
+    if (!mut.result.ok) return;
+    expect(mut.result.value).toMatchObject({
+      ns: "ui-conversation",
+      value: { transcriptView: "verbose" },
+    });
+
+    const compact = await dispatchFaceMethod(rt, "settings.mutate", "ucc", {
+      ns: "ui-conversation",
+      ops: [{ op: "set", path: ["transcriptView"], value: "compact" }],
+    });
+    expect(compact.result.ok).toBe(true);
+    if (!compact.result.ok) return;
+    expect(compact.result.value).toMatchObject({
+      ns: "ui-conversation",
+      value: { transcriptView: "standard" },
+    });
+  });
+
+  it("workspace-inject mutate drops invalid extraStandingRoots", async () => {
+    const rt = runtime();
+    await dispatchFaceMethod(rt, "settings.describe", "wid", {});
+    const mut = await dispatchFaceMethod(rt, "settings.mutate", "wim", {
+      ns: "workspace-inject",
+      ops: [
+        {
+          op: "set",
+          path: ["extraStandingRoots"],
+          value: [
+            { scope: "workspace", path: ".xrkk" },
+            { scope: "workspace", path: "../evil" },
+            { scope: "home", path: "Documents/team" },
+            { scope: "workspace", path: "C:\\\\Windows" },
+          ],
+        },
+      ],
+    });
+    expect(mut.result.ok).toBe(true);
+    if (!mut.result.ok) return;
+    expect(mut.result.value).toMatchObject({
+      ns: "workspace-inject",
+      value: {
+        extraStandingRoots: [
+          { scope: "workspace", path: ".xrkk" },
+          { scope: "home", path: "Documents/team" },
+        ],
+      },
     });
   });
 
@@ -888,7 +945,8 @@ describe("Face settings U2", () => {
       }
     ).namespaces.find((n) => n.ns === "mcp");
     expect(mcp?.applies).toBe("live");
-    expect(mcp?.value.note).toContain("Allow connect");
+    // Live Hosts: Settings MCP card owns remount copy — Face note stays empty.
+    expect(mcp?.value.note ?? "").toBe("");
     expect(mcp?.value).toMatchObject({ allowConnect: true });
 
     const draft = [

@@ -10,6 +10,7 @@ import {
   type CardFieldState,
   type CardShell,
 } from './card-form.ts'
+import { formatToolOrder, parseToolOrder } from './tool-order-draft.ts'
 
 export { TOOL_ORDER_REST, formatToolOrder, parseToolOrder } from './tool-order-draft.ts'
 
@@ -58,7 +59,15 @@ function toolSettleField(): CardFieldSpec {
   }
 }
 
-/** `provider/model` (optionally ` (effort)`) — the shape `/status` prints. */
+/** DSH toolOrder: comma list with exactly one empty rest slot. */
+function toolOrderField(): CardFieldSpec {
+  return {
+    field: 'toolOrder',
+    format: (value) => formatToolOrder(value),
+    parse: (text) => parseToolOrder(text),
+  }
+}
+
 /** The agent-loop fields this card edits. */
 export interface AgentLoopSettings {
   /** Upper bound on parallel-safe tool calls in flight per step. */
@@ -69,6 +78,11 @@ export interface AgentLoopSettings {
   autoContinueOnMaxTokens?: boolean
   /** Maximum automatic continuations per turn (independent of maxSteps). */
   autoContinueMaxRounds?: number
+  /**
+   * DSH tool wire order (name list + one `' '` rest marker). Empty / omit →
+   * lexicographic. Editable via Plugins → Agent loop.
+   */
+  toolOrder?: readonly string[]
   /** `parallel` (default) or force `serial`. */
   toolSettle?: 'parallel' | 'serial'
   /** Max provider retries per step; `0` disables. */
@@ -103,6 +117,8 @@ export interface AgentLoopCardState extends CardShell {
   autoContinueOnMaxTokens: CardFieldState
   /** Automatic continuation cap per turn. */
   autoContinueMaxRounds: CardFieldState
+  /** DSH toolOrder draft (comma list + one empty rest slot). */
+  toolOrder: CardFieldState
   /** Settle mode. */
   toolSettle: CardFieldState
   /** Provider retry cap. */
@@ -142,6 +158,7 @@ export class AgentLoopCardController {
       // Schema default is on — absent must render On, not Off.
       booleanField('autoContinueOnMaxTokens', true),
       numberField('autoContinueMaxRounds'),
+      toolOrderField(),
       toolSettleField(),
       numberField('llmRetryMaxRetries'),
       compactionStrategyField(),
@@ -161,6 +178,7 @@ export class AgentLoopCardController {
       maxSteps: this.form.field('maxSteps'),
       autoContinueOnMaxTokens: this.form.field('autoContinueOnMaxTokens'),
       autoContinueMaxRounds: this.form.field('autoContinueMaxRounds'),
+      toolOrder: this.form.field('toolOrder'),
       toolSettle: this.form.field('toolSettle'),
       llmRetryMaxRetries: this.form.field('llmRetryMaxRetries'),
       compactionStrategy: this.form.field('compactionStrategy'),

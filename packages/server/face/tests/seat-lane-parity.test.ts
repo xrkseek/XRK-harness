@@ -195,7 +195,7 @@ describe("干员两种座位的上下文工程", () => {
     expect(String(out.content)).not.toMatch(/refuse agent-home/);
   });
 
-  it("项目席仍被拒绝开干员工作区（lane 不松动）", async () => {
+  it("项目席也能开干员工作区（2026-12-19 放开旧 lane 门）", async () => {
     const { runtime, home, root } = await setup();
     const { workspace: projectWs } = runtime.workspaces.create(
       path.join(root, "proj"),
@@ -213,14 +213,13 @@ describe("干员两种座位的上下文工程", () => {
       sessionId: projectId,
       mode: "coding",
     });
-    const refused = await tools
+    const out = await tools
       .get("workspace_session_prompt")!
       .execute(
         { workspace_id: home.workspaceId, prompt: "hi", wait: false },
         new AbortController().signal,
       );
-    expect(refused.isError).toBe(true);
-    expect(String(refused.content)).toMatch(/refuse agent-home/);
+    expect(String(out.content)).not.toMatch(/refuse agent-home/);
   });
 
   it("workspace_list 只列出本 lane 能进的房间", async () => {
@@ -259,5 +258,41 @@ describe("干员两种座位的上下文工程", () => {
     expect(
       homeBody.items.every((row) => row.workspaceId !== projectWsId),
     ).toBe(true);
+  });
+
+  it("coding 经理可 channel_create 建外包桌并 workspace_session_prompt 进去", async () => {
+    const { runtime, root } = await setup();
+    const { workspace: projectWs } = runtime.workspaces.create(
+      path.join(root, "proj"),
+    );
+    const parent = await dispatchFaceMethod(runtime, "session.create", "p3", {
+      workspaceId: projectWs.workspaceId,
+      agentPreset: "harness",
+    });
+    if (!parent.result.ok) throw new Error("project create failed");
+    const projectId = (parent.result.value as { sessionId: string }).sessionId;
+
+    const tools = createToolRegistry();
+    bindWorkspaceOrchestrateTools(tools, {
+      runtime,
+      sessionId: projectId,
+      mode: "coding",
+    });
+    const create = tools.get("channel_create");
+    expect(create).toBeTruthy();
+    const made = await create!.execute(
+      { title: "调研桌" },
+      new AbortController().signal,
+    );
+    expect(made.isError).toBeFalsy();
+    const created = JSON.parse(String(made.content)) as { workspaceId: string };
+    expect(created.workspaceId).toBeTruthy();
+    expect(runtime.workspaces.get(created.workspaceId)?.kind).toBe("channel");
+
+    const prompted = await tools.get("workspace_session_prompt")!.execute(
+      { workspace_id: created.workspaceId, prompt: "你好", wait: false },
+      new AbortController().signal,
+    );
+    expect(String(prompted.content)).not.toMatch(/refuse channel sandbox/);
   });
 });

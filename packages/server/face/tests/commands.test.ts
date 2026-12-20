@@ -98,12 +98,6 @@ describe("commands/execute + list", () => {
           input: { hint: "<mode>" },
         },
         {
-          name: "plan",
-          description:
-            "Retired — replies with migration hint (outline → todo_write)",
-          input: { hint: "[ignored]" },
-        },
-        {
           name: "rollback",
           description:
             "List or restore workspace file checkpoints (shadow git; not session.fork)",
@@ -115,7 +109,7 @@ describe("commands/execute + list", () => {
         },
         {
           name: "status",
-          description: "Show session badge, permission, plan, theme, model, cwd",
+          description: "Show session badge, permission, theme, model, cwd",
         },
         {
           name: "theme",
@@ -332,12 +326,6 @@ describe("commands/execute + list", () => {
         },
         { name: "ping", description: "plugin ping" },
         {
-          name: "plan",
-          description:
-            "Retired — replies with migration hint (outline → todo_write)",
-          input: { hint: "[ignored]" },
-        },
-        {
           name: "rollback",
           description:
             "List or restore workspace file checkpoints (shadow git; not session.fork)",
@@ -349,7 +337,7 @@ describe("commands/execute + list", () => {
         },
         {
           name: "status",
-          description: "Show session badge, permission, plan, theme, model, cwd",
+          description: "Show session badge, permission, theme, model, cwd",
         },
         {
           name: "theme",

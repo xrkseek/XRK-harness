@@ -12,7 +12,7 @@ import {
 } from "@xrkseek/server-config";
 import type { FaceRuntime } from "./context.js";
 import {
-  isOrchestrationWorkspaceId,
+  isXiangyangWorkspaceId,
   XIANGYANG_WORKSPACE_ID,
 } from "./xiangyang-workspace.js";
 import type { FaceRpcResult } from "./types.js";
@@ -41,12 +41,14 @@ function resolveProjectWorkspaceRoot(
       },
     };
   }
-  if (isOrchestrationWorkspaceId(id)) {
+  // 向阳 keeps Host-global MCP only — no desk mcp.json.
+  // Channel sandboxes *do* own `{desk}/.xrk/mcp.json` (isolated from company).
+  if (isXiangyangWorkspaceId(id)) {
     return {
       ok: false,
       error: {
         code: "mcp-workspace-reserved",
-        message: `workspace ${id} is orchestration-only (no project .xrk/mcp.json)`,
+        message: `workspace ${id} is 向阳 — use Host MCP settings, not desk mcp.json`,
       },
     };
   }
@@ -61,6 +63,16 @@ function resolveProjectWorkspaceRoot(
       },
     };
   }
+  if (row.kind === "agent-home") {
+    return {
+      ok: false,
+      error: {
+        code: "mcp-workspace-reserved",
+        message: `workspace ${id} is agent-home — desk MCP belongs on channel/project`,
+      },
+    };
+  }
+  // project + channel (incl. seeds) own desk `{path}/.xrk/mcp.json`.
   return { ok: true, value: { workspaceId: id, path: root } };
 }
 

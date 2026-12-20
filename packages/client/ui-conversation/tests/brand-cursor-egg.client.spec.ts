@@ -66,7 +66,8 @@ describe('armBrandCursorEgg', () => {
     armBrandCursorEgg()
     expect(isBrandCursorEggArmed()).toBe(true)
     const style = document.querySelector('style[data-xrk-brand-cursor-egg]')
-    expect(style?.textContent).toContain('logo-cursor-light.png')
+    expect(style?.textContent).toContain('logo-cursor-light.svg')
+    expect(style?.textContent).toContain('logo-cursor-light-2x.png')
     expect(document.documentElement.dataset.xrkBrandCursor).toBe('light')
 
     vi.advanceTimersByTime(BRAND_CURSOR_EGG_MS - 1)
@@ -90,7 +91,7 @@ describe('armBrandCursorEgg', () => {
     armBrandCursorEgg()
     expect(document.documentElement.dataset.xrkBrandCursor).toBe('dark')
     expect(document.querySelector('style[data-xrk-brand-cursor-egg]')?.textContent)
-      .toContain('logo-cursor-dark.png')
+      .toContain('logo-cursor.svg')
 
     vi.advanceTimersByTime(BRAND_CURSOR_EGG_MS)
     expect(isBrandCursorEggArmed()).toBe(false)

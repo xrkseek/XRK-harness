@@ -145,6 +145,15 @@ export class FakeApiClient implements IApiClient {
       cwd: '/',
       workspaceLabel: 'workspace',
       disclosure: { direct: 0, deferred: 0, expanded: 0 },
+      contextCost: {
+        onModelChars: 0,
+        onModelTokens: 0,
+        deferredOffModelChars: 0,
+        deferredOffModelTokens: 0,
+        deferredNameIndexChars: 0,
+        listedChars: 0,
+        onModelBySurface: {},
+      },
       tools: [],
     }))),
     pressBand: (payload: unknown) => this.record('session.pressBand', payload, Promise.resolve(ok({

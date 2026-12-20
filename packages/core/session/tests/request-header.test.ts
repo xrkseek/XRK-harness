@@ -41,6 +41,67 @@ describe("foldRequestHeader", () => {
     });
   });
 
+  it("keeps prior system when latest tools header is hash-only", () => {
+    const events: SessionEvent[] = [
+      {
+        type: "request/header",
+        ts: 1,
+        turnId: "t1",
+        reason: "initial",
+        header: {
+          config: { provider: "opencode-go", model: "beam-free" },
+          system: "persona v1",
+          tools: [
+            {
+              name: "bash",
+              description: "shell",
+              parameters: { type: "object" },
+            },
+          ],
+        },
+      },
+      {
+        type: "request/header",
+        ts: 2,
+        turnId: "t1",
+        reason: "change",
+        header: {
+          config: { provider: "opencode-go", model: "beam-free" },
+          systemHash: "abc",
+          systemTokens: 12,
+          tools: [
+            {
+              name: "bash",
+              description: "shell",
+              parameters: { type: "object" },
+            },
+            {
+              name: "skill",
+              description: "load",
+              parameters: { type: "object" },
+            },
+          ],
+        },
+      },
+    ];
+    expect(foldRequestHeader(events)).toEqual({
+      config: { provider: "opencode-go", model: "beam-free" },
+      system: "persona v1",
+      tools: [
+        {
+          name: "bash",
+          description: "shell",
+          parameters: { type: "object" },
+        },
+        {
+          name: "skill",
+          description: "load",
+          parameters: { type: "object" },
+        },
+      ],
+    });
+  });
+
   it("merges slim system-only header with prior tools", () => {
     const events: SessionEvent[] = [
       {

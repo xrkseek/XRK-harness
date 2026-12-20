@@ -33,6 +33,7 @@ function mount(archived: readonly string[], items: readonly SessionSummary[]) {
     phase: 'ready',
     subagentsByParent: {},
     jobsBySession: {},
+    runningDirectSubagentCounts: {},
     currentAddress: undefined,
   })
   const workspaces = createSnapshotStore<WorkspaceListState>({

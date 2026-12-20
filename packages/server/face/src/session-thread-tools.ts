@@ -1,6 +1,6 @@
 /**
- * Model-facing thread_* — workspace 主线 catalog + session 支线 (written via presence_set).
- * 主线 = discovery pin (collab board / thread_list). Messaging does not require it.
+ * Model-facing thread_* — discovery + mail + delete.
+ * 主线 / 支线 chrome is owned by todo_write({ title, todos }) — no upsert/switch tools.
  */
 import type { ToolDefinition, ToolRegistry } from "@xrkseek/core-tools";
 import {
@@ -33,7 +33,6 @@ import {
   teamPeerLinked,
 } from "./session-thread-message.js";
 import {
-  publishSessionThread,
   publishSessionThreads,
   sessionIdsOnThread,
 } from "./session-thread-publish.js";
@@ -49,13 +48,12 @@ export interface BindSessionThreadToolsOptions {
   readonly sessionId: string;
   /**
    * Legacy: only `thread_message` (sibling / peer-edge collab). Prefer
-   * {@link ownLane} so children can still mint their own 主线.
+   * {@link ownLane} so children get list + delete for their own pin.
    */
   readonly messageOnly?: boolean;
   /**
-   * Delegated children: `thread_message` + self-only 主线 tools
-   * (`thread_list` / `thread_upsert` / `thread_switch` / `thread_delete`).
-   * Cannot pin peer `session_id`s.
+   * Delegated children: `thread_message` + `thread_list` + sole-owned `thread_delete`.
+   * 主线 title comes from todo_write — not a separate upsert tool.
    */
   readonly ownLane?: boolean;
 }
@@ -390,11 +388,8 @@ export function bindSessionThreadTools(
   registerTool(tools, {
     name: "thread_list",
     description:
-      "List a workspace 主线 catalog (discovery pin of lasting missions + attached parent session ids). " +
-      "Default: this session's workspace. Pass workspace_id to inspect another workspace (e.g. after workspace_session_prompt). " +
-      "主线 is not a gate for messaging — any parent can thread_message any parent by session_id. " +
-      "Unbound sessions stay off this list; find them with session_search. " +
-      "Do not mint a 主线 from a greeting or one-shot Q&A.",
+      "List workspace 主线 catalog + bound session ids (discovery). " +
+      "Optional workspace_id. Unbound sessions → session_search.",
     parameters: {
       type: "object",
       properties: {
@@ -443,199 +438,9 @@ export function bindSessionThreadTools(
   });
 
   registerTool(tools, {
-    name: "thread_upsert",
-    description: ownLane
-      ? "Create or revise **your** 主线 pin (title + optional brief). Delegated children mint their own pin — do not copy the parent. " +
-        "Done + unused → thread_delete. Progress detail → todo_write / presence_set, not a new 主线 per micro-step."
-      : "Create or revise a 主线 pin (title + optional brief) so siblings can find the mission on the collab board / thread_list. " +
-        "Default attaches this session in this workspace. " +
-        "Orchestrators (向阳 / IM / coding): pass session_id (+ workspace_id) to pin a peer session you opened elsewhere — " +
-        "e.g. after workspace_session_prompt returns a coding session_id. " +
-        "Not required before thread_message. Skip greetings / one-shot Q&A. Pass id to revise.",
-    parameters: {
-      type: "object",
-      properties: {
-        id: { type: "string" },
-        title: { type: "string", description: "Short AI-owned 主线 label (sidebar when bound)." },
-        brief: { type: "string", description: "What siblings should know this 主线 is for." },
-        switch: {
-          type: "boolean",
-          description:
-            "If true (default), attach the target session (this session, or session_id when set).",
-        },
-        ...(ownLane
-          ? {}
-          : {
-              workspace_id: {
-                type: "string",
-                description:
-                  "Workspace whose catalog to write (default: this session's, or owner of session_id).",
-              },
-              session_id: {
-                type: "string",
-                description:
-                  "Parent session to bind (default: this session). Must live in workspace_id.",
-              },
-            }),
-      },
-      required: ["title"],
-      additionalProperties: false,
-    },
-    presentCall: (args) => ({
-      card: "generic",
-      title: "thread_upsert",
-      kind: "execute",
-      rawInput: args,
-    }),
-    execute: async (args) => {
-      const a = readArgs(args);
-      const title = String(a.title ?? "");
-      const brief = typeof a.brief === "string" ? a.brief : "";
-      const id = typeof a.id === "string" ? a.id : undefined;
-      const shouldSwitch = a.switch !== false;
-      const targetSession = ownLane
-        ? sessionId
-        : String(a.session_id ?? "").trim() || sessionId;
-      if (
-        ownLane &&
-        String(a.session_id ?? "").trim() &&
-        String(a.session_id).trim() !== sessionId
-      ) {
-        return {
-          content:
-            "thread_upsert: child own-lane cannot pin another session_id — mint your own 主线 only",
-          isError: true,
-        };
-      }
-      const requestedWs = ownLane ? "" : String(a.workspace_id ?? "").trim();
-      if (!runtime.store.has(targetSession)) {
-        return {
-          content: `thread_upsert: unknown session_id ${targetSession}`,
-          isError: true,
-        };
-      }
-      // Child sessions may mint their own 主线 (siblings discover via
-      // thread_list). Fork lineage still pins like a parent chat.
-      const ownerWs = runtime.workspaces.workspaceIdOf(targetSession);
-      const workspaceId = requestedWs || ownerWs || ws();
-      if (requestedWs && !runtime.workspaces.get(requestedWs)) {
-        return {
-          content: `thread_upsert: unknown workspace_id ${requestedWs}`,
-          isError: true,
-        };
-      }
-      if (requestedWs) {
-        const laneProblem = refuseCrossAgentHomeWorkspace(
-          runtime,
-          sessionId,
-          requestedWs,
-        );
-        if (laneProblem) {
-          return { content: `thread_upsert: ${laneProblem}`, isError: true };
-        }
-      }
-      if (ownerWs && ownerWs !== workspaceId) {
-        return {
-          content: `thread_upsert: session ${targetSession} is in ${ownerWs}, not ${workspaceId}`,
-          isError: true,
-        };
-      }
-      if (ownLane && id) {
-        const bound =
-          runtime.sessionThreads.bindOf(workspaceId, sessionId)?.threadId;
-        if (bound !== id) {
-          return {
-            content:
-              "thread_upsert: child own-lane may only revise the 主线 you are bound to",
-            isError: true,
-          };
-        }
-        // thread_switch can land a child on a parent/sibling pin — still
-        // refuse rewriting a shared mission (title/brief stay owner-owned).
-        const coBinders = sessionIdsOnThread(runtime, workspaceId, id).filter(
-          (sid) => sid !== sessionId,
-        );
-        if (coBinders.length > 0) {
-          return {
-            content:
-              "thread_upsert: child own-lane cannot revise a 主线 shared with other sessions — mint or revise your own pin",
-            isError: true,
-          };
-        }
-      }
-      const thread = runtime.sessionThreads.upsert(workspaceId, {
-        title,
-        brief,
-        ...(id ? { id } : {}),
-      });
-      if (!thread) {
-        return { content: "thread_upsert: title required", isError: true };
-      }
-      if (shouldSwitch) {
-        runtime.sessionThreads.switchTo(workspaceId, targetSession, thread.id);
-      }
-      const affected = new Set(
-        sessionIdsOnThread(runtime, workspaceId, thread.id),
-      );
-      affected.add(targetSession);
-      publishSessionThreads(runtime, workspaceId, [...affected]);
-      return {
-        content: JSON.stringify({
-          workspaceId,
-          thread,
-          sessionId: targetSession,
-        }),
-      };
-    },
-  });
-
-  registerTool(tools, {
-    name: "thread_switch",
-    description:
-      "Rebind this parent session onto an existing workspace 主线. The sidebar title becomes that pin. " +
-      "Use after thread_list when this chat should share a peer's pin instead of minting a duplicate. " +
-      "Not a step before thread_message — mailing a sibling does not move this session.",
-    parameters: {
-      type: "object",
-      properties: { id: { type: "string" } },
-      required: ["id"],
-      additionalProperties: false,
-    },
-    presentCall: (args) => ({
-      card: "generic",
-      title: "thread_switch",
-      kind: "execute",
-      rawInput: args,
-    }),
-    execute: async (args) => {
-      const id = String(readArgs(args).id ?? "").trim();
-      const workspaceId = ws();
-      const previousThreadId =
-        runtime.sessionThreads.bindOf(workspaceId, sessionId)?.threadId;
-      const bind = runtime.sessionThreads.switchTo(workspaceId, sessionId, id);
-      if (!bind) {
-        return { content: "thread_switch: unknown 主线 id", isError: true };
-      }
-      publishSessionThread(runtime, workspaceId, sessionId);
-      return {
-        content: JSON.stringify({
-          workspaceId,
-          bind,
-          ...(previousThreadId && previousThreadId !== bind.threadId
-            ? { previousThreadId }
-            : {}),
-        }),
-      };
-    },
-  });
-
-  registerTool(tools, {
     name: "thread_delete",
-    description: ownLane
-      ? "Delete **your** 主线 when you are the sole session bound to it. " +
-        "Cannot delete a pin still shared with the parent or siblings."
-      : "Delete a workspace 主线 you created and drop every session bind to it. " +
-        "Does not delete sessions. Only this workspace's catalog.",
+    description:
+      "Delete a 主线 this session solely owns (after todo_write title pin). Does not delete sessions.",
     parameters: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -652,18 +457,16 @@ export function bindSessionThreadTools(
       const id = String(readArgs(args).id ?? "").trim();
       const workspaceId = ws();
       const affected = sessionIdsOnThread(runtime, workspaceId, id);
-      if (ownLane) {
+      if (affected.length > 0) {
         if (!affected.includes(sessionId)) {
           return {
-            content:
-              "thread_delete: own-lane may only delete a 主线 you are bound to",
+            content: "thread_delete: not bound to this 主线",
             isError: true,
           };
         }
         if (affected.some((sid) => sid !== sessionId)) {
           return {
-            content:
-              "thread_delete: own-lane refuses — other sessions still bound to this 主线",
+            content: "thread_delete: pin still shared",
             isError: true,
           };
         }
@@ -676,9 +479,4 @@ export function bindSessionThreadTools(
       return { content: JSON.stringify({ workspaceId, deleted: true, id }) };
     },
   });
-
-  // 支线 caption is written by `presence_set` (tips + emotion) — it already
-  // mirrors tips into the same thread store. A second, tips-only entry point
-  // existed as `sideline_set` and only gave the model a coin flip between two
-  // names for one effect.
 }

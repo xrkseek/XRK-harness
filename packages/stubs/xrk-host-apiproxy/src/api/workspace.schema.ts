@@ -12,6 +12,25 @@ import { sessionIdSchema, workspaceIdSchema } from './sessions.schema.ts'
 
 export { workspaceIdSchema } from './sessions.schema.ts'
 
+const channelToolPolicySchema = z.object({
+  mode: z.enum(['allow', 'deny']),
+  names: z.array(z.string()).max(128),
+})
+
+const channelDeploySchema = z.object({
+  version: z.literal(1),
+  workspaceId: z.string(),
+  title: z.string(),
+  members: z.array(z.string()),
+  toolSurface: z.string(),
+  injectProfile: z.string(),
+  bridges: z.array(z.string()),
+  hang: z.enum(['sunflower', 'coding', 'both']),
+  seed: z.boolean().optional(),
+  tools: channelToolPolicySchema.optional(),
+  extraWritableRoots: z.array(z.string()).optional(),
+})
+
 /** WorkspaceView row of every workspace.* response. */
 export const workspaceViewSchema = z.object({
   workspaceId: workspaceIdSchema,
@@ -20,7 +39,7 @@ export const workspaceViewSchema = z.object({
   sessionIds: z.array(sessionIdSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
-  kind: z.enum(['project', 'agent-home']).optional(),
+  kind: z.enum(['project', 'agent-home', 'channel']).optional(),
   boundMemberId: z.string().optional(),
   boundMemberAppearance: z.object({
     shape: z.string(),
@@ -32,6 +51,17 @@ export const workspaceViewSchema = z.object({
     overlayHat: z.string().optional(),
     overlayGlasses: z.string().optional(),
     overlayHeld: z.string().optional(),
+  }).optional(),
+  channel: z.object({
+    toolSurface: z.string(),
+    bridges: z.array(z.string()),
+    bridgeState: z.enum(['wired', 'disconnected', 'error', 'unknown']),
+    seed: z.boolean().optional(),
+    hintKey: z.enum(['a2a', 'acp', 'lightTools', 'im', 'custom']),
+    hang: z.enum(['sunflower', 'coding', 'both']),
+    injectProfile: z.string(),
+    tools: channelToolPolicySchema.optional(),
+    extraWritableRoots: z.array(z.string()).optional(),
   }).optional(),
 }) satisfies z.ZodType<Wire<WorkspaceView>>
 
@@ -56,6 +86,54 @@ export const workspaceCreateValueSchema = z.object({
   workspace: workspaceViewSchema,
   created: z.boolean(),
 }) satisfies z.ZodType<Wire<ResponseValue<'workspace.create'>>>
+
+/** workspace.createChannel — user outsource sandbox + DeployManifest.
+ * path optional: omit → Host mints under `{XRK_HOME}/channel-sandboxes/`. */
+export const workspaceCreateChannelRequestSchema = z.object({
+  path: z.string().optional(),
+  title: z.string().optional(),
+  hang: z.enum(['sunflower', 'coding', 'both']).optional(),
+  injectProfile: z.enum(['company', 'seat', 'sandbox-thin', 'sandbox-zero']).optional(),
+  toolSurface: z.enum([
+    'im-channel',
+    'a2a-peer',
+    'acp-editor',
+    'opencode-compat',
+    'custom',
+  ]).optional(),
+  bridges: z.array(z.enum(['im-gateway', 'a2a', 'acp', 'none', 'custom'])).optional(),
+  members: z.array(z.string()).optional(),
+  tools: channelToolPolicySchema.optional(),
+  extraWritableRoots: z.array(z.string()).optional(),
+}) satisfies z.ZodType<Wire<RequestPayload<'workspace.createChannel'>>>
+
+export const workspaceCreateChannelValueSchema = z.object({
+  workspace: workspaceViewSchema,
+  created: z.boolean(),
+  deploy: channelDeploySchema.optional(),
+}) satisfies z.ZodType<Wire<ResponseValue<'workspace.createChannel'>>>
+
+/** workspace.patchChannel — manager revises DeployManifest (+ optional title). */
+export const workspacePatchChannelRequestSchema = z.object({
+  workspaceId: workspaceIdSchema,
+  title: z.string().optional(),
+  hang: z.enum(['sunflower', 'coding', 'both']).optional(),
+  injectProfile: z.enum(['company', 'seat', 'sandbox-thin', 'sandbox-zero']).optional(),
+  toolSurface: z.enum([
+    'im-channel',
+    'a2a-peer',
+    'acp-editor',
+    'opencode-compat',
+    'custom',
+  ]).optional(),
+  tools: channelToolPolicySchema.nullable().optional(),
+  extraWritableRoots: z.array(z.string()).optional(),
+}) satisfies z.ZodType<Wire<RequestPayload<'workspace.patchChannel'>>>
+
+export const workspacePatchChannelValueSchema = z.object({
+  workspace: workspaceViewSchema,
+  deploy: channelDeploySchema.optional(),
+}) satisfies z.ZodType<Wire<ResponseValue<'workspace.patchChannel'>>>
 
 /** workspace.rename request payload: the new title must be non-blank. */
 export const workspaceRenameRequestSchema = z.object({

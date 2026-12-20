@@ -13,11 +13,14 @@
 | 给模型新工具 | `tools` | `example-tools` | `ToolDefinition[]` → ToolRegistry |
 | 往 system 追加段落 | `prompt` | `example-prompt` | `promptSections[]` → SystemPromptAssembler |
 | 斜杠 / 命令面 | `commands` | `example-commands` | Face `commands/list` + `commands/execute` |
+| 同源 HTTP（SPA 前） | `host` | **`example-host`** | `createPublicHandler(ctx)` → `tryHandlePublic` 链；**不需要** dsh-compat |
 | 策略规则 | `policy` | `example-policy` | `policyRules[]` → Host policy engine |
 | 工具前后钩子 | `hooks` | `example-hooks` | `hooks.onPre` / `onPost` → ToolPipeline |
 | LLM brand | `llm` | `example-llm` | `llmBrands[]` → ProviderRegistry |
 | 通道描述 | `channel` | `example-channel` | `channels[]` → `processChannels/list` |
 | 改产品壳 UI | `xrk.client`（client 包） | `example-composer-action` · `example-theme-tokens` · **`example-workbench-push`** | `~/.xrk/plugins/web/` 叠加，**不是**进程 kind；见 [client-plugin-development.md](./client-plugin-development.md) · [open-platform.md](./open-platform.md) |
+
+自研 HTTP / 设置卡后端优先 **`kind: host`**。社区遗留 `client.js` / Cordis `host.mjs` 才装可选 [`@xrkseek/dsh-compat`](../packages/dsh-compat/README.md)（设置推荐 / `plugin add`）。
 
 ### 信任边界（必读）
 
@@ -104,7 +107,7 @@ xrkh plugin add ./extensions/example-tools
 
 | 类别 | 落点 | 是否进主仓 git / pnpm workspace |
 |------|------|--------------------------------|
-| **金样 / 内置适配** | `extensions/example-tools` · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat` | **是**（`.gitignore` / `pnpm-workspace` 白名单） |
+| **金样 / 内置适配** | `extensions/example-tools` · **`example-host`** · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat`（维护者入口） | **是**（`.gitignore` / `pnpm-workspace` 白名单） |
 | **第一方原生产品插件** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | 源码可在 `extensions/`；经 **侧栏「插件」** / `xrkh plugin add` 装到 `~/.xrk/plugins`；清单见 [client-plugin-development.md](./client-plugin-development.md) |
 | **第三方 / 本地工作树** | `extensions/<plugin-id>/`（对标 AGT 本地 Core） | **默认忽略**；联调产物不提交进主仓 |
 | **用户全局安装** | `~/.xrk/plugins`（`xrkh plugin add`） | 不在源码仓内 |
@@ -148,7 +151,7 @@ xrkh plugin add ./extensions/example-tools
 
 ## 社区 client / Host 包（可选）
 
-与上文「最小进程插件」和原生 client 不同：社区包通常带 **`client.js`**（壳 UI）和可选 **`host.mjs`**（同源 HTTP/RPC），经兼容器接线。兼容器**不是**写原生插件的前置；计划在 **0.9** 迁出为独立 npm `@xrkseek/dsh-compat`。
+与上文「最小进程插件」和原生 client 不同：社区包通常带 **`client.js`**（壳 UI）和可选 **`host.mjs`**（同源 HTTP/RPC），经兼容器接线。兼容器**不是**写原生插件的前置；已迁出为独立 npm `@xrkseek/dsh-compat`（`pnpm release:compat`）。
 
 ```bash
 xrkh plugin add dsh-wallet
@@ -188,11 +191,14 @@ Contract API details: [plugin-loader.md](./plugin-loader.md). Profile selection:
 | New model tools | `tools` | `example-tools` | `ToolDefinition[]` → ToolRegistry |
 | Extra system sections | `prompt` | `example-prompt` | `promptSections[]` → SystemPromptAssembler |
 | Slash commands | `commands` | `example-commands` | Face `commands/list` + `commands/execute` |
+| Same-origin HTTP (before SPA) | `host` | **`example-host`** | `createPublicHandler(ctx)` → `tryHandlePublic` chain; **no** dsh-compat needed |
 | Policy rules | `policy` | `example-policy` | `policyRules[]` → Host policy engine |
 | Tool pre/post hooks | `hooks` | `example-hooks` | `hooks.onPre` / `onPost` → ToolPipeline |
 | LLM brand | `llm` | `example-llm` | `llmBrands[]` → ProviderRegistry |
 | Channel descriptors | `channel` | `example-channel` | `channels[]` → `processChannels/list` |
 | Product-shell UI | `xrk.client` (client package) | `example-composer-action` · `example-theme-tokens` · **`example-workbench-push`** | Overlay under `~/.xrk/plugins/web/`, **not** a process kind; see [client-plugin-development.md](./client-plugin-development.md) · [open-platform.md](./open-platform.md) |
+
+Prefer native **`kind: host`** for first-party HTTP / Settings backends. Install optional [`@xrkseek/dsh-compat`](../packages/dsh-compat/README.md) only for legacy community `client.js` / Cordis `host.mjs` (Settings recommend / `plugin add`).
 
 ### Trust boundary (required reading)
 
@@ -279,7 +285,7 @@ Full Host reload still uses **`restart`** (pid lock). `--force` only stops recog
 
 | Kind | Location | In main-repo git / pnpm workspace? |
 |------|----------|-------------------------------------|
-| **Samples / built-in adapter** | `extensions/example-tools` · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat` | **Yes** (`.gitignore` / `pnpm-workspace` whitelist) |
+| **Samples / built-in adapter** | `extensions/example-tools` · **`example-host`** · `example-channel` · `example-composer-action` · `example-theme-tokens` · `example-shell-*` · **`example-workbench-push`** · `a2a` · `dsh-compat` (maintainer entry) | **Yes** (`.gitignore` / `pnpm-workspace` whitelist) |
 | **First-party native product plugins** | `xrk-sunflower-free` · `xrk-phone-bridge` · `xrkh-better-sidebar` · `xrkh-better-sidebar-plugin-office` | Source may live under `extensions/`; install via **Plugins** / `xrkh plugin add` into `~/.xrk/plugins`; inventory in [client-plugin-development.md](./client-plugin-development.md) |
 | **Third-party / local working tree** | `extensions/<plugin-id>/` (AGT-style local Core) | **Ignored by default**; OK for local smoke tests, do not commit into the main repo |
 | **User global install** | `~/.xrk/plugins` (`xrkh plugin add`) | Outside the monorepo |
@@ -323,7 +329,7 @@ Packages with `xrk.client` / `dsh.client` land under `plugins/web/` via `xrkh pl
 
 ## Community client and Host packages (optional)
 
-Unlike process plugins and native client packages above, community packages usually ship **`client.js`** (shell UI) and optional **`host.mjs`** (same-origin HTTP/RPC) through the compat bridge. Compat is **not** a prerequisite for native authoring; it is planned to extract at **0.9** as standalone npm `@xrkseek/dsh-compat`.
+Unlike process plugins and native client packages above, community packages usually ship **`client.js`** (shell UI) and optional **`host.mjs`** (same-origin HTTP/RPC) through the compat bridge. Compat is **not** a prerequisite for native authoring; it is extracted as standalone npm `@xrkseek/dsh-compat` (`pnpm release:compat`).
 
 ```bash
 xrkh plugin add dsh-wallet

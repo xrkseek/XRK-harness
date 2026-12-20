@@ -13,7 +13,7 @@ export interface WorkspacePersistEntry {
   readonly title: string;
   readonly createdAt: string;
   readonly updatedAt: string;
-  readonly kind?: "project" | "agent-home";
+  readonly kind?: "project" | "agent-home" | "channel";
   readonly boundMemberId?: string;
 }
 
@@ -65,7 +65,15 @@ export function loadWorkspaceDoc(runtime: FaceRuntime): WorkspacePersistDoc | nu
         if (!pathVal) continue;
         const kindRaw = String((row as { kind?: unknown }).kind ?? "").trim();
         const kind =
-          kindRaw === "agent-home" ? ("agent-home" as const) : ("project" as const);
+          kindRaw === "agent-home"
+            ? ("agent-home" as const)
+            : kindRaw === "channel" ||
+                id === "ws_im" ||
+                id === "ws_a2a" ||
+                id === "ws_acp" ||
+                id === "ws_opencode_compat"
+              ? ("channel" as const)
+              : ("project" as const);
         const boundMemberId = String(
           (row as { boundMemberId?: unknown }).boundMemberId ?? "",
         ).trim();

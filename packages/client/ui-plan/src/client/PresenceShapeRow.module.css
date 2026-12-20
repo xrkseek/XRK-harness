@@ -57,12 +57,6 @@
   transform: rotate(180deg);
 }
 
-.headerMain:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
-  border-radius: 8px;
-}
-
 .icon {
   display: inline-flex;
   flex: none;
@@ -150,8 +144,8 @@
 }
 
 .selected {
-  background: var(--dsw-alias-bg-module-platform);
-  border-color: var(--dsw-static-neutral-bluish-400);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 55%, var(--dsw-alias-border-l2));
 }
 
 .schemeName {
@@ -162,19 +156,17 @@
 }
 
 .schemeTrio {
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10px;
+  line-height: 14px;
   color: var(--dsw-alias-label-tertiary);
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .titleFields {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -205,12 +197,13 @@
   color: var(--dsw-alias-label-primary);
 }
 
-.titleFieldInput:focus-visible {
-  outline: 2px solid var(--dsw-alias-brand-primary, var(--dsw-alias-state-business-primary));
-  outline-offset: 1px;
+@media (max-width: 720px) {
+  .titleFields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 420px) {
   .titleFields {
     grid-template-columns: 1fr;
   }
@@ -226,7 +219,7 @@
 
 @media (max-width: 767px) {
   .cubeRow {
-    /* Phone: 2-up so scheme trio (老板 · 经理 · 干员) stays one line. */
+    /* Phone: 2-up so scheme quartet stays readable. */
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
   }
@@ -303,8 +296,8 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 0;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, var(--dsw-alias-bg-layer-1));
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-accent-primary) 12%, transparent);
   color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;

@@ -47,8 +47,113 @@ export {
   IM_WORKSPACE_TITLE,
   IM_AGENT_PRESET_ID,
   isImWorkspaceId,
+  isChannelWorkspaceId,
+  isBuiltInChannelId,
 } from "./im-workspace.js";
+export {
+  A2A_WORKSPACE_ID,
+  ACP_WORKSPACE_ID,
+  OPENCODE_COMPAT_WORKSPACE_ID,
+  CHANNEL_SEED_SPECS,
+  channelSeedSpec,
+  buildDeployManifest,
+  type ChannelDeployManifest,
+  type ChannelToolSurfaceId,
+  type ChannelBridgeKind,
+} from "./channel-workspace.js";
+export {
+  ChannelBindingsStore,
+  type ChannelAccount,
+  type ChannelBinding,
+  type ChannelSessionRoute,
+  type ChannelBindingsDoc,
+} from "./channel-bindings.js";
+export {
+  createChannelAdapterPort,
+  bridgeLooksLive,
+  type ChannelAdapterPort,
+  type ChannelBridgeId,
+  type ChannelBridgeStatus,
+  type ChannelBridgeState,
+} from "./channel-adapter-port.js";
+export {
+  channelAdapterPort,
+  channelMetaOf,
+  withChannelMeta,
+  resolveChannelBridgeState,
+  migrateChannelSeedTitles,
+  resetChannelAdapterPortForTests,
+  type ChannelWorkspaceMeta,
+  type WorkspaceViewWithChannel,
+} from "./channel-workspace-view.js";
+export {
+  readChannelDeploy,
+  writeChannelDeploy,
+  ensureSeedDeploys,
+  patchChannelDeploy,
+} from "./channel-deploy-store.js";
+export {
+  TOOL_SURFACE_PROFILES,
+  toolSurfaceProfile,
+  type ToolSurfaceProfile,
+} from "./tool-surface-profile.js";
+export { resolveSessionInjectProfile } from "./resolve-inject-profile.js";
+export {
+  isEscalateOnlyPresetChange,
+  escalateOnlyRejectReason,
+  codingPresetEscalateRank,
+} from "./preset-escalate.js";
 export { ensureImWorkspace } from "./im-workspace-ensure.js";
+export { ensureA2aWorkspace } from "./a2a-workspace-ensure.js";
+export {
+  ensureChannelSeeds,
+  isProductVisibleChannelRow,
+  CHANNEL_HANG_DEFAULTS,
+} from "./channel-workspace-ensure.js";
+export {
+  ensureProductWorkspaceSeeds,
+  isProductOutsourceSeedId,
+  DEFAULT_CODING_WORKSPACE_ID,
+  DEFAULT_CODING_WORKSPACE_TITLE,
+  DEFAULT_CODING_WORKSPACE_DIR,
+  DEFAULT_AGENT_HOME_MEMBER_ID,
+  PRODUCT_OUTSOURCE_SEEDS,
+  defaultCodingWorkspacePath,
+} from "./product-workspace-seeds.js";
+export {
+  isChannelWorkspace,
+  sessionIsChannel,
+  isImWorkspace,
+  workspaceKindOf,
+  resolveWornChannelWorkspaceId,
+  resolveInheritedWornChannelId,
+  isOutsourceToolLocale,
+  wearableChannelProblem,
+} from "./channel-predicates.js";
+export {
+  classifyToolAssignLocale,
+  isOutsourceAssignableToolName,
+  sanitizeOutsourceToolNames,
+  sanitizeOutsourceToolPolicy,
+  type ToolAssignLocale,
+} from "./tool-assign-locale.js";
+export {
+  createHonestChannelBridgeMatrix,
+  reportChannelBridge,
+  IM_NINE_VENDOR_IDS,
+  type ImNineVendorId,
+  type ImVendorBridgeRow,
+} from "./channel-bridge-honesty.js";
+export {
+  EXTERNAL_AGENT_SEAT_RESERVES,
+  isExternalAgentSeatKind,
+  type ExternalAgentSeatKind,
+  type ExternalAgentSeatReserve,
+} from "./external-agent-seat.js";
+export {
+  buildGraduateMemberPackZip,
+  type AgentMemberExportMode,
+} from "./agent-member-pack.js";
 export {
   bindImWorkspaceTools,
   type BindImWorkspaceToolsOptions,
@@ -60,6 +165,7 @@ export {
   QICHUANG_AGENT_PRESET_ID,
   isXiangyangWorkspaceId,
   isOrchestrationWorkspaceId,
+  isLockedFullAccessWorkspaceId,
   xiangyangWorkspacePath,
 } from "./xiangyang-workspace.js";
 export {
@@ -201,6 +307,7 @@ export {
   effectiveMemberBasePreset,
   formatRosterCatalog,
   isConfigMountToolName,
+  isSelfLoopToolName,
   parseMemberBasePreset,
   catalogMemberWriteProblem,
   displayMemberName,
@@ -218,6 +325,9 @@ export {
   refuseCrossAgentHomeWorkspace,
   sessionCollabLane,
   sessionSeatMemberId,
+  resolvePaintSeatMemberId,
+  resolveOfficeSelfMemberId,
+  resolveSpawnInheritMemberId,
   type SessionCollabLane,
 } from "./agent-home-boundary.js";
 export {
@@ -321,6 +431,7 @@ export {
   SEAT_TITLE_SCHEMES,
   allBuiltInSeatTitles,
   isSeatTitleSchemeId,
+  outsourceSandboxLabel,
   parseSeatTitleLocale,
   parseSeatTitleScheme,
   readSeatTitles,
@@ -409,6 +520,11 @@ export {
   type BindPresenceToolsOptions,
 } from "./presence-tools.js";
 export {
+  bindTodoLaneTools,
+  syncSessionLaneFromTodoArgs,
+  type BindTodoLaneToolsOptions,
+} from "./todo-lane-tools.js";
+export {
   bindProposeSkillTool,
   proposeSkillQuestions,
   PROPOSE_SKILL_APPROVE_LABEL,
@@ -455,6 +571,7 @@ export {
   applyLivePermissionDefaultPreset,
   defaultPermissionPreset,
   derivePermissionSelect,
+  ensureChannelWorkspaceAccess,
   ensureOrchestrationFullAccess,
   formatPermissionStatusLabel,
   permissionSelectFromEvents,
@@ -472,14 +589,7 @@ export {
   type FacePermissionAutoGate,
   type FacePermissionAutoLifecycle,
 } from "./permission-auto.js";
-export {
-  commitPlanMode,
-  narratePlanCommand,
-  planWantedFromArgs,
-  previewPlanSet,
-  steerPlanMessage,
-  type PlanSetOutcome,
-} from "./plan-mode.js";
+export { commitPlanMode } from "./plan-mode.js";
 export {
   attachFaceUpgrades,
   createFaceOnlyServer,
@@ -595,6 +705,7 @@ export {
   assertUnderRoot,
   listProductTree,
   resolveProductDir,
+  resolveWorkspaceOverlayDir,
   PathEscapeError,
   workspaceArchiveSessionFace,
   workspaceUnarchiveSessionFace,
@@ -603,6 +714,8 @@ export {
   workspacePinWorkspaceFace,
   workspaceUnpinWorkspaceFace,
   workspaceCreateFace,
+  workspaceCreateChannelFace,
+  workspacePatchChannelFace,
   workspaceDeleteFace,
   workspaceDescribe,
   workspaceInsertBeforeFace,
@@ -615,6 +728,7 @@ export {
 } from "./workspace-face.js";
 export {
   FaceWorkspaceRegistry,
+  type FaceWorkspaceKind,
   type FaceWorkspaceView,
 } from "./workspace-registry.js";
 export { defaultWorkspaceTitle } from "./workspace-paths.js";
@@ -832,6 +946,12 @@ export {
   type LinkedWorktreeCheckoutResult,
 } from "./subagent-worktree.js";
 export {
+  pathWithin,
+  resolveLinkedWorktreeGitCommonDir,
+  resolveLinkedWorktreeLayout,
+  type LinkedWorktreeDirs,
+} from "./linked-worktree-git-grant.js";
+export {
   FaceCredentialVault,
   FaceSettingsNamespaces,
   credentialsDescribe,
@@ -875,6 +995,11 @@ export {
   validateSettingsNamespace,
 } from "./settings-document.js";
 export {
+  migrateWorkspaceInjectLegacyVendors,
+  readWorkspaceInjectConvention,
+  type WorkspaceInjectConventionSettings,
+} from "./workspace-inject-settings.js";
+export {
   effectiveSessionAgentPreset,
   pinSessionAgentPreset,
   unpinSessionAgentPreset,
@@ -915,7 +1040,6 @@ export {
   FaceQuestionBroker,
   FaceQuestionError,
   bindAskUserTool,
-  bindExitPlanModeTool,
   coerceAskUserQuestions,
   formatQuestionAnswer,
   questionRequestedFrame,

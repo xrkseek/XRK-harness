@@ -189,6 +189,17 @@ export function apply(ctx: ClientContext): void {
     inject: injected,
   }, PermissionRow))
 
+  // Split out of PermissionRow (0.8.27) so the allowlist sits with other
+  // General power rows instead of crowding the default-preset selector.
+  // Registration was omitted in that cut — without this inject the UI is gone.
+  ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+    name: 'settings.general.item',
+    id: 'extra-writable-roots',
+    order: 12,
+    locale: 'settings.permission',
+    inject: injected,
+  }, ExtraWritableRootsRow))
+
   ctx.effect(() => command.decorate({
     name: 'permission',
     // The picker exists exactly while the projection does: a permission-less

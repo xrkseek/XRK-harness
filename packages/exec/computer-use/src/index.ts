@@ -7,6 +7,10 @@ import {
 import { createMemoryComputerUseProvider } from "./memory.js";
 import { createComputerUseProviderRegistry } from "./registry.js";
 import { pinAgentDesktopEnv } from "./resolve-cli.js";
+import {
+  DEFAULT_CURSOR_OVERLAY_STYLE,
+  sanitizeAgentDesktopScopeId,
+} from "./session-scope.js";
 import { createWindowsUiAutomationProvider } from "./windows-uia.js";
 import type { ComputerUseProviderName, ComputerUseService } from "./types.js";
 import { computerUseUnavailableMessage } from "./tools.js";
@@ -84,6 +88,8 @@ export {
   resolveAgentDesktopHome,
   clearWindowsAgentDesktopLease,
   ensureWritableAgentDesktopHome,
+  ensureAgentDesktopOverlayImage,
+  agentDesktopVendorPrefix,
   isElevatedOwnedWindowsPath,
   isWindowsProcessElevated,
   ensureAgentDesktopOnPath,
@@ -100,7 +106,13 @@ export {
   buildSessionEndArgs,
   buildSessionStartArgs,
   parseSessionId,
+  resolveOverlayStyle,
+  sanitizeAgentDesktopScopeId,
   withSessionFlags,
+  DEFAULT_CURSOR_OVERLAY_STYLE,
+  HOLLOW_AX_ELEMENT_MAX,
+  isHollowAxTree,
+  type OverlayStyleOptions,
   type SessionScopeOptions,
   type SessionScopeState,
 } from "./session-scope.js";
@@ -149,6 +161,18 @@ export interface DefaultComputerUseAccessOptions {
   readonly product?: ComputerUseProductConfig;
   /** Force a Provider (tests / Host inject). */
   readonly service?: ComputerUseService;
+  /**
+   * Per-chat agent-desktop CLI session name (`session start --name`).
+   * Host compositions pass the harness session id so overlays do not collide.
+   */
+  readonly sessionName?: string;
+  /**
+   * Optional `--agent-id` within the CLI session (multi-agent cursors).
+   * When set, session start also gets `--multi-agent`.
+   */
+  readonly agentId?: string;
+  /** Presentation cursor label (default `xrkh`). */
+  readonly overlayLabel?: string;
 }
 
 export interface DefaultComputerUseAccess {
@@ -178,7 +202,8 @@ function modeFromEnvFlag(flag: string): EnvResolvedMode {
  * - Explicit env backend (`agent-desktop` · `uia` · `memory` · `background` · `off`)
  *   bypasses Face product (CI).
  * - Bare `XRK_COMPUTER_USE=1|true|on` only *enables*: prefer Settings product
- *   mode when set (stops User env=1 from silently overriding agent-desktop).
+ *   mode when set; when product is off/missing, soft-default to agent-desktop
+ *   (not UIA — hollow/custom-drawn apps need the headed/keyboard path).
  * - Else product / off — harness must **not** register `computer_use` (hot unload).
  */
 export function createDefaultComputerUseAccess(
@@ -211,9 +236,7 @@ export function createDefaultComputerUseAccess(
         productMode === "uia" ||
         productMode === "background"
           ? productMode
-          : process.platform === "win32"
-            ? "uia"
-            : "off";
+          : "agent-desktop";
     } else {
       resolved = fromEnv;
     }
@@ -234,8 +257,23 @@ export function createDefaultComputerUseAccess(
     // Resolve absolute binary into XRK_AGENT_DESKTOP — do not mutate PATH.
     // Host shells already see node/npm; product xrkh PATH is Settings → General.
     pinAgentDesktopEnv(env);
+    const sessionName = options.sessionName?.trim()
+      ? sanitizeAgentDesktopScopeId(options.sessionName)
+      : undefined;
+    // agentId is optional (subagents). Do not force --multi-agent: Windows
+    // overlay rendering stays false under multi-agent sessions.
+    const agentId = options.agentId?.trim()
+      ? sanitizeAgentDesktopScopeId(options.agentId)
+      : undefined;
     return {
-      service: createAgentDesktopProvider({ env }),
+      service: createAgentDesktopProvider({
+        env,
+        ...(sessionName ? { sessionName } : {}),
+        ...(agentId ? { agentId } : {}),
+        overlayLabel:
+          options.overlayLabel?.trim() ||
+          DEFAULT_CURSOR_OVERLAY_STYLE.label,
+      }),
       providerName: "agent-desktop",
       unavailableMessage,
     };

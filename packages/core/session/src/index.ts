@@ -98,6 +98,7 @@ export {
 
 export {
   DEFAULT_MAX_REQUEST_IMAGE_BYTES,
+  DEFAULT_MAX_REQUEST_IMAGES,
   describeShadowedImages,
   ensureDurableImageOffloads,
   foldImageOffloadMarks,
@@ -347,16 +348,12 @@ export function standingPlanMessage(
     const settled = new Set(["completed", "cancelled", "done", "removed"]);
     const open = ev.todos.filter((item) => !settled.has(item.status));
     if (open.length === 0) return undefined;
+    // List only — completion discipline lives on todo_write description /
+    // standing habits (one fact one place). Trailing message stays cache-safe.
     const lines = ev.todos.map((item) => `- [${item.status}] ${item.content}`);
     return {
       role: "user",
-      content:
-        STANDING_PLAN_CONTENT_PREFIX +
-        "Own the open items: todo_write in the same turn you finish a step " +
-        "(mark completed — never leave stale in_progress for the next user message); " +
-        "advance the next pending to in_progress when you continue; rewrite when the " +
-        "latest user ask replaces the goal. Not a new user message — latest user wins:\n" +
-        lines.join("\n"),
+      content: STANDING_PLAN_CONTENT_PREFIX + "\n" + lines.join("\n"),
     };
   }
   return undefined;

@@ -6,8 +6,7 @@ import {
   formatSessionLanes,
 } from "../src/session-lanes.js";
 import { listSessionInjectDocuments } from "../src/session-inject-documents.js";
-import { createToolRegistry } from "@xrkseek/core-tools";
-import { bindSessionThreadTools } from "../src/session-thread-tools.js";
+import { syncSessionLaneFromTodoArgs } from "../src/todo-lane-tools.js";
 
 describe("session_lanes fragment", () => {
   it("always emits a lanes card for known sessions", () => {
@@ -21,11 +20,10 @@ describe("session_lanes fragment", () => {
     );
 
     const text = formatSessionLanes(runtime, sessionId!);
-    // Idle first-turn card: one short line (no lecture).
     expect(text).toContain("idle");
     expect(text).toContain("todo_write");
     expect(text).not.toContain("主线: none");
-    expect(text.length).toBeLessThan(160);
+    expect(text.length).toBeLessThan(80);
 
     const frags = createSessionLanesFragmentProvider(runtime).produce({
       sessionId: sessionId!,
@@ -38,7 +36,7 @@ describe("session_lanes fragment", () => {
     expect(docs.some((d) => d.kind === "session-lanes")).toBe(true);
   });
 
-  it("reflects a pinned 主线 after thread_upsert", async () => {
+  it("reflects a pinned 主线 after todo title", () => {
     const runtime = createBareFaceRuntime();
     newSession(runtime.store);
     const [sessionId] = runtime.store.list();
@@ -47,13 +45,10 @@ describe("session_lanes fragment", () => {
       sessionId!,
       runtime.workspaces.defaultId(),
     );
-    const tools = createToolRegistry();
-    bindSessionThreadTools(tools, { runtime, sessionId: sessionId! });
-    const upsert = await tools.get("thread_upsert")!.execute({
+    syncSessionLaneFromTodoArgs(runtime, sessionId!, {
       title: "发版 0.8",
       brief: "lanes + identity sync",
     });
-    expect(upsert.isError).toBeFalsy();
 
     const text = formatSessionLanes(runtime, sessionId!);
     expect(text).toContain("发版 0.8");

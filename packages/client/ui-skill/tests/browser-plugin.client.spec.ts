@@ -125,6 +125,7 @@ describe('apply', () => {
     expect(presentation.dictionaries).toEqual([{
       namespace: 'skill', dictionaries: {
         zh: {
+          'row.title': 'Skill',
           'row.running': '正在加载 skill',
           'row.failed': 'skill 加载失败',
           'row.stopped': 'skill 加载已中止',
@@ -132,11 +133,20 @@ describe('apply', () => {
           'menu.userOnly': '仅用户',
         },
         en: {
+          'row.title': 'Skill',
           'row.running': 'Loading skill',
           'row.failed': 'Skill load failed',
           'row.stopped': 'Skill load stopped',
           'row.instructions': 'Instructions',
           'menu.userOnly': 'user-only',
+        },
+        ja: {
+          'row.title': 'Skill',
+          'row.running': 'スキルを読み込み中',
+          'row.failed': 'スキルの読み込みに失敗しました',
+          'row.stopped': 'スキルの読み込みを停止しました',
+          'row.instructions': '指示',
+          'menu.userOnly': 'ユーザーのみ',
         },
       },
     }])

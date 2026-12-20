@@ -8,11 +8,15 @@ import {
   type AppearanceLookWire,
 } from "./agent-roster-store.js";
 import { dressingFromPresence } from "./presence-dressing.js";
+import {
+  withChannelMeta,
+  type WorkspaceViewWithChannel,
+} from "./channel-workspace-view.js";
 import type { FaceWorkspaceView } from "./workspace-registry.js";
 
 export type BoundMemberAppearance = AppearanceLookWire;
 
-export type WorkspaceViewWithMemberLook = FaceWorkspaceView & {
+export type WorkspaceViewWithMemberLook = WorkspaceViewWithChannel & {
   readonly boundMemberAppearance?: BoundMemberAppearance;
 };
 
@@ -35,13 +39,16 @@ export function boundMemberAppearanceOf(
   return appearanceLookWire(member.appearance, stickers);
 }
 
-/** List / host-frame enrichment. */
+/** List / host-frame enrichment (Team look + channel deploy/bridge meta). */
 export function withBoundMemberLook(
   runtime: FaceRuntime,
   row: FaceWorkspaceView,
 ): WorkspaceViewWithMemberLook {
-  const look = boundMemberAppearanceOf(runtime, row);
-  return look ? { ...row, boundMemberAppearance: look } : row;
+  const withChannel = withChannelMeta(runtime, row);
+  const look = boundMemberAppearanceOf(runtime, withChannel);
+  return look
+    ? { ...withChannel, boundMemberAppearance: look }
+    : withChannel;
 }
 
 /**

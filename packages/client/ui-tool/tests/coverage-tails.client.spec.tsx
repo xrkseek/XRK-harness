@@ -30,7 +30,7 @@ function listStore() {
     },
     current: undefined,
     phase: 'ready',
-    subagentsByParent: {}, jobsBySession: {},
+    subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {},
     currentAddress: undefined,
   })
 }

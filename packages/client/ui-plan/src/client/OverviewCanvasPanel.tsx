@@ -73,6 +73,13 @@ export type OverviewCanvasDocument = {
   readonly sections: readonly OverviewCanvasSection[]
 }
 
+/** What Build needs from a doc: `canvas_read` fetches the content by id. */
+export type CanvasBuildTarget = {
+  readonly id: string
+  readonly title: string
+  readonly revision: number
+}
+
 export type CanvasFocusFace = {
   getSnapshot: () => {
     readonly sessionId: string
@@ -198,14 +205,12 @@ function SeriesChart({
 function CanvasPlayer({
   doc,
   t,
-  planActive,
   onBuild,
   buildBusy,
 }: {
   doc: OverviewCanvasDocument
   t: PlanTranslate
-  planActive?: boolean
-  onBuild?: (canvasTitle: string) => void
+  onBuild?: (canvas: CanvasBuildTarget) => void
   buildBusy?: boolean
 }) {
   const updated = (() => {
@@ -235,7 +240,7 @@ function CanvasPlayer({
             {updated}
           </p>
         </div>
-        {planActive && onBuild
+        {onBuild
           ? (
             <button
               type="button"
@@ -243,7 +248,7 @@ function CanvasPlayer({
               title={t('preview.canvas.build.title')}
               aria-label={t('preview.canvas.build')}
               disabled={buildBusy}
-              onClick={() => { onBuild(doc.title) }}
+              onClick={() => { onBuild({ id: doc.id, title: doc.title, revision: doc.revision }) }}
             >
               {t('preview.canvas.build')}
             </button>
@@ -339,7 +344,6 @@ export function OverviewCanvasPanel({
   focusFace,
   listCanvases,
   getCanvas,
-  planActive,
   onBuild,
   t,
 }: {
@@ -351,12 +355,8 @@ export function OverviewCanvasPanel({
     readonly items: readonly OverviewCanvasSummary[]
   }>
   getCanvas: (id: string, signal: AbortSignal) => Promise<CanvasWireDoc | null>
-  /** When plan mode is on, show Build on the current canvas player. */
-  planActive?: boolean
-  /**
-   * Exit plan + optional implement steer. Null = ok; string = English error.
-   */
-  onBuild?: (canvasTitle: string) => Promise<string | null>
+  /** Queue an implement steer anchored to this canvas doc. Null = ok; string = error. */
+  onBuild?: (canvas: CanvasBuildTarget) => Promise<string | null>
   t: PlanTranslate
 }) {
   const [items, setItems] = useState<readonly OverviewCanvasSummary[]>([])
@@ -601,14 +601,13 @@ export function OverviewCanvasPanel({
               <CanvasPlayer
                 doc={doc}
                 t={t}
-                {...(planActive ? { planActive: true } : {})}
                 {...(onBuild
                   ? {
                       buildBusy,
-                      onBuild: (title: string) => {
+                      onBuild: (canvas: CanvasBuildTarget) => {
                         setBuildBusy(true)
                         setBuildError(null)
-                        void onBuild(title).then((failure) => {
+                        void onBuild(canvas).then((failure) => {
                           setBuildBusy(false)
                           setBuildError(failure)
                         }, (reason: unknown) => {

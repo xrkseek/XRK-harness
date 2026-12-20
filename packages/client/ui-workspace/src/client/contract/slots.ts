@@ -173,6 +173,44 @@ export type WorkspaceBrowserInjected = DirectoryPickingInjected & {
   insertSessionBefore: (workspaceId: WorkspaceId, sessionId: SessionId, beforeSessionId?: SessionId) => Promise<void>
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
+  /** Mint an outsource sandbox (`kind=channel`). Omit path → Host default desk. */
+  createChannel: (input: {
+    path?: string
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    template?: 'chat' | 'research' | 'lightTools' | 'custom'
+    bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    members?: ReadonlyArray<string>
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> }
+  }) => Promise<WorkspaceView>
+  /**
+   * Manager multi-dim edit for an outsource desk DeployManifest.
+   * Optional — channel lead editor stays look-only when absent.
+   */
+  patchChannel?: (input: {
+    workspaceId: WorkspaceId
+    title?: string
+    hang?: 'sunflower' | 'coding' | 'both'
+    injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    tools?: { mode: 'allow' | 'deny'; names: ReadonlyArray<string> } | null
+    extraWritableRoots?: ReadonlyArray<string>
+  }) => Promise<WorkspaceView>
+  /**
+   * Live tool catalog from a manager session — filtered by `assignLocale`
+   * in 干员团队 (company+general) vs 外包沙盒 (general only; MCP default).
+   */
+  listSessionTools?: (sessionId: SessionId) => Promise<{
+    readonly tools: ReadonlyArray<{
+      readonly name: string
+      readonly description: string
+      readonly surface: string
+      readonly group: 'preset' | 'mcp'
+      readonly assignLocale: 'company' | 'general'
+    }>
+  }>
   /** List workspace 主线 catalog for the session's workspace. */
   listThreads?: (sessionId: SessionId) => Promise<{
     readonly threads: readonly WorkspaceThreadRow[]
@@ -262,6 +300,8 @@ export type AgentTeamMemberRow = {
     readonly color: string
     readonly bodyColor?: string
     readonly eyeColor?: string
+    /** Ball size trim 0.8–1.2; absent = 1. */
+    readonly size?: number
     readonly kit?: string
     readonly kitHat?: string
     readonly kitGlasses?: string

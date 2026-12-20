@@ -5,7 +5,7 @@ export interface TitleProjectionState {
   readonly title: string | null;
   /**
    * User rename pins this log title against automatic `fallback` appends.
-   * Does **not** block AI 主线 (`thread_upsert`): when bound, the sidebar
+   * Does **not** block AI 主线 (`todo_write` title): when bound, the sidebar
    * shows mainline; both user rename and AI revise that pin as the live title.
    */
   readonly pinned: boolean;

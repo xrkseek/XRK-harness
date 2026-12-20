@@ -1,5 +1,6 @@
 /**
  * IM tool surface — im_send / im_binding + multimodal attachments + ports.
+ * Native Host bridge (@xrkseek/server-http); no dsh-compat required.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +11,6 @@ import {
   bindImSession,
   listImMessages,
   normalizeImAttachments,
-  type ImAttachment,
   type ImMessageRow,
 } from "@xrkseek/server-http";
 import {
@@ -41,7 +41,6 @@ describe("bindImTools", () => {
     const tools = createToolRegistry();
     bindImTools(tools, { sessionId: "im-sess", xrkHome: home });
     expect(tools.get("im_send")).toBeTruthy();
-    // One outbound verb by default; the alias is opt-in.
     expect(tools.get("im_reply")).toBeUndefined();
     expect(tools.get("im_binding")).toBeTruthy();
 
@@ -129,7 +128,7 @@ describe("bindImTools", () => {
   it("setImToolPorts / mapTools / extraTools let AGT reshape the surface", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "xrk-im-ports-"));
     temps.push(home);
-    const sent: Array<{ text: string; attachments?: readonly ImAttachment[] }> =
+    const sent: Array<{ text: string; attachments?: readonly Record<string, unknown>[] }> =
       [];
     setImToolPorts({
       lookupBinding: () => ({
@@ -141,7 +140,7 @@ describe("bindImTools", () => {
       send: async (req) => {
         sent.push({
           text: req.text,
-          ...(req.attachments ? { attachments: req.attachments } : {}),
+          ...(req.attachments ? { attachments: [...req.attachments] } : {}),
         });
         return { ok: true, mode: "agt-reply" };
       },
@@ -196,7 +195,7 @@ describe("normalizeImAttachments + admit blocks", () => {
     ).toMatchObject({ kind: "image", url: "https://x/p.jpg" });
   });
 
-  it("imInboundContentBlocks emits modelOnly handles for url media", async () => {
+  it("imInboundContentBlocks frames text and emits modelOnly handles for url media", async () => {
     const blocks = await imInboundContentBlocks({
       id: "m1",
       channel: "mock",
@@ -211,9 +210,11 @@ describe("normalizeImAttachments + admit blocks", () => {
       ],
       createdAt: new Date().toISOString(),
     });
-    expect(blocks.some((b) => b.type === "text" && b.text === "photo for you")).toBe(
-      true,
+    const framed = blocks.find(
+      (b) => b.type === "text" && !b.modelOnly && b.text.includes("photo for you"),
     );
+    expect(framed?.type === "text" && framed.text).toMatch(/IM inbound/);
+    expect(framed?.type === "text" && framed.text).toContain("photo for you");
     const handle = blocks.find(
       (b) => b.type === "text" && b.modelOnly === true,
     );

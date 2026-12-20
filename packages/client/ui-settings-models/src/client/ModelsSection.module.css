@@ -209,16 +209,6 @@
   opacity: 0.4;
   cursor: default;
 }
-
-.dangerButton:focus-visible,
-.linkButton:focus-visible,
-.addModelButton:focus-visible,
-.iconButton:focus-visible,
-.customizedSummary:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
-}
-
 /* Editing surface: a filled module on the panel, matching the settings
    selector fill rather than adding another outline inside the row. */
 .editor {
@@ -757,13 +747,6 @@
     var(--capacity-track)
   );
 }
-
-.capacityRange:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-l3);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
 .capacityRange:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -864,12 +847,6 @@
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.capacityMark:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-l3);
-  outline-offset: 1px;
-}
-
 .capacityMark:disabled {
   cursor: default;
   opacity: 0.55;
@@ -961,10 +938,9 @@
   outline: none;
 }
 
-.input:focus-visible {
-  outline: none;
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.input:focus {
   border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
 }
 
 .input::placeholder {

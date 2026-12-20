@@ -44,10 +44,16 @@ type PresenceNs = {
   readonly kitHeld?: string
   /** Boss display nick — edited in 干员团队 (not the Overview ball sheet). */
   readonly bossNickname?: string
+  /**
+   * Per-channel-desk 外包负责人 look + nick (JSON map keyed by workspaceId).
+   * Edited in Team roster · channel lane — not company 干员名册.
+   */
+  readonly channelLeads?: string
   readonly titleScheme?: string
   readonly titleBoss?: string
   readonly titleManager?: string
   readonly titleAgent?: string
+  readonly titleOutsource?: string
 }
 
 /** Live Boss companion look from Host `ui-presence`. */
@@ -214,6 +220,8 @@ export function bindDressingHost(scope: SettingsScope<PresenceNs>): void {
   stickersCache = undefined
   seatTitlesCache = undefined
   bossLookCache = undefined
+  channelLeadMapCache = undefined
+  channelLeadEntryCache.clear()
 }
 
 /** Keep Agent Team seat labels in sync with the shell UI language. */
@@ -235,6 +243,7 @@ function readSeatTitles(): SeatTitles {
     titleBoss: value?.titleBoss,
     titleManager: value?.titleManager,
     titleAgent: value?.titleAgent,
+    titleOutsource: value?.titleOutsource,
     locale: uiLocale,
   })
   const cached = seatTitlesCache
@@ -243,6 +252,7 @@ function readSeatTitles(): SeatTitles {
     && cached.boss === next.boss
     && cached.manager === next.manager
     && cached.agent === next.agent
+    && cached.outsource === next.outsource
   ) {
     return cached
   }
@@ -270,7 +280,7 @@ export function usePresenceModuleEnabled(): boolean {
   )
 }
 
-/** Live 上层 / 中层 / 下层 titles for catalog labels and hints. */
+/** Live 上层 / 中层 / 下层 / 外包 titles for catalog labels and hints. */
 export function useSeatTitles(): SeatTitles {
   return useSyncExternalStore(
     (onStoreChange) => host?.subscribe(onStoreChange) ?? (() => {}),
@@ -407,6 +417,270 @@ export function setBossNickname(nickname: string): void {
   const next = parseBossNickname(nickname)
   if (readBossNickname() === next) return
   void host.set('bossNickname', next)
+}
+
+/** One 外包负责人 seat: nickname + the same look fields as Boss. */
+export type ChannelLeadDressing = BossLook & {
+  readonly nickname: string
+}
+
+const DEFAULT_CHANNEL_LEAD: ChannelLeadDressing = {
+  ...DEFAULT_BOSS_LOOK,
+  color: 'mint',
+  kitHeld: 'spark',
+  nickname: '',
+}
+
+/**
+ * Seed desks get a distinct factory look so the rail is not three cream ghosts.
+ * Product outsource ids (`ws_outsource_*`) match CHANNEL_MINT_TEMPLATES looks.
+ * Custom / unknown desks fall back to mint + spark.
+ * Keep in sync with Face `channel-lead-dressing.defaultChannelLeadDressing`.
+ */
+function defaultChannelLeadDressing(workspaceId: string): ChannelLeadDressing {
+  const id = workspaceId.trim().toLowerCase()
+  // Product first-launch desks (exact ids — do not use includes("light")).
+  if (id === 'ws_outsource_chat') {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'cloud',
+      color: 'sky',
+      kitHat: 'headphones',
+      kitGlasses: 'none',
+      kitHeld: 'spark',
+    }
+  }
+  if (id === 'ws_outsource_research') {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'gem',
+      color: 'lilac',
+      kitHat: 'visor',
+      kitGlasses: 'none',
+      kitHeld: 'pencil',
+    }
+  }
+  if (id === 'ws_outsource_light') {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'squircle',
+      color: 'mint',
+      kitHat: 'cap',
+      kitGlasses: 'none',
+      kitHeld: 'lamp',
+    }
+  }
+  if (id === 'ws_a2a' || id.includes('a2a')) {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'bolt',
+      color: 'sky',
+      kitHat: 'antenna',
+      kitHeld: 'spark',
+    }
+  }
+  if (id === 'ws_acp' || id.includes('acp')) {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'gem',
+      color: 'lilac',
+      kitHat: 'visor',
+      kitHeld: 'pencil',
+    }
+  }
+  // Protocol light-tools anchor only — never match ws_outsource_light.
+  if (id === 'ws_opencode_compat' || id.includes('opencode')) {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'gear',
+      color: 'butter',
+      kitHat: 'cap',
+      kitHeld: 'lamp',
+    }
+  }
+  if (id === 'ws_im' || id.endsWith('_im') || id.includes('im-')) {
+    return {
+      ...DEFAULT_CHANNEL_LEAD,
+      shape: 'cloud-puff',
+      color: 'coral',
+      kitHat: 'headphones',
+      kitHeld: 'brand-wechat',
+    }
+  }
+  return { ...DEFAULT_CHANNEL_LEAD }
+}
+
+type ChannelLeadMap = Readonly<Record<string, ChannelLeadDressing>>
+
+let channelLeadMapCache:
+  | { readonly raw: unknown; readonly map: ChannelLeadMap }
+  | undefined
+const channelLeadEntryCache = new Map<string, ChannelLeadDressing>()
+
+function parseChannelLeadEntry(
+  raw: unknown,
+  fallback: ChannelLeadDressing = DEFAULT_CHANNEL_LEAD,
+): ChannelLeadDressing {
+  if (!raw || typeof raw !== 'object') return fallback
+  const row = raw as Record<string, unknown>
+  const shape = typeof row.shape === 'string' && SHAPE_IDS.has(row.shape)
+    ? row.shape
+    : fallback.shape
+  const color = typeof row.color === 'string' && COLOR_IDS.has(row.color)
+    ? row.color
+    : fallback.color
+  return {
+    shape,
+    color,
+    bodyColor: parseHexColor(row.bodyColor),
+    eyeColor: parseHexColor(row.eyeColor),
+    size: parseBallSize(row.size),
+    kitHat: slotOrSticker(row.kitHat, HAT_IDS),
+    kitGlasses: slotOrSticker(row.kitGlasses, GLASSES_IDS),
+    kitHeld: slotOrSticker(row.kitHeld, HELD_IDS),
+    nickname: parseBossNickname(row.nickname),
+  }
+}
+
+function readChannelLeadMap(): ChannelLeadMap {
+  if (!host) {
+    channelLeadMapCache = undefined
+    return {}
+  }
+  const raw = host.getSnapshot().value?.channelLeads
+  if (channelLeadMapCache && Object.is(channelLeadMapCache.raw, raw)) {
+    return channelLeadMapCache.map
+  }
+  let parsed: unknown = null
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      parsed = JSON.parse(raw) as unknown
+    } catch {
+      parsed = null
+    }
+  }
+  const map: Record<string, ChannelLeadDressing> = {}
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    for (const [id, entry] of Object.entries(parsed as Record<string, unknown>)) {
+      const key = id.trim()
+      if (!key) continue
+      map[key] = parseChannelLeadEntry(entry, defaultChannelLeadDressing(key))
+    }
+  }
+  channelLeadMapCache = { raw, map }
+  return map
+}
+
+function readChannelLeadDressing(workspaceId: string): ChannelLeadDressing {
+  const id = workspaceId.trim()
+  if (!id) return DEFAULT_CHANNEL_LEAD
+  const entry = readChannelLeadMap()[id] ?? defaultChannelLeadDressing(id)
+  const cached = channelLeadEntryCache.get(id)
+  if (
+    cached
+    && cached.nickname === entry.nickname
+    && cached.shape === entry.shape
+    && cached.color === entry.color
+    && cached.bodyColor === entry.bodyColor
+    && cached.eyeColor === entry.eyeColor
+    && cached.size === entry.size
+    && cached.kitHat === entry.kitHat
+    && cached.kitGlasses === entry.kitGlasses
+    && cached.kitHeld === entry.kitHeld
+  ) {
+    return cached
+  }
+  channelLeadEntryCache.set(id, entry)
+  return entry
+}
+
+function writeChannelLeadMap(next: ChannelLeadMap): void {
+  if (!host) return
+  channelLeadMapCache = undefined
+  channelLeadEntryCache.clear()
+  void host.set('channelLeads', JSON.stringify(next))
+}
+
+function patchChannelLead(
+  workspaceId: string,
+  patch: Partial<ChannelLeadDressing>,
+): void {
+  const id = workspaceId.trim()
+  if (!id || !host) return
+  const prev = readChannelLeadDressing(id)
+  const next: ChannelLeadDressing = { ...prev, ...patch }
+  if (
+    next.nickname === prev.nickname
+    && next.shape === prev.shape
+    && next.color === prev.color
+    && next.bodyColor === prev.bodyColor
+    && next.eyeColor === prev.eyeColor
+    && next.size === prev.size
+    && next.kitHat === prev.kitHat
+    && next.kitGlasses === prev.kitGlasses
+    && next.kitHeld === prev.kitHeld
+  ) {
+    return
+  }
+  writeChannelLeadMap({ ...readChannelLeadMap(), [id]: next })
+}
+
+/** Live 外包负责人 dressing for one channel desk. */
+export function useChannelLeadDressing(workspaceId: string): ChannelLeadDressing {
+  const id = workspaceId.trim()
+  return useSyncExternalStore(
+    (onStoreChange) => host?.subscribe(onStoreChange) ?? (() => {}),
+    () => readChannelLeadDressing(id),
+    () => DEFAULT_CHANNEL_LEAD,
+  )
+}
+
+/** Persist one 外包负责人 look field (live). */
+export function setChannelLeadLookField(
+  workspaceId: string,
+  field: 'shape' | 'color' | 'bodyColor' | 'eyeColor' | 'kitHat' | 'kitGlasses' | 'kitHeld',
+  next: string,
+): void {
+  const value = next.trim()
+  if (field === 'shape') {
+    if (!SHAPE_IDS.has(value)) return
+    patchChannelLead(workspaceId, { shape: value })
+    return
+  }
+  if (field === 'color') {
+    if (!COLOR_IDS.has(value)) return
+    patchChannelLead(workspaceId, { color: value })
+    return
+  }
+  if (field === 'bodyColor' || field === 'eyeColor') {
+    patchChannelLead(workspaceId, { [field]: parseHexColor(value) })
+    return
+  }
+  if (field === 'kitHat') {
+    const pick = slotOrSticker(value, HAT_IDS)
+    patchChannelLead(workspaceId, { kitHat: pick })
+    return
+  }
+  if (field === 'kitGlasses') {
+    const pick = slotOrSticker(value, GLASSES_IDS)
+    patchChannelLead(workspaceId, { kitGlasses: pick })
+    return
+  }
+  patchChannelLead(workspaceId, { kitHeld: slotOrSticker(value, HELD_IDS) })
+}
+
+/** Persist 外包负责人 ball size (0.8–1.2). */
+export function setChannelLeadSize(workspaceId: string, size: number): void {
+  const next = parseBallSize(size)
+  if (readChannelLeadDressing(workspaceId).size === next) return
+  patchChannelLead(workspaceId, { size: next })
+}
+
+/** Persist 外包负责人 nick (live). */
+export function setChannelLeadNickname(workspaceId: string, nickname: string): void {
+  const next = parseBossNickname(nickname)
+  if (readChannelLeadDressing(workspaceId).nickname === next) return
+  patchChannelLead(workspaceId, { nickname: next })
 }
 
 export {

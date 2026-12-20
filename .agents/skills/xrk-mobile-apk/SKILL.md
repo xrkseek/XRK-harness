@@ -85,7 +85,9 @@ description: >-
 
 终态约定：AGT / 拉回脚本只认一行 **`STATUS=DONE_OK`**（失败 `DONE_FAIL` / 超时 `TIMEOUT`）；含本机语音时还要 **`SHERPA_OK`**。旧 `.release/agt-start-runtime-build.py` 会因 `pgrep` 自匹配卡在 `ALIVE`——**不要再用**。
 
-**壳-only**（只动 Flutter / l10n / BrandMark）：跳过 1–4，直接步骤 5（须已有完整 `runtime/out/arm64-v8a`）。
+**壳-only**（只动 Flutter / l10n / 启动图标）：跳过 1–4，直接步骤 5（须已有完整 `runtime/out/arm64-v8a`）。
+
+**换品牌/季节启动图**：手机与 Desktop plate **反色**（黑底 + 米色瓣）。必须改 adaptive（`mipmap-anydpi-v26` → 黑底 + `@mipmap/ic_launcher_foreground`），不能只盖 legacy PNG；应用内 React `BrandMark` 在主仓 `brand-mark-paths.tsx`（规则 **`xrk-brand-icons`**）。改完重打 APK 并走「发行版」上传。
 
 **Host / Web / brands 改动**：必须 1–5；否则机内仍是 npm 上的旧 cli。
 

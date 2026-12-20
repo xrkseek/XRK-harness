@@ -23,7 +23,7 @@ import {
   subagentActivityDot,
 } from '@xrkseek/client-ui-primitives'
 import { OverviewChangesPanel, type OverviewChangesTurn } from './OverviewChangesPanel.tsx'
-import { OverviewCanvasPanel } from './OverviewCanvasPanel.tsx'
+import { OverviewCanvasPanel, type CanvasBuildTarget } from './OverviewCanvasPanel.tsx'
 import { SubagentGraphBoard } from './SubagentGraphBoard.tsx'
 import { BossStatusSheet } from './BossStatusSheet.tsx'
 import { PresenceBall, useBossMood, usePresenceEnabled, useSeatTitles } from './PresenceBall.tsx'
@@ -38,7 +38,9 @@ import {
   mergeTeamRosterLiveLook,
 } from './team-live-look.ts'
 import {
+  hasRunningDirectSubagent,
   readTeamRosterLive,
+  runningDirectSubagentCount,
   subscribeTeamRosterLive,
   teamRosterLiveRevision,
 } from '@xrkseek/client-runtime/client'
@@ -48,7 +50,7 @@ import {
   parentDelegateSeatCaption,
 } from './seat-caption.ts'
 import { useOverviewOpen } from './overview-open.ts'
-import { PRESENCE_RAIL_HANDOFF_MS } from './presence-handoff.ts'
+import { waitForPresenceShellSettle } from './presence-handoff.ts'
 import {
   getCanvasFocusSnapshot,
   subscribeCanvasFocus,
@@ -56,6 +58,7 @@ import {
 import type { StateDotState } from '@xrkseek/client-ui-primitives'
 import {
   loadPreviewTabs,
+  loadSessionStatus,
   type PreviewTabLoad,
   type SessionStatusView,
 } from './preview-load.ts'
@@ -242,10 +245,10 @@ export interface PreviewTabsInjected {
     readonly sections: readonly unknown[]
   } | null>
   /**
-   * Canvas Build: `/plan off` + optional implement steer.
+   * Canvas Build: queue an implement steer anchored to the canvas doc.
    * Null = ok; string = English error (not localized).
    */
-  buildFromCanvas?: (canvasTitle: string) => Promise<string | null>
+  buildFromCanvas?: (canvas: CanvasBuildTarget) => Promise<string | null>
 }
 
 export type PreviewTabsProps =
@@ -601,34 +604,6 @@ function previewCompactionStageLabel(
   }
 }
 
-/** Localize curated-memory Phase2 status wire ids. */
-function previewCuratedMemoryPhase2Label(
-  phase2: string,
-  t: PreviewTabsProps['t'],
-): string {
-  switch (phase2) {
-    case 'written':
-      return t('preview.status.curatedMemoryPhase2.written')
-    case 'skipped':
-      return t('preview.status.curatedMemoryPhase2.skipped')
-    case 'failed':
-      return t('preview.status.curatedMemoryPhase2.failed')
-    case 'no-llm':
-      return t('preview.status.curatedMemoryPhase2.no-llm')
-    default:
-      return phase2
-  }
-}
-
-function previewCuratedMemoryPhase2Tone(
-  phase2: string,
-): 'ok' | 'warn' | 'danger' | undefined {
-  if (phase2 === 'written') return 'ok'
-  if (phase2 === 'failed') return 'danger'
-  if (phase2 === 'no-llm' || phase2 === 'skipped') return 'warn'
-  return undefined
-}
-
 /** Localize compaction lastReason wire ids. */
 function previewCompactionReasonLabel(
   reason: string,
@@ -872,7 +847,17 @@ function StatusJobOutput({
 
   useEffect(() => {
     let alive = true
+    // Coalesce overlapping Face peeks when Host is slower than OUTPUT_POLL_MS.
+    // A mid-flight interval tick must re-run once — dropping it left live
+    // Status output a full poll behind after every slow peek.
+    let inFlight = false
+    let queued = false
     const load = async (): Promise<void> => {
+      if (inFlight) {
+        queued = true
+        return
+      }
+      inFlight = true
       try {
         const next = await peek(jobId)
         if (!alive) return
@@ -882,6 +867,12 @@ function StatusJobOutput({
       } catch (err) {
         if (!alive) return
         setError(err instanceof Error ? err.message : String(err))
+      } finally {
+        inFlight = false
+        if (queued && alive) {
+          queued = false
+          void load()
+        }
       }
     }
     void load()
@@ -899,11 +890,14 @@ function StatusJobOutput({
       {error !== undefined
         ? <div className={`${css.jobNotice} ${css.jobNoticeError}`}>{t('preview.status.jobsOutputError', { error })}</div>
         : null}
+      {/* Same fill contract as header menu / input dock: fixed command + result
+          scrollports, no「展开其余 N 行命令」chrome. */}
       <TerminalBlock
         command={label}
         output={text}
         running={live}
         maxLines={Number.POSITIVE_INFINITY}
+        fill
       />
     </div>
   )
@@ -2269,6 +2263,7 @@ export function PreviewTabs({
     seatTitles,
     childSeat,
     childLabelLive,
+    t('preview.status.channelLead', { outsource: seatTitles.outsource }),
   )
   const faceOrCachedChild = resolveCompanionLook(sessionId, status?.companionBall)
   const liveChildLook = liveChild?.appearance
@@ -2327,16 +2322,7 @@ export function PreviewTabs({
   // the seat/chip already switched the session to harness.
   const agentPresetRev = useSessions((s) => s.byId[sessionId]?.agentPreset ?? '')
   const parentRunning = useSessions((s) => s.byId[sessionId]?.running ?? false)
-  const childRunning = useSessions((s) => {
-    const catalog = s.subagentsByParent[sessionId]
-    if (catalog?.entries.some(
-      (entry) => entry.kind === 'child' && entry.activity === 'running',
-    )) return true
-    // SessionListState rows use `parentId` (projected from wire `parentSessionId`).
-    return Object.values(s.byId).some(
-      (row) => row?.origin === 'subagent' && row.parentId === sessionId && row.running,
-    )
-  })
+  const childRunning = useSessions((s) => hasRunningDirectSubagent(s, sessionId))
   // 委派方 stack: mux every real parent sessionId (lead + ancestors + peers).
   // Face `delegate.parentSessionId` fills in before list rows carry `parentId`.
   // Synthetic `:boss` is Settings mood — not a live session mux key.
@@ -2450,28 +2436,13 @@ export function PreviewTabs({
   const homeTurnActive = useSessions((s) => (
     homeMuxId !== undefined ? (s.byId[homeMuxId]?.running ?? false) : false
   ))
-  const homeSubsRunning = useSessions((s) => {
-    if (homeMuxId === undefined) return 0
-    const catalog = s.subagentsByParent[homeMuxId]
-    const fromCatalog = catalog?.entries.filter(
-      (entry) => entry.kind === 'child' && entry.activity === 'running',
-    ).length ?? 0
-    const fromRows = Object.values(s.byId).filter(
-      (row) => row?.origin === 'subagent' && row.parentId === homeMuxId && row.running,
-    ).length
-    return Math.max(fromCatalog, fromRows)
-  })
+  const homeSubsRunning = useSessions((s) => (
+    homeMuxId === undefined ? 0 : runningDirectSubagentCount(s, homeMuxId)
+  ))
   const stackParentsBusy = useSessions((s) => (
-    parentMuxIds.some((id) => {
-      if (s.byId[id]?.running) return true
-      const catalog = s.subagentsByParent[id]
-      if (catalog?.entries.some(
-        (entry) => entry.kind === 'child' && entry.activity === 'running',
-      )) return true
-      return Object.values(s.byId).some(
-        (row) => row?.origin === 'subagent' && row.parentId === id && row.running,
-      )
-    })
+    parentMuxIds.some((id) => (
+      (s.byId[id]?.running ?? false) || hasRunningDirectSubagent(s, id)
+    ))
   ))
   const jobsBusy = useSessions((s) => {
     const jobs = s.jobsBySession[sessionId] ?? []
@@ -2541,7 +2512,8 @@ export function PreviewTabs({
     () => EMPTY_PRESENCE_SESSION_CUES,
   )
 
-  // Slot is already in layout; wait for composer-floor dock exit before starting the engine.
+  // Slot is already in layout; wait for AppFrame slide settle before revealing
+  // the rail / starting the engine (same gate as floor dock exit).
   useEffect(() => {
     const wasOpen = overviewWasOpen.current
     overviewWasOpen.current = overviewOpen
@@ -2553,10 +2525,9 @@ export function PreviewTabs({
       setPresenceEngineReady(true)
       return
     }
-    const timer = window.setTimeout(() => {
+    return waitForPresenceShellSettle(() => {
       setPresenceEngineReady(true)
-    }, PRESENCE_RAIL_HANDOFF_MS)
-    return () => { window.clearTimeout(timer) }
+    })
   }, [overviewOpen])
 
   const canvasFocus = useSyncExternalStore(
@@ -2584,12 +2555,10 @@ export function PreviewTabs({
     setStatusTick((n) => n + 1)
   }, [catalogRev, jobsRev, agentPresetRev, parentRunning, childRunning, jobsBusy, homeCatalogRev, stackParentsBusy, rosterLiveRev])
 
-  // Soft-poll session.status so presence / delivery / fleet flip without a
-  // membership bump (presence_set is sticky outside the turn latch). Presence
-  // rail is always mounted across tabs, so poll even when Status is not selected.
-  // Adaptive delay: idle / slow Host stretches the tick so heavy sessions do
-  // not pile Face work on the renderer while history is still settling.
+  // Soft-poll only while Overview is open. Floor PresenceDock owns
+  // session.status when the rail is collapsed — avoid double Face traffic.
   useEffect(() => {
+    if (!overviewOpen) return
     let cancelled = false
     let timer: number | undefined
     const schedule = (): void => {
@@ -2605,30 +2574,38 @@ export function PreviewTabs({
       cancelled = true
       if (timer !== undefined) window.clearTimeout(timer)
     }
-  }, [sessionId])
+  }, [sessionId, overviewOpen])
 
-  // Load / soft-refresh Face plan · office · status (keep prior paint on tick).
-  // Coalesce: catalog bumps during an in-flight load queue one follow-up instead
-  // of stacking concurrent Face hydrates for the same Session.
+  // Cold mount / session switch: plan · office · status.
+  // Soft ticks (already painted): status only — plan/office rarely move.
+  // Coalesce like PresenceDock: cleanup only marks stale — do NOT clear the
+  // in-flight latch (that stacked concurrent Face hydrates on every soft-poll).
   useEffect(() => {
     let alive = true
-    const run = (): void => {
-      if (!alive) return
-      if (statusLoadInFlight.current) {
-        statusLoadQueued.current = true
-        return
-      }
-      statusLoadInFlight.current = true
-      const hadStatus = readOverviewLoadCache(sessionId)?.status != null
-        || loaded.status != null
-      if (hadStatus) setRefreshing(true)
-      const started = performance.now()
-      void loadPreviewTabs(sessionId).then((next) => {
-        statusLastLatencyMs.current = performance.now() - started
-        statusLoadInFlight.current = false
-        // Stale after Strict Mode / tick remount: cleanup already cleared the
-        // coalesce flags so the live effect can start its own flight.
-        if (!alive) return
+    const cached = readOverviewLoadCache(sessionId)
+    const hadStatus = cached?.status != null
+    // Collapsed Overview keeps a warm cache; PresenceDock owns live status.
+    if (!overviewOpen && hadStatus) {
+      return () => { alive = false }
+    }
+    const bumpIfQueued = (): void => {
+      if (!statusLoadQueued.current) return
+      statusLoadQueued.current = false
+      setStatusTick((n) => n + 1)
+    }
+    if (statusLoadInFlight.current) {
+      statusLoadQueued.current = true
+      return () => { alive = false }
+    }
+    statusLoadInFlight.current = true
+    // Soft ticks: status only. Cold mount / empty cache: plan · office · status.
+    const softOnly = hadStatus
+    if (hadStatus) setRefreshing(true)
+    const started = performance.now()
+    const finishOk = (next: PreviewTabLoad): void => {
+      statusLastLatencyMs.current = performance.now() - started
+      statusLoadInFlight.current = false
+      if (alive) {
         setLoaded((prev) => {
           const merged: PreviewTabLoad = {
             plan: next.plan ?? prev.plan,
@@ -2641,28 +2618,23 @@ export function PreviewTabs({
         if (next.status != null || hadStatus) setReady(true)
         setRefreshing(false)
         writeOverviewSessionUi(sessionId, { parentId })
-        if (statusLoadQueued.current) {
-          statusLoadQueued.current = false
-          run()
-        }
-      }, () => {
-        statusLastLatencyMs.current = performance.now() - started
-        statusLoadInFlight.current = false
-        if (!alive) return
-        statusLoadQueued.current = false
-        setRefreshing(false)
-      })
+      }
+      bumpIfQueued()
     }
-    run()
-    return () => {
-      alive = false
-      // Release the latch so a remount (React Strict Mode, statusTick bump) is
-      // not stuck behind a flight that will discard its result as stale.
+    const finishErr = (): void => {
+      statusLastLatencyMs.current = performance.now() - started
       statusLoadInFlight.current = false
-      statusLoadQueued.current = false
-      setRefreshing(false)
+      if (alive) setRefreshing(false)
+      bumpIfQueued()
     }
-  }, [sessionId, statusTick, parentId])
+    if (softOnly) {
+      void loadSessionStatus(sessionId, globalThis.fetch, 'preview-status-soft')
+        .then((status) => finishOk({ plan: null, office: null, status }), finishErr)
+    } else {
+      void loadPreviewTabs(sessionId).then(finishOk, finishErr)
+    }
+    return () => { alive = false }
+  }, [sessionId, statusTick, parentId, overviewOpen])
 
   // Persist scroll for the active tab before the next Session/tab restores.
   useLayoutEffect(() => {
@@ -2874,8 +2846,11 @@ export function PreviewTabs({
         data-collapsed={presenceRailCompact ? '' : undefined}
         data-delegate={delegatedOverview ? '' : undefined}
         aria-label={t('preview.status.presence')}
-        aria-hidden={!overviewOpen || undefined}
-        {...(!overviewOpen ? { inert: '' } : {})}
+        /* Hide until shell slide finishes — otherwise the rail paints as a
+           clipped strip inside the animating details column while the floor
+           ball has already gone (handoff flash). */
+        aria-hidden={!overviewOpen || !presenceEngineReady || undefined}
+        {...(!overviewOpen || !presenceEngineReady ? { inert: '' } : {})}
       >
         <div className={css.presenceRailHead}>
           <span className={css.presenceRailTitle}>{t('preview.status.presence')}</span>
@@ -3202,9 +3177,6 @@ export function PreviewTabs({
                       getSnapshot: getCanvasFocusSnapshot,
                       subscribe: subscribeCanvasFocus,
                     }}
-                    {...(plan != null && (plan.pending ? !plan.active : plan.active)
-                      ? { planActive: true as const }
-                      : {})}
                     {...(buildFromCanvas ? { onBuild: buildFromCanvas } : {})}
                     t={t}
                   />

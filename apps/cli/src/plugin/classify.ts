@@ -138,7 +138,10 @@ export function classifyPackage(root: string, pkg: Record<string, unknown>): Cla
     );
   }
 
-  if (clientMeta && !clientJs) {
+  // Host-only packages (e.g. @xrkseek/dsh-compat) may leave a stale empty
+  // `xrk.client` stamp without shipping client.js — treat as process when a
+  // process manifest exists instead of rejecting the whole install.
+  if (clientMeta && !clientJs && !isProcess) {
     throw new Error(
       `${name}: declares xrk/dsh.client but no lib/client.js (or exports ./client) was found`,
     );

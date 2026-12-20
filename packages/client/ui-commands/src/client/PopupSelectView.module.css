@@ -111,15 +111,11 @@
   background: transparent;
   font-size: 13px;
   color: var(--dsw-alias-label-primary);
-  outline: none;
 }
 
-/* The card is a popup surface, not a control: it takes focus when the search
-   field inside it does, and a ring on the card would draw a box around the
-   whole menu. The field is the thing the keyboard is actually driving. */
-.search:focus-visible {
+/* Editing seat only — Tab ring stays on interaction.css. */
+.search:focus {
   border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
 }
 
 .error {

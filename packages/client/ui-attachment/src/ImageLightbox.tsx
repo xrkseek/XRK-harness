@@ -468,7 +468,11 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
     if (event.button !== 0 && event.pointerType === 'mouse') return
     const stageEl = stageRef.current
     if (stageEl === null) return
-    stageEl.setPointerCapture?.(event.pointerId)
+    try {
+      stageEl.setPointerCapture?.(event.pointerId)
+    } catch {
+      /* synthetic / already-released — lostcapture path still clears pan */
+    }
     activePointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     const points = [...activePointers.current.entries()]
     if (points.length >= 2) {
@@ -545,6 +549,26 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
     setView({ scale: cur.scale, x: pan.x, y: pan.y })
   }
 
+  const demotePinchOrEnd = (): void => {
+    flashZoom(true)
+    if (activePointers.current.size === 0) {
+      endPointers()
+      return
+    }
+    if (activePointers.current.size === 1) {
+      const [id, point] = [...activePointers.current.entries()][0]!
+      pointerRef.current = {
+        kind: 'pan',
+        pointerId: id,
+        lastX: point.x,
+        lastY: point.y,
+        originY: point.y,
+        moved: true,
+        dismissDy: 0,
+      }
+    }
+  }
+
   const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
     const mode = pointerRef.current
     activePointers.current.delete(event.pointerId)
@@ -555,20 +579,7 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
     }
 
     if (mode?.kind === 'pinch') {
-      flashZoom(true)
-      if (activePointers.current.size === 0) endPointers()
-      else if (activePointers.current.size === 1) {
-        const [id, point] = [...activePointers.current.entries()][0]!
-        pointerRef.current = {
-          kind: 'pan',
-          pointerId: id,
-          lastX: point.x,
-          lastY: point.y,
-          originY: point.y,
-          moved: true,
-          dismissDy: 0,
-        }
-      }
+      demotePinchOrEnd()
       return
     }
 
@@ -626,6 +637,21 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
     if (activePointers.current.size === 0) endPointers()
   }
 
+  /** Capture dropped without pointerup — clear pan chrome; do not dismiss. */
+  const onLostPointerCapture = (event: ReactPointerEvent<HTMLDivElement>): void => {
+    activePointers.current.delete(event.pointerId)
+    const mode = pointerRef.current
+    if (mode?.kind === 'pan' && mode.pointerId === event.pointerId) {
+      endPointers()
+      return
+    }
+    if (mode?.kind === 'pinch' && (mode.aId === event.pointerId || mode.bId === event.pointerId)) {
+      demotePinchOrEnd()
+      return
+    }
+    if (activePointers.current.size === 0) endPointers()
+  }
+
   const onDoubleClick = (event: ReactPointerEvent<HTMLDivElement>): void => {
     // Touch uses double-tap in pointerup; mouse/trackpad keep native dblclick.
     if (event.pointerType === 'touch') return
@@ -661,6 +687,7 @@ export function ImageLightbox({ src, alt, labels, onClose }: {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onLostPointerCapture={onLostPointerCapture}
         onDoubleClick={onDoubleClick}
       >
         <img

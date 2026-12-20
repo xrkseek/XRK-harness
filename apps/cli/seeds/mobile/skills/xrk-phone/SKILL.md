@@ -4,14 +4,14 @@ description: >-
   手机操控 playbook：phone_* 顺序、设置页跳转、handoff。
   用户说点按、开应用、闹钟、导航、读屏、改 Wi‑Fi/显示、交接操作时加载。
   本机 guest 与 Host 远程桥（xrk-phone-bridge）共用同一套用法。
-  App 设置路径（无障碍、悬浮条）→ skill xrk-guide。
+  App 设置路径（无障碍、悬浮条）→ 手机 App 壳 skill xrk-guide（Flutter assets，非本树）。
 ---
 
 # Phone control (`phone_*`)
 
 工具名 / schema 是契约；本 skill 是用法。  
 本机 guest 与已桥接的远程手机同一套 `phone_*`。  
-App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 → **`xrk-support`**。
+App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 → **`xrk-support`**（二者在 Flutter `assets/skills/`，由手机仓安装；不在 `apps/cli/seeds`）。
 
 操作前先 `skill` 加载本篇。目录里没有 `phone_*` 时，先确认本机操控已开或远程桥已在线。
 
@@ -53,7 +53,7 @@ App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 �
 改亮度 / 主题等：先跳 `display`（或对应页），再读屏点选；没把握 → handoff。
 
 **工具会拒**：无障碍、开发者选项、应用权限页。  
-无障碍未开 → 请用户走 **App 设置 → 手机操控** 开系统无障碍里的「XRK 手机操控」（见 `xrk-guide`）。
+无障碍未开 → 请用户走 **App 设置 → 手机操控** 开系统无障碍里的「XRK 手机操控」（详见 App 壳 `xrk-guide`）。
 
 其它 `kind`：`alarm` · `timer` · `calendar` · `dial` · `sms_draft` · `share` · `navigate`（字段见 schema）。
 
@@ -63,4 +63,4 @@ App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 �
 - 银行 / 支付 App、密码与验证码框默认不碰；被拒 → handoff。
 - `isError` 带可执行说明 → 先修前置或 handoff。
 - 操作时保持亮屏、已解锁。
-- App 设置 / 无障碍说明用 `xrk-guide`。
+- App 设置 / 无障碍说明用 App 壳 `xrk-guide`（非本 playbook）。

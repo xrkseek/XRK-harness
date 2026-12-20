@@ -3,8 +3,10 @@
  *
  * `'addition-only'`: new tools ride the cached tools[] prefix with
  * `deferLoading` + a later activation (`tool_addition` on Messages). Removals
- * rebuild the baseline (addition-only cannot express removal in history).
- * Absent / unsupported routes strip `deferLoading` and send the full active set.
+ * should not reach here when the caller keeps **ghost** prior slots via
+ * `stabilizeToolsForSeries`; if a name still disappears, rebuild the baseline
+ * (addition-only cannot express removal in history). Absent / unsupported
+ * routes strip `deferLoading` and send the full active set.
  */
 
 export type ToolUpdate = "addition-only" | "in-history";
@@ -76,8 +78,9 @@ export function projectToolDeclarations(input: {
     return { ...stripDefer(t), deferLoading: true as const };
   });
 
-  // in-history also activates additions the same way; removals keep declarations
-  // (DSH) — we already dropped removed names from `tools`, so nothing to retain.
+  // in-history activates additions the same way. Removals keep declarations
+  // when the caller retains ghost slots (stabilizeToolsForSeries); otherwise
+  // the addition-only branch above already rebuilt.
   return { tools: projected, activations, rebuilt: false };
 }
 

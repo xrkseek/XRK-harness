@@ -405,18 +405,23 @@ export const COMPACTION_SUMMARY_TEMPLATE = `Output exactly this Markdown structu
 ## Files
 - [path: why it matters, or "(none)"]`;
 
-function serializeUserContent(content: MessageContent): string {
-  const text = flattenText(content);
+/** Text for summarizer input; name image blocks that flattenText would drop. */
+function serializeContentWithImageNote(
+  content: MessageContent,
+  textOverride?: string,
+): string {
+  const text = textOverride ?? flattenText(content);
   if (typeof content === "string" || !messageHasImageBlocks(content)) {
     return text;
   }
-  // Compaction / summary paths must not pretend the turn was text-only.
   const n = content.filter((b) => b.type === "image").length;
   const note =
-    n === 1
-      ? "[image attachment]"
-      : `[${n} image attachments]`;
+    n === 1 ? "[image attachment]" : `[${n} image attachments]`;
   return text.trim() ? `${text}\n${note}` : note;
+}
+
+function serializeUserContent(content: MessageContent): string {
+  return serializeContentWithImageNote(content);
 }
 
 function serializeMessage(m: ChatMessage): string {
@@ -439,7 +444,10 @@ function serializeMessage(m: ChatMessage): string {
     const text = flattenText(m.content);
     const body =
       text.length > 2_000 ? `${text.slice(0, 2_000)}\n[truncated]` : text;
-    return `[Tool result ${m.name}]: ${body}`;
+    return `[Tool result ${m.name}]: ${serializeContentWithImageNote(
+      m.content,
+      body,
+    )}`;
   }
   if (m.role === "system") return `[System]: ${m.content}`;
   return "";

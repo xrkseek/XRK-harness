@@ -44,6 +44,9 @@ function sessionFakeFor() {
     prompt: vi.fn<ISession['prompt']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
     command: vi.fn<ISession['command']>(() => Promise.resolve({ ok: true, value: { matched: true } })),
     cancel: vi.fn<ISession['cancel']>(() => Promise.resolve({ ok: true, value: { accepted: true } })),
+    exclusiveBeforeSeqForWireSeq: vi.fn<ISession['exclusiveBeforeSeqForWireSeq']>(
+      (seq: number) => Math.max(0, Math.floor(seq) - 1),
+    ),
   } satisfies SessionBehaviorOverrides
 }
 

@@ -41,8 +41,8 @@ function mount() {
 
 describe('AppRoot', () => {
   it('shows the loading page and never calls renderApp before settled', () => {
-    const { queryByTestId, counts, getByText, getByLabelText } = mount()
-    expect(getByLabelText('XRK')).toBeTruthy()
+    const { queryByTestId, counts, getByText, queryByLabelText } = mount()
+    expect(queryByLabelText('XRK')).toBeNull()
     expect(getByText('Summoning plugins…')).toBeTruthy()
     expect(queryByTestId('boot-dino-runner')).toBeTruthy()
     expect(queryByTestId('real-ui')).toBeNull()
@@ -238,11 +238,12 @@ describe('AppRoot', () => {
   })
 
   it('flipping settled switches to the real UI in one pass', async () => {
-    const { settled, getByTestId, getByLabelText, queryByLabelText, counts } = mount()
+    const { settled, getByTestId, queryByLabelText, container, counts } = mount()
     act(() => { settled.set(true) })
-    // Product UI mounts under the splash this commit.
+    // Product UI mounts under the splash this commit (splash keeps data-dsh-boot).
     expect(getByTestId('real-ui')).toBeTruthy()
-    expect(getByLabelText('XRK')).toBeTruthy()
+    expect(container.querySelector('[data-dsh-boot]')).toBeTruthy()
+    expect(queryByLabelText('XRK')).toBeNull()
     expect(counts()).toBe(1)
     await act(async () => {
       await new Promise<void>((resolve) => {
@@ -251,6 +252,24 @@ describe('AppRoot', () => {
         })
       })
     })
-    expect(queryByLabelText('XRK')).toBeNull()
+    expect(container.querySelector('[data-dsh-boot]')).toBeNull()
+  })
+
+  it('lifts the splash via timeout when rAF never fires', async () => {
+    const raf = window.requestAnimationFrame
+    window.requestAnimationFrame = (() => 0) as typeof window.requestAnimationFrame
+    try {
+      const { settled, getByTestId, queryByLabelText } = mount()
+      act(() => { settled.set(true) })
+      expect(getByTestId('real-ui')).toBeTruthy()
+      expect(document.documentElement.hasAttribute('data-xrk-booting')).toBe(true)
+      await act(async () => {
+        await new Promise<void>((resolve) => { window.setTimeout(resolve, 140) })
+      })
+      expect(document.documentElement.hasAttribute('data-xrk-booting')).toBe(false)
+      expect(queryByLabelText('XRK')).toBeNull()
+    } finally {
+      window.requestAnimationFrame = raf
+    }
   })
 })

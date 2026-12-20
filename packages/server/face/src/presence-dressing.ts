@@ -146,6 +146,11 @@ export function stickerIdFromPick(pick: string): string | undefined {
   return match?.[1];
 }
 
+/** Soft-poll Status often re-reads ui-presence — memo string → parsed stickers. */
+let stickersStringCache:
+  | { readonly raw: string; readonly stickers: readonly PresenceSticker[] }
+  | undefined;
+
 export function parseStickers(raw: unknown): PresenceSticker[] {
   if (Array.isArray(raw)) {
     return raw.flatMap((row) => {
@@ -157,10 +162,20 @@ export function parseStickers(raw: unknown): PresenceSticker[] {
       return [{ id, image, slot }];
     }).slice(0, PRESENCE_STICKERS_MAX);
   }
-  if (typeof raw !== "string" || !raw.trim()) return [];
+  if (typeof raw !== "string" || !raw.trim()) {
+    stickersStringCache = undefined;
+    return [];
+  }
+  if (stickersStringCache && Object.is(stickersStringCache.raw, raw)) {
+    // Same reference — callers treat stickers as readonly library rows.
+    return stickersStringCache.stickers as PresenceSticker[];
+  }
   try {
-    return parseStickers(JSON.parse(raw) as unknown);
+    const stickers = parseStickers(JSON.parse(raw) as unknown);
+    stickersStringCache = { raw, stickers };
+    return stickers;
   } catch {
+    stickersStringCache = { raw, stickers: [] };
     return [];
   }
 }

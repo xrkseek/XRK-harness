@@ -1,6 +1,6 @@
 /**
  * Built-in DSH community adapter client marker.
- * Host HTTP: `extensions/dsh-compat` (`kind: host`) → @xrkseek/server-http/dsh-compat.
+ * Host HTTP: `extensions/dsh-compat` (`kind: host`) → @xrkseek/dsh-compat.
  */
 window.__ModuleLoader__.load({
   id: "@xrkseek/dsh-compat",

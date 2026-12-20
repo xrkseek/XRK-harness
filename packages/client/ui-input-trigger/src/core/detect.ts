@@ -8,11 +8,19 @@ import type { TriggerChar } from '../types.ts'
 import type { DetectTrigger } from './contract.ts'
 
 const WORD_CHAR = /[\p{L}\p{N}_]/u
+/**
+ * Scripts written without inter-word spaces: `/` right after a Han/Kana/Hangul
+ * letter is how a slash command is typed in CJK prose (`帮我/修复`), so those
+ * letters do not act as word glue for the trigger guard. ASCII `a/b` and
+ * `user@host` stay dead.
+ */
+const CJK_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
 const WHITESPACE = /\s/u
 
 /**
  * Word-boundary rule: a trigger char opens only at start-of-draft, after
- * whitespace (newlines included), or after punctuation. Two URL carve-outs
+ * whitespace (newlines included), after punctuation — or after CJK prose,
+ * which has no spaces before the slash. Two URL carve-outs
  * keep '/' dead inside URLs (both pinned by tests): '/' after a ':' that
  * itself follows a non-whitespace char (scheme separator, `https:/…`), and
  * '/' directly after another '/' (second slash of `//`).
@@ -21,7 +29,7 @@ function boundaryOk(draft: string, index: number, char: TriggerChar): boolean {
   if (index === 0) return true
   const prev = draft.charAt(index - 1)
   if (WHITESPACE.test(prev)) return true
-  if (WORD_CHAR.test(prev)) return false
+  if (WORD_CHAR.test(prev) && !CJK_CHAR.test(prev)) return false
   if (char === '/') {
     if (prev === '/') return false
     // `/*` / `/**` comment openers — same carve-out as `//`.

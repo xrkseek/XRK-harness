@@ -47,7 +47,6 @@ import {
   type PresenceSticker,
   type PresenceTitleSchemeId,
 } from '../presence-settings.ts'
-import { PresenceKitMark } from './PresenceKitMark.tsx'
 import { loadEmotionBallSdk } from '@xrkseek/client-ui-primitives'
 import {
   PRESENCE_FLOOR_BUBBLE_MS,
@@ -77,6 +76,7 @@ import type { PresenceSettingsRuntime } from './presence-settings-runtime.ts'
 import {
   FLOOR_BUBBLE_CROWN_GAP_PX,
   crownInsetCssForShape,
+  soleInsetCssForShape,
 } from './presence-floor-align.ts'
 import {
   bindBounceToFloorBubbleLift,
@@ -421,6 +421,7 @@ function sameSeatTitles(a: SeatTitlesSnapshot, b: SeatTitlesSnapshot): boolean {
     && a.boss === b.boss
     && a.manager === b.manager
     && a.agent === b.agent
+    && a.outsource === b.outsource
 }
 
 function seatTitlesSnapshot(): SeatTitlesSnapshot {
@@ -431,7 +432,7 @@ function seatTitlesSnapshot(): SeatTitlesSnapshot {
   return next
 }
 
-/** Classic 老板 / 经理 / 干员 titles from Settings `ui-presence.titleScheme`. */
+/** Classic 老板 / 经理 / 干员 / 外包 titles from Settings `ui-presence.titleScheme`. */
 export function useSeatTitles(): SeatTitlesSnapshot {
   return useSyncExternalStore(
     subscribePresenceSettings,
@@ -471,7 +472,10 @@ type EmotionBallHandle = {
   setKit?: (kit: string) => void
   setDressing?: (hat: string, glasses: string, held?: string, images?: string | DressingImages) => void
   destroy: () => void
-  /** Worker bridge: `fatal` means the render thread died. */
+  /**
+   * Worker bridge: `ready` = first paint posted; `fatal` = render thread died.
+   * SVG/legacy create never emits `ready` (paints synchronously).
+   */
   on?: (evt: string, cb: (payload?: { message?: string }) => void) => void
 }
 
@@ -523,7 +527,7 @@ function pickRotated(ids: readonly string[], phase: number): string {
   return ids[i]!
 }
 
-/** Composer floor: ball-size + shape crown inset for status-plaque pin. */
+/** Composer floor: ball-size + shape crown/sole insets for status-plaque pin. */
 function composerFloorRootStyle(
   stageSize: number,
   shape: string,
@@ -534,6 +538,7 @@ function composerFloorRootStyle(
   if (stageSize !== 1) style['--ball-size'] = String(stageSize)
   if (composerFloor) {
     style['--dsh-presence-crown-inset'] = crownInsetCssForShape(shape)
+    style['--dsh-presence-sole-inset'] = soleInsetCssForShape(shape)
     style['--dsh-presence-bubble-gap'] = `${FLOOR_BUBBLE_CROWN_GAP_PX}px`
   }
   return style
@@ -553,6 +558,7 @@ export const PresenceBall = memo(function PresenceBall({
   activityAt = 0,
   compact = false,
   density = 'rail',
+  bubbleSide = 'above',
   engineActive = true,
   memberLook,
   pairSeat = false,
@@ -598,6 +604,11 @@ export const PresenceBall = memo(function PresenceBall({
    * `composer` (borderless ball+status on the input-card top edge).
    */
   readonly density?: 'rail' | 'composer'
+  /**
+   * Status plaque side relative to the ball. Composer floor = above (default);
+   * header rail = below so the tip stays in the conversation chrome.
+   */
+  readonly bubbleSide?: 'above' | 'below'
   /**
    * When false, keep the reserved stage (spinner) but do not load / create
    * EmotionBall. Overview uses this so expand can paint the slot first, then
@@ -861,6 +872,10 @@ export const PresenceBall = memo(function PresenceBall({
     const el = mountRef.current
     if (!el || !engineActive) return
     let cancelled = false
+    let stuckTimer = 0
+    const clearMount = (): void => {
+      mountRef.current?.replaceChildren()
+    }
     void loadEmotionBallSdk()
       .then(async () => {
         if (cancelled || !mountRef.current || !window.EmotionBall?.create) return
@@ -897,9 +912,28 @@ export const PresenceBall = memo(function PresenceBall({
           }
         }
         const ball = await open()
+        // Settings look hydrate remounts Overview 老板 mid-flight: a stale
+        // open() must not setReady on a destroyed Offscreen canvas (empty seat).
+        if (cancelled) {
+          try { ball.destroy() } catch { /* ignore */ }
+          clearMount()
+          return
+        }
         // Every main-thread bounce() lifts the floor plaque (imperative, not React state).
         if (density === 'composer' && compact) {
           bindBounceToFloorBubbleLift(ball, floorBubbleLiftRef.current)
+        }
+        ballRef.current = ball
+        let promoted = false
+        const promote = (): void => {
+          if (cancelled || promoted) return
+          promoted = true
+          if (stuckTimer !== 0) {
+            window.clearTimeout(stuckTimer)
+            stuckTimer = 0
+          }
+          setReady(true)
+          setError(undefined)
         }
         ball.on?.('fatal', () => {
           if (cancelled) return
@@ -910,9 +944,19 @@ export const PresenceBall = memo(function PresenceBall({
           if (load) void load().then(remount, remount)
           else remount()
         })
-        ballRef.current = ball
-        setReady(true)
-        setError(undefined)
+        // Worker: first paint emits `ready` after sticker decode — keep the
+        // spinner until then (otherwise Overview shows an empty bordered stage).
+        // SVG/legacy never emits `ready` and paints synchronously.
+        ball.on?.('ready', promote)
+        const workerPaint = window.EmotionBall?.canOffscreen?.() === true
+          && window.EmotionBall?.renderBackend !== 'svg'
+        if (!workerPaint) {
+          promote()
+        } else {
+          // If ready is lost (or SVG slipped through canOffscreen), never leave
+          // the seat on a permanent spinner — match worker ready-timeout budget.
+          stuckTimer = window.setTimeout(promote, 2600)
+        }
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -921,12 +965,17 @@ export const PresenceBall = memo(function PresenceBall({
       })
     return () => {
       cancelled = true
+      if (stuckTimer !== 0) {
+        window.clearTimeout(stuckTimer)
+        stuckTimer = 0
+      }
       if (accentLiteTimerRef.current !== undefined) {
         window.clearTimeout(accentLiteTimerRef.current)
         accentLiteTimerRef.current = undefined
       }
       ballRef.current?.destroy()
       ballRef.current = null
+      clearMount()
       setReady(false)
     }
     // Remount only when body geometry changes (shape / paint / seed / engine
@@ -1073,6 +1122,7 @@ export const PresenceBall = memo(function PresenceBall({
       data-source={emotion.source}
       data-compact={compact ? '' : undefined}
       data-density={compact ? density : undefined}
+      data-bubble-side={composerFloor ? bubbleSide : undefined}
       data-pair={pairSeat ? '' : undefined}
       data-seat={seat}
       style={composerFloorRootStyle(stageSize, shape, density === 'composer' && compact)}
@@ -1110,6 +1160,7 @@ export const PresenceBall = memo(function PresenceBall({
             className={css.floorBubble}
             data-tone={floorBubbleTone}
             data-presence-floor-bubble=""
+            data-bubble-side={bubbleSide}
             data-rows={floorBubbleRows.length > 1 ? '2' : '1'}
             role="status"
             title={floorBubbleLine.replace(/\n/g, ' · ')}

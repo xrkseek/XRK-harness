@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "workspaceId": "ws_opencode_compat",
+  "title": "轻工具面",
+  "members": [],
+  "toolSurface": "opencode-compat",
+  "injectProfile": "sandbox-zero",
+  "bridges": [
+    "none"
+  ],
+  "hang": "coding",
+  "seed": true
+}

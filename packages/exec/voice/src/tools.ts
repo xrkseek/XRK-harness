@@ -143,12 +143,9 @@ export function createVoiceTools(
   }> = {
     name: "text_to_speech",
     description:
-      "Synthesize speech from text with the Host TTS engine. " +
-      "The result is a session file attachment (`attachmentId` + a `file` block) so the client can play it — " +
-      "the Host itself has no speaker. " +
-      "Pass `voice` for a specific provider voice; Edge uses short names like `zh-CN-XiaoxiaoNeural` / `en-US-AriaNeural`. " +
-      "`language` defaults to auto, which picks the configured Chinese or English voice from the text. " +
-      "The engine is selected in Plugins → TTS (edge / local / openai).",
+      "Synthesize speech from text; returns a playable session `file` attachment (`attachmentId`). " +
+      "Optional `voice` (Edge: `zh-CN-XiaoxiaoNeural` / `en-US-AriaNeural`). " +
+      "`language` auto|zh|en (default auto). Engine: Plugins → TTS.",
     parameters: {
       type: "object",
       properties: {
@@ -281,13 +278,9 @@ export function createVoiceTools(
   }> = {
     name: "voice_transcribe",
     description:
-      "One-shot speech-to-text for an audio clip you already hold as base64 — " +
-      "a voice message, a recorded file, or a clip the user dropped in. " +
-      "Live microphone dictation is the client's ASR seat and never calls this tool. " +
-      "Accepts raw base64 or a `data:audio/…;base64,` URL. " +
-      "If the clip is already a session attachment, pass `attachment_id` instead of re-encoding it. " +
-      "Returns provider/delivery then the transcript; `no_speech=true` means the clip held no speech. " +
-      "Engine is chosen in Plugins → ASR (local SenseVoice, or an OpenAI-compatible endpoint).",
+      "One-shot STT for held audio (`audio_base64` or `attachment_id`). " +
+      "Accepts raw base64 or `data:audio/…;base64,`. " +
+      "Returns provider/delivery + transcript (`no_speech=true` if empty). Engine: Plugins → ASR.",
     parameters: {
       type: "object",
       properties: {
@@ -377,13 +370,8 @@ export function createVoiceTools(
   }> = {
     name: "voice_session",
     description:
-      "Realtime voice session broker — check with `status` before opening anything. " +
-      "`status` reports whether the current engine has a live mode at all " +
-      "(edge and local are one-shot TTS/ASR only; openai is the live-capable engine). " +
-      "`create` opens an ephemeral session: openai returns a `client_secret` the browser uses to finish WebRTC, " +
-      "and the memory provider returns a stub for tests. " +
-      "Mic, speaker and SDP negotiation stay on the client — the Host never proxies media, " +
-      "so this tool is only useful with a WebRTC-capable client.",
+      "Realtime voice broker: `status` (live capability) or `create` (ephemeral session / client_secret for WebRTC). " +
+      "Mic/speaker stay on the client.",
     parameters: {
       type: "object",
       properties: {

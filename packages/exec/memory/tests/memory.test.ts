@@ -120,11 +120,11 @@ describe("curated memory store", () => {
 describe("curated memory isolation policy", () => {
   it("keeps MEMORY as durable facts, not a cross-session task queue", () => {
     expect(CURATED_MEMORY_PROMPT_TEXT).toMatch(/todo_write/);
-    expect(CURATED_MEMORY_PROMPT_TEXT).toMatch(/not a standing plan/i);
-    expect(CURATED_MEMORY_PROMPT_TEXT).toMatch(/Do not volunteer to resume/i);
+    expect(CURATED_MEMORY_PROMPT_TEXT).toMatch(/Durable facts only/i);
+    expect(CURATED_MEMORY_PROMPT_TEXT).toMatch(/Resume MEMORY-only WIP only when the user asks/i);
     const [tool] = createCuratedMemoryTools(createCuratedMemoryStore({ dir: tempDir() }));
     expect(tool!.description).toMatch(/todo_write/);
-    expect(tool!.description).toMatch(/Do NOT store session WIP/i);
+    expect(tool!.description).toMatch(/Session WIP \/ todos/i);
   });
 });
 

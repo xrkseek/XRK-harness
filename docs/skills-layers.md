@@ -27,8 +27,8 @@
 
 | 文件 | 含义 |
 |------|------|
-| `AGENTS.md` | 工作区角色与边界（产品只种子薄 `~/.xrk/AGENTS.md`；**不**自动种 SOUL/IDENTITY） |
-| `SOUL.md` · `IDENTITY.md` · `TOOLS.md` | **可选**人格 / 语气 / 工具表（用户手写于 **`.xrk/`**；存在才注入；业界 `.agents/` 不注入 SOUL） |
+| `AGENTS.md` | 工作区角色与边界（产品家种子薄 `~/.xrk/AGENTS.md` + `SOUL.md`；**不**自动种 IDENTITY） |
+| `SOUL.md` · `IDENTITY.md` · `TOOLS.md` | 家种子有 `SOUL.md`（fingerprint）；工作区 **`.xrk/`** overlay 可覆盖；`IDENTITY`/`TOOLS` 用户手写才有；业界 `.agents/` 不注入 SOUL |
 | `USER.md`（站立） | **可选**人格草稿；**不是**策展 `{XRK_HOME}/memories/USER.md` |
 | `assistant.md` | 站立说明 |
 | `rules.md` | 项目规则 |
@@ -44,7 +44,7 @@
 | 机制 | 行为 |
 |------|------|
 | 多根导入 | 已存在的目录自动扫；缺则跳过（不 mkdir） |
-| **CLI 用户种子** | **`xrkh web` / `serve` 启动时**镜像到 **`{XRK_HOME}`**：bundled `skills/*`、人格向薄 **`AGENTS.md`**、`recipes/*`。与 bundled 指纹不一致或缺文件 → **仅覆盖同名种子目录**。用户安装的 **其它名字** skill 可放在 `{XRK_HOME}/skills/`（入 catalog）；勿改种子同名目录（fingerprint 会刷掉）。工作区自建也可写 **`.agents/skills`** / **`.xrk/skills`**。工作区不自动 mkdir `.xrk` |
+| **CLI 用户种子** | **`xrkh web` / `serve` 启动时**镜像到 **`{XRK_HOME}`**：bundled `skills/*`、人格向薄 **`AGENTS.md`**、`recipes/*`。与 bundled 指纹不一致或缺文件 → **仅覆盖同名种子目录**。用户安装的 **其它名字** skill 可放在 `{XRK_HOME}/skills/`（入 catalog）；勿改种子同名目录（fingerprint 会刷掉）。**家目录业界树** `~/.agents/skills`（及 `.claude` / `.codex`）默认进 standing catalog（与家约定同挂；`includeUserHomeSkills: false` 可关）。工作区自建也可写 **`.agents/skills`** / **`.xrk/skills`**。工作区不自动 mkdir `.xrk` |
 | `disable-model-invocation: true` | 不进 catalog、`skill` 工具拒绝 |
 | `user-invocable: false` | `/skill-name` 不展开 |
 | 非法布尔 frontmatter | **整 skill 丢弃**（fail-closed） |
@@ -149,7 +149,7 @@ Optional directories; **never auto-created**. Common files:
 | Mechanism | Behavior |
 |------|------|
 | Multi-root import | Scan existing dirs; skip missing (no mkdir) |
-| **CLI user seeds** | On **`xrkh web` / `serve`**, mirror under **`{XRK_HOME}`**: bundled `skills/*`, a thin persona-shaped `AGENTS.md`, and `recipes/*`. Rewrite **only same-named seed dirs** when the bundled fingerprint differs or the home copy is missing. User-installed skills with **other names** may live under `{XRK_HOME}/skills/` (they enter the catalog); do not edit seed-named dirs (fingerprint refresh overwrites them). Workspace installs may also use **`.agents/skills`** / **`.xrk/skills`**. **Never** mkdir workspace `.xrk` |
+| **CLI user seeds** | On **`xrkh web` / `serve`**, mirror under **`{XRK_HOME}`**: bundled `skills/*`, a thin persona-shaped `AGENTS.md`, and `recipes/*`. Rewrite **only same-named seed dirs** when the bundled fingerprint differs or the home copy is missing. User-installed skills with **other names** may live under `{XRK_HOME}/skills/` (they enter the catalog); do not edit seed-named dirs (fingerprint refresh overwrites them). **Industry home trees** `~/.agents/skills` (plus `.claude` / `.codex`) enter the standing catalog by default (same posture as home convention; `includeUserHomeSkills: false` turns them off). Workspace installs may also use **`.agents/skills`** / **`.xrk/skills`**. **Never** mkdir workspace `.xrk` |
 | `disable-model-invocation: true` | Out of catalog; `skill` tool rejects |
 | `user-invocable: false` | `/skill-name` does not expand |
 | Illegal boolean frontmatter | **Whole skill discarded** (fail-closed) |

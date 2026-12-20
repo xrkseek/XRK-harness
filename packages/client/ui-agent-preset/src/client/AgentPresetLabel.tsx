@@ -15,7 +15,11 @@ import { IconAgentPresetOutlineRegular } from '@xrkseek/client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the header actions).
 import type {} from '@xrkseek/client-ui-conversation/client'
 import type { AgentPresetSettingsState } from './settings-store.ts'
-import { resolvePresetDisplayText } from './locales.ts'
+import {
+  resolveChannelSurfaceText,
+  resolveInjectProfileText,
+  resolvePresetDisplayText,
+} from './locales.ts'
 import css from './AgentPresetLabel.module.css'
 
 /** Registration-side business face for the header label. */
@@ -43,22 +47,50 @@ export function AgentPresetLabel({
   sessionId, useSessions, useAgentPresets, load, t,
 }: AgentPresetLabelProps) {
   const preset = useSessions(state => state.byId[sessionId]?.agentPreset)
+  const injectProfile = useSessions(state => state.byId[sessionId]?.injectProfile)
+  const channelSurface = useSessions(state => state.byId[sessionId]?.channelSurface)
   const options = useAgentPresets(state => state.options)
 
   useEffect(() => {
     // Deployments that compose no presets never label anything, so the roster
-    // is only worth a request once a session reports one.
-    if (preset !== undefined) void load()
-  }, [preset, load])
+    // is only worth a request once a coding session reports one.
+    if (preset !== undefined && channelSurface === undefined) void load()
+  }, [preset, channelSurface, load])
 
-  if (preset === undefined) return null
+  if (preset === undefined && injectProfile === undefined && channelSurface === undefined) return null
 
-  const option = options.find(entry => entry.id === preset)
-  const text = resolvePresetDisplayText(preset, option, t)
+  const option = preset === undefined ? undefined : options.find(entry => entry.id === preset)
+  const text = preset === undefined ? undefined : resolvePresetDisplayText(preset, option, t)
   return (
-    <span className={css.label} title={text.description ?? t('headerHint')}>
-      <IconAgentPresetOutlineRegular size={14} className={css.icon} />
-      <span className={css.name}>{text.name}</span>
+    <span className={css.group}>
+      {channelSurface !== undefined ? (
+        <span className={css.label} title={t('channelDeskHint')}>
+          <IconAgentPresetOutlineRegular size={14} className={css.icon} />
+          <span className={css.tag}>{t('channelTag')}</span>
+          <span className={css.sep} aria-hidden="true">·</span>
+          <span className={css.name}>{resolveChannelSurfaceText(channelSurface, t)}</span>
+        </span>
+      ) : text !== undefined && (
+        <span
+          className={css.label}
+          title={`${t('runtimeTag')}: ${text.description ?? t('headerHint')}`}
+        >
+          <IconAgentPresetOutlineRegular size={14} className={css.icon} />
+          <span className={css.tag}>{t('runtimeTag')}</span>
+          <span className={css.sep} aria-hidden="true">·</span>
+          <span className={css.name}>{text.name}</span>
+        </span>
+      )}
+      {injectProfile !== undefined && (
+        <span
+          className={css.label}
+          title={`${t('injectTag')}: ${t('headerInjectHint')}`}
+        >
+          <span className={css.tag}>{t('injectTag')}</span>
+          <span className={css.sep} aria-hidden="true">·</span>
+          <span className={css.name}>{resolveInjectProfileText(injectProfile, t)}</span>
+        </span>
+      )}
     </span>
   )
 }

@@ -14,7 +14,7 @@
 2. **消息面** — `message.send` / `message.list` · webhook 入站  
 3. **长连接网关** — 厂商云端推送 / 持久隧道（非单次 HTTP）
 
-XRK-Harness 今日在 `packages/server/http/src/dsh-compat/` 已实现 **(1)(2) 的本地 bridge**（`im-channels.ts` · `im-messaging-bridge.ts`）：凭据与 bot 状态落 `~/.xrk`；出站 ack 与入站 webhook 走短请求；客户端可用 HTTP poll 或 SSE snapshot（`/api/im/{channel}/stream`）。**未嵌入**厂商原生长连接 SDK。无 `XRK_IM_GATEWAY_*` 时，Host 本地 `/api/im/gateway/ws` 与 relay 接收 push 并写入同一消息库；外连厂商仍是可选 env。
+XRK-Harness 今日在 `packages/dsh-compat/src/` 已实现 **(1)(2) 的本地 bridge**（`im-channels.ts` · `im-messaging-bridge.ts`）：凭据与 bot 状态落 `~/.xrk`；出站 ack 与入站 webhook 走短请求；客户端可用 HTTP poll 或 SSE snapshot（`/api/im/{channel}/stream`）。**未嵌入**厂商原生长连接 SDK。无 `XRK_IM_GATEWAY_*` 时，Host 本地 `/api/im/gateway/ws` 与 relay 接收 push 并写入同一消息库；外连厂商仍是可选 env。
 
 ## 决策（提议）
 
@@ -95,7 +95,7 @@ Community client `@xmanrui/dsh-im` and nine IM vendors (DingTalk · Feishu · We
 2. **Messaging** — `message.send` / `message.list` · webhook ingress  
 3. **Long-lived gateway** — vendor cloud push / persistent tunnel (not one-shot HTTP)
 
-XRK-Harness today implements **(1)(2) as a local bridge** under `packages/server/http/src/dsh-compat/` (`im-channels.ts` · `im-messaging-bridge.ts`): credentials and bot state under `~/.xrk`; outbound ack and inbound webhook via short requests; clients may HTTP poll or SSE snapshot (`/api/im/{channel}/stream`). **No** vendor-native long-connection SDK is embedded. Without `XRK_IM_GATEWAY_*`, Host-local `/api/im/gateway/ws` and the relay accept push into the same message store; dialing an external vendor stays optional env.
+XRK-Harness today implements **(1)(2) as a local bridge** under `packages/dsh-compat/src/` (`im-channels.ts` · `im-messaging-bridge.ts`): credentials and bot state under `~/.xrk`; outbound ack and inbound webhook via short requests; clients may HTTP poll or SSE snapshot (`/api/im/{channel}/stream`). **No** vendor-native long-connection SDK is embedded. Without `XRK_IM_GATEWAY_*`, Host-local `/api/im/gateway/ws` and the relay accept push into the same message store; dialing an external vendor stays optional env.
 
 ## Decision (proposed)
 

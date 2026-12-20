@@ -7,7 +7,7 @@ import {
   costMeterRefreshBalance,
   type FaceRuntime,
 } from "@xrkseek/server-face";
-import { createTokenLedgerBridgeFromFace } from "@xrkseek/server-http";
+import { getDshCompat } from "./dsh-compat-optional.js";
 
 function ledgerHasUsage(body: Record<string, unknown>): boolean {
   const totals = body.totals;
@@ -145,12 +145,18 @@ export function createCostMeterUsageBridge(face: FaceRuntime): {
     account?: string,
   ) => Promise<Record<string, unknown>>;
 } {
-  const fallback = createTokenLedgerBridgeFromFace(face);
+  const fallback = getDshCompat()?.createTokenLedgerBridgeFromFace(face) as
+    | {
+        readonly aggregateUsage?: (
+          query: { readonly days?: number; readonly site?: string },
+        ) => Promise<Record<string, unknown> | undefined>;
+      }
+    | undefined;
   return {
     aggregateUsage: async (query) => {
       const fromLedger = costMeterAggregateUsage(query);
       if (ledgerHasUsage(fromLedger)) return enrichTokenLedgerUsage(fromLedger);
-      const fromProjections = fallback.aggregateUsage
+      const fromProjections = fallback?.aggregateUsage
         ? await fallback.aggregateUsage(query)
         : undefined;
       return enrichTokenLedgerUsage(fromProjections ?? fromLedger);

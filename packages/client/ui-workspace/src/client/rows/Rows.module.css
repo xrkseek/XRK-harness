@@ -22,9 +22,9 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Selected: quiet wash only — no weight jump (ZCode list rows stay regular). */
+/* Selected: quiet wash only — same 8px radius as projectRow. */
 .sessionRow.selected {
-  border-radius: var(--dsw-radius-md, 6px);
+  border-radius: 8px;
   background: var(--dsw-specific-sidebar-nav-item-active);
 }
 
@@ -54,7 +54,7 @@
 }
 
 .searchResultRow.selected {
-  border-radius: var(--dsw-radius-md, 6px);
+  border-radius: 8px;
   background: var(--dsw-specific-sidebar-nav-item-active);
 }
 
@@ -267,7 +267,7 @@
   color: var(--dsw-alias-accent-primary);
 }
 
-/* agent-home awaiting env prep / team_ready — next to title like pinBadge. */
+/* agent-home awaiting env prep / team_ready — same meta caption size as bridge. */
 .notReadyBadge {
   flex: none;
   max-width: 6em;
@@ -281,24 +281,68 @@
   user-select: none;
 }
 
-/* Compact channel mark for reserved ws_im — not a card or promo chip. */
-.imBadge {
-  flex: none;
-  font-size: 10px;
-  line-height: 14px;
-  letter-spacing: 0.04em;
-  color: var(--dsw-alias-label-tertiary);
-  user-select: none;
-}
-
-/* Product-home mark for 向阳空间 — locked 奇创 surface. */
-.xiangyangBadge {
+/*
+ * Row meta captions — one type recipe for 奇创 / IM / 未接线 / 本机.
+ * Color variants only; never a chip surface.
+ */
+.imBadge,
+.xiangyangBadge,
+.channelBridgeBadge,
+.channelSurfaceBadge {
   flex: none;
   font-size: 10px;
   line-height: 14px;
   letter-spacing: 0.02em;
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
+  white-space: nowrap;
+}
+
+/* Tool-surface stem before bridge honesty — two facts, one caption recipe. */
+.channelSurfaceBadge {
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary));
+}
+
+.channelBridgeLocal {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.channelBridgeDisconnected {
+  color: var(--dsw-alias-label-quaternary, var(--dsw-alias-label-tertiary));
+  opacity: 0.85;
+}
+
+.channelBridgeWired {
+  color: var(--dsw-alias-label-secondary, var(--dsw-alias-label-tertiary));
+}
+
+/*
+ * Channel desks = projectRow. One quiet tertiary rail (no per-kind wash).
+ */
+.channelSurfaceA2a,
+.channelSurfaceAcp,
+.channelSurfaceLight,
+.channelSurfaceIm,
+.channelSurfaceCustom {
+  position: relative;
+  background: transparent;
+}
+
+.channelSurfaceA2a::before,
+.channelSurfaceAcp::before,
+.channelSurfaceLight::before,
+.channelSurfaceIm::before,
+.channelSurfaceCustom::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 1px;
+  opacity: 0.45;
+  pointer-events: none;
+  background: var(--dsw-alias-label-tertiary);
 }
 
 .projectLongPress {
@@ -337,15 +381,11 @@
   border-radius: 4px;
   background: var(--dsw-alias-button-elevated-fill);
   color: inherit;
-  outline: none;
 }
 
-/* Inline rename sits inside a hover-revealed row, so the row's own hover state
-   is not a focus signal — keyboard users never trigger it. The field has to
-   answer for itself. */
-.renameInput:focus-visible {
+/* Editing seat only — Tab ring stays on interaction.css. */
+.renameInput:focus {
   border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 30%, transparent);
 }
 
 .sessionRow .title {

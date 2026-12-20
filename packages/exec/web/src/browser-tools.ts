@@ -74,8 +74,7 @@ export function createBrowserTools(
   const openTool: ToolDefinition<{ url: string }> = {
     name: "browser_open",
     description:
-      "Open an HTTP(S) URL in the interactive browser session and return a compact element snapshot with @eN refs. " +
-      "Backend is agent-browser: system Chrome first, then the product Chromium cache, then Edge.",
+      "Open an HTTP(S) URL in the interactive browser and return a compact @eN element snapshot.",
     parameters: {
       type: "object",
       properties: {

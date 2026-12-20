@@ -10,12 +10,16 @@
  * mounted once at session creation and nothing re-reads the file.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import {
   Button, IconBrowseOutlineRegular, IconCopyOutlineRegular, IconFolderOpenOutlineRegular, IconPlusOutlineRegular, IconTrashOutlineRegular, Modal, Tooltip,
 } from '@xrkseek/client-ui-primitives'
 import type { SnapshotStore } from '@xrkseek/client-runtime/client'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { draftBlocker, type AgentPresetSectionState } from './section-store.ts'
 import { presetDisplayText, type AgentPresetSettingsKey } from './locales.ts'
@@ -177,6 +181,15 @@ function CardDescription({ text }: { text: string }): ReactNode {
  */
 export function AgentPresetSection(props: AgentPresetSectionProps): ReactNode {
   const { useAgentPresetSection, t, load } = props
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const seatParams = {
+    agent: seatTitles?.agent.trim() || '干员',
+    manager: seatTitles?.manager.trim() || '经理',
+  }
   const state = useAgentPresetSection(snapshot => snapshot)
   const viewedId = state.view?.id
   const viewedRow = viewedId === undefined ? undefined : state.rows.find(row => row.id === viewedId)
@@ -231,7 +244,7 @@ export function AgentPresetSection(props: AgentPresetSectionProps): ReactNode {
   return (
     <div className={css.section}>
       <h2 className={css.title}>{t('nav')}</h2>
-      <p className={css.intro}>{t('sectionIntro')}</p>
+      <p className={css.intro}>{t('sectionIntro', seatParams)}</p>
       {state.error === null ? null : <p className={css.error} role="alert">{state.error}</p>}
       {([
         ['system', t('builtInGroup'), false],

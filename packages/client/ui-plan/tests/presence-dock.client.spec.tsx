@@ -4,10 +4,8 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@xrkseek/client-runtime/client'
-import {
-  PRESENCE_DOCK_EXIT_MS,
-  PresenceDock,
-} from '../src/client/PresenceDock.tsx'
+import { PresenceDock, PRESENCE_DOCK_EXIT_MS } from '../src/client/PresenceDock.tsx'
+import { PRESENCE_SHELL_SETTLE_MS } from '../src/client/presence-handoff.ts'
 import { bindPresenceSettingsRuntime } from '../src/client/PresenceBall.tsx'
 import { PresenceSettingsRuntime } from '../src/client/presence-settings-runtime.ts'
 import { zh } from '../src/client/locales.ts'
@@ -100,6 +98,7 @@ function useSessions(select: (s: {
     byId: { [SID]: { id: SID, running: false, origin: 'user' } },
     subagentsByParent: {},
     jobsBySession: {},
+    runningDirectSubagentCounts: {},
   })
 }
 
@@ -227,6 +226,7 @@ describe('PresenceDock', () => {
         },
         subagentsByParent: {},
         jobsBySession: {},
+        runningDirectSubagentCounts: {},
       })
     }
 
@@ -336,8 +336,7 @@ describe('PresenceDock', () => {
     })
   })
 
-  it('exits then collapses to a gone seat when Overview opens', async () => {
-    vi.useFakeTimers()
+  it('unmounts the floor ball immediately when Overview opens', async () => {
     const frame = document.createElement('div')
     frame.setAttribute('data-dsh-frame', '')
     frame.setAttribute('data-details-collapsed', '')
@@ -354,18 +353,46 @@ describe('PresenceDock', () => {
       await Promise.resolve()
     })
 
-    const exiting = document.querySelector('[data-presence-dock]')
-    expect(exiting).toBeTruthy()
-    expect(exiting?.getAttribute('data-phase')).toBe('exit')
-
-    act(() => {
-      vi.advanceTimersByTime(PRESENCE_DOCK_EXIT_MS + 1)
-    })
-
     const seat = document.querySelector('[data-presence-dock]')
     expect(seat).toBeTruthy()
     expect(seat?.getAttribute('data-phase')).toBe('gone')
     expect(document.querySelector('[data-overview-presence]')).toBeNull()
+  })
+
+  it('remounts the floor ball only after the shell slide settles when Overview closes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const frame = document.createElement('div')
+    frame.setAttribute('data-dsh-frame', '')
+    document.body.appendChild(frame)
+
+    renderDock()
+    await waitFor(() => {
+      expect(document.querySelector('[data-presence-dock]')?.getAttribute('data-phase')).toBe('gone')
+    })
+
+    act(() => {
+      frame.setAttribute('data-details-collapsed', '')
+      frame.setAttribute('data-animating', '')
+    })
+
+    await act(async () => {
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    // Still gone while the centre column is mid-slide.
+    expect(document.querySelector('[data-presence-dock]')?.getAttribute('data-phase')).toBe('gone')
+    expect(document.querySelector('[data-overview-presence]')).toBeNull()
+
+    await act(async () => {
+      frame.removeAttribute('data-animating')
+      await vi.advanceTimersByTimeAsync(PRESENCE_SHELL_SETTLE_MS + 50)
+    })
+
+    expect(document.querySelector('[data-presence-dock]')?.getAttribute('data-phase')).not.toBe('gone')
+    expect(document.querySelector('[data-overview-presence]')).toBeTruthy()
+    expect(PRESENCE_DOCK_EXIT_MS).toBe(PRESENCE_SHELL_SETTLE_MS)
+    vi.useRealTimers()
   })
 
   it('writes companionBall into look + overview caches after Status returns', async () => {

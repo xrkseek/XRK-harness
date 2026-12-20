@@ -41,13 +41,20 @@ export function wireDrainStatus(
   };
 }
 
-/** Host drain body `finally`: latch settle runs after this, so defer one tick. */
+/**
+ * Host drain body `finally`: latch settle runs after this, so defer one tick.
+ * Optional `isLive` gates the publish — Host stop closes the session store
+ * before pending idle timers fire; publishing into a closed store threw
+ * `database is not open` from subagent completion delivery.
+ */
 export function publishDrainIdle(
   hub: SessionDrainHub,
   sessionId: string,
   publish: (sessionId: string, running: boolean) => void,
+  isLive?: () => boolean,
 ): void {
   setTimeout(() => {
+    if (isLive && !isLive()) return;
     if (!hub.isActive(sessionId)) publish(sessionId, false);
   }, 0);
 }

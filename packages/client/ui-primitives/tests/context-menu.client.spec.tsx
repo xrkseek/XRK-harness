@@ -241,15 +241,32 @@ describe("ContextMenuHost", () => {
     const el = screen.getByTestId("composer");
     selectContents(el);
     await rightClick(el);
-    // Contenteditable keeps undo/redo enabled (Lexical history); paste stays
-    // grey without a clipboard stub. Focus lands on the first enabled row.
+    // Contenteditable keeps undo/redo enabled (Lexical history). Paste stays
+    // enabled when the probe cannot prove emptiness (no clipboard stub).
     await waitFor(() => {
       expect(document.activeElement?.textContent).toBe("Undo");
     });
     fireEvent.keyDown(document, { key: "ArrowDown" });
     expect(document.activeElement?.textContent).toBe("Redo");
     fireEvent.keyDown(document, { key: "End" });
-    expect(document.activeElement?.textContent).toBe("Select All");
+    // Last enabled row is Paste as Plain Text once Paste is optimistic-on.
+    expect(document.activeElement?.textContent).toBe("Paste as Plain Text");
+  });
+
+  it("one ArrowDown dispatched from a focused row advances exactly one row", async () => {
+    renderHost(composer());
+    const el = screen.getByTestId("composer");
+    selectContents(el);
+    await rightClick(el);
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toBe("Undo");
+    });
+    // Real browsers target the focused menuitem, not document: ContextMenuHost's
+    // capture walk and Menu's bubble walk must not both answer the same key.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Redo");
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe("Undo");
   });
 
   it("a clipboard holding text enables both paste rows, plain text included", async () => {
@@ -372,5 +389,89 @@ describe("ContextMenuHost row copy", () => {
       await Promise.resolve();
     });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("leaves Lexical composer to the native menu on coarse pointers only", async () => {
+    // Phone: custom menuitem.focus() blurs contenteditable → soft keyboard drops.
+    // Desktop (fine): product menu + selection bookmark still win.
+    const matchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("pointer: coarse"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderHost(
+        <div
+          contentEditable
+          suppressContentEditableWarning
+          data-composer-input
+          data-testid="lexical-composer"
+        >
+          draft
+        </div>,
+      );
+      fireEvent.contextMenu(screen.getByTestId("lexical-composer"), {
+        clientX: 20,
+        clientY: 20,
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: matchMedia,
+      });
+    }
+  });
+
+  it("opens the product menu on Lexical composer under a fine pointer", async () => {
+    const matchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("pointer: fine")
+          ? true
+          : query.includes("pointer: coarse")
+            ? false
+            : false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderHost(
+        <div
+          contentEditable
+          suppressContentEditableWarning
+          data-composer-input
+          data-testid="lexical-composer"
+        >
+          draft
+        </div>,
+      );
+      await rightClick(screen.getByTestId("lexical-composer"));
+      expect(screen.getByRole("menuitem", { name: "Copy" })).toBeDefined();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: matchMedia,
+      });
+    }
   });
 });

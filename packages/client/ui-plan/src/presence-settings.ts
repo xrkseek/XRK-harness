@@ -135,6 +135,8 @@ export const PRESENCE_KIT_HELD_FIELD = 'kitHeld'
 export const PRESENCE_MOOD_ID_FIELD = 'moodId'
 export const PRESENCE_STATUS_LINE_FIELD = 'statusLine'
 export const PRESENCE_BOSS_NICKNAME_FIELD = 'bossNickname'
+/** JSON map of per-channel-desk 外包负责人 nick + look. */
+export const PRESENCE_CHANNEL_LEADS_FIELD = 'channelLeads'
 export const PRESENCE_MOOD_AT_FIELD = 'moodAt'
 /** JSON string[] of tip chips users can pick on Overview (Plugins card edits). */
 export const PRESENCE_STATUS_PRESETS_FIELD = 'statusPresets'
@@ -146,6 +148,7 @@ export const PRESENCE_TITLE_SCHEME_FIELD = 'titleScheme'
 export const PRESENCE_TITLE_BOSS_FIELD = 'titleBoss'
 export const PRESENCE_TITLE_MANAGER_FIELD = 'titleManager'
 export const PRESENCE_TITLE_AGENT_FIELD = 'titleAgent'
+export const PRESENCE_TITLE_OUTSOURCE_FIELD = 'titleOutsource'
 export const DEFAULT_PRESENCE_MOOD_ID = '16'
 export const DEFAULT_PRESENCE_STATUS_LINE = ''
 export const DEFAULT_PRESENCE_BOSS_NICKNAME = ''
@@ -153,7 +156,7 @@ export const DEFAULT_PRESENCE_MOOD_AT = 0
 export const PRESENCE_BOSS_NICKNAME_MAX = 24
 export const PRESENCE_SEAT_TITLE_MAX = 24
 
-/** Classic three-tier seat-title presets (locale supplies the words). */
+/** Four-tier seat-title presets (locale supplies the words). */
 export const PRESENCE_TITLE_SCHEMES = [
   'office',
   'corp',
@@ -163,11 +166,13 @@ export const PRESENCE_TITLE_SCHEMES = [
 
 export type PresenceTitleSchemeId = (typeof PRESENCE_TITLE_SCHEMES)[number]
 export type PresenceTitleLocale = 'zh' | 'en' | 'ja'
+export type PresenceSeatKey = 'boss' | 'manager' | 'agent' | 'outsource'
 
 export type PresenceSeatTitles = {
   readonly boss: string
   readonly manager: string
   readonly agent: string
+  readonly outsource: string
 }
 
 export const DEFAULT_PRESENCE_TITLE_SCHEME: PresenceTitleSchemeId = 'office'
@@ -176,24 +181,24 @@ const PRESENCE_SCHEME_TITLES: Readonly<
   Record<PresenceTitleSchemeId, Readonly<Record<PresenceTitleLocale, PresenceSeatTitles>>>
 > = {
   office: {
-    zh: { boss: '老板', manager: '经理', agent: '干员' },
-    en: { boss: 'Boss', manager: 'Manager', agent: 'Agent' },
-    ja: { boss: 'ボス', manager: 'マネージャー', agent: 'エージェント' },
+    zh: { boss: '老板', manager: '经理', agent: '干员', outsource: '外包' },
+    en: { boss: 'Boss', manager: 'Manager', agent: 'Agent', outsource: 'Outsource' },
+    ja: { boss: 'ボス', manager: 'マネージャー', agent: 'エージェント', outsource: '外包' },
   },
   corp: {
-    zh: { boss: '总裁', manager: '主管', agent: '专员' },
-    en: { boss: 'CEO', manager: 'Lead', agent: 'Specialist' },
-    ja: { boss: '社長', manager: '課長', agent: '担当' },
+    zh: { boss: '总裁', manager: '主管', agent: '专员', outsource: '外协' },
+    en: { boss: 'CEO', manager: 'Lead', agent: 'Specialist', outsource: 'Contractor' },
+    ja: { boss: '社長', manager: '課長', agent: '担当', outsource: '外注' },
   },
   crew: {
-    zh: { boss: '船长', manager: '大副', agent: '水手' },
-    en: { boss: 'Captain', manager: 'First mate', agent: 'Crew' },
-    ja: { boss: '船長', manager: '一等航海士', agent: '船員' },
+    zh: { boss: '船长', manager: '大副', agent: '水手', outsource: '外雇' },
+    en: { boss: 'Captain', manager: 'First mate', agent: 'Crew', outsource: 'Hireling' },
+    ja: { boss: '船長', manager: '一等航海士', agent: '船員', outsource: '臨時' },
   },
   guild: {
-    zh: { boss: '会长', manager: '干部', agent: '成员' },
-    en: { boss: 'Guild master', manager: 'Officer', agent: 'Member' },
-    ja: { boss: '会長', manager: '幹部', agent: 'メンバー' },
+    zh: { boss: '会长', manager: '干部', agent: '成员', outsource: '客卿' },
+    en: { boss: 'Guild master', manager: 'Officer', agent: 'Member', outsource: 'Affiliate' },
+    ja: { boss: '会長', manager: '幹部', agent: 'メンバー', outsource: '客員' },
   },
 }
 
@@ -231,6 +236,7 @@ export function allBuiltInSeatTitles(): readonly string[] {
       out.add(row.boss)
       out.add(row.manager)
       out.add(row.agent)
+      out.add(row.outsource)
     }
   }
   return [...out]
@@ -247,6 +253,7 @@ export function resolveSeatTitles(input: {
   readonly titleBoss?: unknown
   readonly titleManager?: unknown
   readonly titleAgent?: unknown
+  readonly titleOutsource?: unknown
   readonly locale?: unknown
 }): PresenceSeatTitles {
   const defaults = seatTitlesForScheme(
@@ -257,10 +264,11 @@ export function resolveSeatTitles(input: {
     boss: parseSeatTitle(input.titleBoss) || defaults.boss,
     manager: parseSeatTitle(input.titleManager) || defaults.manager,
     agent: parseSeatTitle(input.titleAgent) || defaults.agent,
+    outsource: parseSeatTitle(input.titleOutsource) || defaults.outsource,
   }
 }
 
-/** True when the three live titles still match a built-in locale variant. */
+/** True when the four live titles still match a built-in locale variant. */
 export function matchTitleScheme(
   titles: PresenceSeatTitles,
 ): PresenceTitleSchemeId | undefined {
@@ -271,6 +279,7 @@ export function matchTitleScheme(
         row.boss === titles.boss
         && row.manager === titles.manager
         && row.agent === titles.agent
+        && row.outsource === titles.outsource
       ) {
         return id
       }
@@ -599,12 +608,15 @@ export interface PresenceSettings {
   moodId: string
   statusLine: string
   bossNickname: string
+  /** Per-channel-desk 外包负责人 nick + look (JSON map keyed by workspaceId). */
+  channelLeads: string
   moodAt: number
   statusPresets: string
   titleScheme: PresenceTitleSchemeId
   titleBoss: string
   titleManager: string
   titleAgent: string
+  titleOutsource: string
 }
 
 export const PresenceSettingsSchema: z<PresenceSettings> = z.object({
@@ -626,6 +638,7 @@ export const PresenceSettingsSchema: z<PresenceSettings> = z.object({
   [PRESENCE_MOOD_ID_FIELD]: z.string().default(DEFAULT_PRESENCE_MOOD_ID),
   [PRESENCE_STATUS_LINE_FIELD]: z.string().default(DEFAULT_PRESENCE_STATUS_LINE),
   [PRESENCE_BOSS_NICKNAME_FIELD]: z.string().default(DEFAULT_PRESENCE_BOSS_NICKNAME),
+  [PRESENCE_CHANNEL_LEADS_FIELD]: z.string().default('{}'),
   [PRESENCE_MOOD_AT_FIELD]: z.number().default(DEFAULT_PRESENCE_MOOD_AT),
   /* Empty = locale factory chips (see resolveStatusPresetsForLocale). */
   [PRESENCE_STATUS_PRESETS_FIELD]: z.string().default('[]'),
@@ -635,6 +648,7 @@ export const PresenceSettingsSchema: z<PresenceSettings> = z.object({
   [PRESENCE_TITLE_BOSS_FIELD]: z.string().default(''),
   [PRESENCE_TITLE_MANAGER_FIELD]: z.string().default(''),
   [PRESENCE_TITLE_AGENT_FIELD]: z.string().default(''),
+  [PRESENCE_TITLE_OUTSOURCE_FIELD]: z.string().default(''),
 })
 
 /** Trim + cap Boss nickname for Settings / inject. */
@@ -812,14 +826,16 @@ export function resolveSlotOverlayImage(
   return rawOverlay
 }
 
-/** Accept `#rrggbb` (also `#rgb` shorthand) from the colour inputs; else ''. */
+/** Accept `#rrggbb` (also `#rgb` shorthand) from the colour inputs; else ''.
+ *  Lowercase — same normalizer as Team (`dressing-scope`) so Overview/Team
+ *  writes do not flip case and thrash Host presence fingerprints. */
 export function parseHexColor(raw: unknown): string {
   if (typeof raw !== 'string') return ''
   const value = raw.trim()
-  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toUpperCase()
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase()
   if (/^#[0-9a-fA-F]{3}$/.test(value)) {
     const [, r, g, b] = value
-    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase()
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase()
   }
   return ''
 }

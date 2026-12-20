@@ -37,7 +37,38 @@ export const DESKTOP_IPC = {
   preventIdleSleepSetEnabled: "xrk-desktop:prevent-idle-sleep-set-enabled",
   preventIdleSleepSetTurnRunning:
     "xrk-desktop:prevent-idle-sleep-set-turn-running",
+  /** Active + pending product-home path (outside `{XRK_HOME}`; restart to apply). */
+  productHomeGet: "xrk-desktop:product-home-get",
+  productHomeSet: "xrk-desktop:product-home-set",
+  /** Quit + relaunch so a saved product-home pref takes effect. */
+  productHomeRelaunch: "xrk-desktop:product-home-relaunch",
 } as const;
+
+/** Snapshot for Desktop Settings product-home field. */
+export interface DesktopProductHomeState {
+  /** Path Host is using this process (`XRK_HOME` for the child). */
+  readonly activePath: string;
+  /** Pref on disk (may differ until restart). Empty string = no pref. */
+  readonly prefPath: string;
+  /** `env` | `pref` | `default` — what selected `activePath`. */
+  readonly source: "env" | "pref" | "default";
+  /** True when pref differs from the path this process booted with. */
+  readonly restartRequired: boolean;
+  /**
+   * Validation / write failure from the last `set` (cleared on successful
+   * `get` / `set`). Stable codes — renderer maps to locale.
+   */
+  readonly error?:
+    | "empty"
+    | "relative"
+    | "root"
+    | "user-data"
+    | "not-directory"
+    | "too-long"
+    | "invalid"
+    | "write-failed"
+    | "env-locked";
+}
 
 /** Renderer bridge marker (≠ Host framed-pipe protocol version). */
 export const DESKTOP_BRIDGE_PROTOCOL_VERSION = 1 as const;
@@ -126,5 +157,16 @@ export interface XrkDesktopApi {
       turnRunning: boolean;
       blocking: boolean;
     }>;
+  };
+  /**
+   * Relocatable product home (`{XRK_HOME}`). Pref lives under Electron
+   * userData — outside the home itself. Apply requires full app restart.
+   */
+  readonly productHome?: {
+    get(): Promise<DesktopProductHomeState>;
+    /** Persist pref. Pass `null` / empty to clear. Does not move Host mid-flight. */
+    set(path: string | null): Promise<DesktopProductHomeState>;
+    /** Quit and relaunch Desktop so a pending pref becomes active. */
+    relaunch(): Promise<void>;
   };
 }

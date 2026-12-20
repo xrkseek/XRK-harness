@@ -31,7 +31,7 @@ describe("boss-status-broadcast", () => {
     expect(
       formatBossStatusUserMessage(
         { moodId: "16", statusLine: "摸鱼中" },
-        { boss: "总裁", manager: "主管", agent: "专员" },
+        { boss: "总裁", manager: "主管", agent: "专员", outsource: "外协" },
       ),
     ).toBe("[总裁状态] 专注 · 摸鱼中");
   });

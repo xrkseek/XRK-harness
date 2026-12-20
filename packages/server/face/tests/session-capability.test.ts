@@ -72,6 +72,40 @@ describe("session_capability", () => {
     expect(frags[0]!.priority).toBe(9);
   });
 
+  it("mcp_mount reports desk-only on outsource seats (no fake global)", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-cap-mcp-"));
+    const runtime = createFaceRuntime({
+      store: createMemorySessionStore(),
+      workspaceRoot: root,
+      productDir: root,
+      drain: drain(),
+      resolveAgent: async () => {
+        throw new Error("unused");
+      },
+    });
+    const { workspaceCreateChannelFace } = await import(
+      "../src/workspace-face.js"
+    );
+    const minted = await workspaceCreateChannelFace(runtime, {
+      title: "轻聊桌",
+      toolSurface: "opencode-compat",
+    });
+    expect(minted.ok).toBe(true);
+    if (!minted.ok) return;
+    const channelId = (
+      minted.value as { workspace: { workspaceId: string } }
+    ).workspace.workspaceId;
+    const created = await dispatchFaceMethod(runtime, "session.create", "ch", {
+      workspaceId: channelId,
+    });
+    expect(created.result.ok).toBe(true);
+    if (!created.result.ok) return;
+    const sessionId = (created.result.value as { sessionId: string }).sessionId;
+    const text = formatSessionCapability(runtime, sessionId);
+    expect(text).toContain(`mcp_mount: desk:${channelId}`);
+    expect(text).not.toMatch(/mcp_mount: global/);
+  });
+
   it("names orchestration tools on im / qichuang tool_surface", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xrk-cap-orch-"));
     const runtime = createFaceRuntime({

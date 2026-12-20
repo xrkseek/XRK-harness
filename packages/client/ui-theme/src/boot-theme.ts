@@ -17,7 +17,10 @@ function bootThemeScript(preference: ThemePreference, fontSize: number): string 
   const dark = preference === 'dark' || systemDark
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   document.body.toggleAttribute('data-ds-dark-theme', dark)
-  document.body.style.setProperty('--dsh-content-font-size', ${JSON.stringify(`${fontSize}px`)})
+  const fontPx = ${JSON.stringify(`${fontSize}px`)}
+  document.body.style.setProperty('--dsh-content-font-size', fontPx)
+  document.body.style.setProperty('--dsh-code-font-size', fontPx)
+  document.body.style.setProperty('--dsh-terminal-font-size', fontPx)
 })()</script>`
 }
 

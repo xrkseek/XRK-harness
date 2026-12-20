@@ -88,7 +88,7 @@ describe('parentDelegateSeatCaption', () => {
 })
 
 describe('childDelegateSeatCaption', () => {
-  const titles = { boss: '老板', manager: '经理', agent: '干员' }
+  const titles = { boss: '老板', manager: '经理', agent: '干员', outsource: '外包' }
 
   it('shows 干员 · formal（nick）', () => {
     expect(childDelegateSeatCaption(titles, 'agent', '创业作业（成经吴）')).toBe(
@@ -155,6 +155,22 @@ describe('childDelegateSeatCaption', () => {
     expect(childDelegateSeatCaption(titles, undefined, '创业作业（成经吴）')).toBe(
       '干员 · 创业作业（成经吴）',
     )
+  })
+
+  it('paints channel sandbox as {outsource}沙盒 · desk (never 经理)', () => {
+    expect(childDelegateSeatCaption(titles, 'channel', '轻工具面')).toBe(
+      '外包沙盒 · 轻工具面',
+    )
+    expect(
+      childDelegateSeatCaption(titles, 'channel', '轻工具面（阿光）', '外包沙盒'),
+    ).toBe('外包沙盒 · 轻工具面（阿光）')
+    expect(
+      childDelegateSeatCaption(
+        { ...titles, outsource: '外协' },
+        'channel',
+        '轻工具面',
+      ),
+    ).toBe('外协沙盒 · 轻工具面')
   })
 })
 

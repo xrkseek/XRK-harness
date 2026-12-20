@@ -45,7 +45,7 @@ npx @xrkseek/harness-cli web
 
 在项目目录里跑 `web`（直接在用户主目录跑会让 cwd 变成 workspace、Agent 可写范围过大）。`~/.xrk` 是设置/会话仓，不是项目根。浏览器打开提示地址（默认 `http://127.0.0.1:8787`）。
 
-长任务可用模型工具 `todo_write` 维护站立计划（跨回合保留，直到下一次 `todo_write` 覆盖），必要时壳内 `/compact` 换窗。  
+长任务可用模型工具 `todo_write` 维护站立计划（可同时用 `title` / `brief` 钉本会话**主线**发现名；`in_progress` 同步支线；跨回合保留，直到下一次 `todo_write` 覆盖），必要时壳内 `/compact` 换窗。  
 工作区请打开**具体项目目录**（指到 Desktop 根会递归列目录、制造海量工具输出；内核会 spill，仍建议避开）。
 
 | 步骤 | 说明 |
@@ -54,12 +54,17 @@ npx @xrkseek/harness-cli web
 | 2 | **无 LLM 密钥**也可打开壳；发话需接模型或 `--preset minimal` + replay |
 | 3 | 接真模型：**设置 → 模型 / 凭据**（推荐），见下文 |
 | 4 | 可选装用户插件：`xrkh plugin add <包名>`（落到 `~/.xrk/plugins`；装完 **`xrkh restart`** 重载 Host）；`xrkh doctor` 可查看 xrk-home 与已装 community client |
+| 5 | 可选：纯 CLI 要用浏览器 / 计算机使用时跑 `xrkh prepare-tools`（装 `agent-browser` / `agent-desktop` 到 `{XRK_HOME}/tools/`；Desktop 安装包已同梱） |
+
+### 有机公司侧栏（0.9+）
+
+首启除「向阳空间」外，会幂等补上：编码工作区 **default**、一座 **施工员** 干员家、以及侧栏「外包」三桌（轻聊 / 调研 / 轻编码）。可删；缺席下次启动再补。「添加外包沙盒」可再铸桌；坐在自建外包本席可用 `desk_self` 改本桌工具策略。编码席可用 `subagent(channel_id=…)` 在父项目 cwd **穿**已添加外包桌的工装。契约见 [channel-sandbox.md](./channel-sandbox.md) · [session-identity.md](./session-identity.md)。
 
 **自写壳 UI**（输入框按钮、主题 token）：见 [client-plugin-development.md](./client-plugin-development.md)；金样 `extensions/example-composer-action` · `example-theme-tokens`。
 
 **第一方原生产品插件**（侧栏 `xrkh-better-sidebar` · Office `xrkh-better-sidebar-plugin-office` · 手机桥 `@xrkseek/xrk-phone-bridge` · 向日葵 `xrk-sunflower-free`）同样可经 **设置 → 插件** / `plugin add` 安装；清单见 [client-plugin-development.md](./client-plugin-development.md)。
 
-**社区 client 包**（如 `dsh-wallet` · `@liustack/modsearch`）同样用 `plugin add` 安装；经可选 Host 兼容器接入（计划 0.9 独立包 `@xrkseek/dsh-compat`）。能用什么、待补什么见 [community-plugins.md](./community-plugins.md)；安装与 discover 见 [plugin-loader.md](./plugin-loader.md)。
+**社区 client 包**（如 `dsh-wallet` · `@liustack/modsearch`）同样用 `plugin add` 安装；经可选 Host 兼容器接入（独立 npm `@xrkseek/dsh-compat`，设置推荐 / `plugin add`，与 better-sidebar 同模型）。能用什么、待补什么见 [community-plugins.md](./community-plugins.md)；安装与 discover 见 [plugin-loader.md](./plugin-loader.md)。
 
 Registry / 安装见根 [README](../README.md)。版本说明：[releases/](./releases/)。
 
@@ -170,7 +175,7 @@ xrkh restart
 | 项 | 说明 |
 |----|------|
 | 落盘 | `~/.xrk/plugins`（`XRK_HOME` · `XRK_PLUGINS_DIR`） |
-| Host | `serve` / `web` 可加载可选兼容器（`extensions/dsh-compat`；0.9 拟迁 `@xrkseek/dsh-compat`） |
+| Host | `serve` / `web` 可加载可选兼容器（设置推荐 / `plugin add @xrkseek/dsh-compat`；未装则跳过） |
 | 边界 | Host / 持久化 / 门禁为 XRK 自研；原生作者路径不依赖兼容器 |
 
 | 文档 | 内容 |
@@ -243,7 +248,7 @@ npx @xrkseek/harness-cli web
 
 Do not run `web` directly in the user home directory (cwd becomes the workspace and the Agent writable scope becomes too large). `~/.xrk` holds settings and sessions; it is not the project root. Open the URL printed in the terminal (default `http://127.0.0.1:8787`).
 
-For long tasks, the model can keep a standing plan with `todo_write` (kept across turns until the next `todo_write`); use in-shell `/compact` when the context window needs a swap.  
+For long tasks, the model can keep a standing plan with `todo_write` (optional `title` / `brief` pin this session's **主线** discovery name; `in_progress` syncs 支线; kept across turns until the next `todo_write`); use in-shell `/compact` when the context window needs a swap.  
 Open a **concrete project folder** as the workspace — not the Desktop root (recursive listings create huge tool output; the kernel spills them, but you should still avoid that).
 
 | Step | Notes |
@@ -252,12 +257,17 @@ Open a **concrete project folder** as the workspace — not the Desktop root (re
 | 2 | The shell opens **without an LLM key**; sending messages requires a model or `--preset minimal` plus replay |
 | 3 | Connect a live model via **Settings → Models / Credentials** (recommended); see below |
 | 4 | Optionally install user plugins with `xrkh plugin add <package>` (into `~/.xrk/plugins`; then **`xrkh restart`** to reload Host); `xrkh doctor` reports xrk-home and staged community clients |
+| 5 | Optional: bare CLI browser / computer-use → `xrkh prepare-tools` (installs `agent-browser` / `agent-desktop` under `{XRK_HOME}/tools/`; Desktop installer already ships them) |
+
+### Organic-company sidebar (0.9+)
+
+Besides Xiangyang, first launch idempotently mints coding workspace **default**, one **施工员** agent-home, and three Outsource desks (轻聊 / 调研 / 轻编码). Deletable; recreated when absent. Add Outsource mints more desks; seated self-minted desks may use `desk_self`. Coding seats may `subagent(channel_id=…)` to **wear** a minted DeployManifest while keeping the parent project cwd. Contracts: [channel-sandbox.md](./channel-sandbox.md) · [session-identity.md](./session-identity.md).
 
 **Author shell UI** (composer buttons, theme tokens): [client-plugin-development.md](./client-plugin-development.md); samples `extensions/example-composer-action` · `example-theme-tokens`.
 
 **First-party native product plugins** (sidebar `xrkh-better-sidebar` · Office `xrkh-better-sidebar-plugin-office` · phone bridge `@xrkseek/xrk-phone-bridge` · sunflower `xrk-sunflower-free`) also install via **Settings → Plugins** / `plugin add`; inventory in [client-plugin-development.md](./client-plugin-development.md).
 
-**Community client packages** (for example `dsh-wallet` · `@liustack/modsearch`) also install via `plugin add` and connect through the optional Host compat adapter (planned 0.9 standalone npm `@xrkseek/dsh-compat`). Implemented vs planned surfaces: [community-plugins.md](./community-plugins.md); install and discover: [plugin-loader.md](./plugin-loader.md).
+**Community client packages** (for example `dsh-wallet` · `@liustack/modsearch`) also install via `plugin add` and connect through the optional Host compat adapter (standalone npm `@xrkseek/dsh-compat`, Settings recommend / `plugin add`, same model as better-sidebar). Implemented vs planned surfaces: [community-plugins.md](./community-plugins.md); install and discover: [plugin-loader.md](./plugin-loader.md).
 
 Registry and install notes: root [README](../README.md). Release notes: [releases/](./releases/).
 
@@ -368,7 +378,7 @@ xrkh restart
 | Item | Notes |
 |------|-------|
 | Disk | `~/.xrk/plugins` (`XRK_HOME` · `XRK_PLUGINS_DIR`) |
-| Host | `serve` / `web` may load optional compat (`extensions/dsh-compat`; 0.9 → `@xrkseek/dsh-compat`) |
+| Host | `serve` / `web` may load optional compat (Settings recommend / `plugin add @xrkseek/dsh-compat`; skip when absent) |
 | Boundary | Host, persistence, and gating are first-party XRK; native authoring does not require compat |
 
 | Doc | Content |

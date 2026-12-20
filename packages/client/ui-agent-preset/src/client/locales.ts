@@ -3,6 +3,10 @@
 /** Locale keys these surfaces render. */
 export type AgentPresetSettingsKey =
   | 'title' | 'description' | 'loading' | 'error' | 'userTrust' | 'seatHint' | 'seatLockedIm' | 'seatLockedQichuang' | 'seatLockedAgentHome' | 'headerHint'
+  | 'runtimeTag' | 'injectTag' | 'headerInjectHint'
+  | 'channelTag' | 'channelDeskHint'
+  | 'surfaceOpenCode' | 'surfaceCustom' | 'surfaceIm' | 'surfaceA2a' | 'surfaceAcp'
+  | 'injectCompany' | 'injectSeat' | 'injectSandboxThin' | 'injectSandboxZero'
   | 'nav' | 'sectionIntro' | 'builtIn' | 'setDefault' | 'view'
   | 'presetMinimalName' | 'presetMinimalDescription'
   | 'presetImName' | 'presetImDescription'
@@ -32,18 +36,32 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   seatHint: 'Tool surface for the session you are about to start',
   seatLockedIm: 'IM channel surface — locked for this workspace',
   seatLockedQichuang: 'Qichuang surface — locked to Xiangyang',
-  seatLockedAgentHome: 'Agent-home surface — follows the roster (Agent Team), not this picker',
+  seatLockedAgentHome: '{agent}-home surface — follows the roster ({agent} Team), not this picker',
   headerHint: 'Tool surface this session runs, fixed when it started',
+  runtimeTag: 'Preset',
+  injectTag: 'Inject',
+  headerInjectHint: 'Handbook/skills inject profile this session runs under, fixed when it started',
+  injectCompany: 'Company',
+  injectSeat: 'Seat',
+  injectSandboxThin: 'Sandbox · thin',
+  injectSandboxZero: 'Sandbox · zero',
+  channelTag: 'Sandbox',
+  channelDeskHint: 'Outsource desk tool surface this session runs, fixed when it started',
+  surfaceOpenCode: 'OpenCode-like',
+  surfaceCustom: 'Custom',
+  surfaceIm: 'IM channel',
+  surfaceA2a: 'A2A peer',
+  surfaceAcp: 'ACP editor',
   nav: 'Agent presets',
   sectionIntro:
-    'Built-in tool surfaces for ordinary managers in coding workspaces (PI, Shell, Frugal, Shallow, Harness). '
-    + 'IM and Qichuang are workspace-locked and ignore this default. Agent-home sessions follow the roster surface, not this picker. /plan is collaboration mode.',
+    'Built-in tool surfaces for ordinary {manager}s in coding workspaces (PI, Shell, Frugal, Shallow, Harness). '
+    + 'IM and Qichuang are workspace-locked and ignore this default. {agent}-home sessions follow the roster surface, not this picker.',
   builtIn: 'Built-in',
   setDefault: 'Set as default',
   view: 'View',
   presetMinimalName: 'PI',
   presetMinimalDescription:
-    'Read/write + in-session helpers only (todo / ask / plan / cwd). No terminal, skills, web, office board, peer threads, or delegation.',
+    'Read/write + in-session helpers only (todo / ask / cwd). No terminal, skills, web, office board, peer threads, or delegation.',
   presetImName: 'IM',
   presetImDescription:
     'IM channel: im_send / team / session_query / workspace list·create·session_prompt + subagent(workspace_id) into coding workspaces — no bash, web, lsp, PTY, presence, or thread UI.',
@@ -114,15 +132,29 @@ export const ja = {
   seatHint: 'これから開始するセッションのツールサーフェス',
   seatLockedIm: 'IM チャネル面 — このワークスペースではロック済み',
   seatLockedQichuang: '奇创サーフェス — 向阳にロック済み',
-  seatLockedAgentHome: 'エージェントホーム面 — 名簿（Agent Team）に従い、このピッカーでは変えません',
+  seatLockedAgentHome: '{agent}ホーム面 — 名簿（{agent}チーム）に従い、このピッカーでは変えません',
   headerHint: 'このセッションが動かすツールサーフェス（開始時に固定）',
+  runtimeTag: 'プリセット',
+  injectTag: '注入',
+  headerInjectHint: 'このセッションが読む資料・スキルの注入プロファイル（開始時に固定）',
+  injectCompany: '会社',
+  injectSeat: '座席',
+  injectSandboxThin: 'サンドボックス・薄',
+  injectSandboxZero: 'サンドボックス・零',
+  channelTag: '外注',
+  channelDeskHint: 'このセッションが動かす外注デスクのツール面（開始時に固定）',
+  surfaceOpenCode: 'OpenCode 互換',
+  surfaceCustom: 'カスタム',
+  surfaceIm: 'IM チャネル',
+  surfaceA2a: 'A2A ピア',
+  surfaceAcp: 'ACP エディタ',
   nav: 'エージェントプリセット',
-  sectionIntro: 'コーディングワークスペースの通常マネージャ向け組み込みツール面（PI、Shell、Frugal、Shallow、Harness）。エージェントホームは名簿の面に従います。',
+  sectionIntro: 'コーディングワークスペースの通常{manager}向け組み込みツール面（PI、Shell、Frugal、Shallow、Harness）。{agent}ホームは名簿の面に従います。',
   builtIn: '組み込み',
   setDefault: 'デフォルトに設定',
   view: '表示',
   presetMinimalName: 'PI',
-  presetMinimalDescription: '読み書き＋セッション内ヘルプのみ（todo／ask／plan／cwd）。端末・skill・Web・オフィス・peer・委譲なし。',
+  presetMinimalDescription: '読み書き＋セッション内ヘルプのみ（todo／ask／cwd）。端末・skill・Web・オフィス・peer・委譲なし。',
   presetImName: 'IM',
   presetImDescription: 'IM チャネル：im_send／team／session_query／workspace の list·create·session_prompt、および coding ワークスペースへの subagent(workspace_id) — bash・web・lsp・PTY・presence・スレッド UI はなし。',
   presetQichuangName: '啓創',
@@ -185,18 +217,32 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   seatHint: '即将开始的这个会话所用的工具面',
   seatLockedIm: 'IM 通道面 — 本工作区锁定',
   seatLockedQichuang: '奇创工具面 — 锁定向阳空间',
-  seatLockedAgentHome: '干员家工具面 — 跟名册（干员团队），不跟这里',
+  seatLockedAgentHome: '{agent}家工具面 — 跟名册（{agent}团队），不跟这里',
   headerHint: '本会话的工具面，开始时即固定',
+  runtimeTag: '预设',
+  injectTag: '注入',
+  headerInjectHint: '本会话读取资料与技能所用的注入档，开始时即固定',
+  injectCompany: '公司',
+  injectSeat: '座席',
+  injectSandboxThin: '沙盒·薄',
+  injectSandboxZero: '沙盒·零',
+  channelTag: '外包',
+  channelDeskHint: '本会话所跑的外包桌工具面，开始时即固定',
+  surfaceOpenCode: 'OpenCode 兼容',
+  surfaceCustom: '自定义',
+  surfaceIm: 'IM 通道',
+  surfaceA2a: 'A2A 对端',
+  surfaceAcp: 'ACP 编辑器',
   nav: 'Agent 预设',
   sectionIntro:
-    '普通经理在编码工作区的内置工具面（PI、Shell、Frugal、Shallow、Harness）。'
-    + 'IM / 奇创由工作区锁定，不受此项默认影响。干员家开会话跟名册工具面，不跟此选择器。计划模式用 /plan。',
+    '普通{manager}在编码工作区的内置工具面（PI、Shell、Frugal、Shallow、Harness）。'
+    + 'IM / 奇创由工作区锁定，不受此项默认影响。{agent}家开会话跟名册工具面，不跟此选择器。',
   builtIn: '内置',
   setDefault: '设为默认',
   view: '查看',
   presetMinimalName: 'PI',
   presetMinimalDescription:
-    '只读写与会话内协作（todo / 提问 / 计划 / cwd）；无终端、技能、上网、办公板、协作线程、委派。',
+    '只读写与会话内协作（todo / 提问 / cwd）；无终端、技能、上网、办公板、协作线程、委派。',
   presetImName: 'IM',
   presetImDescription:
     'IM 通道：im_send / team / session_query / workspace 列表·建区·开会话，并可 subagent(workspace_id) 委派到编码区；无 bash / 联网 / lsp / PTY / presence / thread UI。',
@@ -277,7 +323,7 @@ interface PresetLocaleKeys {
   readonly description: AgentPresetSettingsKey
 }
 
-/** Face catalog ids XRK ships (plan mode is /plan). */
+/** Face catalog ids XRK ships. */
 const BUILT_IN_PRESET_KEYS: Readonly<Partial<Record<string, PresetLocaleKeys>>> = {
   minimal: { name: 'presetMinimalName', description: 'presetMinimalDescription' },
   im: { name: 'presetImName', description: 'presetImDescription' },
@@ -318,4 +364,43 @@ export function resolvePresetDisplayText(
   const keys = BUILT_IN_PRESET_KEYS[id]
   if (keys !== undefined) return { name: t(keys.name), description: t(keys.description) }
   return { name: id }
+}
+
+/** Inject-profile ids the Host resolves per session. */
+const INJECT_PROFILE_KEYS: Readonly<Record<string, AgentPresetSettingsKey>> = {
+  company: 'injectCompany',
+  seat: 'injectSeat',
+  'sandbox-thin': 'injectSandboxThin',
+  'sandbox-zero': 'injectSandboxZero',
+}
+
+/**
+ * Label for a session's inject profile; unknown ids stay raw rather than blank.
+ */
+export function resolveInjectProfileText(
+  id: string,
+  t: (key: AgentPresetSettingsKey) => string,
+): string {
+  const key = INJECT_PROFILE_KEYS[id]
+  return key === undefined ? id : t(key)
+}
+
+/** Channel tool-surface ids → header chip copy. */
+const CHANNEL_SURFACE_KEYS: Readonly<Record<string, AgentPresetSettingsKey>> = {
+  'opencode-compat': 'surfaceOpenCode',
+  custom: 'surfaceCustom',
+  'im-channel': 'surfaceIm',
+  'a2a-peer': 'surfaceA2a',
+  'acp-editor': 'surfaceAcp',
+}
+
+/**
+ * Label for a channel desk's tool surface; unknown ids stay raw rather than blank.
+ */
+export function resolveChannelSurfaceText(
+  id: string,
+  t: (key: AgentPresetSettingsKey) => string,
+): string {
+  const key = CHANNEL_SURFACE_KEYS[id]
+  return key === undefined ? id : t(key)
 }

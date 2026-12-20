@@ -6,10 +6,16 @@
 
 import path from "node:path";
 import { parsePublicToolName } from "@xrkseek/mcp";
+import { formatDeferredCatalog } from "@xrkseek/core-tools";
+import { estimateToolsTokens } from "@xrkseek/core-session";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
 import { resolveSessionCwd } from "./session-cwd.js";
 import { sessionNotFoundMessage } from "./face-error-text.js";
 import { asRecord, type FaceHandler } from "./handlers/types.js";
+import {
+  classifyToolAssignLocale,
+  type ToolAssignLocale,
+} from "./tool-assign-locale.js";
 
 /** Wire group for one catalog row. */
 export type SessionToolGroup = "preset" | "mcp";
@@ -40,6 +46,11 @@ export interface SessionToolEntry {
   readonly description: string;
   readonly group: SessionToolGroup;
   readonly surface: SessionToolSurface;
+  /**
+   * Manager assignment catalog: `company` (干员) vs `general` (外包 + 干员).
+   * MCP is always `general`.
+   */
+  readonly assignLocale: ToolAssignLocale;
   /** MCP server id when `group` is `mcp`. */
   readonly mcpServer?: string;
   readonly exposure: "direct" | "deferred" | "hidden";
@@ -48,6 +59,11 @@ export interface SessionToolEntry {
    * Direct always true; deferred true only after `tool_search` expand.
    */
   readonly onModel: boolean;
+  /**
+   * Approx chars of the tool schema on the wire
+   * (`name` + `description` + parameters JSON).
+   */
+  readonly schemaChars: number;
 }
 
 /** Progressive-disclosure counts for the Runtime catalog. */
@@ -58,13 +74,73 @@ export interface SessionToolsDisclosure {
   readonly expanded: number;
 }
 
+/** Context-cost ledger for the Runtime tools catalog. */
+export interface SessionToolsContextCost {
+  /** Schemas currently on the model (direct + expanded deferred). */
+  readonly onModelChars: number;
+  /**
+   * Same estimator as Overview「工具定义」(`estimateToolsTokens` on the
+   * on-model list). Prefer this when comparing to the context meter.
+   */
+  readonly onModelTokens: number;
+  /**
+   * Full schemas for deferred tools not yet expanded — parked off the wire
+   * until `tool_search` expands them (potential, not current cost).
+   */
+  readonly deferredOffModelChars: number;
+  /** Parked schemas in Overview-compatible token units (not billed yet). */
+  readonly deferredOffModelTokens: number;
+  /**
+   * Short deferred name index (`formatDeferredCatalog`) — what a
+   * `tool_search` list result can cost when browsing parked tools.
+   */
+  readonly deferredNameIndexChars: number;
+  /** Sum of every listed tool's schemaChars (on-model + parked). */
+  readonly listedChars: number;
+  /** On-model schema chars by surface bucket. */
+  readonly onModelBySurface: Readonly<Record<string, number>>;
+}
+
 /** `session.tools` response value. */
 export interface SessionToolsValue {
   readonly agentPreset: string;
   readonly cwd: string;
   readonly workspaceLabel: string;
   readonly disclosure: SessionToolsDisclosure;
+  readonly contextCost: SessionToolsContextCost;
   readonly tools: readonly SessionToolEntry[];
+}
+
+/**
+ * Measure approximate wire schema size for one tool
+ * (name + description + parameters / dynamicSchema).
+ */
+export function measureToolSchemaChars(tool: {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters?: Record<string, unknown>;
+  readonly dynamicSchema?: () =>
+    | { readonly parameters?: Record<string, unknown> }
+    | undefined;
+}): number {
+  let parameters = tool.parameters ?? {};
+  try {
+    const dyn = tool.dynamicSchema?.();
+    if (dyn?.parameters && typeof dyn.parameters === "object") {
+      parameters = dyn.parameters;
+    }
+  } catch {
+    /* keep static parameters */
+  }
+  try {
+    return JSON.stringify({
+      name: tool.name,
+      description: tool.description,
+      parameters,
+    }).length;
+  } catch {
+    return tool.name.length + tool.description.length;
+  }
 }
 
 const FILESYSTEM = new Set([
@@ -258,6 +334,20 @@ export const sessionTools: FaceHandler = async (runtime, _rpcId, payload) => {
   let direct = 0;
   let deferred = 0;
   let expandedCount = 0;
+  let onModelChars = 0;
+  let deferredOffModelChars = 0;
+  let listedChars = 0;
+  const onModelBySurface: Record<string, number> = {};
+  const onModelForTokens: {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Record<string, unknown>;
+  }[] = [];
+  const parkedForTokens: {
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: Record<string, unknown>;
+  }[] = [];
   const tools: SessionToolEntry[] = listed
     .filter((t) => (t.exposure ?? "direct") !== "hidden")
     .map((t) => {
@@ -266,6 +356,31 @@ export const sessionTools: FaceHandler = async (runtime, _rpcId, payload) => {
       const onModel =
         exposure === "direct" ||
         (exposure === "deferred" && expanded.has(t.name));
+      const schemaChars = measureToolSchemaChars(t);
+      listedChars += schemaChars;
+      let parameters: Record<string, unknown> = t.parameters ?? {};
+      try {
+        const dyn = t.dynamicSchema?.();
+        if (dyn?.parameters && typeof dyn.parameters === "object") {
+          parameters = dyn.parameters;
+        }
+      } catch {
+        /* keep static parameters */
+      }
+      const forEstimate = {
+        name: t.name,
+        description: t.description,
+        parameters,
+      };
+      if (onModel) {
+        onModelChars += schemaChars;
+        onModelBySurface[surface] =
+          (onModelBySurface[surface] ?? 0) + schemaChars;
+        onModelForTokens.push(forEstimate);
+      } else if (exposure === "deferred") {
+        deferredOffModelChars += schemaChars;
+        parkedForTokens.push(forEstimate);
+      }
       if (exposure === "direct") direct += 1;
       else if (exposure === "deferred") {
         deferred += 1;
@@ -276,18 +391,22 @@ export const sessionTools: FaceHandler = async (runtime, _rpcId, payload) => {
         description: t.description,
         group,
         surface,
+        assignLocale: classifyToolAssignLocale(t.name),
         ...(mcpServer ? { mcpServer } : {}),
         exposure,
         onModel,
+        schemaChars,
       };
     })
     .sort((a, b) => {
+      // Wire state first: on-model ahead of parked deferred (progressive disclosure).
+      if (a.onModel !== b.onModel) return a.onModel ? -1 : 1;
       if (a.group !== b.group) return a.group === "preset" ? -1 : 1;
       if (a.surface !== b.surface) return a.surface.localeCompare(b.surface);
-      // On-model first within a surface so progressive disclosure is scannable.
-      if (a.onModel !== b.onModel) return a.onModel ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
+
+  const deferredNameIndexChars = formatDeferredCatalog(listed).length;
 
   return {
     ok: true,
@@ -296,6 +415,15 @@ export const sessionTools: FaceHandler = async (runtime, _rpcId, payload) => {
       cwd,
       workspaceLabel: path.basename(cwd) || cwd,
       disclosure: { direct, deferred, expanded: expandedCount },
+      contextCost: {
+        onModelChars,
+        onModelTokens: estimateToolsTokens(onModelForTokens),
+        deferredOffModelChars,
+        deferredOffModelTokens: estimateToolsTokens(parkedForTokens),
+        deferredNameIndexChars,
+        listedChars,
+        onModelBySurface,
+      },
       tools,
     } satisfies SessionToolsValue,
   };

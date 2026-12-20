@@ -11,14 +11,10 @@ import type {
  * session-scoped `todo_write` / `todo/write`.
  */
 export const CURATED_MEMORY_PROMPT_TEXT =
-  "Curated memory: MEMORY.md + USER.md under {XRK_HOME}/memories, frozen into the system "
-  + "prompt at session start (not standing ~/.xrk/USER.md / IDENTITY.md / SOUL.md). "
-  + "Durable facts only — not a standing plan, todo list, or resume queue (`todo_write` "
-  + "is session-scoped). Do not volunteer to resume MEMORY-only WIP unless the user asks. "
-  + "Tool: `action` add|replace|remove|list or non-empty `operations`; `target` memory|user. "
-  + "Writes hit disk immediately; when the files change this turn, a live "
-  + "`<external_curated_memory>` fragment refreshes the window (prefer it over the freeze). "
-  + "Present only while Plugins → Curated memory is on (not Mnemon, not AGENTS.md).";
+  "Curated memory: MEMORY.md + USER.md under {XRK_HOME}/memories, frozen at session start. "
+  + "Durable facts only. Session WIP / todos → `todo_write`. "
+  + "Resume MEMORY-only WIP only when the user asks. "
+  + "Writes hit disk immediately; a live `<external_curated_memory>` fragment refreshes when files change this turn.";
 
 const ACTIONS = ["add", "replace", "remove", "list"] as const;
 
@@ -58,13 +54,10 @@ export function createCuratedMemoryTools(store: CuratedMemoryStore): ToolDefinit
     name: "memory",
     description:
       "Save durable facts for future sessions (preferences, lasting conventions, who the user is). "
-      + "Do NOT store session WIP or todo checklists — use `todo_write` for those. "
-      + "Required: `action` (`add|replace|remove|list`) or a non-empty `operations` array. "
-      + "replace/remove need `old_text` (a unique substring). "
-      + "Writes hit disk immediately; the system freeze stays, but a live curated-memory "
-      + "fragment refreshes this session when the files change. "
-      + "When the char cap blocks a write the error carries `prune_candidates` — the "
-      + "longest-untouched entries, i.e. the ones to drop or compress first.",
+      + "Session WIP / todos → `todo_write`. "
+      + "`action` add|replace|remove|list, or non-empty `operations`; replace/remove need unique `old_text`. "
+      + "Writes hit disk immediately; live curated-memory fragment refreshes on change. "
+      + "Over char cap → error includes `prune_candidates` (drop/compress those first).",
     parameters: {
       type: "object",
       properties: {
@@ -77,8 +70,7 @@ export function createCuratedMemoryTools(store: CuratedMemoryStore): ToolDefinit
           type: "string",
           enum: ["memory", "user"],
           description:
-            "memory = MEMORY.md durable agent notes (default). "
-            + "user = USER.md who-the-user-is profile — only facts the user stated about themselves.",
+            "memory = MEMORY.md notes (default). user = USER.md profile (facts the user stated about themselves).",
         },
         content: {
           type: "string",

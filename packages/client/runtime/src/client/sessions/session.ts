@@ -492,56 +492,52 @@ export class Session implements SessionFace {
   }
 
   /**
+   * Surface a composer-strip failure that came from somewhere other than
+   * `prompt` / `cancel` (edit-resubmit truncation, file rollback). Without
+   * this the caller could only swallow the error, so a failed cut looked
+   * like a successful one.
+   * @param op - user-facing copy selector.
+   * @param error - RPC failure to display.
+   */
+  reportError(op: PromptError['op'], error: RpcError): void {
+    this.promptError = { op, error }
+    this.notifier.markDirty()
+  }
+
+  /**
    * Stop the active turn while the Host preserves pending inbox work; failures
-   * land in promptError (same error-strip display slot). A continuable
-   * subagent address routes through `subagent.interrupt`, whose durable
-   * parent-address authority works without a live parent Agent; a one-shot
-   * address stays uncancellable (the UI offers no stop action, so this arm is
-   * defensive).
+   * land in promptError (same error-strip display slot). Continuable children
+   * use `subagent.interrupt`. One-shot children keep InputBar Stop for hung
+   * tools — Face interrupt is continuable-only, so Stop rides `session.cancel`
+   * on the child id (same fallback as Host `interrupt_agent`).
    * @returns the cancel result.
    */
-    /**
-     * Surface a composer-strip failure that came from somewhere other than
-     * `prompt` / `cancel` (edit-resubmit truncation, file rollback). Without
-     * this the caller could only swallow the error, so a failed cut looked
-     * like a successful one.
-     * @param op - user-facing copy selector.
-     * @param error - RPC failure to display.
-     */
-    reportError(op: PromptError['op'], error: RpcError): void {
-      this.promptError = { op, error }
-      this.notifier.markDirty()
-    }
-
-    async cancel(): Promise<RpcResult<{ accepted: true }>> {
+  async cancel(): Promise<RpcResult<{ accepted: true }>> {
     const address = this.address
-    if (address !== undefined && address.mode === 'one-shot') {
-      const result: RpcResult<{ accepted: true }> = {
-        ok: false,
-        error: {
-          code: 'subagent-delivery-unavailable',
-          message: 'subagent activation cancellation is unavailable',
-          details: { childSessionId: address.childSessionId },
-        },
-      }
-      this.promptError = { op: 'stop', error: result.error }
-      this.notifier.markDirty()
-      return result
-    }
     // Optimistic idle BEFORE the RPC. Host joins a stuck drain for up to a
     // few seconds after abort, and mux-only carriers never see the early
     // host/session-status publish — waiting here pinned Stop / 「处理中」
-    // for the whole join (comment below used to claim the opposite).
+    // for the whole join. On failure restore Stop the same way yieldWait
+    // restores its dock — otherwise a rejected interrupt left Send lit while
+    // the Host turn (and tools) kept running with no Stop face.
+    const wasRunning = this.running
     this.handleRunning(false)
     let result: RpcResult<{ accepted: true }>
     try {
-      result = address !== undefined
-        ? (await this.api.subagents.interrupt(address)).result
-        : (await this.api.sessions.cancel({ sessionId: this.sessionId })).result
+      if (address === undefined) {
+        result = (await this.api.sessions.cancel({ sessionId: this.sessionId })).result
+      } else if (address.mode === 'one-shot') {
+        result = (await this.api.sessions.cancel({ sessionId: this.sessionId })).result
+      } else {
+        result = (await this.api.subagents.interrupt(address)).result
+      }
     } catch (error) {
       result = transportError(error)
     }
     if (!result.ok) {
+      // Restore only while we still look idle from the optimistic clear — a
+      // late host/session-status=false still wins via handleRunning.
+      if (!this.running && wasRunning) this.handleRunning(true)
       this.promptError = { op: 'stop', error: result.error }
       this.notifier.markDirty()
     }

@@ -50,11 +50,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.close:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 2px;
-}
-
 @media (max-width: 767px) {
   .root {
     border-left: none;

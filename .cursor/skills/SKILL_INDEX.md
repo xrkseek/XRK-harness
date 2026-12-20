@@ -40,6 +40,7 @@ Coding Agent / 克隆本仓改**内核**：根 [`AGENTS.md`](../../AGENTS.md) ·
 | **npm 打包选源**（官方 registry + Clash；**禁淘宝/npmmirror**） | `.agents/skills/xrk-github-npm-net` |
 | 项目知识总索引（发版/网络/手机/踩坑） | `.agents/skills/xrk-harness-knowledge-map` |
 | Node ≥26 / 门禁 | rule `xrk-node26` |
+| **三端表面 / 两盘根**（禁 Host 手写 `XRK_SURFACE` 分叉；`productDir` 同名陷阱；Desktop/CLI 双 cold） | rule **`xrk-runtime-surface`** · [workspace-inject](../../docs/workspace-inject.md) · [configuration](../../docs/configuration.md)「两盘根」 |
 | 文档身份 / 双语 | rule `xrk-product-identity` |
 
 ## 维护向技能（Coding · `xrk-*`）

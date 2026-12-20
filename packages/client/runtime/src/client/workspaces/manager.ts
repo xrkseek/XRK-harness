@@ -170,6 +170,86 @@ export class WorkspaceManager {
   }
 
   /**
+   * Mint a user outsource sandbox (`workspace.createChannel`), then publish.
+   * @param input - optional path (omit → Host default under channel-sandboxes).
+   * @returns the wire result.
+   */
+  async createChannel(input: {
+    readonly path?: string
+    readonly title?: string
+    readonly hang?: 'sunflower' | 'coding' | 'both'
+    readonly injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    readonly toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    readonly template?: 'chat' | 'research' | 'lightTools' | 'custom'
+    readonly bridges?: ReadonlyArray<'im-gateway' | 'a2a' | 'acp' | 'none' | 'custom'>
+    readonly members?: ReadonlyArray<string>
+    readonly tools?: { readonly mode: 'allow' | 'deny'; readonly names: ReadonlyArray<string> }
+    readonly extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<RpcResult<{ workspace: WorkspaceView; created: boolean }>> {
+    const { result } = await this.api.workspace.createChannel({
+      ...(input.path !== undefined ? { path: input.path } : {}),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.hang !== undefined ? { hang: input.hang } : {}),
+      ...(input.injectProfile !== undefined
+        ? { injectProfile: input.injectProfile }
+        : {}),
+      ...(input.toolSurface !== undefined
+        ? { toolSurface: input.toolSurface }
+        : {}),
+      ...(input.template !== undefined ? { template: input.template } : {}),
+      ...(input.bridges !== undefined ? { bridges: [...input.bridges] } : {}),
+      ...(input.members !== undefined ? { members: [...input.members] } : {}),
+      ...(input.tools !== undefined
+        ? { tools: { mode: input.tools.mode, names: [...input.tools.names] } }
+        : {}),
+      ...(input.extraWritableRoots !== undefined
+        ? { extraWritableRoots: [...input.extraWritableRoots] }
+        : {}),
+    })
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
+   * Patch outsource DeployManifest (`workspace.patchChannel`), then publish.
+   * @param input - workspaceId + optional title/tools/inject/hang.
+   * @returns the wire result.
+   */
+  async patchChannel(input: {
+    readonly workspaceId: WorkspaceId
+    readonly title?: string
+    readonly hang?: 'sunflower' | 'coding' | 'both'
+    readonly injectProfile?: 'company' | 'seat' | 'sandbox-thin' | 'sandbox-zero'
+    readonly toolSurface?: 'im-channel' | 'a2a-peer' | 'acp-editor' | 'opencode-compat' | 'custom'
+    readonly tools?: { readonly mode: 'allow' | 'deny'; readonly names: ReadonlyArray<string> } | null
+    readonly extraWritableRoots?: ReadonlyArray<string>
+  }): Promise<RpcResult<{ workspace: WorkspaceView }>> {
+    const { result } = await this.api.workspace.patchChannel({
+      workspaceId: input.workspaceId,
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.hang !== undefined ? { hang: input.hang } : {}),
+      ...(input.injectProfile !== undefined
+        ? { injectProfile: input.injectProfile }
+        : {}),
+      ...(input.toolSurface !== undefined
+        ? { toolSurface: input.toolSurface }
+        : {}),
+      ...(input.tools !== undefined
+        ? {
+            tools: input.tools === null
+              ? null
+              : { mode: input.tools.mode, names: [...input.tools.names] },
+          }
+        : {}),
+      ...(input.extraWritableRoots !== undefined
+        ? { extraWritableRoots: [...input.extraWritableRoots] }
+        : {}),
+    })
+    if (result.ok) this.upsert(result.value.workspace)
+    return result
+  }
+
+  /**
    * Rename a Workspace, then publish its returned snapshot without waiting
    * for the changed frame.
    * @param workspaceId - target workspace.

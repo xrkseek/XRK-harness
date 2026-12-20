@@ -1,5 +1,7 @@
 import { defineProperty, isNullable } from '@xrkseek/cosmokit';
-import { getTraceable, symbols, withProps } from "./utils.js";
+import { Context } from './context.ts';
+import { getTraceable, symbols, withProps } from './utils.ts';
+import { Fiber, FiberState } from './fiber.ts';
 function enhanceError(error) {
     const lines = error.stack.split('\n');
     lines.splice(0, 2, `Error: ${error.message}`);
@@ -130,7 +132,7 @@ export class ReflectService {
         const impl = key && this.store[key];
         if (!impl)
             return;
-        if (strict && impl.fiber.state !== 2 /* FiberState.ACTIVE */)
+        if (strict && impl.fiber.state !== FiberState.ACTIVE)
             return;
         return impl;
     }
@@ -182,7 +184,7 @@ export class ReflectService {
             }
             this.store[key] = impl;
             this.ctx.fiber.store[name] = impl;
-            if (this.ctx.fiber.state === 2 /* FiberState.ACTIVE */) {
+            if (this.ctx.fiber.state === FiberState.ACTIVE) {
                 this.notify([name]);
             }
             return async () => {

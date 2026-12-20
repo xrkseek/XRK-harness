@@ -64,14 +64,16 @@
   transform: scale(0.96);
 }
 
-.themeCube:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 45%, transparent);
-}
+/* Tab ring: interaction.css floor. */
 
 .selected {
   background: var(--dsw-alias-bg-module-platform);
-  border-color: var(--dsw-static-neutral-bluish-400);
+  /* Soft selected seat — avoid a near-white thunderbolt frame on dark. */
+  border-color: color-mix(
+    in srgb,
+    var(--dsw-alias-accent-primary) 55%,
+    var(--dsw-alias-border-l2)
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

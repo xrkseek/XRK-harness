@@ -71,7 +71,22 @@ export function memberDisplayLabel(
 }
 
 /** Face `delegate.childSeat` — which Settings title prefixes the child ball. */
-export type DelegateChildSeat = 'manager' | 'agent' | 'sunflower'
+export type DelegateChildSeat = 'manager' | 'agent' | 'sunflower' | 'channel'
+
+/**
+ * Overview / Presence caption role for the channel sandbox right seat.
+ * Built from the live outsource seat word (Settings titleScheme) — never hardcode 外包.
+ */
+export function channelLeadSeatRole(
+  outsource: string,
+  locale: 'zh' | 'en' | 'ja' = 'zh',
+): string {
+  // Empty → locale office default (zh/ja 外包 · en Outsource); live titles usually win.
+  const word = outsource.trim() || (locale === 'en' ? 'Outsource' : '外包')
+  if (locale === 'en') return `${word} sandbox`
+  if (locale === 'ja') return `${word}サンドボックス`
+  return `${word}沙盒`
+}
 
 /**
  * Left-seat caption for Overview dual-ball.
@@ -105,7 +120,8 @@ export function parentDelegateSeatCaption(
  *
  * manager / agent are **identities**, not org ranks: project office home → manager;
  * identity agent-homes and tool children → agent; sunflower = 经理席对位
- * (`经理 · 向日葵（xrkseek）`). Old Hosts may still send `childSeat: sunflower`.
+ * (`经理 · 向日葵（xrkseek）`); channel = `{outsource}沙盒` · desk title.
+ * Old Hosts may still send `childSeat: sunflower`.
  * Missing `childSeat` defaults to agent so a delegated worker is never
  * mislabeled manager while status catches up.
  */
@@ -114,16 +130,29 @@ export function childDelegateSeatCaption(
     readonly manager: string
     readonly agent: string
     readonly boss?: string
+    readonly outsource?: string
   },
   childSeat: DelegateChildSeat | undefined,
   childLabel: string | undefined,
+  channelLeadRole?: string,
 ): string {
+  const leadRole = channelLeadRole?.trim()
+    || channelLeadSeatRole(seatTitles.outsource ?? '')
   const known = [
     seatTitles.boss,
     seatTitles.manager,
     seatTitles.agent,
+    seatTitles.outsource,
+    leadRole,
     ...allBuiltInSeatTitles(),
   ].filter((t): t is string => typeof t === 'string' && t.trim() !== '')
+  if (childSeat === 'channel') {
+    return delegateSeatCaption(
+      leadRole,
+      childLabel?.trim() || undefined,
+      known,
+    )
+  }
   if (childSeat === 'sunflower') {
     // Face already sends locale formal（nick）; never hardcode 向日葵 here.
     return delegateSeatCaption(

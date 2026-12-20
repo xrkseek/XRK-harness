@@ -1,11 +1,20 @@
 /*
- * Composer-floor presence: chip sits on the input card's top border (right).
- * Seat is height 0 in the input.dock list so Todo/Queue cards do not jump;
- * JS sole-align pins the ball for every EmotionBall shape.
+ * Presence dual-rail dock: sole sits on the composer card top, or conversation
+ * header bottom when that chrome is visible. Blank hero = composer rail only
+ * (no synthetic top guide). Seat is height 0 in input.dock so Todo/Queue cards
+ * do not jump; JS sole-align pins every EmotionBall shape. Drag is free;
+ * release snaps onto a real seam.
  *
- * Same seat for empty hero and sessions with history — never a title-row or
- * phone-chrome header ball. Tap bounces; Overview is the gauge only.
+ * Same seat mount for empty hero and sessions with history. Overview open still
+ * hands the ball to the Status rail. Tap bounces; drag docks.
  */
+
+/* Frame attribute flips in the same AppFrame paint as open — hide before
+ * PresenceDock's MutationObserver catches up (one-frame top-right flash). */
+:global([data-xrk-frame]:not([data-details-collapsed])) .seat[data-composer-floor],
+:global([data-dsh-frame]:not([data-details-collapsed])) .seat[data-composer-floor] {
+  visibility: hidden;
+}
 
 .seat {
   position: relative;
@@ -15,7 +24,7 @@
   z-index: 5;
 }
 
-/* Full-bleed zero-height row inside input.dock; chip pins to the card right. */
+/* Full-bleed zero-height row inside input.dock; chip pins to a chrome seam. */
 .seat[data-composer-floor] {
   width: 100%;
   max-width: none;
@@ -32,17 +41,44 @@
   overflow: visible;
 }
 
+/* Isolation so guide lines (z below) cannot escape above the dragging orb. */
+.seat[data-dragging] {
+  z-index: 40;
+  isolation: isolate;
+}
+
 .dock {
   position: absolute;
   box-sizing: border-box;
   display: flex;
+  /* Hit target is only the orb button — empty dock / bubble chrome must not
+     steal hover (grab cursor “around” the ball) or block transcript clicks. */
+  pointer-events: none;
+  user-select: none;
+  will-change: auto;
+}
+
+.dock :global([data-overview-presence] > button) {
   pointer-events: auto;
+  touch-action: none;
+  /* Idle: normal pointer only. Grabbing cursor after drag threshold fires. */
+  cursor: pointer;
+}
+
+.dock[data-dragging] {
+  z-index: 50;
+  will-change: left, top, transform, filter;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, canvasText 14%, transparent));
+  cursor: grabbing;
+}
+
+.dock[data-dragging] :global([data-overview-presence] > button) {
+  cursor: grabbing;
 }
 
 /*
- * Floor = input card top border. JS (`presence-floor-align`) sets left/top so
- * every EmotionBall shape's sole sits on the card edge; CSS below is only the
- * pre-measure fallback (stack-gap nudge at 78% mid-right).
+ * Floor = input card top border (default). Header rail uses position:fixed via
+ * presence-rail. CSS below is only the pre-measure fallback.
  */
 .seat[data-composer-floor] .dock {
   inset-inline: auto;
@@ -57,7 +93,6 @@
   transform: translate(-50%, var(--dsh-composer-stack-gap, 6px));
   overflow: visible;
   filter: none;
-  /* Status plaque paints above the sticky composer into the transcript band. */
   z-index: 2;
 }
 
@@ -66,47 +101,59 @@
   transform: none;
 }
 
+.seat[data-composer-floor] .dock[data-rail-fixed] {
+  /* Viewport-fixed header (or mid-drag) place — leave seat-local absolute. */
+  position: fixed;
+  z-index: 30;
+}
+
+.seat[data-composer-floor] .dock[data-dragging][data-rail-fixed] {
+  /* Above seam guides in the same seat stacking context. */
+  z-index: 50;
+  /* Lift is applied in JS (scale) so grab offset stays under the finger. */
+  filter: drop-shadow(0 8px 16px color-mix(in srgb, canvasText 16%, transparent));
+}
+
 .seat[data-composer-floor] .dock :global([data-overview-presence]) {
   width: auto;
   height: auto;
 }
 
-.seat[data-composer-floor][data-phase='enter'] .dock {
-  animation: presenceFloorIn
-    var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
-    var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)))
-    both;
-}
+/*
+ * Floor remount after Overview closes is instant (`idle`, no enter keyframe).
+ * A prior opacity+translateY enter fought sole-align `transform: none` and
+ * flashed the ball off the composer seam.
+ */
 
-.seat[data-composer-floor][data-phase='exit'] .dock {
-  animation: presenceFloorOut
-    var(--xrkh-sidebar-motion-duration, var(--ds-transition-duration-slow, 380ms))
-    var(--xrkh-sidebar-motion-ease, var(--ds-ease-in-out, cubic-bezier(0.22, 1, 0.36, 1)))
-    both;
+/*
+ * Seam guides while dragging — stay on chrome edges only (never glued to the
+ * ball). Mounted inside the seat under the dock so the orb paints over the
+ * dashed line. Soft dashed; hot = slightly brighter, not a hard accent bar.
+ */
+.guides {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
   pointer-events: none;
 }
 
-/* Opacity + slight lift only — left/top from sole-align stay put. */
-@keyframes presenceFloorIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.guideLine {
+  position: absolute;
+  height: 0;
+  border-top: 1px dashed color-mix(in srgb, canvasText 22%, transparent);
+  opacity: 0.35;
+  transform: translateY(-0.5px);
+  transition:
+    opacity 160ms ease,
+    border-color 160ms ease,
+    border-top-width 160ms ease;
 }
 
-@keyframes presenceFloorOut {
-  from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.96);
-  }
+.guideLine[data-hot] {
+  opacity: 0.85;
+  border-top-width: 1.5px;
+  border-top-style: dashed;
+  border-color: color-mix(in srgb, canvasText 48%, transparent);
 }
 
 @media (max-width: 767px) {
@@ -119,16 +166,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .seat,
-  .dock {
+  .dock,
+  .guideLine {
     transition: none;
   }
 
-  .seat[data-phase='enter'] .dock,
-  .seat[data-phase='exit'] .dock {
-    animation: none;
-  }
-
-  .seat[data-phase='exit'] .dock {
-    opacity: 0;
-  }
 }

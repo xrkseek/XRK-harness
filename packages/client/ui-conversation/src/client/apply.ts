@@ -473,12 +473,10 @@ export function apply(ctx: Context): void {
   slots.register({
     name: 'conversation.composer.bar',
     locale: NS,
-    // The two named control seats in the bar's tool row (plan beside the
-    // access control, model right); empty until their owning plugins
-    // register.
+    // Named control seats in the bar's tool row; empty until owning plugins
+    // register (model right of send cluster).
     children: {
       'conversation.input.attachments': { kind: 'single', scope: 'session-maybe' },
-      'conversation.input.plan': { kind: 'single', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
     },
     inject: (sessionId: SessionId | undefined): ComposerBarInjected => {
@@ -755,6 +753,7 @@ export function apply(ctx: Context): void {
           )
         },
         loadOlder: () => { void scoped.loadOlder() },
+        retryOpen: () => { void scoped.open() },
         loadThrough: (seq) => scoped.loadThrough(seq),
         // `peek` lets a remounting tile (collapsed thumb → expanded card) paint
         // the already-loaded bitmap instead of flashing its placeholder.
@@ -793,7 +792,12 @@ export function apply(ctx: Context): void {
         },
         restoreAt: (seq) => {
           const session = sessions.binding(sessionId)?.session
-          if (session === undefined) return
+          if (session === undefined) {
+            // The click must not evaporate: with no live session face the
+            // /rollback cannot run, so say so in the shell toast strip.
+            inputHub.shell(sessionId).notify('error', t('message.restore.failed'))
+            return
+          }
           // Files-only rollback is as irreversible as regenerate's "revert files"
           // path — confirm first. One-click + silent no-op was the product bug.
           void (async () => {
@@ -804,8 +808,12 @@ export function apply(ctx: Context): void {
             })
             if (choice === 'cancel') return
             const shell = inputHub.shell(sessionId)
+            // The click carries the chat node's Face wire/mux seq; checkpoint
+            // `seq` is the durable event count. They match 1:1 until a truncate
+            // makes the mux clock jump (FaceSeqClock) — map back to the log.
+            const rollbackSeq = session.exclusiveBeforeSeqForWireSeq(seq) + 1
             try {
-              const result = await session.command(`/rollback seq:${seq}`)
+              const result = await session.command(`/rollback seq:${rollbackSeq}`)
               if (!result.ok) {
                 // Same toast channel as success — avoid "失败/rollback" + English Face mashup.
                 shell.notify(
@@ -898,7 +906,11 @@ export function apply(ctx: Context): void {
           })
         },
         withdrawSteer: (itemId) => {
-          void scoped.updateQueue(itemId, { kind: 'remove' }).catch(() => undefined)
+          void scoped.updateQueue(itemId, { kind: 'remove' }).catch(() => {
+            // A failed withdraw used to disappear (bare `.catch(() => undefined)`):
+            // the queue row stayed while the click read as done.
+            inputHub.shell(sessionId).notify('error', t('message.withdrawSteerFailed'))
+          })
         },
       }
     },

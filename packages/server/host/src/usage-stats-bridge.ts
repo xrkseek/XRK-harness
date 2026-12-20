@@ -2,7 +2,12 @@
  * Face → dsh-usage-stats provider list bridge (Host wires this).
  */
 import { dispatchFaceMethod, type FaceRuntime } from "@xrkseek/server-face";
-import type { UsageStatsProviderRow } from "@xrkseek/server-http";
+type UsageStatsProviderRow = {
+  readonly id: string;
+  readonly displayName: string;
+  readonly configured: boolean;
+  readonly accountMode: string;
+};
 
 export async function listUsageProvidersFromFace(
   face: FaceRuntime,

@@ -136,7 +136,7 @@ index.html 由 host 注入 `__XRK_BOOT__`（`boot.json` merge `{XRK_PLUGINS_DIR}
 | `XRK_HOST` | 绑定主机 |
 | `XRK_PORT` | 绑定端口 |
 | `XRK_WORKSPACE` | 工作区根 |
-| `XRK_SURFACE` | 运行壳形态（`desktop` \| `web` \| `tui` \| `acp` \| `cli`），由 CLI / Desktop Host 声明，注入模型 `## Runtime surface` 段 |
+| `XRK_SURFACE` | 运行壳形态（`desktop` \| `web` \| `mobile` \| `tui` \| `acp` \| `cli`），由 CLI / Desktop Host / 手机 guest 声明，注入模型 `## Runtime surface` 段 |
 | `XRK_PRESET` | `minimal` \| `shell` \| `frugal` \| `plan` \| `shallow` \| `harness` \| `server` |
 | `XRK_CORS_ORIGIN` | CORS origin（默认 `*`） |
 | `XRK_RATE_LIMIT` | 每 IP 每分钟请求数 |

@@ -14,10 +14,18 @@ import {
   costMeterGetTopSessions,
   type FaceRuntime,
 } from "@xrkseek/server-face";
-import {
-  WHALE_DEFAULT_CONTEXT_LIMIT,
-  type CommunityLiveMeter,
-} from "@xrkseek/server-http";
+import { getDshCompat } from "./dsh-compat-optional.js";
+
+type CommunityLiveMeter = Record<string, unknown>;
+
+/** Fallback when dsh-compat is absent (product Host without community bridge). */
+const WHALE_CONTEXT_LIMIT_FALLBACK = 128_000;
+
+function whaleDefaultContextLimit(): number {
+  return (
+    getDshCompat()?.WHALE_DEFAULT_CONTEXT_LIMIT ?? WHALE_CONTEXT_LIMIT_FALLBACK
+  );
+}
 
 const CACHE_MS = 5_000;
 
@@ -64,7 +72,7 @@ function readContextFromSnapshot(face: FaceRuntime, sessionId: string): {
       : undefined);
   return {
     tokens,
-    limit: window ?? WHALE_DEFAULT_CONTEXT_LIMIT,
+    limit: window ?? whaleDefaultContextLimit(),
   };
 }
 
@@ -128,7 +136,7 @@ export function createCommunityLiveMeterFromFace(
           : [];
 
     let contextTokens = 0;
-    let contextLimit = WHALE_DEFAULT_CONTEXT_LIMIT;
+    let contextLimit = whaleDefaultContextLimit();
     let bestId: string | undefined;
     for (const sessionId of focusIds) {
       try {

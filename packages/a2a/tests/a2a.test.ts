@@ -110,6 +110,76 @@ describe("a2a protocol persistence + anti-loop", () => {
 });
 
 describe("a2a inbound Agent Card + message/send", () => {
+  it("denies tokenless A2A when share proxy makes peer look like loopback", async () => {
+    const root = tempRoot();
+    const handler = createA2aInboundHandler({
+      url: "http://127.0.0.1:9/a2a",
+      conversationsRoot: root,
+      env: {},
+    });
+    const proxied = {
+      method: "POST",
+      url: "/a2a",
+      headers: {
+        "x-xrk-desktop-share": "1",
+        "x-forwarded-for": "203.0.113.9",
+        "x-forwarded-host": "10.0.0.5:8787",
+      },
+      socket: { remoteAddress: "127.0.0.1" },
+      on(ev: string, cb: (x?: Buffer) => void) {
+        if (ev === "data") {
+          cb(
+            Buffer.from(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: 9,
+                method: "message/send",
+                params: {
+                  message: {
+                    role: "ROLE_USER",
+                    parts: [{ text: "via share" }],
+                    contextId: "ctx_share",
+                  },
+                },
+              }),
+            ),
+          );
+        }
+        if (ev === "end") cb();
+        return proxied;
+      },
+    } as unknown as import("node:http").IncomingMessage;
+    let status = 0;
+    let body = "";
+    const res = {
+      writeHead(code: number) {
+        status = code;
+      },
+      end(raw: string) {
+        body = raw;
+      },
+    } as unknown as import("node:http").ServerResponse;
+    expect(await handler(proxied, res)).toBe(true);
+    expect(status).toBe(401);
+    expect(body).toMatch(/unauthorized/);
+
+    let cardStatus = 0;
+    const cardReq = {
+      method: "GET",
+      url: "/.well-known/agent-card.json",
+      headers: { "x-xrk-desktop-share": "1" },
+      socket: { remoteAddress: "127.0.0.1" },
+    } as unknown as import("node:http").IncomingMessage;
+    const cardRes = {
+      writeHead(code: number) {
+        cardStatus = code;
+      },
+      end() {},
+    } as unknown as import("node:http").ServerResponse;
+    expect(await handler(cardReq, cardRes)).toBe(true);
+    expect(cardStatus).toBe(401);
+  });
+
   it("serves card and completes message/send with persistence", async () => {
     const root = tempRoot();
     const handler = createA2aInboundHandler({
@@ -306,9 +376,10 @@ describe("a2a inbound Agent Card + message/send", () => {
     expect((cancelDone.error as { code: number }).code).toBe(-32002);
 
     // Working cancel: inject a store with an open task via a custom handler.
+    // Peer must match authorize() for tokenless loopback (`ip:<remoteAddress>`).
     const { TaskStore } = await import("../src/task-store.js");
     const store = new TaskStore();
-    store.create("task_open", "ctx_open", "peer");
+    store.create("task_open", "ctx_open", "ip:127.0.0.1");
     const cancelHandler = createA2aInboundHandler({
       url: "http://127.0.0.1:9/a2a",
       conversationsRoot: root,
@@ -345,6 +416,82 @@ describe("a2a inbound Agent Card + message/send", () => {
       result: { status: { state: string } };
     };
     expect(canceled.result.status.state).toBe("TASK_STATE_CANCELED");
+  });
+
+  it("scopes tasks/get|list|cancel to the authenticated peer", async () => {
+    const root = tempRoot();
+    const { TaskStore } = await import("../src/task-store.js");
+    const store = new TaskStore();
+    store.create("task_alice", "ctx_a", "alice");
+    store.create("task_bob_open", "ctx_b", "bob");
+    const handler = createA2aInboundHandler({
+      url: "http://127.0.0.1:9/a2a",
+      conversationsRoot: root,
+      env: {
+        XRK_A2A_PEER_TOKENS: "alice:tok-alice,bob:tok-bob",
+      },
+      taskStore: store,
+    });
+
+    async function rpcAs(
+      peerToken: string,
+      method: string,
+      params: Record<string, unknown>,
+      id: number,
+    ): Promise<Record<string, unknown>> {
+      const req = {
+        method: "POST",
+        url: "/a2a",
+        headers: { authorization: `Bearer ${peerToken}` },
+        socket: { remoteAddress: "203.0.113.10" },
+        on(ev: string, cb: (x?: Buffer) => void) {
+          if (ev === "data") {
+            cb(
+              Buffer.from(
+                JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+              ),
+            );
+          }
+          if (ev === "end") cb();
+          return req;
+        },
+      } as unknown as import("node:http").IncomingMessage;
+      let body = "";
+      const res = {
+        writeHead() {},
+        end(raw: string) {
+          body = raw;
+        },
+      } as unknown as import("node:http").ServerResponse;
+      expect(await handler(req, res)).toBe(true);
+      return JSON.parse(body) as Record<string, unknown>;
+    }
+
+    const foreign = await rpcAs("tok-bob", "tasks/get", { taskId: "task_alice" }, 1);
+    expect((foreign.error as { code: number }).code).toBe(-32001);
+
+    const listed = await rpcAs("tok-bob", "tasks/list", {}, 2);
+    const list = listed.result as { tasks: { id: string }[]; totalSize: number };
+    expect(list.totalSize).toBe(1);
+    expect(list.tasks.map((t) => t.id)).toEqual(["task_bob_open"]);
+
+    const cancelForeign = await rpcAs(
+      "tok-bob",
+      "tasks/cancel",
+      { taskId: "task_alice" },
+      3,
+    );
+    expect((cancelForeign.error as { code: number }).code).toBe(-32001);
+
+    const cancelOwn = await rpcAs(
+      "tok-bob",
+      "tasks/cancel",
+      { taskId: "task_bob_open" },
+      4,
+    );
+    expect(
+      (cancelOwn.result as { status: { state: string } }).status.state,
+    ).toBe("TASK_STATE_CANCELED");
   });
 });
 

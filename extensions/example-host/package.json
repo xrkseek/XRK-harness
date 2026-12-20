@@ -1,0 +1,12 @@
+{
+  "name": "example-host",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Native XRK kind:host gold sample — GET /example-host/ping before SPA (no dsh-compat)",
+  "type": "module",
+  "files": [
+    "plugin.mjs",
+    "xrk.plugin.json",
+    "README.md"
+  ]
+}

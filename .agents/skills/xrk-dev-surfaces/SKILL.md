@@ -26,10 +26,11 @@ description: >-
 
 1. **前台可见**：长打包 / 发版 / APK / Desktop package **必须**在用户能看见的终端前台跑（Shell **不要** `block_until_ms: 0` 丢后台假装完成；失败要立刻停并打印下一跳）。
 2. **禁止试错循环**：缺门禁就改脚本加门禁；不要在对话里换 4 种路径试 Flutter / subst。
-3. **日用 home 隔离**：手测 **禁止**写正在用的 `~/.xrk`（真源 rule/skill `xrk-local-artifacts`）。
-4. **禁止并行打包**：`release:stage` / `pnpm release` **不得**与 `package:desktop` / 手机 `build-apk` 并行（rule `xrk-release-flow`）。
-5. **Node ≥26**：跑 `pnpm` / 门禁前先把系统 Node 插到 PATH 最前（rule `xrk-node26`）；禁用 Cursor helper Node 22。
-6. **壳 ≠ 引擎**：改 `packages/client` 的对话 UI ≠ 自动进手机 APK；手机对话 UI 在 **guest xrkh** 里。
+3. **日用 home 隔离**：手测 **禁止**写正在用的 `~/.xrk`（真源 rule/skill `xrk-local-artifacts`）。主人明确允许才可例外，且与 smoke 槽互斥。
+4. **手工验收只两类、一槽**：示例 Host → 唯一 `%USERPROFILE%\.xrk-smoke`；示例 Desktop → `development/home`。**禁止**再堆 `%TEMP%\xrk-smoke-*` / 多 Host 并行占内存。
+5. **禁止并行打包**：`release:stage` / `pnpm release` **不得**与 `package:desktop` / 手机 `build-apk` 并行（rule `xrk-release-flow`）。
+6. **Node ≥26**：跑 `pnpm` / 门禁前先把系统 Node 插到 PATH 最前（rule `xrk-node26`）；禁用 Cursor helper Node 22。
+7. **壳 ≠ 引擎**：改 `packages/client` 的对话 UI ≠ 自动进手机 APK；手机对话 UI 在 **guest xrkh** 里。
 
 ## 三面地图
 
@@ -80,9 +81,18 @@ pnpm check   # 改契约后必跑；前台
 
 ### 不要做
 
-- 不要用日用 `~/.xrk` 跑 smoke
+- 不要用日用 `~/.xrk` 跑 smoke（除非主人当场授权）
+- 不要为每次冒烟新建 `%TEMP%\xrk-smoke-*`；脏了就 `Remove-Item $env:USERPROFILE\.xrk-smoke -Recurse -Force` 再 `New-Item`
+- 不要留下死 `sessions.write.lock` / 占着 17890
 - 不要把手机 Flutter 构建混进本仓 Desktop `subst X:` / `C:\xrk-h`
 - 不要单测绿就宣称壳修好 / 进 bump
+
+### 收尾
+
+```powershell
+# 停本槽 Host 后
+pnpm clean:test-temp   # 清 vitest %TEMP%/xrk-*；不是再建 smoke home
+```
 
 ---
 
@@ -92,6 +102,7 @@ pnpm check   # 改契约后必跑；前台
 
 ```powershell
 # development home 已由 Desktop 投影使用；不要指到 ~/.xrk
+# 无 dsh-compat 时远程 PIN 面关闭（fail-closed）；临时分享 / 社区桥需 plugin add
 pnpm build:desktop   # 或文档中的 dev:desktop
 pnpm start:desktop   # 以本仓脚本为准
 ```

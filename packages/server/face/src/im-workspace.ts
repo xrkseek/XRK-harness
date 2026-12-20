@@ -1,14 +1,13 @@
 /**
- * Reserved Face workspace for IM ↔ Desktop projection (one workspace, many chats).
+ * IM channel workspace — re-exports the channel sandbox seed (`ws_im`).
+ * Prefer {@link isChannelWorkspaceId} / {@link CHANNEL_SEED_SPECS} for new code.
  */
 
-export const IM_WORKSPACE_ID = "ws_im";
-
-export const IM_WORKSPACE_TITLE = "IM";
-
-/** Session agent-preset badge for IM channel sessions (`FACE_AGENT_PRESETS`). */
-export const IM_AGENT_PRESET_ID = "im";
-
-export function isImWorkspaceId(workspaceId: string | undefined): boolean {
-  return workspaceId === IM_WORKSPACE_ID;
-}
+export {
+  IM_AGENT_PRESET_ID,
+  IM_WORKSPACE_ID,
+  IM_WORKSPACE_TITLE,
+  isImWorkspaceId,
+  isChannelWorkspaceId,
+  isBuiltInChannelId,
+} from "./channel-workspace.js";

@@ -28,7 +28,7 @@
 | `apps/desktop/src/` | 壳 · 打包矩阵 · 签名/更新/上传（TypeScript 真源） |
 | `apps/desktop/scripts/` | electron-builder 工厂 · prepare-runtime/package-set · `windows-sign.cmd` |
 | `apps/desktop/.env.windows.example` / `.env.macos.example` | 签名/更新本地 dotenv 模板（复制为 `.env.windows` / `.env.macos`，gitignore） |
-| `apps/desktop-host` | 私有 Host 入口（compose / Face；**无** Cordis boot） |
+| `apps/desktop-host` | 私有 Host 入口（compose / Face；**无** Cordis boot）。`dist/host.cold.js` = esbuild 单文件冷启动入口（`bundle-host-cold.mjs`；打包 `prepare:host-bundle` 必产） |
 | `apps/web/dist` | 已组装产品 Web（`web:build` · `client:bundle` · `web:assemble`） |
 | `.desktop-build/development/` | 开发投影 home · project · electron-user-data（隔离；≠ `~/.xrk`） |
 | `.desktop-build/downloads/` | 跨目标共享的官方 Node 归档缓存（`pnpm clean:desktop` 默认保留） |

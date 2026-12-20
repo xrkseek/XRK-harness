@@ -226,6 +226,7 @@ describe("createProviderRegistry", () => {
       {
         resolve: { provider: "openai" as const, model: "gpt-4o-mini" },
         sessionId: "sess-openai",
+        commandCode: false,
       },
       {
         resolve: {
@@ -234,6 +235,7 @@ describe("createProviderRegistry", () => {
           model: "m",
         },
         sessionId: "sess-custom",
+        commandCode: false,
       },
       {
         resolve: {
@@ -241,6 +243,7 @@ describe("createProviderRegistry", () => {
           model: "deepseek/deepseek-v4-flash",
         },
         sessionId: "sess-cmd",
+        commandCode: true,
       },
       {
         resolve: {
@@ -249,6 +252,7 @@ describe("createProviderRegistry", () => {
           model: "deepseek/deepseek-v4-flash",
         },
         sessionId: "sess-cmd-custom",
+        commandCode: true,
       },
     ]) {
       const binding = reg.resolve(row.resolve);
@@ -276,6 +280,11 @@ describe("createProviderRegistry", () => {
         .headers as Record<string, string>;
       expect(headers["x-opencode-session"]).toBeUndefined();
       expect(headers["x-session-id"]).toBe(row.sessionId);
+      if (row.commandCode) {
+        expect(headers["CommandCode-Session-Id"]).toBe(row.sessionId);
+      } else {
+        expect(headers["CommandCode-Session-Id"]).toBeUndefined();
+      }
       expect(headers["user-agent"]).toMatch(/^xrk-harness\//);
     }
   });

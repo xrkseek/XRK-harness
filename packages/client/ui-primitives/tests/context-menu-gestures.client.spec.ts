@@ -135,6 +135,33 @@ describe('domContextMenuActions selection restore', () => {
     vi.unstubAllGlobals()
   })
 
+  it('prose copy uses the hit snapshot when the live selection was cleared', async () => {
+    // Menu autofocus / close restore often collapses the range; execCommand
+    // can still return true with an empty clipboard — snapshot must win.
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const exec = vi.fn(() => true)
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: exec,
+    })
+    const prose = document.createElement('p')
+    prose.textContent = 'terminal cmd'
+    document.body.append(prose)
+    selectAll(prose)
+    const hit = hitFor(prose)
+    expect(hit.editable).toBeNull()
+    expect(hit.selectionText).toBe('terminal cmd')
+    window.getSelection()?.removeAllRanges()
+    expect(window.getSelection()?.toString() ?? '').toBe('')
+    domContextMenuActions.copy(hit)
+    expect(exec).not.toHaveBeenCalled()
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('terminal cmd')
+    })
+    vi.unstubAllGlobals()
+  })
+
   it('undo/redo fire historyUndo/historyRedo beforeinput for contenteditable', () => {
     const editor = document.createElement('div')
     editor.setAttribute('contenteditable', 'true')

@@ -6,8 +6,9 @@
 
 export const IMAGE_GEN_PROMPT_TEXT = [
   "Image generation (`image_generate`):",
-  "- Refs: `reference_attachment_ids` or `image_url=attachment:<id>` / https — never paste `data:image…;base64,…` (truncates).",
-  "- Result `attachmentId=sha256:…` is the durable address (re-inspect: `read_image`; reuse as edit ref). Not a disk path.",
+  "- Refs: `reference_attachment_ids`, or `image_url` / `reference_image_urls` = `attachment:<id>` / https / local image path.",
+  "- Never paste `data:image…;base64,…` (truncates). Never bash-copy into `{XRK_HOME}/attachments` — pass the path or a real id.",
+  "- Result `attachmentId=sha256:…` is the durable address (re-inspect: `read_image`; reuse as edit ref).",
 ].join("\n");
 
 /** One generated image row in the model-visible tool text. */

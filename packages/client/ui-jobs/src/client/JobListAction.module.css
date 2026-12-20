@@ -53,8 +53,11 @@
 
 /* Nearest size container is [data-conversation-header]
    (`xrk-conversation-header` in containers.css). Anonymous query on purpose —
-   CSS modules would hash a named @container and miss the global name. */
-@container (max-width: 640px) {
+   CSS modules would hash a named @container and miss the global name.
+   Thresholds track real chrome need (~"N 个后台任务" + 概况 + toggles), not
+   an early 640px collapse that digit-only'd the count while the title row
+   still had empty space after crumb ellipsis. */
+@container (max-width: 420px) {
   .countFull {
     display: none;
   }
@@ -73,13 +76,20 @@
   }
 }
 
-@container (max-width: 420px) {
+@container (max-width: 320px) {
   .trigger svg {
     display: none;
   }
 }
 
 .menu {
+  /* List: max-height cap only (content-sized until too many rows). Command /
+     result ports stay fixed when open. Shared line tokens feed `.panel`. */
+  --xrk-job-list-max-height: 148px;
+  --xrk-job-terminal-height: 268px;
+  --xrk-job-command-lines: 5;
+  --xrk-job-output-lines: 8;
+
   position: fixed;
   z-index: var(--ds-z-surface);
   box-sizing: border-box;
@@ -108,17 +118,26 @@
   box-shadow: var(--dsw-shadow-lv3);
 }
 
-/* Open output: slightly taller; rows stay in .menuList, TerminalBlock in .outputSlot. */
+/* List + terminal stack: design ceiling only — JS `fitJobSheet` owns the live
+   max-height / pane split so short phones never overflow past the trigger. */
 .menu[data-output-open] {
-  max-height: min(48dvh, calc(100dvh - var(--ds-safe-v) - 120px));
+  max-height: min(
+    56dvh,
+    calc(
+      var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 24px
+    ),
+    calc(100dvh - var(--ds-safe-v) - 96px)
+  );
 }
 
 .menuList {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 1px;
-  flex: 1 1 auto;
-  min-height: 0;
+  box-sizing: border-box;
+  /* Cap only — few jobs stay content-tall; many jobs scroll here. */
+  max-height: var(--xrk-job-list-max-height);
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -126,14 +145,25 @@
   list-style: none;
 }
 
-.menu[data-output-open] .menuList {
-  flex: 0 1 auto;
-  max-height: min(18vh, 140px);
+.outputSlot {
+  display: flex;
+  /* Grow into remaining sheet budget; never force past the token max. */
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 0;
+  height: auto;
+  max-height: var(--xrk-job-terminal-height);
+  overflow: hidden;
 }
 
-.outputSlot {
-  flex: none;
+.outputSlot > * {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
   min-height: 0;
+  height: 100%;
+  overflow: hidden;
 }
 
 .section {
@@ -305,8 +335,27 @@
   }
 
   .menu {
-    width: min(420px, calc(100vw - 32px - var(--ds-safe-h)));
-    max-height: min(36dvh, calc(100dvh - var(--ds-safe-v) - 96px));
+    --xrk-job-list-max-height: 128px;
+    --xrk-job-terminal-height: 220px;
+    --xrk-job-command-lines: 4;
+    --xrk-job-output-lines: 6;
+    /* Full bleed under safe insets — never hang past the notch / home bar.
+       Horizontal place stays with useAnchoredPosition (inline left/top). */
+    width: min(420px, calc(100vw - 24px - var(--ds-safe-h)));
+    max-width: calc(100vw - 24px - var(--ds-safe-h));
+    max-height: min(36dvh, calc(100dvh - var(--ds-safe-v) - 88px));
+  }
+
+  /* Higher specificity than bare `.menu[data-output-open]` so phone expand
+     cannot jump to the desktop 56dvh ceiling and clip past the chip. */
+  .menu[data-output-open] {
+    max-height: min(
+      48dvh,
+      calc(
+        var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 24px
+      ),
+      calc(100dvh - var(--ds-safe-v) - 72px)
+    );
   }
 
   .row {
@@ -320,6 +369,26 @@
     border-radius: 8px;
     touch-action: manipulation;
   }
+}
+
+:global(html[data-xrk-layout-phone]) .menu {
+  --xrk-job-list-max-height: 128px;
+  --xrk-job-terminal-height: 220px;
+  --xrk-job-command-lines: 4;
+  --xrk-job-output-lines: 6;
+  width: min(420px, calc(100vw - 24px - var(--ds-safe-h)));
+  max-width: calc(100vw - 24px - var(--ds-safe-h));
+  max-height: min(36dvh, calc(100dvh - var(--ds-safe-v) - 88px));
+}
+
+:global(html[data-xrk-layout-phone]) .menu[data-output-open] {
+  max-height: min(
+    48dvh,
+    calc(
+      var(--xrk-job-list-max-height) + var(--xrk-job-terminal-height) + 24px
+    ),
+    calc(100dvh - var(--ds-safe-v) - 72px)
+  );
 }
 
 .stop:hover,
@@ -369,12 +438,32 @@
 }
 
 .panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
   margin: 2px 0 0;
-  padding: 6px;
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-base);
-  /* No overflow here — TerminalBlock is the sole output scrollport. */
-  --dsl-terminal-output-max-height: min(22vh, 180px);
+  padding: 0;
+  overflow: hidden;
+  /* Transparent — TerminalBlock owns the code-block surface so light/dark
+     never show a base/code double plate around the card. */
+  background: transparent;
+  /* Fixed command + result scrollports (no command expand chrome). */
+  --dsl-terminal-command-scroll-max-height: calc(
+    var(--dsl-terminal-line-height, 19px) * var(--xrk-job-command-lines, 5)
+  );
+  --dsl-terminal-output-max-height: calc(
+    var(--dsl-terminal-line-height, 19px) * var(--xrk-job-output-lines, 8)
+  );
+}
+
+.panel :global([data-terminal]) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
 }
 
 /* Highlight the row whose output is open (detached panel below). */
@@ -384,7 +473,8 @@ li[data-job-expanded] .rowSettled {
 }
 
 .notice {
-  margin: 0 0 6px;
+  margin: 0;
+  padding: 2px 4px 0;
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-secondary);

@@ -3,16 +3,8 @@
  * rpcId is the question's stable id (core has none); mux reconnect replays pending.
  */
 
-import { readSessionEvents, type SessionStore } from "@xrkseek/core-session";
 import { randomUUID } from "node:crypto";
 import type { ToolRegistry } from "@xrkseek/core-tools";
-import {
-  PLAN_APPROVE_LABEL,
-  PLAN_KEEP_LABEL,
-  PLAN_REVIEW_ID,
-  createExitPlanModeTool,
-} from "@xrkseek/core-tools";
-import { foldPlanMode } from "@xrkseek/protocol";
 import type {
   FaceQuestionAnswer,
   FaceQuestionAnswerItem,
@@ -582,66 +574,4 @@ export function bindAskUserTool(
       }
     },
   });
-}
-
-function planReviewQuestions(plan: string): FaceQuestionItem[] {
-  return [
-    {
-      id: PLAN_REVIEW_ID,
-      header: "Plan review",
-      question: "Approve this plan and leave plan mode?",
-      detail: plan,
-      options: [
-        {
-          label: PLAN_APPROVE_LABEL,
-          description:
-            "Leave plan mode; the plan is carried out from the next step.",
-        },
-        {
-          label: PLAN_KEEP_LABEL,
-          description: "Stay in plan mode; feedback goes back to the model.",
-        },
-      ],
-      intent: { kind: "plan-review", approve: PLAN_APPROVE_LABEL },
-    },
-  ];
-}
-
-/** Point `exit_plan_mode` at Face questions + session fold. Always registered. */
-export function bindExitPlanModeTool(
-  tools: ToolRegistry,
-  store: SessionStore,
-  sessionId: string,
-  ask: (
-    questions: readonly FaceQuestionItem[],
-    signal?: AbortSignal,
-  ) => Promise<FaceQuestionAnswer>,
-): void {
-  const bound = createExitPlanModeTool({
-    isActive: () => foldPlanMode(readSessionEvents(store, sessionId)),
-    async askReview(plan, signal) {
-      try {
-        const answer = await ask(planReviewQuestions(plan), signal);
-        const item = answer.answers.find((row) => row.id === PLAN_REVIEW_ID);
-        if (
-          item?.selected.length === 1 &&
-          item.selected[0] === PLAN_APPROVE_LABEL &&
-          item.custom === undefined
-        ) {
-          return { approved: true };
-        }
-        return {
-          approved: false,
-          ...(item?.custom !== undefined ? { feedback: item.custom } : {}),
-        };
-      } catch (err) {
-        if (err instanceof FaceQuestionError && err.code === "ASK_CANCELLED") {
-          return { approved: false, dismissed: true };
-        }
-        throw err;
-      }
-    },
-  });
-  if (tools.get("exit_plan_mode")) tools.replace(bound);
-  else tools.register(bound);
 }

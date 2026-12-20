@@ -9,18 +9,18 @@ description: >-
 
 # Host Settings + MCP
 
-落点 **`~/.xrk`**，和 Settings UI 同一条写路径。深挖 MCP 走奇创 **`xrk-home-config`**。
+落点 **`~/.xrk`**，和 Settings UI 同一条写路径。向阳深配另有工作区 skill **`xrk-home-config`**（不在本产品种子树；奇创席才见）。
 
 | 面 | 规则 |
 |----|------|
 | **配置** | `settings_*` / Settings MCP 卡 → 向阳（奇创） |
-| **使用** | 本席 `mcp_mount`：全局 + 会话工作区 + 在席干员家（同名会话赢） |
-| **私用** | 干员 MCP 写该干员家 `workspaceId` 的 `.xrk/mcp.json`，别进全局 |
+| **使用** | 本席 `mcp_mount`：全局 + 会话工作区 + 在席 Agent-kind 家（同名会话赢） |
+| **私用** | Agent-kind MCP 写该成员家 `workspaceId` 的 `.xrk/mcp.json`，别进全局 |
 
 ```
 - [ ] 1. `settings_get`（勿盲写）
 - [ ] 2. `settings_mutate` 只改需要的字段（多数 ns live，含 `ui-theme`）
-- [ ] 3. MCP：共享→全局；项目/干员家→`scope=workspace` + workspaceId
+- [ ] 3. MCP：共享→全局；项目 / Agent-kind 家→`scope=workspace` + workspaceId
 - [ ] 4. 本席验证 `mcp__…` / `/mcp`；deny→park，别硬刷
 ```
 
@@ -31,7 +31,7 @@ description: >-
 | 装 / 改 / 删 MCP | 写进程插件（→ **`xrk-plugin`**） |
 | 改 Host Settings | 改工作区业务配置 |
 | 切 light / dark / system | 手改 yaml（除非用户要求） |
-| 干员 / Team | **`xrk-delegate`** |
+| Agent-kind / Team | **`xrk-delegate`** |
 
 ## 工具
 
@@ -49,5 +49,6 @@ description: >-
 - 未 `settings_get` 就整表覆盖  
 - API key 写进 MCP `args` / skill / AGENTS  
 - 「配置在奇创」=「只有奇创能调 `mcp__`」  
-- 干员私用 MCP 写进全局 `host-settings`  
-- MCP 失败却狂 restart，不看行状态 / deny
+- Agent-kind 私用 MCP 写进全局 `host-settings`  
+- MCP 失败却狂 restart，不看行状态 / deny  
+- 在非奇创席硬找 `xrk-home-config`（那是向阳工作区 skill）

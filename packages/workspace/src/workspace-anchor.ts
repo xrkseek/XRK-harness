@@ -5,9 +5,15 @@
  */
 
 /** Shell surface that hosts the agent runtime — how the human is looking at it. */
-export type RuntimeSurface = "desktop" | "web" | "tui" | "acp" | "cli";
+export type RuntimeSurface =
+  | "desktop"
+  | "web"
+  | "mobile"
+  | "tui"
+  | "acp"
+  | "cli";
 
-/** Env var each entry point sets so the model can tell web from desktop. */
+/** Env var each entry point sets so the model can tell web from desktop / phone. */
 export const RUNTIME_SURFACE_ENV = "XRK_SURFACE" as const;
 
 const SURFACE_DESCRIPTIONS: Record<RuntimeSurface, string> = {
@@ -15,6 +21,8 @@ const SURFACE_DESCRIPTIONS: Record<RuntimeSurface, string> = {
     "the **Electron desktop app** — native file/folder pickers and `host.openPath` are available, there is no browser tab, and the Host is reached over framed pipes instead of loopback HTTP",
   web:
     "a **browser tab** against the Host HTTP surface (`xrkh web` / `serve`) — OS file dialogs are not guaranteed, so prefer Host `sidebar` / `openPath` over shell-level `start` / `open`",
+  mobile:
+    "the **Android phone app** — Flutter shell with guest `xrkh serve` (proot / direct); `phone_*` tools and native ASR may be available. This is not a desktop window or a browser tab — do not claim Electron / `start` / `open` desktop openers",
   tui:
     "the **terminal UI** attached to a running Host (`xrkh tui`) — the human reads a text console, not a rendered page",
   acp:
@@ -36,6 +44,7 @@ export function normalizeRuntimeSurface(
   if (
     value === "desktop" ||
     value === "web" ||
+    value === "mobile" ||
     value === "tui" ||
     value === "acp" ||
     value === "cli"
@@ -46,8 +55,45 @@ export function normalizeRuntimeSurface(
     return "desktop";
   }
   if (value === "serve" || value === "http" || value === "browser") return "web";
+  if (
+    value === "android" ||
+    value === "phone" ||
+    value === "apk" ||
+    value === "flutter"
+  ) {
+    return "mobile";
+  }
   if (value === "terminal" || value === "console") return "tui";
   return undefined;
+}
+
+/**
+ * Product shells that listen / Fetch-ready first, then catch up process plugins
+ * (Desktop · browser Host · phone guest). Headless `cli` / `acp` stay eager.
+ */
+export function isListenFirstSurface(
+  surface: RuntimeSurface | undefined,
+): boolean {
+  return (
+    surface === "desktop" || surface === "web" || surface === "mobile"
+  );
+}
+
+/**
+ * Tight quit budgets (Desktop SIGKILL ~1.5s · Android process death) — skip
+ * full curated-memory consolidate on Host stop.
+ */
+export function isFastQuitSurface(
+  surface: RuntimeSurface | undefined,
+): boolean {
+  return surface === "desktop" || surface === "mobile";
+}
+
+/** Electron shell only — LAN share / PIN gateway Settings plane. */
+export function isDesktopShellSurface(
+  surface: RuntimeSurface | undefined,
+): boolean {
+  return surface === "desktop";
 }
 
 /**

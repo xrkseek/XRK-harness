@@ -23,6 +23,24 @@ import {
 const ATTACHMENT_ID_LINE =
   /(?:^|\s)attachmentId=(sha256:[a-f0-9]+)(?![a-f0-9])/gim;
 
+/** Host attachment id spelling (`sha256:…` / `attachment:sha256:…`). */
+const ATTACHMENT_ADDRESS =
+  /^(?:attachment:)?(sha256:[a-f0-9]+)$/i;
+
+/**
+ * Tool-arg keys that name durable attachment ids (image_generate / video_gen /
+ * read_image). Only these keys — never a free-form walk of every string in
+ * args — so a bash hash dump in an unrelated tool cannot widen the session
+ * read allowlist.
+ */
+const TOOL_ARG_ATTACHMENT_KEYS = [
+  "reference_attachment_ids",
+  "reference_image_urls",
+  "image_url",
+  "first_frame",
+  "file_path",
+] as const;
+
 /** Container media types for durable file rows, keyed by extension. */
 const FILE_MEDIA_TYPES: ReadonlyMap<string, string> = new Map([
   ["mp3", "audio/mpeg"],
@@ -61,6 +79,17 @@ function fileMediaType(name: string, stored: string | undefined): string {
   return FILE_MEDIA_TYPES.get(ext) ?? "application/octet-stream";
 }
 
+/**
+ * Normalize `sha256:…` / `attachment:sha256:…` to the Host attachment id.
+ * HTTPS / data URLs / workspace paths are not attachment addresses.
+ */
+export function normalizeSessionAttachmentId(
+  raw: string,
+): string | undefined {
+  const match = ATTACHMENT_ADDRESS.exec(raw.trim());
+  return match?.[1];
+}
+
 function collectIdsFromContent(
   content: MessageContent,
   ids: Set<string>,
@@ -84,9 +113,62 @@ function collectIdsFromContent(
   }
 }
 
+function pushAttachmentId(raw: unknown, ids: Set<string>): void {
+  if (typeof raw !== "string") return;
+  const id = normalizeSessionAttachmentId(raw);
+  if (id !== undefined) ids.add(id);
+}
+
+/**
+ * Collect attachment ids from tool-call arguments the shell already shows
+ * (i2i / i2v references, read_image of a prior attachment).
+ *
+ * The UI builds reference thumbs from these args; the session.attachment
+ * allowlist must recognize the same ids or the thumbs return
+ * `attachment-unavailable` even when bytes exist under XRK_HOME.
+ */
+export function attachmentIdsFromToolArgs(args: unknown): string[] {
+  let record: Record<string, unknown>;
+  if (typeof args === "string") {
+    try {
+      const parsed: unknown = JSON.parse(args);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        Array.isArray(parsed)
+      ) {
+        return [];
+      }
+      record = parsed as Record<string, unknown>;
+    } catch {
+      return [];
+    }
+  } else if (
+    typeof args === "object" &&
+    args !== null &&
+    !Array.isArray(args)
+  ) {
+    record = args as Record<string, unknown>;
+  } else {
+    return [];
+  }
+
+  const ids = new Set<string>();
+  for (const key of TOOL_ARG_ATTACHMENT_KEYS) {
+    const value = record[key];
+    if (Array.isArray(value)) {
+      for (const item of value) pushAttachmentId(item, ids);
+    } else {
+      pushAttachmentId(value, ids);
+    }
+  }
+  return [...ids];
+}
+
 /**
  * Attachment ids the UI may fetch for this session: user uploads, prompt admits,
- * and tool results (image_generate / read_image / MCP screenshots).
+ * tool results (image_generate / read_image / MCP screenshots), and tool-call
+ * args that name reference / inspect attachment ids.
  */
 export function referencedAttachmentIds(
   events: readonly SessionEvent[],
@@ -97,6 +179,10 @@ export function referencedAttachmentIds(
       collectIdsFromContent(ev.content, ids);
     } else if (ev.type === "tool/result") {
       collectIdsFromContent(ev.result.content, ids);
+    } else if (ev.type === "tool/call") {
+      for (const id of attachmentIdsFromToolArgs(ev.call.arguments)) {
+        ids.add(id);
+      }
     }
   }
   return ids;

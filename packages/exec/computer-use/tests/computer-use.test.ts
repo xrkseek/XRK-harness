@@ -85,6 +85,16 @@ describe("createComputerUseTools", () => {
     const result = await tool!.execute({ action: "capture" });
     expect(result.isError).toBe(true);
     expect(String(result.content)).toContain("computer_use");
+    expect(result.error?.code).toBe("COMPUTER_USE_UNAVAILABLE");
+  });
+
+  it("propagates ComputerUseError.code on stale element", async () => {
+    const svc = createMemoryComputerUseProvider();
+    const [tool] = createComputerUseTools({ service: svc });
+    await tool!.execute({ action: "capture", mode: "ax" });
+    const result = await tool!.execute({ action: "click", element: 99 });
+    expect(result.isError).toBe(true);
+    expect(result.error?.code).toBe("COMPUTER_USE_STALE_ELEMENT");
   });
 
   it("capture via memory Provider", async () => {
@@ -343,6 +353,15 @@ describe("createDefaultComputerUseAccess", () => {
     expect(access.service?.delivery).toBe("agent-desktop");
   });
 
+  it("bare XRK_COMPUTER_USE=1 with product off soft-defaults to agent-desktop", () => {
+    const access = createDefaultComputerUseAccess({
+      env: { XRK_COMPUTER_USE: "1" },
+      product: { mode: "off" },
+    });
+    expect(access.providerName).toBe("agent-desktop");
+    expect(access.service?.delivery).toBe("agent-desktop");
+  });
+
   it("explicit XRK_COMPUTER_USE=uia still forces UIA over product", () => {
     const access = createDefaultComputerUseAccess({
       env: { XRK_COMPUTER_USE: "uia" },
@@ -451,7 +470,8 @@ describe("createDefaultComputerUseAccess", () => {
       expect(actionEnum).not.toContain("launch");
       expect(actionEnum).not.toContain("overlay");
       expect(actionEnum).not.toContain("list_apps");
-      expect(String(tool!.description)).toMatch(/delivery=uia/);
+      expect(String(tool!.description)).toMatch(/UI Automation/i);
+      expect(String(tool!.description)).toMatch(/agent-desktop/);
     },
   );
 
@@ -884,14 +904,56 @@ describe("COMPUTER_USE_PROMPT_TEXT", () => {
     expect(COMPUTER_USE_PROMPT_TEXT).toContain("list_windows");
     expect(COMPUTER_USE_PROMPT_TEXT).toContain("coordinate");
     expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/click|type|key|scroll/);
-    expect(COMPUTER_USE_PROMPT_TEXT).toContain("invalidates");
-    expect(COMPUTER_USE_PROMPT_TEXT).toContain("headless");
+    expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/invalidat/);
+    expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/headless/i);
     expect(COMPUTER_USE_PROMPT_TEXT).toContain("headed=true");
     expect(COMPUTER_USE_PROMPT_TEXT).toContain("Ladder:");
     expect(COMPUTER_USE_PROMPT_TEXT).toContain("find");
     expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/multimodal/i);
     expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/soft-degrade/i);
     expect(COMPUTER_USE_PROMPT_TEXT).not.toContain("browser_open");
+    expect(COMPUTER_USE_PROMPT_TEXT).not.toMatch(/not browser/i);
+    expect(COMPUTER_USE_PROMPT_TEXT).not.toMatch(/shell out|invoke agent-desktop from the shell/i);
+    expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/keyboard(?:\/clipboard)?/i);
+    expect(COMPUTER_USE_PROMPT_TEXT).toContain("xrkh");
+    expect(COMPUTER_USE_PROMPT_TEXT).toMatch(/OS pointer/i);
+  });
+
+  it("aliases action=press and key= to key/keys", async () => {
+    const calls: Array<{ action: string; keys?: string }> = [];
+    const svc = {
+      providerId: "memory",
+      delivery: "memory" as const,
+      async capture() {
+        return {
+          mode: "ax" as const,
+          app: "Demo",
+          windowTitle: "Demo",
+          elements: [],
+          text: "elements:",
+        };
+      },
+      async act(req: { action: string; keys?: string }) {
+        calls.push({ action: req.action, ...(req.keys ? { keys: req.keys } : {}) });
+        return {
+          ok: true,
+          action: req.action,
+          delivery: "memory",
+          message: "ok",
+        };
+      },
+      async listWindows() {
+        return [];
+      },
+    };
+    const [tool] = createComputerUseTools({ service: svc as never });
+    const press = await tool!.execute({
+      action: "press",
+      key: "return",
+      app: "Demo",
+    });
+    expect(press.isError).toBeFalsy();
+    expect(calls[0]).toEqual({ action: "key", keys: "return" });
   });
 
   it("does not name discrete browser_* tool ids in computer_use guidance", async () => {
@@ -931,7 +993,7 @@ describe("COMPUTER_USE_PROMPT_TEXT", () => {
     expect(text).toContain("delivery=uia");
     expect(text).toContain("Loop: list_windows → focus_window →");
     expect(text).not.toContain("focus_window|launch");
-    expect(text).toMatch(/do not call launch/i);
+    expect(text).toMatch(/Actions already narrowed|narrowed to this Provider/i);
     expect(text).toMatch(/Settings → Computer use → agent-desktop/);
   });
 
@@ -962,6 +1024,27 @@ describe("COMPUTER_USE_PROMPT_TEXT", () => {
   });
 });
 
+describe("isHollowAxTree", () => {
+  it("treats chrome panes as hollow and a lone textfield as rich", async () => {
+    const { isHollowAxTree } = await import("../src/session-scope.js");
+    expect(isHollowAxTree([])).toBe(true);
+    expect(
+      isHollowAxTree([
+        { role: "pane" },
+        { role: "pane" },
+      ]),
+    ).toBe(true);
+    expect(isHollowAxTree([{ role: "textbox" }])).toBe(false);
+    expect(
+      isHollowAxTree([
+        { role: "pane" },
+        { role: "button" },
+        { role: "pane" },
+      ]),
+    ).toBe(false);
+  });
+});
+
 describe("formatCaptureEnvelope / formatActResult", () => {
   it("labels inline screenshot and next act step", async () => {
     const { formatActResult, formatCaptureEnvelope } = await import(
@@ -975,7 +1058,26 @@ describe("formatCaptureEnvelope / formatActResult", () => {
     });
     expect(text).toContain("attachmentId=sha256:abc");
     expect(text).toContain("not a disk path");
-    expect(text).toContain("next=click|type");
+    expect(text).toMatch(/next=click\|set_value\|type/);
+
+    const hollow = formatCaptureEnvelope({
+      snapshotText: "app: Weixin\nwindow: Weixin\nmode: ax\nelements: (none)",
+      mode: "ax",
+      elementCount: 0,
+    });
+    expect(hollow).toMatch(/keyboard first/i);
+    expect(hollow).toMatch(/headed=true/i);
+    expect(hollow).not.toMatch(/no element indices here/i);
+
+    const hollowChrome = formatCaptureEnvelope({
+      snapshotText:
+        "app: Weixin\nwindow: Weixin\nmode: ax\nelements:\n  [1] [pane] A\n  [2] [pane] B\nnote: hollow AX",
+      mode: "ax",
+      elementCount: 2,
+      hollow: true,
+    });
+    expect(hollowChrome).toMatch(/keyboard first/i);
+    expect(hollowChrome).not.toMatch(/next=click\|set_value\|type/);
 
     const act = formatActResult({
       ok: true,
@@ -994,7 +1096,7 @@ describe("formatCaptureEnvelope / formatActResult", () => {
       delivery: "background",
     });
     expect(bg).toContain("delivery=background");
-    expect(bg).toContain("background delivery");
+    expect(bg).toMatch(/fresh capture|unverified/i);
   });
 });
 

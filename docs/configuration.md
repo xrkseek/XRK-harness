@@ -35,13 +35,17 @@ Agent 循环卡：软请求预算 · keep/buffer · **压缩策略** · 自动�
 
 从零安装步骤：[getting-started.md](./getting-started.md)。
 
-## 落盘路径（两套根）
+## 落盘路径（两盘根）
 
-| 根 | 用途 |
-|----|------|
-| **`~/.xrk`**（`XRK_HOME` / `XRK_DSH_HOME` / `DSH_HOME`） | 用户设置、凭据、会话、工作区列表、MCP desired — 布局与 `~/.xrk` 约定 |
-| **`{workspace}/.xrk`** | 可选：项目 assistant / context / rules / recipes；**不强制创建** |
-| **Skills** | 多根导入：`.agents/skills` · `.xrk/skills` · `.claude/skills` 等（见 [skills-layers.md](./skills-layers.md)） |
+| 根 | 代码解析 | 用途 |
+|----|----------|------|
+| **Harness home** `~/.xrk`（`XRK_HOME` / `XRK_DSH_HOME` / `DSH_HOME`） | `resolveHarnessHome` / `resolveXrkHome`（Face 测试覆盖字段名历史叫 `productDir`；`resolveProductHome` 是同义别名） | 用户设置、凭据、会话、`workspaces.json`、MCP desired、plugins |
+| **Workspace overlay** `{workspace}/.xrk` | `resolveWorkspaceOverlayDir`（旧名 `resolveProductDir`，易与 harness home 混淆） | 可选：项目 assistant / context / rules / recipes；**不强制创建** |
+
+**同名陷阱**：`WorkspaceInjectorOptions.productDir` / Face wire `workspace.describe.productDir` 指的是 **站立/overlay 根**（常是 `{workspace}/.xrk`，harness preset 也可传 harness home），**不是** `FaceRuntime.productDir`。改 inject 落点用 inject 选项；改设置盘根用 `XRK_HOME` / Face harness-home 覆盖。
+| **Skills** | 多根 | `.agents/skills` · `.xrk/skills` · `.claude/skills` 等（见 [skills-layers.md](./skills-layers.md)） |
+
+**勿混**：把设置写进 `{workspace}/.xrk` 会污染项目树且跨端读不到；把项目注入写进 `XRK_HOME` 会变成全局人格。笔记 rule `xrk-runtime-surface`。
 
 | 路径 | 用途 | 入库 |
 |------|------|------|
@@ -90,14 +94,15 @@ Path jail：`exec-fs` `resolveWithinRoot`（[security-checklist.md](./security-c
 |------|------|
 | `XRK_PRESET` | Host 入口默认徽章：`minimal` \| `shell` \| `frugal` \| `plan` \| `shallow` \| `harness` \| `server`（`server` = harness 工具 + Host factory；会话徽章见 [profiles.md](./profiles.md)） |
 | `XRK_WORKSPACE` | workspace 根 |
-| `XRK_SURFACE` | 运行壳形态：`desktop`（Electron 桌面端）\| `web`（浏览器，`xrkh web` / `serve`）\| `tui` \| `acp` \| `cli`；决定模型看到的 `## Runtime surface` 段。CLI / Desktop Host 自动声明，一般不用手设 |
+| `XRK_SURFACE` | 运行壳形态：`desktop`（Electron）\| `web`（浏览器，`xrkh web` / `serve`）\| `mobile`（Android guest）\| `tui` \| `acp` \| `cli`；决定模型 `## Runtime surface` 与 Host listen-first / 快退谓词。CLI / Desktop Host / 手机 `XrkProcess` 自动声明，一般不用手设 |
+| `XRK_HOME` | **Harness home**（设置 · 凭证 · `workspaces.json` · sessions · plugins）。与工作区 `{workspace}/.xrk` **不是同一盘根** — 见下「两盘根」 |
 | `XRK_WEB_DIST` | 产品壳静态根。默认：CLI 包内 `product-web/`，或 monorepo `apps/web/dist`。设了则需已存在 |
 | `XRK_SESSIONS_DIR` | 会话持久化目录（`sessions.db` · WAL · 独占 `sessions.write.lock`）；另一仍像 Host 的存活进程拒绝抢写；死 PID / 非 Host 身份（POSIX cmdline · Windows tasklist）则清过期锁再开 | Host 省略 = 内存（CLI serve 另有默认） |
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`：手机 guest 单写者捷径——短等后强制清一次残留锁。Desktop / 多 Host **勿开** | 手机壳注入 |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`：包装 SessionStore，挂 core-session / core-agent-loop 包自有 invariant 伴侣；关系违规抛 `InvariantError` 并阻止 append | 默认关（可选诊断） |
 | `XRK_A2A_AGENTS` | A2A 对等体 JSON：`{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`；亦可 `{XRK_HOME}/a2a_agents.json` | 出站 `a2a_*`（harness preset 默认开） |
 | `XRK_A2A_INBOUND` | `1` / `true`：启用入站 Agent Card + `POST /a2a` `message/send`（Face 会话注入）。非空为 CI 旁路（`0` 强制关）。产品路径：Plugins → **A2A 入站**（`a2a-inbound`） | 默认关 |
-| `XRK_A2A_INBOUND_SESSION` | 入站钉死到该 Face `sessionId`；未设则读 Settings `a2a-inbound.sessionId`，再否则 `a2a-<contextId>` | 可选 |
+| `XRK_A2A_INBOUND_SESSION` | 入站钉死到该 Face `sessionId`（单租户，所有 peer 共用）；未设则读 Settings `a2a-inbound.sessionId`，再否则落在 **`ws_a2a`** 上 `a2a-<peer>-<contextId>` | 可选 |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | 等待助手正文上限（默认 120000，最小 1000，硬顶 600000）；Settings `a2a-inbound.timeoutMs`（`0`=默认） | 可选 |
 | `XRK_A2A_MAX_PINGPONG_TURNS` | 每 `context_id` 环路上限（默认 5，硬顶 20） | 防乒乓 |
 | `XRK_A2A_CONVERSATIONS_DIR` | A2A 对话 JSONL 根；默认 `{XRK_HOME}/a2a_conversations` | 持久 / `a2a_history` |
@@ -388,11 +393,15 @@ From-scratch install: [getting-started.md](./getting-started.md).
 
 ## On-disk paths (two roots)
 
-| Root | Purpose |
-|----|------|
-| **`~/.xrk`** (`XRK_HOME` / `XRK_DSH_HOME` / `DSH_HOME`) | User settings, credentials, sessions, workspace list, MCP desired — layout per `~/.xrk` convention |
-| **`{workspace}/.xrk`** | Optional project assistant / context / rules / recipes; **not required** |
-| **Skills** | Multi-root import: `.agents/skills` · `.xrk/skills` · `.claude/skills` and peers ([skills-layers.md](./skills-layers.md)) |
+| Root | Code | Purpose |
+|------|------|---------|
+| **Harness home** `~/.xrk` (`XRK_HOME` / `XRK_DSH_HOME` / `DSH_HOME`) | `resolveHarnessHome` / `resolveXrkHome` (Face test override historically named `productDir`; `resolveProductHome` is the same alias) | User settings, credentials, sessions, `workspaces.json`, MCP desired, plugins |
+| **Workspace overlay** `{workspace}/.xrk` | `resolveWorkspaceOverlayDir` (legacy alias `resolveProductDir` — easy to confuse with harness home) | Optional project assistant / context / rules / recipes; **not required** |
+
+**Name trap**: `WorkspaceInjectorOptions.productDir` / Face wire `workspace.describe.productDir` mean the **standing/overlay root** (often `{workspace}/.xrk`; harness preset may pass harness home) — **not** `FaceRuntime.productDir`. Change inject roots via inject options; change the settings disk root via `XRK_HOME` / Face harness-home override.
+| **Skills** | Multi-root | `.agents/skills` · `.xrk/skills` · `.claude/skills` and peers ([skills-layers.md](./skills-layers.md)) |
+
+**Do not mix**: writing settings into `{workspace}/.xrk` pollutes the project tree and breaks cross-surface reads; writing project inject into `XRK_HOME` makes it global persona. Notes rule `xrk-runtime-surface`.
 
 | Path | Purpose | In git |
 |------|------|------|
@@ -442,13 +451,14 @@ Path jail: `exec-fs` `resolveWithinRoot` ([security-checklist.md](./security-che
 | `XRK_PRESET` | Host entry default badge: `minimal` \| `shell` \| `frugal` \| `plan` \| `shallow` \| `harness` \| `server` (`server` = harness tools + Host factory; session badge: [profiles.md](./profiles.md)) |
 | `XRK_WORKSPACE` | Workspace root |
 | `XRK_SURFACE` | Hosting shell surface: `desktop` (Electron) \| `web` (browser, `xrkh web` / `serve`) \| `tui` \| `acp` \| `cli`; drives the model's `## Runtime surface` inject. Declared by the CLI / Desktop Host — not user config |
+| `XRK_HOME` | **Harness home** (settings · credentials · `workspaces.json` · sessions · plugins). Not the same root as `{workspace}/.xrk` — see “two roots” above |
 | `XRK_WEB_DIST` | Product-shell static root. Default: `product-web/` inside the CLI package, or monorepo `apps/web/dist`. If set, the path must already exist |
 | `XRK_SESSIONS_DIR` | Session persistence directory (`sessions.db` · WAL · exclusive `sessions.write.lock`); another Host-shaped live process refuses; a dead PID / non-Host identity (POSIX cmdline · Windows tasklist) clears the stale lock then re-acquires | Host omit = in-memory (CLI serve has its own default) |
 | `XRK_SESSIONS_LOCK_RECLAIM` | `1`: phone-guest single-writer shortcut — short wait then one forced clear of a leftover lock. **Do not** enable on Desktop / multi-Host | Injected by the phone shell |
 | `XRK_INVARIANTS_FAIL_FAST` | `1` / `true`: wrap SessionStore with core-session / core-agent-loop package-owned invariant companions; relational violations throw `InvariantError` and block append | Off by default (opt-in diagnostics) |
 | `XRK_A2A_AGENTS` | A2A peers JSON: `{ "name": { "url", "auth?", "timeout?", "capabilities?" } }`; or `{XRK_HOME}/a2a_agents.json` | Outbound `a2a_*` (harness preset on by default) |
 | `XRK_A2A_INBOUND` | `1` / `true`: enable inbound Agent Card + `POST /a2a` `message/send` (Face session inject). Non-empty is CI bypass (`0` force off). Product path: Plugins → **A2A inbound** (`a2a-inbound`) | Off by default |
-| `XRK_A2A_INBOUND_SESSION` | Pin inbound to this Face `sessionId`; else Settings `a2a-inbound.sessionId`; else `a2a-<contextId>` | Optional |
+| `XRK_A2A_INBOUND_SESSION` | Pin inbound to this Face `sessionId` (single-tenant, all peers share); else Settings `a2a-inbound.sessionId`; else **`ws_a2a`** session `a2a-<peer>-<contextId>` | Optional |
 | `XRK_A2A_INBOUND_TIMEOUT_MS` | Wait for assistant body (default 120000, min 1000, hard max 600000); Settings `a2a-inbound.timeoutMs` (`0` = default) | Optional |
 | `XRK_A2A_MAX_PINGPONG_TURNS` | Per-`context_id` anti-loop turn cap (default 5, hard max 20) | Ping-pong guard |
 | `XRK_A2A_CONVERSATIONS_DIR` | A2A conversation JSONL root; default `{XRK_HOME}/a2a_conversations` | Persistence / `a2a_history` |

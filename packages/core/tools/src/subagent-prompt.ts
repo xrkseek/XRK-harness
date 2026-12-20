@@ -14,8 +14,8 @@ export function delegationModeLine(mode: DelegationRoutingMode): string {
   if (mode === "explicit") {
     return [
       "Delegation: explicit only.",
-      "- Do NOT spawn unless the user, AGENTS.md, or the task text itself asked for delegation.",
-      "- \"Go deeper\" / \"investigate more\" / \"make it thorough\" is NOT authorization.",
+      "- Spawn only when the user, AGENTS.md, or the task text asked for delegation.",
+      "- \"Go deeper\" / \"investigate more\" / \"make it thorough\" is not authorization.",
     ].join("\n");
   }
   return [
@@ -31,9 +31,9 @@ export function subagentRoutingPrompt(
   return [
     "Subagents:",
     "- Gate on turn-start `<session_capability>` (tool_surface · path · member caps). No subagent on Minimal/Shell/Frugal → Skill or self.",
-    "- Self-contained task only; high-level plan first; never delegate the blocker you are waiting on; concurrent children get disjoint scopes.",
-    "- Prefer `member_id` from collab board / `team_list`. Tiny asks with no catalog match stay with you. Peers use `thread_message` (not `thread_switch`).",
-    "- Child ≤ this tool_surface + role/member; same cwd unless `worktree: true` (coding) or IM `workspace_id`/`cwd`; no transcript unless `inherit_context: true` — put the job in `prompt` (Face prepends ids; never tell the child to read AGENTS.md for identity).",
+    "- Self-contained task only; high-level plan first; hold blockers yourself (do not delegate the wait); concurrent children get disjoint scopes.",
+    "- Prefer `member_id` from collab board / `team_list`. Tiny asks with no catalog match stay with you. Peer chat → `thread_message`.",
+    "- Child ≤ this tool_surface + role/member; same cwd unless `worktree: true` (coding) or IM `workspace_id`/`cwd`; no transcript unless `inherit_context: true` — put the job in `prompt` (Face prepends ids).",
     "- Shape: continuable default (`followup_task` / `send_message` / `interrupt_agent` / `close_agent`); one-shot `run_in_background: false` only when the user asked to wait in this call; `ralph` only if the human asks.",
     "- Route defaults to this session's provider/model/effort; override on `subagent` when needed. `(QUOTA)` → `set_agent_model` / `list_models` then follow up; `(RATE_LIMIT)` wait and resend same route.",
     "- After handoff: end the turn when idle (Host steers a completion notice); `wait_agent` when this turn is blocked. Default `delivery=steer`. `team_graph` for the peer graph.",

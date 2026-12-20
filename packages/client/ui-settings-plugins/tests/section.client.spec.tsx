@@ -242,12 +242,12 @@ describe('BashCard', () => {
     expect(actions.resetField).toHaveBeenCalledWith('maxOutputBytes')
   })
 
-  it('keeps save and discard inert until something is staged', () => {
+  it('hides save and discard until something is staged', () => {
     renderBash()
     fireEvent.click(screen.getByText(en.bashTitle))
 
-    expect(screen.getByRole('button', { name: en.save })).toHaveProperty('disabled', true)
-    expect(screen.getByRole('button', { name: en.discard })).toHaveProperty('disabled', true)
+    expect(screen.queryByRole('button', { name: en.save })).toBeNull()
+    expect(screen.queryByRole('button', { name: en.discard })).toBeNull()
     expect(screen.queryByText(en.unsaved)).toBeNull()
   })
 
@@ -320,6 +320,7 @@ describe('AgentLoopCard', () => {
       maxSteps: field('32'),
       autoContinueOnMaxTokens: field('false'),
       autoContinueMaxRounds: field('10'),
+      toolOrder: field(''),
       toolSettle: field('parallel'),
       llmRetryMaxRetries: field('5'),
       compactionStrategy: field('prune-summary'),
@@ -352,6 +353,7 @@ describe('AgentLoopCard', () => {
       maxSteps: field('32'),
       autoContinueOnMaxTokens: field('false'),
       autoContinueMaxRounds: field('10'),
+      toolOrder: field(''),
       toolSettle: field('parallel'),
       llmRetryMaxRetries: field('5'),
       compactionStrategy: field('prune-summary'),
@@ -377,13 +379,41 @@ describe('AgentLoopCard', () => {
 })
 
 describe('WorkspaceInjectCard', () => {
-  it('stages and saves the inject budget field', () => {
-    const store = createSnapshotStore<WorkspaceInjectCardState>({
+  function injectActions() {
+    return {
+      ...cardActions(),
+      toggleHomeVendor: vi.fn(),
+      toggleWorkspaceVendor: vi.fn(),
+      resetHomeVendors: vi.fn(),
+      resetWorkspaceVendors: vi.fn(),
+      addExtraRoot: vi.fn(() => 'ok' as const),
+      removeExtraRoot: vi.fn(),
+      resetExtraRoots: vi.fn(),
+    }
+  }
+
+  function injectState(
+    patch: Partial<WorkspaceInjectCardState> = {},
+  ): WorkspaceInjectCardState {
+    return {
       ...settled,
-      dirty: true,
+      dirty: false,
       injectMaxChars: field('32000'),
-    })
-    const actions = cardActions()
+      homeVendors: ['agents', 'claude', 'codex'],
+      workspaceVendors: ['agents', 'claude', 'codex', 'cursor', 'github'],
+      extraStandingRoots: [],
+      extraWorkspaceRoots: [],
+      homeVendorsOverridden: false,
+      workspaceVendorsOverridden: false,
+      extraRootsOverridden: false,
+      vendorsDirty: false,
+      ...patch,
+    }
+  }
+
+  it('stages and saves the inject budget field', () => {
+    const store = createSnapshotStore(injectState({ dirty: true }))
+    const actions = injectActions()
     const props = {
       ...actions,
       t,
@@ -397,6 +427,97 @@ describe('WorkspaceInjectCard', () => {
 
     expect(actions.edit).toHaveBeenCalledWith('injectMaxChars', '48000')
     expect(actions.save).toHaveBeenCalledOnce()
+  })
+
+  it('toggles a home vendor checkbox', () => {
+    const store = createSnapshotStore(injectState())
+    const actions = injectActions()
+    const props = {
+      ...actions,
+      t,
+      useWorkspaceInjectCard: bindSnapshotSelector(store),
+    } as unknown as WorkspaceInjectCardProps
+    render(<WorkspaceInjectCard {...props} />)
+
+    fireEvent.click(screen.getByText(en.workspaceInjectTitle))
+    fireEvent.click(screen.getByRole('checkbox', { name: '~/.claude' }))
+    expect(actions.toggleHomeVendor).toHaveBeenCalledWith('claude')
+  })
+
+  it('adds and removes an extra standing root', () => {
+    const store = createSnapshotStore(injectState({
+      dirty: true,
+      extraStandingRoots: [{ scope: 'workspace', path: '.xrkk' }],
+      extraWorkspaceRoots: ['.xrkk'],
+      extraRootsOverridden: true,
+      vendorsDirty: true,
+    }))
+    const actions = injectActions()
+    const props = {
+      ...actions,
+      t,
+      useWorkspaceInjectCard: bindSnapshotSelector(store),
+    } as unknown as WorkspaceInjectCardProps
+    render(<WorkspaceInjectCard {...props} />)
+
+    fireEvent.click(screen.getByText(en.workspaceInjectTitle))
+    expect(screen.getByText('.xrkk')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', {
+      name: `${en.workspaceInjectExtraRootsRemove} .xrkk`,
+    }))
+    expect(actions.removeExtraRoot).toHaveBeenCalledWith({
+      scope: 'workspace',
+      path: '.xrkk',
+    })
+
+    fireEvent.change(
+      screen.getByPlaceholderText(en.workspaceInjectExtraRootsPlaceholder),
+      { target: { value: '.team' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: en.workspaceInjectExtraRootsAdd }))
+    expect(actions.addExtraRoot).toHaveBeenCalledWith('.team', 'workspace')
+  })
+
+  it('adds a home-scoped extra standing root', () => {
+    const store = createSnapshotStore(injectState())
+    const actions = injectActions()
+    const props = {
+      ...actions,
+      t,
+      useWorkspaceInjectCard: bindSnapshotSelector(store),
+    } as unknown as WorkspaceInjectCardProps
+    render(<WorkspaceInjectCard {...props} />)
+
+    fireEvent.click(screen.getByText(en.workspaceInjectTitle))
+    fireEvent.click(screen.getByRole('button', { name: en.workspaceInjectExtraRootsScopeHome }))
+    fireEvent.change(
+      screen.getByPlaceholderText(en.workspaceInjectExtraRootsPlaceholderHome),
+      { target: { value: 'Desktop/team' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: en.workspaceInjectExtraRootsAdd }))
+    expect(actions.addExtraRoot).toHaveBeenCalledWith('Desktop/team', 'home')
+  })
+
+  it('shows validation copy when addExtraRoot rejects', () => {
+    const store = createSnapshotStore(injectState())
+    const actions = {
+      ...injectActions(),
+      addExtraRoot: vi.fn(() => 'reserved' as const),
+    }
+    const props = {
+      ...actions,
+      t,
+      useWorkspaceInjectCard: bindSnapshotSelector(store),
+    } as unknown as WorkspaceInjectCardProps
+    render(<WorkspaceInjectCard {...props} />)
+
+    fireEvent.click(screen.getByText(en.workspaceInjectTitle))
+    fireEvent.change(
+      screen.getByPlaceholderText(en.workspaceInjectExtraRootsPlaceholder),
+      { target: { value: '.xrk' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: en.workspaceInjectExtraRootsAdd }))
+    expect(screen.getByRole('status').textContent).toBe(en.workspaceInjectExtraRootsReserved)
   })
 })
 

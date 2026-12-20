@@ -76,12 +76,6 @@
   color: var(--dsw-alias-label-secondary, #c4c4cc);
   background: var(--dsw-alias-interactive-bg-hover, rgb(255 255 255 / 8%));
 }
-
-.action:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-focus, var(--dsw-alias-border-l2, rgb(0 0 0 / 14%)));
-  outline-offset: 0;
-}
-
 .close:hover {
   color: #fff;
   background: #e81123;

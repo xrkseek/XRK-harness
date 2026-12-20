@@ -41,6 +41,12 @@ async function createRuntime(): Promise<SlotTestRuntime> {
       set: async () => {},
     }),
   } as never)
+  // `ui-workspace` injects `remote` + its dotted thread/team faces; this
+  // assembled browser spec never opens those paths, so empty doubles satisfy
+  // the fiber's inject gate.
+  runtime.provide('remote', { $on: () => () => {}, $dispatch: () => {} } as never)
+  runtime.provide('remote.threads', {} as never)
+  runtime.provide('remote.team', {} as never)
   runtime.slots.installLocale(locale)
   return runtime
 }
@@ -59,7 +65,7 @@ describe('session rename through the assembled browser', () => {
     }))
     await runtime.sessions.add({
       id: SID,
-      summary: { title: '旧标题', displayTitle: '旧标题', cwd: '/w/alpha' },
+      summary: { title: '旧标题', displayTitle: '旧标题', cwd: '/w/alpha', blank: false },
       session: { rename },
     })
     await runtime.workspaces.update((draft) => {
@@ -93,7 +99,10 @@ describe('session rename through the assembled browser', () => {
     await waitFor(() => { expect(view.queryByLabelText('会话名称')).toBeNull() })
     // The manager lands the unary echo in the list store (its own package
     // tests own that hop); the row re-labels from list state alone.
-    await runtime.sessions.updateSummary(SID, { displayTitle: '分叉 实验记录', title: '分叉 实验记录' })
+    await runtime.sessions.updateSummary(SID, (draft) => {
+      draft.displayTitle = '分叉 实验记录'
+      draft.title = '分叉 实验记录'
+    })
     await view.findByText('分叉 实验记录')
     expect(view.queryByText('旧标题')).toBeNull()
     await runtime.dispose()
@@ -106,7 +115,7 @@ describe('session rename through the assembled browser', () => {
     }))
     await runtime.sessions.add({
       id: SID,
-      summary: { title: '旧标题', displayTitle: '旧标题', cwd: '/w/alpha' },
+      summary: { title: '旧标题', displayTitle: '旧标题', cwd: '/w/alpha', blank: false },
       session: { rename },
     })
     await runtime.workspaces.update((draft) => {

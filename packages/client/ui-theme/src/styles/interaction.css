@@ -45,10 +45,25 @@
 }
 
 /* ---- Focus ring floor ---------------------------------------------------
- * One class of specificity (no :where): bare `outline: none` on a control
- * class no longer erases the keyboard ring (audit B-6). A sheet that styles
- * `:focus-visible` itself (outline + box-shadow) still wins at (0,2,1).
- * `[contenteditable]` covers the Lexical composer (not a native input). */
+ * ONE keyboard cue for the product. Mouse clicks stay quiet (`:focus-visible`
+ * only). Tokens live here so settings / plugins / overview / chat do not each
+ * invent a soft box-shadow ring.
+ *
+ * Contract for component sheets:
+ *   - Prefer no local `:focus-visible` ring at all — this floor already paints.
+ *   - Never pair `outline: none` with a custom glow unless the sheet moves the
+ *     cue to a wrapper (`:focus-within`) and documents why.
+ *   - Text fields may change `border-color` on `:focus` for the editing seat;
+ *     leave the outline alone so Tab still hits this floor.
+ *
+ * Specificity is one class-free (0,1,1)/(0,2,0). A module `.foo:focus-visible`
+ * at (0,2,1) still wins — delete those overrides instead of restyling. */
+:root {
+  --ds-focus-outline-color: var(--dsw-alias-text-primary);
+  --ds-focus-outline-width: 2px;
+  --ds-focus-outline-offset: 2px;
+}
+
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
@@ -58,8 +73,8 @@ summary:focus-visible,
 [tabindex]:focus-visible,
 [contenteditable="true"]:focus-visible,
 [contenteditable=""]:focus-visible {
-  outline: 2px solid var(--dsw-alias-text-primary);
-  outline-offset: 2px;
+  outline: var(--ds-focus-outline-width) solid var(--ds-focus-outline-color);
+  outline-offset: var(--ds-focus-outline-offset);
 }
 
 /* ---- Elevation scale ----------------------------------------------------

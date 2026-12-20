@@ -28,6 +28,7 @@
   border: none;
   /* Squared chip chrome, matching the sibling model trigger. */
   border-radius: 8px;
+  /* focus-exempt: Tab ring from interaction.css button:focus-visible; base reset only. */
   outline: none;
   background: transparent;
   color: var(--dsw-alias-label-secondary);
@@ -40,11 +41,6 @@
 .trigger:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
-
-.trigger:focus-visible {
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
-}
-
 .trigger:disabled {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;

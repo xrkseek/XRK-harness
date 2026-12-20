@@ -67,6 +67,7 @@
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
   font: var(--dsw-font-xs-13);
+  user-select: none;
 }
 
 .body {
@@ -110,6 +111,7 @@
   cursor: pointer;
   font: inherit;
   text-align: left;
+  user-select: none;
 }
 
 .expand:hover {

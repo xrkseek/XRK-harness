@@ -1,7 +1,7 @@
 import {
   offloadRequestImages,
   DEFAULT_MAX_REQUEST_IMAGE_BYTES,
-  REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
+  requestImageOffloadPlaceholder,
 } from "@xrkseek/attachment";
 import {
   finalizeLlmChatResponse,
@@ -199,7 +199,7 @@ async function userContentToWire(
       if (block.type === "image") {
         parts.push({
           type: "text",
-          text: REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
+          text: requestImageOffloadPlaceholder(block.attachment),
         });
         continue;
       }
@@ -227,7 +227,10 @@ async function userContentToWire(
     }
     if (block.type !== "image") continue;
     if (block.offloaded === true) {
-      parts.push({ type: "text", text: REQUEST_IMAGE_OFFLOAD_PLACEHOLDER });
+      parts.push({
+        type: "text",
+        text: requestImageOffloadPlaceholder(block.attachment),
+      });
       continue;
     }
     const stored = await resolveImage(block.attachment.attachmentId);

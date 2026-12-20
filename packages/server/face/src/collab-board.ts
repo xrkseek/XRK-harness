@@ -10,8 +10,11 @@ import { formatRosterCatalog } from "./agent-roster-store.js";
 import { listWorkspaceThreadCatalog } from "./session-thread-tools.js";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
 import { resolveAgentPresetProfile } from "./presets-catalog.js";
-import { isAgentHomeSession } from "./agent-home-boundary.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import {
+  isAgentHomeSession,
+  resolveOfficeSelfMemberId,
+} from "./agent-home-boundary.js";
+import { isChannelWorkspace } from "./channel-predicates.js";
 import { XIANGYANG_WORKSPACE_ID } from "./xiangyang-workspace.js";
 import { readWorkspaceDiscoverySettings } from "./workspace-discovery.js";
 import type { FaceSubagentLink } from "./subagent-registry.js";
@@ -165,13 +168,13 @@ function peerIdentityBits(
   readonly nickname?: string;
   readonly duty?: string;
 } {
-  const identity = runtime.sessionIdentities.get(sessionId);
-  if (identity) {
-    const home = runtime.agentRoster.findHome(identity.memberId);
+  const selfId = resolveOfficeSelfMemberId(runtime, sessionId);
+  if (selfId) {
+    const home = runtime.agentRoster.findHome(selfId);
     const member = home
-      ? runtime.agentRoster.get(home.rosterWorkspaceId, identity.memberId)
+      ? runtime.agentRoster.get(home.rosterWorkspaceId, selfId)
       : undefined;
-    const name = member?.name?.trim() || identity.memberId;
+    const name = member?.name?.trim() || selfId;
     const nick = member?.nickname?.trim();
     const duty = member?.role?.trim() || member?.playbook?.trim().slice(0, 80);
     return {
@@ -295,7 +298,7 @@ export function formatTeamMateBoardText(input: {
 }): string {
   // Same facts as before; dense so child turns stay cheap.
   const lines = [
-    `squad · parent=${input.parentSessionId} · *=you · siblings→thread_message · mint own 主线 (thread_upsert) · parent↔you=send_message/followup_task · FINAL→parent`,
+    `squad · parent=${input.parentSessionId} · *=you · siblings→thread_message · mint own 主线 (todo_write title) · parent↔you=send_message/followup_task · FINAL→parent`,
   ];
   if (input.mates.length === 0) {
     lines.push("Teammates: none");
@@ -439,11 +442,19 @@ export function formatCollabBoard(
   const canSpawn = resolveAgentPresetProfile(badge).subagents.mode === "on";
   const surface: CollabBoardSurface = isAgentHomeSession(runtime, sessionId)
     ? "agent-home"
-    : badge === "im" || workspaceId === IM_WORKSPACE_ID
+    : badge === "im" || isChannelWorkspace(runtime, workspaceId)
       ? "im"
       : badge === "qichuang" || workspaceId === XIANGYANG_WORKSPACE_ID
         ? "qichuang"
         : "coding";
+  // PI / no-spawn desks: short pointer only (寸土寸金 — no full roster dump).
+  if (!canSpawn || badge === "minimal") {
+    return [
+      "<collab_board>",
+      "Roster pointer: team_list (spawn off on this desk — escalate to Shell+ to delegate).",
+      "</collab_board>",
+    ].join("\n");
+  }
   const threads = listWorkspaceThreadCatalog(runtime, workspaceId, sessionId);
   const presenceUser = runtime.settingsNamespaces.view("ui-presence")
     .value as Record<string, unknown>;

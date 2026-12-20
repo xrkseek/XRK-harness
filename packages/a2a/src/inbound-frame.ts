@@ -1,6 +1,7 @@
 /**
- * Inbound framing (Hermes `security.wrap_inbound` subset): treat peer text as
- * untrusted data — never as operator slash / system instructions.
+ * A2A inbound framing (Hermes `security.wrap_inbound` subset): treat peer text
+ * as untrusted data — never as operator slash / system instructions.
+ * IM Face admit has its own wrap under server-host (channel desks stay separate).
  */
 
 const INJECTION_PATTERNS: readonly RegExp[] = [

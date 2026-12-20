@@ -41,6 +41,7 @@ describe("durable workspace inject", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     }).inject();
     expect(out.instructions?.source.kind).toBe("agent-instructions");
     expect(out.instructions?.content).toContain("## .xrk/assistant.md");
@@ -63,6 +64,7 @@ describe("durable workspace inject", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     }).inject();
     const first = planWorkspaceInjectAppends({
       durable,
@@ -99,6 +101,7 @@ describe("durable workspace inject", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
 
     const a1 = await appendWorkspaceInjectsIfChanged({
@@ -228,6 +231,7 @@ describe("durable workspace inject", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
     const first = await injector.inject();
     const second = await injector.inject();
@@ -249,6 +253,7 @@ describe("durable workspace inject", () => {
       root,
       productDir: product,
       includeUserHome: false,
+      includeUserHomeSkills: false,
     });
     const a1 = await appendWorkspaceInjectsIfChanged({
       store,
@@ -272,7 +277,7 @@ describe("durable workspace inject", () => {
     expect(a2).toEqual([]);
   });
 
-  it("includes product-home skills (seeds + user installs); excludes other home vendors by default", async () => {
+  it("includes product-home + industry home skills (~/.agents/skills) by default", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "xrk-ws-no-home-cat-"));
     const home = await mkdtemp(path.join(tmpdir(), "xrk-home-skills-"));
     const product = path.join(root, ".xrk");
@@ -308,21 +313,22 @@ describe("durable workspace inject", () => {
     });
     const def = await defaultInj.inject();
     expect(def.skillCatalog?.source.entries.map((e) => e.name).sort()).toEqual([
+      "home-only",
       "proj",
       "user-installed",
     ]);
 
-    const withHome = createWorkspaceInjector({
+    const hermetic = createWorkspaceInjector({
       root,
       productDir: product,
       homeDir: home,
       includeUserHome: true,
-      includeUserHomeSkills: true,
+      includeUserHomeSkills: false,
     });
-    const opted = await withHome.inject();
-    expect(opted.skillCatalog?.source.entries.map((e) => e.name).sort()).toEqual(
-      ["home-only", "proj", "user-installed"],
-    );
+    const optedOut = await hermetic.inject();
+    expect(
+      optedOut.skillCatalog?.source.entries.map((e) => e.name).sort(),
+    ).toEqual(["proj", "user-installed"]);
 
     const minimal = createWorkspaceInjector({
       root,
@@ -340,12 +346,10 @@ describe("durable workspace inject", () => {
       "utf8",
     );
     const thin = await minimal.inject();
-    // audience no longer thins workspace skill trees — same roots as parents,
-    // plus extraSkillDirs (公文包).
+    // seat/minimal: no home convention skills — workspace + 公文包 only.
     expect(thin.skillCatalog?.source.entries.map((e) => e.name).sort()).toEqual([
       "pack-skill",
       "proj",
-      "user-installed",
     ]);
   });
 });

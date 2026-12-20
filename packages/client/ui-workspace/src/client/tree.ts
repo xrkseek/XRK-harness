@@ -95,6 +95,8 @@ export interface GroupNode {
    * (advanced pack awaiting env prep). Undefined for project / unknown.
    */
   memberReady?: boolean
+  /** kind=channel DeployManifest + bridge honesty (sidebar chip). */
+  channel?: NonNullable<WorkspaceView['channel']>
 }
 
 /** One flat search row combining list metadata with an optional content match. */
@@ -410,12 +412,16 @@ export function deriveGroups(
   const groups: GroupNode[] = []
   const lookByWorkspace = new Map<string, GroupCompanionLook>()
   const memberByWorkspace = new Map<string, string>()
+  const channelByWorkspace = new Map<string, NonNullable<WorkspaceView['channel']>>()
   for (const workspace of workspaces) {
     if (workspace.boundMemberAppearance) {
       lookByWorkspace.set(workspace.workspaceId, workspace.boundMemberAppearance)
     }
     if (typeof workspace.boundMemberId === 'string' && workspace.boundMemberId.trim()) {
       memberByWorkspace.set(workspace.workspaceId, workspace.boundMemberId.trim())
+    }
+    if (workspace.channel) {
+      channelByWorkspace.set(workspace.workspaceId, workspace.channel)
     }
   }
   for (const g of groupByWorkspace(
@@ -437,6 +443,9 @@ export function deriveGroups(
     const memberReady = memberId !== undefined && memberReadyById !== undefined
       ? memberReadyById.get(memberId)
       : undefined
+    const channel = g.workspaceId !== undefined
+      ? channelByWorkspace.get(g.workspaceId)
+      : undefined
     groups.push({
       key: g.key,
       workspaceId: g.workspaceId,
@@ -452,6 +461,7 @@ export function deriveGroups(
         : [],
       ...(companionLook ? { companionLook } : {}),
       ...(memberReady !== undefined ? { memberReady } : {}),
+      ...(channel ? { channel } : {}),
     })
   }
   return groups

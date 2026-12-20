@@ -57,6 +57,7 @@ describe("formatBrowserGuidance", () => {
     expect(text).toContain("Ladder:");
     expect(text).toContain("browser_find");
     expect(text).toMatch(/[Cc]overed/);
+    expect(text).toMatch(/Call registered browser_\*|missing verbs/i);
     expect(text).not.toContain("web_fetch");
     expect(text).not.toContain("web_search");
     expect(text).not.toContain("computer_use");
@@ -110,6 +111,8 @@ describe("formatWebFamilyGuidance", () => {
     expect(WEB_FAMILY_GUIDANCE).toContain("browser_*");
     expect(WEB_FAMILY_GUIDANCE).toContain("computer_use");
     expect(WEB_FAMILY_GUIDANCE).toMatch(/untrusted/i);
+    expect(WEB_FAMILY_GUIDANCE).toMatch(/One surface per target/i);
+    expect(WEB_FAMILY_GUIDANCE).toMatch(/not shell\/PowerShell/i);
     // Family also carries per-tool contracts (preset no longer double-registers).
     expect(WEB_FAMILY_GUIDANCE).toContain("cite URLs");
     expect(WEB_FAMILY_GUIDANCE).toMatch(/binar/i);

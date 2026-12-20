@@ -77,4 +77,31 @@ describe("development home isolation", () => {
       }),
     ).toBe(path.join(appRoot, DESKTOP_BUILD_DIR_NAME, "development", "home"));
   });
+
+  it("honors productHomePref when env is unset", () => {
+    const appRoot = fixtureRoot("repo", "apps", "desktop");
+    const pref = fixtureRoot("tmp", "xrk-pref-home");
+    expect(
+      resolveDesktopHarnessHome({
+        isPackaged: true,
+        desktopAppRoot: appRoot,
+        env: {},
+        productHomePref: pref,
+      }),
+    ).toBe(path.resolve(pref));
+  });
+
+  it("lets env beat productHomePref", () => {
+    const appRoot = fixtureRoot("repo", "apps", "desktop");
+    const envHome = fixtureRoot("tmp", "xrk-env-home");
+    const pref = fixtureRoot("tmp", "xrk-pref-home");
+    expect(
+      resolveDesktopHarnessHome({
+        isPackaged: true,
+        desktopAppRoot: appRoot,
+        env: { XRK_HOME: envHome },
+        productHomePref: pref,
+      }),
+    ).toBe(path.resolve(envHome));
+  });
 });

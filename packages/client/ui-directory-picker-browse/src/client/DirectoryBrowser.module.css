@@ -107,11 +107,14 @@
   font: inherit;
   font-size: 13px;
   line-height: 20px;
-  outline: none;
 }
 
 .placeSearch::placeholder {
   color: var(--dsw-alias-label-tertiary);
+}
+
+.placeSearch:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .placeSearch:focus {
@@ -190,11 +193,6 @@
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
   border-color: var(--dsw-alias-border-l2);
-}
-
-.placeCard:focus-visible {
-  outline: 2px solid var(--dsw-alias-border-l4);
-  outline-offset: 2px;
 }
 
 .placeCard:disabled {
@@ -594,11 +592,19 @@
   padding: 7px 14px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  outline: none;
   background: transparent;
   font-size: 14px;
   line-height: 22px;
   color: var(--dsw-alias-label-primary);
+}
+
+.createInput:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.createInput:focus {
+  border-color: var(--dsw-alias-brand-primary);
 }
 
 .createInput::placeholder {

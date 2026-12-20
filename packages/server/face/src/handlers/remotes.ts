@@ -41,8 +41,36 @@ function reloadIdsForEntry(entry: {
 /** Face install / checkUpdates / update `--registry` / `--proxy` (shared with npm view). */
 const isHttpUrl = isNpmViewHttpUrl;
 
-/** Apply Cordis / host.mjs halves once per unique package name (best-effort). */
+/**
+ * Apply Cordis / host.mjs halves once per unique package name (best-effort).
+ * Returns honest notes when the optional community adapter is missing or
+ * host.mjs apply fails — process half may still be installed.
+ */
 async function applyCordisHostHalves(
+  runtime: Parameters<FaceHandler>[0],
+  names: readonly string[],
+): Promise<string[]> {
+  const notes: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names) {
+    const name = raw.trim();
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    try {
+      const result = await runtime.cordisHostBridge?.applyHostHalf?.(name);
+      if (result && result.ok === false && result.message) {
+        notes.push(`${name}: ${result.message}`);
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      notes.push(`${name}: ${message}`);
+    }
+  }
+  return notes;
+}
+
+/** Dispose Cordis / host.mjs halves (best-effort; never fail the Face RPC). */
+async function stopCordisHostHalves(
   runtime: Parameters<FaceHandler>[0],
   names: readonly string[],
 ): Promise<void> {
@@ -51,7 +79,11 @@ async function applyCordisHostHalves(
     const name = raw.trim();
     if (!name || seen.has(name)) continue;
     seen.add(name);
-    await runtime.cordisHostBridge?.applyHostHalf?.(name);
+    try {
+      await runtime.cordisHostBridge?.stopHostHalf?.(name);
+    } catch {
+      /* optional community bridge */
+    }
   }
 }
 
@@ -96,6 +128,20 @@ function reloadIdsForInstallSpec(
   }
   if (bare) out.add(bare);
   return [...out];
+}
+
+/** Append honest community-adapter notes into the Settings install log. */
+function withHostHalfNotes<T extends { readonly output: string }>(
+  log: T,
+  notes: readonly string[],
+): T & { readonly hostHalfNotes?: readonly string[] } {
+  if (notes.length === 0) return log;
+  const block = notes.map((line) => `host-half: ${line}`).join("\n");
+  return {
+    ...log,
+    output: log.output.length > 0 ? `${log.output}\n${block}` : block,
+    hostHalfNotes: [...notes],
+  };
 }
 
 /** Merge Host CLI mutate streams for Settings TerminalBlock. */
@@ -276,18 +322,20 @@ export const pluginInventorySetEnabled: FaceHandler = async (runtime, _rpcId, pa
   // Community Cordis host halves (WB / OFM / host.mjs) live outside the
   // process-plugin loader — soft-disable must dispose / re-apply them here.
   const hostNames = reloadIdsForEntry(before ?? { entryId });
+  let hostHalfNotes: string[] = [];
   if (enabled) {
-    await applyCordisHostHalves(runtime, hostNames);
+    hostHalfNotes = await applyCordisHostHalves(runtime, hostNames);
   } else {
-    const seen = new Set<string>();
-    for (const raw of hostNames) {
-      const name = raw.trim();
-      if (!name || seen.has(name)) continue;
-      seen.add(name);
-      await runtime.cordisHostBridge?.stopHostHalf?.(name);
-    }
+    await stopCordisHostHalves(runtime, hostNames);
   }
-  return { ok: true, value: { entryId, enabled } };
+  return {
+    ok: true,
+    value: {
+      entryId,
+      enabled,
+      ...(hostHalfNotes.length > 0 ? { hostHalfNotes } : {}),
+    },
+  };
 };
 
 /** Remove a managed user plugin via Host CLI mutate when wired. */
@@ -338,9 +386,7 @@ export const pluginInventoryRemove: FaceHandler = async (runtime, _rpcId, payloa
   // Refresh boot overlay; orphan soft-disable markers are pruned here too.
   reconcileManagedClientBoot(runtime);
   await runtime.syncManagedProcessPlugins?.();
-  for (const name of reloadIdsForEntry(entry)) {
-    await runtime.cordisHostBridge?.stopHostHalf?.(name);
-  }
+  await stopCordisHostHalves(runtime, reloadIdsForEntry(entry));
   return { ok: true, value: { entryId, removed: true as const } };
 };
 
@@ -443,7 +489,7 @@ export const pluginInventoryUpdate: FaceHandler = async (runtime, rpcId, payload
     reloadIds,
   });
   // Cordis / host.mjs half (OFM, WB, …) — same path as inventory reload.
-  await applyCordisHostHalves(runtime, reloadIds);
+  const hostHalfNotes = await applyCordisHostHalves(runtime, reloadIds);
   // Drop stale →version badges before Settings re-lists.
   void refreshPluginUpdateProbeAfterMutate(runtime, {
     entryIds: reloadIds,
@@ -453,7 +499,11 @@ export const pluginInventoryUpdate: FaceHandler = async (runtime, rpcId, payload
   });
   return {
     ok: true,
-    value: { entryId, updated: true as const, ...log },
+    value: {
+      entryId,
+      updated: true as const,
+      ...withHostHalfNotes(log, hostHalfNotes),
+    },
   };
 };
 
@@ -491,15 +541,16 @@ export const pluginInventoryReload: FaceHandler = async (runtime, _rpcId, payloa
     reloadIds,
   });
   // Remount staged Cordis / host.mjs half when present (no-op if none).
-  const seen = new Set<string>();
-  for (const raw of reloadIds) {
-    const name = raw.trim();
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    await runtime.cordisHostBridge?.stopHostHalf?.(name);
-  }
-  await applyCordisHostHalves(runtime, reloadIds);
-  return { ok: true, value: { entryId, reloaded: true as const } };
+  await stopCordisHostHalves(runtime, reloadIds);
+  const hostHalfNotes = await applyCordisHostHalves(runtime, reloadIds);
+  return {
+    ok: true,
+    value: {
+      entryId,
+      reloaded: true as const,
+      ...(hostHalfNotes.length > 0 ? { hostHalfNotes } : {}),
+    },
+  };
 };
 
 /**
@@ -581,7 +632,7 @@ export const pluginInventoryInstall: FaceHandler = async (runtime, rpcId, payloa
     reloadIds,
   });
   // Disk mutate alone leaves Cordis host half cold — apply when staged.
-  await applyCordisHostHalves(runtime, reloadIds);
+  const hostHalfNotes = await applyCordisHostHalves(runtime, reloadIds);
   void refreshPluginUpdateProbeAfterMutate(runtime, {
     entryIds: reloadIds,
     ...net,
@@ -590,7 +641,11 @@ export const pluginInventoryInstall: FaceHandler = async (runtime, rpcId, payloa
   });
   return {
     ok: true,
-    value: { spec, installed: true as const, ...log },
+    value: {
+      spec,
+      installed: true as const,
+      ...withHostHalfNotes(log, hostHalfNotes),
+    },
   };
 };
 

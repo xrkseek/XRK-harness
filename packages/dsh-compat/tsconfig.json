@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"],
+  "references": [
+    { "path": "../attachment-local" },
+    { "path": "../core/session" },
+    { "path": "../core/tools" },
+    { "path": "../exec/web" },
+    { "path": "../im-gateway-contract" },
+    { "path": "../llm/llm" },
+    { "path": "../policy" },
+    { "path": "../protocol" },
+    { "path": "../server/http" },
+    { "path": "../server/loader" },
+    { "path": "../workspace" },
+    { "path": "../util/home-paths" }
+  ]
+}

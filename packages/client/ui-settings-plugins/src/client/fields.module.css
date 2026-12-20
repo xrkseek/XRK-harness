@@ -3,12 +3,12 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 5px;
+  padding: 10px 0;
 }
 
 .field + .field {
-  border-top: 1px solid var(--dsw-alias-border-l2);
+  border-top: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
 }
 
 .head {
@@ -74,16 +74,26 @@
 .input {
   box-sizing: border-box;
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 11px;
   /* Match Models/General: soft hairline on layer-1 — not a bright frame on layer-3. */
-  border: 1px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-label-primary) 12%, var(--dsw-alias-border-l2));
   border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, var(--dsw-alias-bg-layer-1));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-bg-base) 3%, transparent);
   font: inherit;
   font-size: 13px;
   line-height: 1.5;
   color: var(--dsw-alias-label-primary);
+  transition: border-color .14s ease-out, box-shadow .14s ease-out;
+}
+
+/* Budgets / timeouts — full-bleed digits look sparse. */
+.inputCompact {
+  width: auto;
+  max-width: 11rem;
+  min-width: 6.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 767px) {
@@ -104,10 +114,9 @@
   color: var(--dsw-alias-label-dimmed);
 }
 
-.input:focus-visible {
-  outline: none;
-  border-color: var(--dsw-alias-brand-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-brand-primary) 18%, transparent);
+/* Editing seat: border only. Tab outline comes from interaction.css floor. */
+.input:focus {
+  border-color: color-mix(in srgb, var(--dsw-alias-label-primary) 28%, var(--dsw-alias-border-l2));
 }
 
 .input:disabled {
@@ -158,7 +167,7 @@
 
 .selectChevron {
   flex: none;
-  color: var(--dsw-alias-label-tertiary, #81858c);
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* Apply with `.input` in JSX (same reason as `.select`). */

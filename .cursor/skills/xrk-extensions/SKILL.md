@@ -1,7 +1,7 @@
 ---
 name: xrk-extensions
 description: >-
-  Harness 进程插件三种 kind（tools / prompt / commands）契约、createPlugin 形、金样与 reserved 名。
+  Harness 进程插件 kind（tools / prompt / commands / host / …）契约、createPlugin 形、金样与 reserved 名。
   写 xrk.plugin.json、plugin.mjs 或 extensions 金样时使用。
 disable-model-invocation: true
 user-invocable: false
@@ -18,9 +18,10 @@ user-invocable: false
 | **`tools`** | `tools: ToolDefinition[]` | ToolRegistry | 模型可调工具 |
 | **`prompt`** | `promptSections[]` | SystemPromptAssembler | 追加 system 段（非 inject 行） |
 | **`commands`** | `commands[]` | Face `commands/list` · execute | 斜杠 / 命令面 |
+| **`host`** | `createPublicHandler(ctx)` | HTTP `tryHandlePublic`（SPA 前） | 自研同源 API；金样 `example-host`；**不要**为自研 HTTP 去装 dsh-compat |
 | **`xrk.client`**（manifest 扩展） | client 包 | `~/.xrk/plugins/web/` 叠加 | 改产品壳 UI，**不是**进程 kind |
 
-Client 作者路径：**原生** [client-plugin-development.md](../../../docs/client-plugin-development.md)（标准工具包：`useInput` · `inputActions` · `useModelSelection` · **`modelSelectionActions`**）。**第一方原生产品插件**（非社区）：`xrk-sunflower-free` · `@xrkseek/xrk-phone-bridge` · `xrkh-better-sidebar`（`registerTab` / `registerFileViewer`）· `xrkh-better-sidebar-plugin-office`。社区兼容器见 [community-plugins.md](../../../docs/community-plugins.md)（可选；0.9 拟迁 `@xrkseek/dsh-compat` peer）。
+Client 作者路径：**原生** [client-plugin-development.md](../../../docs/client-plugin-development.md)（标准工具包：`useInput` · `inputActions` · `useModelSelection` · **`modelSelectionActions`**）。**第一方原生产品插件**（非社区）：`xrk-sunflower-free` · `@xrkseek/xrk-phone-bridge` · `xrkh-better-sidebar`（`registerTab` / `registerFileViewer`）· `xrkh-better-sidebar-plugin-office`。社区兼容器见 [community-plugins.md](../../../docs/community-plugins.md)（可选；已迁出 npm `@xrkseek/dsh-compat`，设置推荐 / `plugin add`，产品图无硬依赖）。
 
 ## 最小 tools 插件
 

@@ -55,6 +55,12 @@ export const skillListValueSchema = z.object({
     label: z.string().min(1),
   }),
   documents: z.array(injectDocumentEntrySchema),
+  contextCost: z.object({
+    totalChars: z.number().int().nonnegative(),
+    sessionTurnChars: z.number().int().nonnegative(),
+    standingChars: z.number().int().nonnegative(),
+    skillCatalogChars: z.number().int().nonnegative(),
+  }),
 }) satisfies z.ZodType<Wire<SkillListValue>>
 
 /** skill.read request payload. */

@@ -111,7 +111,7 @@ function mountFrame() {
       byId,
       current,
       phase: 'ready',
-      subagentsByParent: {},
+      subagentsByParent: {}, runningDirectSubagentCounts: {},
     } as SessionListState
     return sel(sessionState)
   }) as never
@@ -243,21 +243,22 @@ describe('AppFrame', () => {
     expect(detailsCol.hasAttribute('inert')).toBe(true)
   })
 
-  it('pins Overview and sidebar content width while desktop tracks ease', () => {
-    // grid-template-columns easing would otherwise reflow PresenceBall / tabs /
-    // sidebar every frame; CSS vars freeze subtrees for the slide.
+  it('snaps Overview tracks and slides the panel as a transform drawer', () => {
+    // Desktop Overview: open snaps + slides in; close snaps (no exit drawer).
     const { frame, instance, rerenderFrame } = mountFrame()
     act(() => { instance.actions.openDetails() })
     rerenderFrame()
     expect(frame.hasAttribute('data-animating')).toBe(true)
     expect(frame.style.getPropertyValue('--xrk-details-anim-width')).toBe('360px')
-    expect(frame.style.getPropertyValue('--xrk-sidebar-anim-width')).toBe(`${SIDEBAR_DEFAULT}px`)
+    expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 360])
 
     act(() => { instance.actions.closeDetails() })
     rerenderFrame()
     expect(frame.hasAttribute('data-animating')).toBe(true)
+    expect(frame.hasAttribute('data-details-collapsed')).toBe(true)
+    // Track snaps closed immediately — no absolute floating exit panel.
+    expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 0])
     expect(frame.style.getPropertyValue('--xrk-details-anim-width')).toBe('360px')
-    expect(frame.style.getPropertyValue('--xrk-sidebar-anim-width')).toBe(`${SIDEBAR_DEFAULT}px`)
   })
 
   it('renders the session pair with empty owner shares (sessionId is framework-standard)', () => {
@@ -368,8 +369,10 @@ describe('AppFrame', () => {
     selectedSessionBlank.current = true
     act(() => { rerenderFrame() })
     expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 0])
-    // Blank only hides the column; shell width preference stays open.
-    expect(instance.getSnapshot().details).toBe(360)
+    // Blank zeros the shell preference (detailsLast keeps width) so the first
+    // send on a new Session cannot flash-open then memory-close Overview.
+    expect(instance.getSnapshot().details).toBe(0)
+    expect(instance.getSnapshot().detailsLast).toBe(360)
 
     selectedSession.current = 's-test' as SessionId
     selectedSessionBlank.current = false
@@ -386,6 +389,32 @@ describe('AppFrame', () => {
     selectedSession.current = 's-first' as SessionId
     act(() => { rerenderFrame() })
     expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 0])
+  })
+
+  it('blank→settled first send does not flash-open Overview', () => {
+    sessionMeta.current = {
+      's-prev': {},
+      's-new': { blank: true },
+    }
+    const { frame, instance, rerenderFrame } = mountFrame()
+    act(() => { instance.actions.openDetails() })
+    expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 360])
+
+    selectedSession.current = 's-new' as SessionId
+    selectedSessionBlank.current = true
+    act(() => { rerenderFrame() })
+    expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 0])
+    expect(instance.getSnapshot().details).toBe(0)
+
+    // First message: same Session id, blank → settled.
+    sessionMeta.current = {
+      's-prev': {},
+      's-new': { blank: false },
+    }
+    selectedSessionBlank.current = false
+    act(() => { rerenderFrame() })
+    expect(tracks(frame)).toEqual([SIDEBAR_DEFAULT, 0])
+    expect(instance.getSnapshot().details).toBe(0)
   })
 
   it('sidebar slot receives live concession output as owner props', () => {
@@ -677,6 +706,16 @@ describe('AppFrame — phone drawer chrome', () => {
 })
 
 describe('AppFrame — guard branches', () => {
+  it('swallows Alt+←/→ even when there is no subagent target to cycle to', () => {
+    mountFrame()
+    const left = new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, cancelable: true })
+    act(() => { window.dispatchEvent(left) })
+    expect(left.defaultPrevented).toBe(true)
+    const right = new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, cancelable: true })
+    act(() => { window.dispatchEvent(right) })
+    expect(right.defaultPrevented).toBe(true)
+  })
+
   it('pointer moves without capture are ignored (no width write)', () => {
     const { frame, instance } = mountFrame()
     const handle = frame.querySelectorAll('[class*="handle"]')[0]!
@@ -688,6 +727,32 @@ describe('AppFrame — guard branches', () => {
       handle.dispatchEvent(new PointerEvent('pointerup', { pointerId: 9, clientX: 500, bubbles: true }))
     })
     expect(instance.getSnapshot().sidebar).toBe(before)
+  })
+
+  it('lostpointercapture clears frame data-dragging (capture drop without pointerup)', async () => {
+    const { frame } = mountFrame()
+    const handle = frame.querySelectorAll('[class*="handle"]')[0]! as HTMLElement
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('pointerdown', {
+        pointerId: 11,
+        clientX: SIDEBAR_DEFAULT,
+        bubbles: true,
+      }))
+    })
+    expect(frame.hasAttribute('data-dragging')).toBe(true)
+    expect(handle.hasAttribute('data-dragging')).toBe(true)
+    // Simulate OS dropping capture without a pointerup reaching the handle.
+    act(() => {
+      handle.dispatchEvent(new PointerEvent('lostpointercapture', {
+        pointerId: 11,
+        bubbles: true,
+      }))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(frame.hasAttribute('data-dragging')).toBe(false)
+    expect(handle.hasAttribute('data-dragging')).toBe(false)
   })
 
   it('two moves inside one frame coalesce through the pending rAF', () => {

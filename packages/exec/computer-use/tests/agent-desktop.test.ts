@@ -145,6 +145,74 @@ describe("runAgentDesktop", () => {
       code: "COMPUTER_USE_STALE_ELEMENT",
     });
   });
+
+  it("surfaces POLICY_DENIED focus-steal with headed hint", async () => {
+    await expect(
+      runAgentDesktop(["focus-window", "--app", "Weixin.exe"], {
+        async run() {
+          return {
+            stdout: JSON.stringify({
+              ok: false,
+              command: "focus-window",
+              error: {
+                code: "POLICY_DENIED",
+                message:
+                  "focus-window takes key focus or raises a window, which the interaction policy does not allow",
+              },
+            }),
+            stderr: "",
+          };
+        },
+      }),
+    ).rejects.toMatchObject({
+      message: /headed delivery|focus_window/i,
+      code: "COMPUTER_USE_BACKEND",
+    });
+  });
+
+  it("hints exact app= when process identity missing", async () => {
+    await expect(
+      runAgentDesktop(["snapshot", "--app", "微信"], {
+        async run() {
+          return {
+            stdout: JSON.stringify({
+              ok: false,
+              error: {
+                code: "TARGET_NOT_FOUND",
+                message: "Application '微信' was not found with exact process identity",
+              },
+            }),
+            stderr: "",
+          };
+        },
+      }),
+    ).rejects.toMatchObject({
+      message: /Weixin\.exe|exact app=/i,
+      code: "COMPUTER_USE_BACKEND",
+    });
+  });
+
+  it("surfaces SESSION_ENDED marker for Host retry", async () => {
+    await expect(
+      runAgentDesktop(["list-windows"], {
+        async run() {
+          return {
+            stdout: JSON.stringify({
+              ok: false,
+              error: {
+                code: "SESSION_ENDED",
+                message: "session token invalid",
+              },
+            }),
+            stderr: "",
+          };
+        },
+      }),
+    ).rejects.toMatchObject({
+      message: /SESSION_ENDED/i,
+      code: "COMPUTER_USE_BACKEND",
+    });
+  });
 });
 
 describe("agent-desktop headed + clipboard", () => {
@@ -192,17 +260,120 @@ describe("agent-desktop headed + clipboard", () => {
     await svc.capture({ mode: "ax" });
     const result = await svc.act({ action: "type", element: 1, text: "测试" });
     expect(result.message).toContain("clipboard");
-    expect(calls.some((c) => c[0] === "clipboard-set" && c[1] === "测试")).toBe(
-      true,
+    const clipCall = calls.find((c) => c.includes("clipboard-set"));
+    expect(clipCall).toContain("--headed");
+    expect(clipCall).toContain("测试");
+    expect(clipCall).not.toContain("--app");
+    const paste = calls.find(
+      (c) => c.includes("press") && c.includes("ctrl+v"),
     );
-    expect(calls.some((c) => c[0] === "press" && c[1] === "ctrl+v")).toBe(true);
+    expect(paste).toBeTruthy();
+    expect(paste).toContain("--app");
   });
 
-  it("notes hollow AX trees", async () => {
+  it("type without element pastes into focused app (hollow path)", async () => {
+    const calls: string[][] = [];
     const svc = createAgentDesktopProvider({
       ...testOpts,
       async run(args) {
-        if (args[0] === "snapshot") {
+        calls.push([...args]);
+        if (args[0] === "focus-window" || args.includes("focus-window")) {
+          return {
+            stdout: JSON.stringify({ ok: true, data: {} }),
+            stderr: "",
+          };
+        }
+        if (args[0] === "list-windows") {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: [{ title: "微信", app: "Weixin.exe", pid: 1 }],
+            }),
+            stderr: "",
+          };
+        }
+        return {
+          stdout: JSON.stringify({ ok: true, command: args[0], data: {} }),
+          stderr: "",
+        };
+      },
+    });
+    await svc.act({ action: "focus_window", app: "Weixin.exe" });
+    const typed = await svc.act({
+      action: "type",
+      text: "【XRK测试】无需回复",
+    });
+    expect(typed.ok).toBe(true);
+    expect(typed.message).toMatch(/focused-clipboard|clipboard/i);
+    const clip = calls.find((c) => c.includes("clipboard-set"));
+    expect(clip).toContain("--headed");
+    expect(clip).toContain("【XRK测试】无需回复");
+    const paste = calls.find(
+      (c) => c.includes("press") && c.includes("ctrl+v"),
+    );
+    expect(paste).toBeTruthy();
+    expect(paste).toContain("Weixin.exe");
+  });
+
+  it("CJK title focus remembers process app for later paste", async () => {
+    const calls: string[][] = [];
+    const svc = createAgentDesktopProvider({
+      ...testOpts,
+      async run(args) {
+        calls.push([...args]);
+        if (args.includes("focus-window") && args.includes("--title")) {
+          return {
+            stdout: JSON.stringify({ ok: true, data: {} }),
+            stderr: "",
+          };
+        }
+        if (args[0] === "list-windows") {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: [{ title: "微信", app: "Weixin.exe", pid: 9 }],
+            }),
+            stderr: "",
+          };
+        }
+        return {
+          stdout: JSON.stringify({ ok: true, command: args[0], data: {} }),
+          stderr: "",
+        };
+      },
+    });
+    const focused = await svc.act({ action: "focus_window", app: "微信" });
+    expect(focused.message).toMatch(/Weixin\.exe/);
+    await svc.act({ action: "type", text: "hi" });
+    const paste = calls.find(
+      (c) => c.includes("press") && c.includes("ctrl+v"),
+    );
+    expect(paste).toContain("Weixin.exe");
+  });
+
+  it("notes hollow AX trees and does not enable presentation cursor", async () => {
+    const calls: string[][] = [];
+    const svc = createAgentDesktopProvider({
+      enableSession: true,
+      cursorOverlay: true,
+      async run(args) {
+        calls.push([...args]);
+        if (args[0] === "session" && args[1] === "start") {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: { session_id: "sess-hollow" },
+            }),
+            stderr: "",
+          };
+        }
+        if (args.includes("cursor-overlay")) {
+          return {
+            stdout: JSON.stringify({ ok: true, data: { rendered: true } }),
+            stderr: "",
+          };
+        }
+        if (args.includes("snapshot")) {
           return {
             stdout: JSON.stringify({
               ok: true,
@@ -225,6 +396,35 @@ describe("agent-desktop headed + clipboard", () => {
     });
     const snap = await svc.capture({ mode: "ax" });
     expect(snap.note).toMatch(/hollow/i);
+    expect(snap.note).toMatch(/keyboard first/i);
+    expect(snap.note).toMatch(/presentation cursor off/i);
+    expect(
+      calls.some((c) => c.includes("cursor-overlay") && c.includes("enable")),
+    ).toBe(false);
+  });
+
+  it("clipboard_set uses --headed (not --app); key still needs app", async () => {
+    const calls: string[][] = [];
+    const svc = createAgentDesktopProvider({
+      ...testOpts,
+      async run(args) {
+        calls.push([...args]);
+        return {
+          stdout: JSON.stringify({ ok: true, command: args[0], data: {} }),
+          stderr: "",
+        };
+      },
+    });
+    const set = await svc.act({ action: "clipboard_set", text: "hi" });
+    expect(set.ok).toBe(true);
+    const clipCall = calls.find((c) => c.includes("clipboard-set"));
+    expect(clipCall).toBeTruthy();
+    expect(clipCall).toContain("--headed");
+    expect(clipCall).not.toContain("--app");
+    expect(clipCall).toContain("hi");
+    await expect(
+      svc.act({ action: "key", keys: "Enter" }),
+    ).rejects.toMatchObject({ code: "COMPUTER_USE_BAD_ARGS" });
   });
 
   it("find maps matches into act indices", async () => {
@@ -280,7 +480,7 @@ describe("agent-desktop headed + clipboard", () => {
     expect(calls.some((c) => c[0] === "click" && c[1] === "@sx:e9")).toBe(true);
   });
 
-  it("starts a CLI session with --cursor and scopes later calls", async () => {
+  it("starts a CLI session without --cursor; paints xrkh only after rich AX", async () => {
     const calls: string[][] = [];
     const svc = createAgentDesktopProvider({
       enableSession: true,
@@ -288,7 +488,7 @@ describe("agent-desktop headed + clipboard", () => {
       async run(args) {
         calls.push([...args]);
         if (args[0] === "session" && args[1] === "start") {
-          expect(args).toContain("--cursor");
+          expect(args).not.toContain("--cursor");
           return {
             stdout: JSON.stringify({
               ok: true,
@@ -297,9 +497,37 @@ describe("agent-desktop headed + clipboard", () => {
             stderr: "",
           };
         }
+        if (args.includes("cursor-overlay") && args.includes("enable")) {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: { rendered: true },
+            }),
+            stderr: "",
+          };
+        }
         if (args.includes("list-windows") || args[0] === "list-windows") {
           return {
             stdout: JSON.stringify({ ok: true, data: [] }),
+            stderr: "",
+          };
+        }
+        if (args.includes("snapshot")) {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: {
+                app: "Notepad",
+                snapshot_id: "sn",
+                tree: {
+                  children: [
+                    { role: "textfield", name: "Edit", ref_id: "@sn:e1" },
+                    { role: "menuitem", name: "File", ref_id: "@sn:e2" },
+                    { role: "button", name: "Help", ref_id: "@sn:e3" },
+                  ],
+                },
+              },
+            }),
             stderr: "",
           };
         }
@@ -314,15 +542,139 @@ describe("agent-desktop headed + clipboard", () => {
     });
     await svc.listWindows();
     expect(calls[0]?.[0]).toBe("session");
-    expect(calls[0]).toContain("--cursor");
-    const listCall = calls.find((c) => c.includes("list-windows"));
-    expect(listCall).toBeTruthy();
-    expect(listCall).toContain("--session");
-    expect(listCall).toContain("sess-test-1");
-    await svc.act({ action: "focus_window", app: "Weixin" });
+    expect(calls[0]).not.toContain("--cursor");
+    expect(
+      calls.some((c) => c.includes("cursor-overlay") && c.includes("enable")),
+    ).toBe(false);
+
+    await svc.capture({ mode: "ax" });
+    const overlayCall = calls.find(
+      (c) => c.includes("cursor-overlay") && c.includes("enable"),
+    );
+    expect(overlayCall).toBeTruthy();
+    expect(overlayCall).toContain("--size");
+    expect(overlayCall).toContain("1.15");
+    expect(overlayCall).toContain("--label");
+    expect(overlayCall).toContain("xrkh");
+    expect(overlayCall?.join(" ")).not.toMatch(/Hey, let's play/i);
+    expect(overlayCall).toContain("--session");
+    expect(overlayCall).toContain("sess-test-1");
+
+    await svc.act({ action: "focus_window", app: "Notepad" });
     const focusCall = calls.find((c) => c.includes("focus-window"));
     expect(focusCall).toContain("--session");
-    expect(focusCall).toContain("Weixin");
+    expect(focusCall).toContain("--headed");
+    expect(focusCall).toContain("Notepad");
+    // heal after focus (already on)
+    expect(
+      calls.filter((c) => c.includes("cursor-overlay") && c.includes("enable"))
+        .length,
+    ).toBeGreaterThanOrEqual(2);
+  });
+
+  it("recovers when a prior CLI session has ended", async () => {
+    const calls: string[][] = [];
+    let starts = 0;
+    const svc = createAgentDesktopProvider({
+      enableSession: true,
+      cursorOverlay: true,
+      async run(args) {
+        calls.push([...args]);
+        if (args[0] === "session" && args[1] === "start") {
+          starts += 1;
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: { session_id: `sess-fresh-${starts}` },
+            }),
+            stderr: "",
+          };
+        }
+        if (args.includes("cursor-overlay") && args.includes("enable")) {
+          return {
+            stdout: JSON.stringify({ ok: true, data: { rendered: true } }),
+            stderr: "",
+          };
+        }
+        if (args.includes("list-windows") || args[0] === "list-windows") {
+          if (args.includes("sess-fresh-1") && starts === 1) {
+            return {
+              stdout: JSON.stringify({
+                ok: false,
+                error: {
+                  code: "SESSION_ENDED",
+                  message: "Session 'sess-fresh-1' has ended",
+                  disposition: { retry: "safe" },
+                },
+              }),
+              stderr: "",
+            };
+          }
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: [{ title: "Weixin", app_name: "Weixin", id: "w-1" }],
+            }),
+            stderr: "",
+          };
+        }
+        throw new Error(`unexpected ${args.join(" ")}`);
+      },
+    });
+    const windows = await svc.listWindows();
+    expect(starts).toBe(2);
+    expect(windows).toHaveLength(1);
+    expect(windows[0]?.title).toBe("Weixin");
+    expect(
+      calls.some(
+        (c) => c.includes("list-windows") && c.includes("sess-fresh-2"),
+      ),
+    ).toBe(true);
+  });
+
+  it("recovers SESSION_ENDED by code even when message omits has ended", async () => {
+    let starts = 0;
+    const svc = createAgentDesktopProvider({
+      enableSession: true,
+      cursorOverlay: false,
+      async run(args) {
+        if (args[0] === "session" && args[1] === "start") {
+          starts += 1;
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: { session_id: `sess-code-${starts}` },
+            }),
+            stderr: "",
+          };
+        }
+        if (args[0] === "list-windows" || args.includes("list-windows")) {
+          if (starts === 1) {
+            return {
+              stdout: JSON.stringify({
+                ok: false,
+                error: {
+                  code: "SESSION_ENDED",
+                  message: "session token invalid",
+                },
+              }),
+              stderr: "",
+            };
+          }
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: [{ title: "Ok", app_name: "Ok", id: "w-2" }],
+            }),
+            stderr: "",
+          };
+        }
+        throw new Error(`unexpected ${args.join(" ")}`);
+      },
+    });
+    const windows = await svc.listWindows();
+    expect(starts).toBe(2);
+    expect(windows[0]?.title).toBe("Ok");
   });
 
   it("close disables cursor-overlay then ends the CLI session", async () => {
@@ -406,7 +758,12 @@ describe("agent-desktop headed + clipboard", () => {
     });
     await svc.act({ action: "launch", app: "notepad.exe", predicate: "activate" });
     expect(
-      calls.some((c) => c[0] === "launch" && c.includes("--activate")),
+      calls.some(
+        (c) =>
+          c.includes("launch") &&
+          c.includes("--activate") &&
+          c.includes("--headed"),
+      ),
     ).toBe(true);
     await svc.act({ action: "wait", amount: 200 });
     const waitCall = calls.find((c) => c[0] === "wait");
@@ -422,6 +779,53 @@ describe("agent-desktop headed + clipboard", () => {
           c.includes("sending"),
       ),
     ).toBe(true);
+  });
+
+  it("passes role:text predicate as click --wait-for", async () => {
+    const calls: string[][] = [];
+    const svc = createAgentDesktopProvider({
+      ...testOpts,
+      async run(args) {
+        calls.push([...args]);
+        if (args[0] === "snapshot") {
+          return {
+            stdout: JSON.stringify({
+              ok: true,
+              data: {
+                app: "Demo",
+                snapshot_id: "s1",
+                tree: {
+                  children: [
+                    { role: "button", name: "Send", ref_id: "@s1:e1" },
+                  ],
+                },
+              },
+            }),
+            stderr: "",
+          };
+        }
+        return {
+          stdout: JSON.stringify({ ok: true, data: {} }),
+          stderr: "",
+        };
+      },
+    });
+    await svc.capture({ mode: "ax" });
+    await svc.act({
+      action: "click",
+      element: 1,
+      predicate: "button:Send",
+      timeoutMs: 4000,
+    });
+    const clickCall = calls.find((c) => c[0] === "click");
+    expect(clickCall).toEqual([
+      "click",
+      "@s1:e1",
+      "--wait-for",
+      "button:Send",
+      "--wait-timeout",
+      "4000",
+    ]);
   });
 
   it("uses --property for get/is and correct window/drag flags", async () => {

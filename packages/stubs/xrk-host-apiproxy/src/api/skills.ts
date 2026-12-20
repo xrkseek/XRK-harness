@@ -72,11 +72,20 @@ export interface SkillListWorkspace {
   readonly label: string
 }
 
+/** Prompt-text context ledger on `skill.list` (Inject — never tool schemas). */
+export interface SkillListContextCost {
+  readonly totalChars: number
+  readonly sessionTurnChars: number
+  readonly standingChars: number
+  readonly skillCatalogChars: number
+}
+
 /** `skill.list` response value. */
 export interface SkillListValue {
   readonly skills: readonly SkillEntry[]
   readonly workspace: SkillListWorkspace
   readonly documents: readonly InjectDocumentEntry[]
+  readonly contextCost: SkillListContextCost
 }
 
 /** `skill.read` response for a skill body. */

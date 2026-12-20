@@ -94,6 +94,7 @@ async function userParts(
   modalities: readonly ("text" | "image")[],
 ): Promise<GemPart[]> {
   if (typeof content === "string") return [{ text: content }];
+  // Offloaded marks are already text after offloadRequestImages (wire gate).
   if (!contentHasImage(content)) return [{ text: flattenText(content) }];
   if (!modalities.includes("image")) {
     throw new UnsupportedContentError(
@@ -111,8 +112,7 @@ async function userParts(
       if (block.text) parts.push({ text: block.text });
       continue;
     }
-    if (block.type !== "image") continue;
-    if (block.offloaded === true) continue;
+    if (block.type !== "image" || block.offloaded === true) continue;
     const stored = await resolveImage(block.attachment.attachmentId);
     const ref = stored.ref ?? block.attachment;
     parts.push({

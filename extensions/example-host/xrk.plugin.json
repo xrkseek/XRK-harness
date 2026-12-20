@@ -1,0 +1,9 @@
+{
+  "id": "example-host",
+  "kind": "host",
+  "entry": "./plugin.mjs",
+  "trust": {
+    "note": "Process plugin — loads into the Host Node process (same privileges as the Host). Claims HTTP before the SPA.",
+    "capabilities": ["host-http"]
+  }
+}

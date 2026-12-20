@@ -12,13 +12,10 @@
   min-width: 0;
   height: 32px;
   padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
-  background: var(--dsw-alias-bg-module-platform);
-}
-
-.runHeader:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -2px;
+  /* Floor-safe wash — opaque module-platform pierces conversation chrome. */
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 4%, transparent);
 }
 
 .runLeading {
@@ -77,12 +74,6 @@
   width: 100%;
   min-width: 0;
   height: 32px;
-}
-
-.phaseHeader:focus-visible {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -2px;
-  border-radius: 4px;
 }
 
 .phaseLeading {
@@ -194,15 +185,6 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-}
-
-.memberButton:focus-visible {
-  outline: none;
-}
-
-.memberButton:focus-visible .memberLabelWrap {
-  outline: 2px solid var(--dsw-alias-state-business-primary);
-  outline-offset: -1px;
 }
 
 .memberLabelWrap {

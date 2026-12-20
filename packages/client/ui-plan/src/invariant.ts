@@ -15,9 +15,9 @@ export const name = 'client-ui-plan-invariant'
 export const inject = ['invariants']
 
 /**
- * No runtime invariant: plan state and boundary ownership are
- * audited by dsh-plan-mode, while the control is a slot effect whose
+ * No runtime invariant: Status / Presence / details are slot effects whose
  * declaration, registration, and teardown are exercised by this package.
+ * Product `/plan` mode is retired; old log folds stay on xrk-plan-mode.
  */
 const install: InvariantInstaller = () => {}
 

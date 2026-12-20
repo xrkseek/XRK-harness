@@ -2,7 +2,7 @@
  * Face remotes `threads/*` and `team/*`: workspace 主线, plus Agent Team as the
  * child's tools / inject / playbook roster.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { readSessionEvents } from "@xrkseek/core-session";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../agent-member-card.js";
 import {
   buildAgentMemberPackZip,
+  buildGraduateMemberPackZip,
   loadAgentMemberPackBytes,
   materializeAgentMemberPack,
   notReadyPackHints,
@@ -29,7 +30,9 @@ import {
   listMemberPackInventory,
   resolveMemberPackHome,
   resolveMemberPackMaterialsDir,
+  syncMemberPackPlaybook,
   zipMemberPackDir,
+  type AgentMemberExportMode,
 } from "../agent-member-pack.js";
 import {
   GLOBAL_ROSTER_ID,
@@ -658,6 +661,9 @@ export const teamExport: FaceHandler = async (runtime, _rpcId, payload) => {
   if (!id) {
     return { ok: false, error: { code: "invalid-payload", message: "id required" } };
   }
+  const modeRaw = String(args.mode ?? args.exportMode ?? "as-is").trim();
+  const mode: AgentMemberExportMode =
+    modeRaw === "graduate" || modeRaw === "clean" ? "graduate" : "as-is";
   const canvasId = canvasWorkspaceIdForSession(runtime, sessionId);
   const member = runtime.agentRoster.get(canvasId, id);
   if (!member) {
@@ -675,6 +681,14 @@ export const teamExport: FaceHandler = async (runtime, _rpcId, payload) => {
   }
   const stem = safeStem(member.name);
   const playbook = liveMemberPlaybook(runtime, canvasId, member);
+  const rosterWs = member.scope === "global" ? GLOBAL_ROSTER_ID : canvasId;
+  // Dual-home SoT: force pack playbook sync before any zip export.
+  syncMemberPackPlaybook({
+    rosterWorkspaceId: rosterWs,
+    memberId: member.id,
+    playbook,
+    productHome: runtime.agentRoster.home,
+  });
   if (member.kind !== "advanced") {
     const card = formatAgentMemberCard({
       name: member.name,
@@ -692,32 +706,68 @@ export const teamExport: FaceHandler = async (runtime, _rpcId, payload) => {
         format: "json" as const,
         fileName: `xrk-member-${stem}.json`,
         text: card,
+        exportMode: mode,
       },
     };
   }
-  const rosterWs = member.scope === "global" ? GLOBAL_ROSTER_ID : canvasId;
   const packDir = memberPackDir(rosterWs, member.id, runtime.agentRoster.home);
+  const card = {
+    name: member.name,
+    playbook,
+    role: isAgentTeamSpawnRole(member.role) ? member.role : ("worker" as const),
+    ...(member.brief ? { brief: member.brief } : {}),
+    ...(member.inject === "subagent" || member.inject === "minimal"
+      ? { inject: member.inject }
+      : {}),
+    ...(member.tools ? { tools: member.tools } : {}),
+  };
+  if (mode === "graduate") {
+    // Clean 出师: playbook + skills only (no workspace/ env dirt).
+    const skillsFiles = new Map<string, Buffer>();
+    const skillsRoot = path.join(packDir, "skills");
+    if (existsSync(skillsRoot) && statSync(skillsRoot).isDirectory()) {
+      try {
+        const walk = (dir: string, prefix: string) => {
+          for (const name of readdirSync(dir)) {
+            const abs = path.join(dir, name);
+            const rel = prefix ? `${prefix}/${name}` : name;
+            if (statSync(abs).isDirectory()) walk(abs, rel);
+            else skillsFiles.set(`skills/${rel}`, readFileSync(abs));
+          }
+        };
+        walk(skillsRoot, "");
+      } catch {
+        /* playbook-only graduate still valid */
+      }
+    }
+    const zipped = buildGraduateMemberPackZip(
+      card,
+      skillsFiles.size > 0 ? skillsFiles : undefined,
+    );
+    return {
+      ok: true,
+      value: {
+        format: "zip" as const,
+        fileName: `xrk-member-${stem}-graduate.zip`,
+        base64: zipped.toString("base64"),
+        exportMode: "graduate" as const,
+        hint: "Clean 出师: playbook + optional skills; no workspace/env materials",
+      },
+    };
+  }
   const fromDisk = existsSync(packDir) ? zipMemberPackDir(packDir) : undefined;
-  const zipped =
-    fromDisk ??
-    buildAgentMemberPackZip({
-      name: member.name,
-      playbook,
-      role: isAgentTeamSpawnRole(member.role) ? member.role : "worker",
-      ...(member.brief ? { brief: member.brief } : {}),
-      ...(member.inject === "subagent" || member.inject === "minimal"
-        ? { inject: member.inject }
-        : {}),
-      ...(member.tools ? { tools: member.tools } : {}),
-    });
+  const zipped = fromDisk ?? buildAgentMemberPackZip(card, { mode: "as-is" });
   return {
     ok: true,
     value: {
       format: "zip" as const,
       fileName: `xrk-member-${stem}.zip`,
       base64: zipped.toString("base64"),
+      exportMode: "as-is" as const,
       ...(fromDisk
-        ? {}
+        ? {
+            hint: "as-is pack may include local workspace/env paths",
+          }
         : {
             packIncomplete: true as const,
             hint: "pack dir missing on disk — zip is playbook-only (no skills/env)",

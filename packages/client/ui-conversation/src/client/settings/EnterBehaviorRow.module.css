@@ -69,12 +69,6 @@
 .selector:active:not(:disabled) {
   transform: scale(0.96);
 }
-
-.selector:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary, var(--dsw-alias-interactive-primary));
-}
-
 .selector > :first-child {
   min-width: 0;
   overflow: hidden;

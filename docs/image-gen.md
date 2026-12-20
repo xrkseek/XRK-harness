@@ -16,11 +16,11 @@
 |------|------|
 | `prompt` | 必填；文生描述或编辑指令 |
 | `size` / `n` / `model` | 可选 |
-| `image_url` | 主参考图：`https` · `data:image/…;base64,…` · `attachment:<id>`（仅当 capabilities 含 image） |
-| `reference_image_urls` | 额外参考 URL（同上） |
-| `reference_attachment_ids` | Host 附件 id（优先） |
+| `image_url` | 主参考图：`https` · `attachment:<id>` · **本地工作区/OS 图片路径**（Host FS 白名单，与 `read_image` 同缝）；勿贴 `data:image/…;base64,…`（会截断） |
+| `reference_image_urls` | 额外参考（同上） |
+| `reference_attachment_ids` | Host 附件 id（优先；亦可在此传本地路径）。**不要**用 bash 把文件拷进 `{XRK_HOME}/attachments/v1/objects` — 直接传路径或真实 `attachmentId` |
 
-无参考图 → `POST /images/generations`；有参考图 → `POST /images/edits`（OpenAI；memory 记 `modality=image`）。
+无参考图 → `POST /images/generations`；有参考图 → `POST /images/edits`（OpenAI；memory 记 `modality=image`）。本地路径经 `importImageFile` / `saveImage` 正规入库后再送给 Provider，与 Hermes「local path as ref」同口径。
 
 ## 启用
 
@@ -60,7 +60,7 @@ Text-to-image / image-to-image seam: `@xrkseek/exec-image-gen`. Model tool `imag
 
 | Tool | Role |
 |------|------|
-| `image_generate` | Text-to-image; with edit-capable Provider also accepts `image_url` / `reference_image_urls` / `reference_attachment_ids`. With `AttachmentStore`: chat gallery + `attachmentId=sha256:…` (re-inspect via `read_image`); without store, fails open that bytes are not durable. |
+| `image_generate` | Text-to-image; with edit-capable Provider also accepts `image_url` / `reference_image_urls` / `reference_attachment_ids` (`attachment:<id>` · https · **local workspace/OS image path** via the same FS allowlist as `read_image`). With `AttachmentStore`: chat gallery + `attachmentId=sha256:…` (re-inspect via `read_image`); without store, fails open that bytes are not durable. Do not bash-copy into `{XRK_HOME}/attachments`. |
 
 No refs → OpenAI `images/generations`; with refs → `images/edits`. FAL/xAI follow the same tool surface via their Providers.
 

@@ -3,7 +3,7 @@
  * Compare baseline shape: dsh-v0.1.5-rc.1 (audit-only; ADR-0002).
  * `/sidebar/*` is Host-native (host-sidebar), not a dsh-compat gap.
  *
- *   pnpm exec tsc -b packages/server/http
+ *   pnpm exec tsc -b packages/dsh-compat
  *   node scripts/dsh-community-audit.mjs [pluginsRoot]
  *
  * Default pluginsRoot: %USERPROFILE%/.xrk/plugins/web/plugins
@@ -25,10 +25,10 @@ const root =
 const here = path.dirname(fileURLToPath(import.meta.url));
 const distAudit = path.join(
   here,
-  "../packages/server/http/dist/dsh-compat/audit-community-client.js",
+  "../packages/dsh-compat/dist/audit-community-client.js",
 );
 if (!fs.existsSync(distAudit)) {
-  console.error("Build server-http first: pnpm exec tsc -b packages/server/http");
+  console.error("Build dsh-compat first: pnpm exec tsc -b packages/dsh-compat");
   process.exit(1);
 }
 

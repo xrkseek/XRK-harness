@@ -11,7 +11,6 @@ import {
   sessionHintsBlank,
   sessionListHints,
 } from "@xrkseek/core-session";
-import { resolveXrkHome } from "@xrkseek/server-config";
 import type { FaceRuntime } from "./context.js";
 import { dispatchFaceMethod } from "./dispatch.js";
 import { clearSessionModelSelection, sessionModelsPath } from "./session-model-store.js";
@@ -19,6 +18,7 @@ import { forgetSessionOpenerState } from "./session-opener.js";
 import { unpinSessionAgentPreset } from "./session-agent-preset.js";
 import { forgetModelSessionLive } from "./model-session-cap.js";
 import { persistWorkspaceDoc } from "./workspace-store.js";
+import { resolveHarnessHome } from "./settings-document.js";
 
 async function cancelSession(runtime: FaceRuntime, sessionId: string, tag: string): Promise<void> {
   // Idle sessions have nothing to join — skip the RPC so boot orphan wipe of
@@ -139,7 +139,7 @@ export async function wipeDurableSession(
   forgetSessionOpenerState(runtime, sessionId);
   try {
     clearSessionModelSelection(
-      sessionModelsPath(runtime.productDir?.trim() || resolveXrkHome()),
+      sessionModelsPath(resolveHarnessHome(runtime)),
       sessionId,
     );
   } catch {

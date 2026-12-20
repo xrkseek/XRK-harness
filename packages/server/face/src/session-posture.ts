@@ -8,11 +8,12 @@
 
 import type { FaceRuntime } from "./context.js";
 import { isAgentHomeSession } from "./agent-home-boundary.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import { isChannelWorkspaceId } from "./im-workspace.js";
 import { XIANGYANG_WORKSPACE_ID } from "./xiangyang-workspace.js";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
 import { sunflowerFormalName } from "./catalog-seed-labels.js";
 import {
+  outsourceSandboxLabel,
   readSeatTitles,
   readUiLocalePreference,
   type SeatTitleLocale,
@@ -36,6 +37,21 @@ function agentHomePosture(t: SeatTitles): string {
     `kind=coding_parent (${t.agent}工作区) · path=open`,
     `Specialty / mechanical playbook. ui=${t.boss} may speak here. You are not a ${t.manager}工作区.`,
     `Peer: workspace_session_prompt → thread_message (${t.agent}工作区 + 向阳 only). Never coding ${t.manager}工作区. Config/team_home → 向阳.`,
+  ].join("\n");
+}
+
+/** Outsource desk — independent company seat, never a {manager}工作区. */
+function channelSandboxPosture(
+  t: SeatTitles,
+  deskTitle: string,
+  locale: SeatTitleLocale,
+): string {
+  const sandbox = outsourceSandboxLabel(t, locale);
+  const desk = deskTitle.trim() || sandbox;
+  return [
+    `kind=channel_sandbox (${desk} · ${sandbox}) · independent desk`,
+    `You are NOT a ${t.manager}工作区 and NOT a ${t.agent}工作区. Field office for bridges / desk tools.`,
+    `ui=${t.boss}. Hang 向阳 / coding ${t.manager} only when DeployManifest hang says so — do not claim ${t.manager} identity.`,
   ].join("\n");
 }
 
@@ -79,12 +95,26 @@ export function formatSessionPosture(
   if (runtime.subagents.getByChild(sessionId)) return "";
   const { titles, locale } = readTitlesAndLocale(runtime);
   if (isAgentHomeSession(runtime, sessionId)) return agentHomePosture(titles);
+  const ws = runtime.workspaces.workspaceIdOf(sessionId);
+  const kind = ws ? runtime.workspaces.get(ws)?.kind : undefined;
+  // Channel desks first — badge may be shell/frugal/im; never fall through to
+  // coding-manager posture ("You are a 经理").
+  if (isChannelWorkspaceId(ws, kind)) {
+    const title = ws ? runtime.workspaces.get(ws)?.title ?? "" : "";
+    // IM bridge desk keeps on-channel verbs; still not a manager seat.
+    const badge = effectiveSessionAgentPreset(runtime, sessionId);
+    if (badge === "im" || ws === "ws_im") {
+      return [
+        channelSandboxPosture(titles, title || "IM", locale),
+        "On-channel: im_send / bridge when wired. Never implement company coding work here.",
+      ].join("\n");
+    }
+    return channelSandboxPosture(titles, title, locale);
+  }
   const byBadge = postureByBadge(titles, sunflowerFormalName(locale));
   const badge = effectiveSessionAgentPreset(runtime, sessionId);
   const hit = byBadge[badge];
   if (hit) return hit;
-  const ws = runtime.workspaces.workspaceIdOf(sessionId);
-  if (ws === IM_WORKSPACE_ID) return byBadge.im!;
   if (ws === XIANGYANG_WORKSPACE_ID) return byBadge.qichuang!;
   return "";
 }

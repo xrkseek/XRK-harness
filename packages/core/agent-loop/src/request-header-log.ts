@@ -179,13 +179,21 @@ export function maybeAppendRequestHeader(input: {
       : logHasTurnEnd(coldEvents ?? [])
         ? "resume"
         : "initial");
-  // Persist full system text only when the log has never recorded one for this
-  // Host view (initial / first after cold miss). Later deltas store tokens+hash
-  // so sessions.db is not 20%+ duplicated standing prompts.
+  // Persist full system text when:
+  // - first header of this Host view (initial / cold miss with no prior system), or
+  // - caller forced a header (`input.reason`: soft-budget / overflow / rebuild).
+  // Forced rows are the new series head after compaction — hydrateSeriesBaseline
+  // only reads `header.system` after the latest compact; hash-only would leave
+  // Host restart unable to recover message-0. Auto system-only deltas still
+  // store tokens+hash so sessions.db is not 20%+ duplicated standing prompts.
   const sys = snap.system?.trim() ? systemMeta(snap.system) : undefined;
   const persistFullSystem =
     Boolean(snap.system?.trim()) &&
-    (reason === "initial" || prev?.system === undefined);
+    (
+      reason === "initial"
+      || prev?.system === undefined
+      || input.reason !== undefined
+    );
   const toolsTok =
     !slimSystemOnly && snap.tools && snap.tools.length > 0
       ? estimateToolsTokens(snap.tools)

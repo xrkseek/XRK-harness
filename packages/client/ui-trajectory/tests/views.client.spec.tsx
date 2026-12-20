@@ -145,7 +145,7 @@ function fakeSession(nodes: ConversationSnapshot['nodes']) {
 /** Empty sessions-list hook; breadcrumbs therefore fall back to the raw id. */
 function emptySessions() {
   const store = createSnapshotStore<SessionListState>(
-    { ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {}, jobsBySession: {}, currentAddress: undefined })
+    { ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {}, currentAddress: undefined })
   return bindSnapshotSelector(store)
 }
 
@@ -856,6 +856,27 @@ describe('timeline projection', () => {
     expect(domain?.style.getPropertyValue('--trajectory-domain-left')).not.toBe(before)
     expect(onRangeChange).not.toHaveBeenCalled()
     expect(plot.getAttribute('data-panning')).toBeNull()
+  })
+
+  it('clears data-panning when pointer capture is lost without pointerup', () => {
+    const onRangeChange = vi.fn()
+    render(
+      <TrajectoryTimeline
+        turns={longTurns}
+        mode="sequence"
+        range={{ start: 2, end: 4 }}
+        onRangeChange={onRangeChange}
+      />,
+    )
+    const plot = screen.getByLabelText('Timeline overview; drag horizontally to focus events')
+    fireEvent.pointerDown(plot, { button: 2, clientX: 50, pointerId: 9 })
+    expect(plot.getAttribute('data-panning')).toBe('true')
+    fireEvent(plot, new PointerEvent('lostpointercapture', {
+      bubbles: true,
+      pointerId: 9,
+    }))
+    expect(plot.getAttribute('data-panning')).toBeNull()
+    expect(onRangeChange).not.toHaveBeenCalled()
   })
 
   it('pans the zoomed viewport only far enough to reveal a newly selected record', async () => {

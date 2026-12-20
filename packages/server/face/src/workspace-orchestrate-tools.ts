@@ -5,18 +5,25 @@
  * |---|---|---|---|
  * | workspace_list | yes | yes | yes |
  * | workspace_create | yes | yes | **no**（建仓/删仓 → 向阳） |
+ * | channel_create (外包工作区) | yes | yes | yes |
  * | workspace_session_prompt (peer + wait reply) | yes | yes | yes |
  * | subagent + workspace_id | Host binds for IM only | never | never (local nested only) |
  *
+ * workspace_session_prompt reaches every workspace kind (coding project /
+ * 干员 home / 外包 sandbox). Agent-home targets open an identity session
+ * (memberId = the home's bound member). Channel targets inherit the desk's
+ * DeployManifest surface via session.create.
+ *
  * Ongoing tasking to a known session_id: prefer `thread_message` (works without 主线).
- * Pin a peer for discovery: `thread_upsert` with session_id + workspace_id.
+ * Each session owns its own 主线 (`todo_write` title); peers discover via `thread_list`.
  */
 
 import path from "node:path";
 import type { ToolDefinition, ToolRegistry } from "@xrkseek/core-tools";
 import { readSessionEvents } from "@xrkseek/core-session";
 import type { FaceRuntime } from "./context.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import { isBuiltInChannelId } from "./im-workspace.js";
+import { isChannelWorkspace } from "./channel-predicates.js";
 import { boundChildAnswer } from "./adapt/subagent-answer-bound.js";
 import {
   clampPeerWaitMs,
@@ -42,7 +49,6 @@ import { orchestratorSurface } from "./session-kind.js";
 import {
   isAgentHomeSession,
   isAgentHomeWorkspace,
-  isXiangyangSession,
 } from "./agent-home-boundary.js";
 import { listWorkspacesForDiscovery } from "./workspace-discovery.js";
 import { resolveHarnessHome } from "./settings-document.js";
@@ -157,7 +163,8 @@ export function bindWorkspaceOrchestrateTools(
     },
   });
 
-  // Coding 经理席：list + peer prompt only. Mint/rename/delete → 向阳（奇创）.
+  // workspace_create（建/接 coding project）只给 IM / 奇创；coding 经理建 project
+  // 找向阳。外包桌（channel_create）所有经理席都有。
   if (mode !== "coding") {
     registerTool(tools, {
       name: "workspace_create",
@@ -222,9 +229,14 @@ export function bindWorkspaceOrchestrateTools(
           created: boolean;
         };
         const id = value.workspace.workspaceId;
-        if (id === XIANGYANG_WORKSPACE_ID || id === IM_WORKSPACE_ID) {
+        if (
+          id === XIANGYANG_WORKSPACE_ID ||
+          isBuiltInChannelId(id) ||
+          isChannelWorkspace(runtime, id)
+        ) {
           return {
-            content: "workspace_create: refused reserved workspace id",
+            content:
+              "workspace_create: refused reserved / channel sandbox id — use workspace.createChannel",
             isError: true,
           };
         }
@@ -249,10 +261,107 @@ export function bindWorkspaceOrchestrateTools(
     });
   }
 
+  // 外包工作区 (channel sandbox) mint — same Face as UI 「添加外包」.
+  // All manager seats (coding / 奇创 / IM) get this: an outsource desk is a
+  // thin standalone workspace, not a company coding project (`workspace_create`
+  // stays 奇创/IM-only; coding 经理 asks 向阳 for repo mint/delete).
+  registerTool(tools, {
+    name: "channel_create",
+    description:
+      "Create an 外包 sandbox (channel desk) — Host mints its dir under channel-sandboxes; no path arg. " +
+      "Optional DeployManifest overrides: template (chat | research | lightTools | custom), toolSurface (opencode-compat | custom), injectProfile (sandbox-thin | sandbox-zero), " +
+      "bridges, members, tools {mode, names}, extraWritableRoots. " +
+      "Returns workspaceId; task it with workspace_session_prompt(workspaceId) or summon its 外包 with subagent(channel_id=…).",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string", description: "Optional display title" },
+        template: {
+          type: "string",
+          description:
+            "chat | research | lightTools | custom — mint template recorded on the DeployManifest (template desks get no desk_self; omit for a hand-minted desk)",
+        },
+        toolSurface: {
+          type: "string",
+          description: "opencode-compat (default) | custom",
+        },
+        injectProfile: {
+          type: "string",
+          description: "sandbox-thin | sandbox-zero (default by surface)",
+        },
+        hang: {
+          type: "string",
+          description:
+            "Deprecated no-op for sidebar (persisted only). Prefer omit — desks always list under 外包沙盒.",
+        },
+        bridges: { type: "array", items: { type: "string" } },
+        members: { type: "array", items: { type: "string" } },
+        tools: {
+          type: "object",
+          properties: {
+            mode: { type: "string", enum: ["allow", "deny"] },
+            names: { type: "array", items: { type: "string" } },
+          },
+          required: ["mode", "names"],
+          additionalProperties: false,
+        },
+        extraWritableRoots: { type: "array", items: { type: "string" } },
+      },
+      additionalProperties: false,
+    },
+    isConcurrencySafe: () => false,
+    presentCall: (args) => ({
+      card: "generic",
+      title: "channel_create",
+      kind: "other",
+      rawInput: args ?? {},
+    }),
+    async execute(args) {
+      const a = (args ?? {}) as Record<string, unknown>;
+      const payload: Record<string, unknown> = {};
+      for (const key of [
+        "title",
+        "template",
+        "toolSurface",
+        "injectProfile",
+        "hang",
+      ] as const) {
+        const v = a[key];
+        if (typeof v === "string" && v.trim()) payload[key] = v.trim();
+      }
+      for (const key of ["bridges", "members", "extraWritableRoots"] as const) {
+        if (Array.isArray(a[key])) payload[key] = a[key];
+      }
+      if (a.tools && typeof a.tools === "object") payload.tools = a.tools;
+      const created = await dispatchFaceMethod(
+        runtime,
+        "workspace.createChannel",
+        `orch-cc-${Date.now().toString(36)}`,
+        payload,
+      );
+      if (!created.result.ok) {
+        return {
+          content: `channel_create: ${formatToolError(created.result.error)}`,
+          isError: true,
+        };
+      }
+      const value = created.result.value as {
+        workspace: { workspaceId: string; title: string; path?: string };
+      };
+      return {
+        content: JSON.stringify({
+          workspaceId: value.workspace.workspaceId,
+          title: value.workspace.title,
+          path: value.workspace.path,
+        }),
+      };
+    },
+  });
+
   registerTool(tools, {
     name: "workspace_session_prompt",
     description:
-      "Create or reuse a coding-workspace session and send a prompt. Returns sessionId.",
+      "Create or reuse a session in any workspace (coding project / 干员 home / 外包 sandbox) and send a prompt. Returns sessionId.",
     dynamicSchema: () => ({
       description: workspaceSessionPromptDescription({
         surface: orchestratorSurface(runtime, sessionId),
@@ -310,33 +419,18 @@ export function bindWorkspaceOrchestrateTools(
           isError: true,
         };
       }
-      if (workspaceId === IM_WORKSPACE_ID) {
-        return {
-          content:
-            "workspace_session_prompt: refuse IM workspace — pick a coding workspace",
-          isError: true,
-        };
-      }
       /**
        * Agent-home takes only identity sessions (session.create validates
-       * memberId ↔ that member's home). Peer offices stay same-lane; 向阳 may
-       * also open a 干员-office identity session (speech bridge). Coding / IM
-       * project seats still refuse agent-home targets.
+       * memberId ↔ that member's home). All manager seats (coding / 向阳 / IM)
+       * may open one — the old fromHome/fromXy gate only added learning cost.
+       * Channel sandbox targets are allowed too: session.create pins the desk's
+       * DeployManifest surface.
        */
       const targetIsHome = isAgentHomeWorkspace(runtime, workspaceId);
       const homeMemberId = targetIsHome
         ? (runtime.workspaces.get(workspaceId)?.boundMemberId ?? "").trim()
         : "";
       if (targetIsHome) {
-        const fromHome = isAgentHomeSession(runtime, sessionId);
-        const fromXy = isXiangyangSession(runtime, sessionId);
-        if (!fromHome && !fromXy) {
-          return {
-            content:
-              "workspace_session_prompt: refuse agent-home — coding / IM project seats do not open 干员-office sessions; open that 干员 pane, use 向阳, or pick a coding project workspace",
-            isError: true,
-          };
-        }
         if (!homeMemberId) {
           return {
             content: `workspace_session_prompt: agent-home ${workspaceId} has no bound member`,

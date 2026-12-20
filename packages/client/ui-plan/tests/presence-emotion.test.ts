@@ -482,6 +482,23 @@ describe('resolvePresenceTipLine', () => {
       phase: 0,
     })).toBe('待机中')
   })
+
+  it('rotates multiline 支线 (multiple in_progress) by phase', () => {
+    expect(resolvePresenceTipLine({
+      captionHint: '步甲\n步乙',
+      phase: 0,
+    })).toBe('步甲')
+    expect(resolvePresenceTipLine({
+      captionHint: '步甲\n步乙',
+      phase: 1,
+    })).toBe('步乙')
+    expect(resolvePresenceTipLine({
+      tip: '待机中',
+      tipKey: 'ambient',
+      captionHint: '步甲\n步乙',
+      phase: 2,
+    })).toBe('步甲')
+  })
 })
 
 describe('composerFloorBubbleVisible / tone', () => {

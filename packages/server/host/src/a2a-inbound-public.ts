@@ -3,9 +3,9 @@
  * Enabled when Settings `a2a-inbound.enabled` or env `XRK_A2A_INBOUND=1`
  * (non-empty env is CI bypass: `0` force off, other values force on).
  *
- * When a Face runtime is passed, `message/send` admits into a Face session
- * (Hermes live-session injection subset): framed peer text → `session.prompt`,
- * then wait for the next assistant body (timeout via product/env).
+ * When a Face runtime is passed, `message/send` admits into Face **`ws_a2a`**
+ * (a2a-peer tool surface) — not coding / not `ws_im`. Framed peer text →
+ * `session.prompt`, then wait for the next assistant body.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readSessionEvents } from "@xrkseek/core-session";
@@ -14,8 +14,12 @@ import {
   wrapA2aInboundText,
 } from "@xrkseek/a2a";
 import {
+  A2A_WORKSPACE_ID,
   dispatchFaceMethod,
+  ensureA2aWorkspace,
+  IM_AGENT_PRESET_ID,
   lastAssistantBodyText,
+  reportChannelBridge,
   type FaceRuntime,
 } from "@xrkseek/server-face";
 
@@ -27,7 +31,11 @@ function envOn(raw: string | undefined): boolean {
 /** Product Settings `a2a-inbound` (Face namespace). */
 export interface A2aInboundProductSettings {
   readonly enabled?: boolean;
-  /** Pin Face session id; empty → `a2a-<contextId>`. */
+  /**
+   * Pin Face session id for **all** peers/contexts.
+   * Empty → `a2a-<peerSlug>-<contextSlug>` (peer-isolated).
+   * Pinning is single-tenant; do not share a pin across untrusted peers.
+   */
   readonly sessionId?: string;
   /** Wait for assistant body (ms). */
   readonly timeoutMs?: number;
@@ -63,33 +71,51 @@ function inboundTimeoutMs(
   return 120_000;
 }
 
-/** Stable Face session id for an A2A context (Hermes `a2a-{slug}` style). */
+/** Path-safe slug for peer / context segments (Hermes-style). */
+export function a2aInboundSlug(raw: string, max = 32): string {
+  return (
+    raw
+      .trim()
+      .replace(/[^a-zA-Z0-9._-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, max) || "default"
+  );
+}
+
+/**
+ * Stable Face session id for an A2A context.
+ * Default: `a2a-<peer>-<context>` so peers cannot squat each other's desk.
+ * Pin (`XRK_A2A_INBOUND_SESSION` / Settings) → single shared session (explicit).
+ */
 export function a2aInboundSessionId(
   contextId: string,
   env: NodeJS.ProcessEnv = process.env,
   product?: A2aInboundProductSettings,
+  peer?: string,
 ): string {
   const pinned =
     env.XRK_A2A_INBOUND_SESSION?.trim() || product?.sessionId?.trim();
   if (pinned) return pinned;
-  const slug =
-    contextId
-      .trim()
-      .replace(/[^a-zA-Z0-9._-]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 64) || "default";
-  return `a2a-${slug}`;
+  const peerSlug = a2aInboundSlug(peer?.trim() || "peer", 24);
+  const ctxSlug = a2aInboundSlug(contextId, 40);
+  return `a2a-${peerSlug}-${ctxSlug}`;
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Create or re-attach session under **`ws_a2a`** (a2a-peer surface). */
 async function ensureA2aSession(
   face: FaceRuntime,
   sessionId: string,
   peer: string,
 ): Promise<void> {
+  await ensureA2aWorkspace(face);
+  if (face.store.has(sessionId)) {
+    face.workspaces.attachSession(sessionId, A2A_WORKSPACE_ID);
+    return;
+  }
   const created = await dispatchFaceMethod(
     face,
     "session.create",
@@ -97,10 +123,16 @@ async function ensureA2aSession(
     {
       sessionId,
       label: `a2a:${peer}`,
+      workspaceId: A2A_WORKSPACE_ID,
+      // Seed desk locks a2a-peer via DeployManifest; preset matches channel seed.
+      agentPreset: IM_AGENT_PRESET_ID,
     },
   );
   if (created.result.ok) return;
-  if (face.store.has(sessionId)) return;
+  if (face.store.has(sessionId)) {
+    face.workspaces.attachSession(sessionId, A2A_WORKSPACE_ID);
+    return;
+  }
   throw new Error(
     created.result.ok === false
       ? created.result.error.message
@@ -109,7 +141,7 @@ async function ensureA2aSession(
 }
 
 /**
- * Admit framed A2A text into Face and return the next assistant body
+ * Admit framed A2A text into Face `ws_a2a` and return the next assistant body
  * (or a timeout / empty-turn note).
  */
 export async function admitA2aInboundToFace(
@@ -125,7 +157,12 @@ export async function admitA2aInboundToFace(
 ): Promise<string> {
   const env = input.env ?? process.env;
   const product = input.product;
-  const sessionId = a2aInboundSessionId(input.contextId, env, product);
+  const sessionId = a2aInboundSessionId(
+    input.contextId,
+    env,
+    product,
+    input.peer,
+  );
   const framed = wrapA2aInboundText(input.peer, input.text);
   await ensureA2aSession(face, sessionId, input.peer);
 
@@ -167,11 +204,26 @@ export async function admitA2aInboundToFace(
   );
 }
 
+/** Flip AdapterPort `a2a` honesty when inbound is live / off. */
+export function syncA2aBridgeHonesty(
+  enabled: boolean,
+  detail?: string,
+): void {
+  reportChannelBridge(
+    "a2a",
+    enabled ? "wired" : "disconnected",
+    detail ??
+      (enabled
+        ? "A2A inbound Agent Card + POST /a2a live"
+        : "A2A inbound off"),
+  );
+}
+
 export function createA2aInboundPublicHandler(options?: {
   readonly env?: NodeJS.ProcessEnv;
   readonly host?: string;
   readonly port?: number;
-  /** When set, message/send injects into Face (otherwise persist + echo). */
+  /** When set, message/send injects into Face `ws_a2a` (otherwise persist + echo). */
   readonly face?: FaceRuntime;
   /** Live Settings `a2a-inbound` (re-read each request). */
   readonly resolveProduct?: () => A2aInboundProductSettings | undefined;
@@ -209,6 +261,7 @@ export function createA2aInboundPublicHandler(options?: {
         res: ServerResponse,
       ) => boolean | Promise<boolean>)
     | undefined;
+  let lastHonesty: boolean | undefined;
 
   const ensureInner = () => {
     if (inner) return inner;
@@ -217,7 +270,7 @@ export function createA2aInboundPublicHandler(options?: {
       env,
       name: env.XRK_A2A_AGENT_NAME?.trim() || "XRK Harness",
       description: face
-        ? "XRK Host A2A inbound — message/send admits into a Face session."
+        ? "XRK Host A2A inbound — message/send admits into Face ws_a2a (a2a-peer)."
         : "XRK Host A2A inbound (Agent Card + message/send). Face session injection optional.",
       ...(face
         ? {
@@ -237,7 +290,12 @@ export function createA2aInboundPublicHandler(options?: {
 
   return async (req, res) => {
     const product = options?.resolveProduct?.();
-    if (!resolveA2aInboundEnabled(env, product)) return false;
+    const enabled = resolveA2aInboundEnabled(env, product);
+    if (lastHonesty !== enabled) {
+      syncA2aBridgeHonesty(enabled);
+      lastHonesty = enabled;
+    }
+    if (!enabled) return false;
     return ensureInner()(req, res);
   };
 }

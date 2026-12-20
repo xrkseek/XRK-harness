@@ -21,7 +21,8 @@ import {
 } from "./face-schema.js";
 import type { FacePermissionAutoGate } from "./permission-auto.js";
 import type { FaceRuntime } from "./context.js";
-import { isOrchestrationWorkspaceId } from "./xiangyang-workspace.js";
+import { isChannelWorkspaceId } from "./channel-workspace.js";
+import { isLockedFullAccessWorkspaceId } from "./xiangyang-workspace.js";
 
 export const CUSTOM_PERMISSION_PRESET = "custom" as const;
 
@@ -270,6 +271,35 @@ export function ensureOrchestrationFullAccess(
     options?.autoGate ? { autoGate: options.autoGate } : undefined,
   );
   if (!applied.ok) throw new Error(applied.message);
+}
+
+/**
+ * Outsource desks (non-IM channel): Host jails danger-full — rewrite a legacy
+ * Settings pin so the Access chip matches enforcement.
+ */
+export function ensureChannelWorkspaceAccess(
+  runtime: FaceRuntime,
+  sessionId: string,
+): void {
+  const wsId = runtime.workspaces.workspaceIdOf(sessionId);
+  if (!wsId || isLockedFullAccessWorkspaceId(wsId)) return;
+  const wsKind = runtime.workspaces.get(wsId)?.kind;
+  if (!isChannelWorkspaceId(wsId, wsKind)) return;
+  const events = readSessionEvents(runtime.store, sessionId);
+  const autoLive = runtime.permissionAuto?.isLive() === true;
+  const current = permissionSelectFromEvents(events, { autoLive }).currentValue;
+  if (current !== "danger-full-access" && current !== AUTO_PERMISSION_PRESET) {
+    return;
+  }
+  const applied = applyPermissionPreset(
+    runtime.store,
+    sessionId,
+    "workspace-write",
+    { autoGate: runtime.permissionAuto },
+  );
+  if (!applied.ok) {
+    // Best-effort heal — Host jail still clamps even if rewrite fails.
+  }
 }
 
 /** Pin durable knobs on a fresh session (settings defaultPreset). */
@@ -531,8 +561,14 @@ export async function applyLivePermissionDefaultPreset(
 
   const autoLive = runtime.permissionAuto.isLive() === true;
   for (const sessionId of runtime.store.list()) {
-    // IM / 向阳空间 keep locked full access — Settings default is coding-only.
-    if (isOrchestrationWorkspaceId(runtime.workspaces.workspaceIdOf(sessionId))) {
+    const wsId = runtime.workspaces.workspaceIdOf(sessionId);
+    // 向阳 / IM keep locked full access — Settings default is coding only.
+    if (isLockedFullAccessWorkspaceId(wsId)) {
+      continue;
+    }
+    // Outsource desks stay on workspace-write; do not chase Settings danger-full.
+    const wsKind = wsId ? runtime.workspaces.get(wsId)?.kind : undefined;
+    if (wsId && isChannelWorkspaceId(wsId, wsKind)) {
       continue;
     }
     const current = permissionSelectFromEvents(

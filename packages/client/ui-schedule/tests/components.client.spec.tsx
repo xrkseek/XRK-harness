@@ -115,7 +115,7 @@ describe('schedule-view projections', () => {
     expect(runStatusLabel({ ...RUN, status: 'ok' }, t)).toBe('OK')
     expect(runStatusLabel({ ...RUN, status: 'error' }, t)).toBe('Failed')
     expect(runStatusLabel({ ...RUN, status: 'skipped' }, t)).toBe('Skipped')
-    expect(jobDisplayName({ ...JOB, name: undefined }, t)).toBe('（unnamed job）')
+    expect(jobDisplayName({ ...JOB, name: undefined }, t)).toBe('(unnamed job)')
   })
 })
 
@@ -222,6 +222,70 @@ describe('ScheduleSettingsTab', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: en.actionPause })).toBeTruthy())
     fireEvent.click(screen.getByRole('button', { name: en.actionPause }))
     await waitFor(() => expect(api.pause).toHaveBeenCalledWith('job-1'))
+  })
+
+  it('flips enabled optimistically before pause resolves', async () => {
+    let resolvePause: ((value: { ok: true; job: typeof JOB }) => void) | undefined
+    const pause = vi.fn(() => new Promise<{ ok: true; job: typeof JOB }>((resolve) => {
+      resolvePause = resolve
+    }))
+    const api = stubApi({
+      listJobs: vi.fn(async () => ({ jobs: [JOB] })),
+      pause,
+    })
+    const view = render(<ScheduleSettingsTab {...props(api)} />)
+
+    await waitFor(() => expect(screen.getByText('nightly digest')).toBeTruthy())
+    expect(view.container.querySelector('[data-job-id="job-1"]')?.getAttribute('data-enabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /nightly digest/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: en.actionPause })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: en.actionPause }))
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-job-id="job-1"]')?.getAttribute('data-enabled')).toBe('false')
+    })
+    expect(pause).toHaveBeenCalledWith('job-1')
+    // Run must stay locked while pause is in flight (no race on the same job).
+    expect(
+      (screen.getByRole('button', { name: en.actionRun }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    await act(async () => {
+      resolvePause?.({ ok: true, job: { ...JOB, enabled: false } })
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: en.actionResume })).toBeTruthy())
+  })
+
+  it('keeps run history painted while soft-refreshing after run', async () => {
+    let resolveRuns: ((value: { job: typeof JOB; runs: typeof RUN[] }) => void) | undefined
+    const listRuns = vi.fn(() => new Promise<{ job: typeof JOB; runs: typeof RUN[] }>((resolve) => {
+      resolveRuns = resolve
+    }))
+    const api = stubApi({
+      listJobs: vi.fn(async () => ({ jobs: [JOB] })),
+      listRuns,
+      runNow: vi.fn(async () => ({ ok: true as const, job: JOB })),
+    })
+    render(<ScheduleSettingsTab {...props(api)} />)
+
+    await waitFor(() => expect(screen.getByText('nightly digest')).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /nightly digest/ }))
+    await waitFor(() => expect(listRuns).toHaveBeenCalled())
+    await act(async () => {
+      resolveRuns?.({ job: JOB, runs: [{ ...RUN }] })
+    })
+    await waitFor(() => expect(screen.getByText(en.runStatusOk)).toBeTruthy())
+
+    let resolveRuns2: ((value: { job: typeof JOB; runs: typeof RUN[] }) => void) | undefined
+    listRuns.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveRuns2 = resolve
+    }))
+    fireEvent.click(screen.getByRole('button', { name: en.actionRun }))
+    await waitFor(() => expect(listRuns.mock.calls.length).toBeGreaterThan(1))
+    // Soft refresh must not wipe the ledger into「正在读取…」.
+    expect(screen.queryByText(en.loading)).toBeNull()
+    expect(screen.getByText(en.runStatusOk)).toBeTruthy()
+    await act(async () => {
+      resolveRuns2?.({ job: JOB, runs: [{ ...RUN }, { ...RUN, id: 'run-2' }] })
+    })
   })
 
   it('deletes through the product modal instead of window.confirm', async () => {

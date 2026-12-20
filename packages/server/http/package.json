@@ -8,11 +8,6 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./dsh-compat": {
-      "types": "./dist/dsh-compat/index.d.ts",
-      "import": "./dist/dsh-compat/index.js",
-      "default": "./dist/dsh-compat/index.js"
-    },
     "./sidebar": {
       "types": "./dist/sidebar/index.d.ts",
       "import": "./dist/sidebar/index.js",

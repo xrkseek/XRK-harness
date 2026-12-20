@@ -4,15 +4,20 @@
  * this composer's needs). Chip / folded-paste DOM identity rides the NodeKey —
  * text edits around a decorator never remount its portal.
  *
- * Lexical can publish decorators one tick before `getElementByKey` sees the
- * host span. Skipping that frame left an empty mount until the next keystroke.
- * One rAF re-render retries host lookup. A cancelled (superseded) rAF must
- * not leave the arm latched, or later pastes stay invisible; a completed rAF
- * must keep the latch until the next decorator publish, or missing hosts
- * would schedule an infinite rAF loop.
+ * Timing traps this must survive:
+ * 1. Decorator publish can land in React before `ComposerContentEditable`'s
+ *    `setRootElement` layout effect — first paint sees `getElementByKey` null
+ *    and would stay blank until an unrelated re-render (e.g. a keystroke).
+ * 2. Root detach/reattach can leave the decorator map unchanged while hosts
+ *    are recreated — portals must refresh on root attach.
+ * 3. A one-shot rAF latch that stays armed after a completed frame where the
+ *    host is still missing blocks every later paste chip.
+ *
+ * Align with Lexical's useDecorators: `flushSync` on decorator publish, plus
+ * root-attach refresh and a retry that keeps going while hosts are missing.
  */
 import * as React from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
 import type { LexicalEditor, NodeKey } from 'lexical'
 
@@ -21,6 +26,9 @@ export interface DecoratorPortalsProps {
   /** The bound editor; null (no-session) renders nothing. */
   readonly editor: LexicalEditor | null
 }
+
+/** Cap missing-host rAF retries so a permanently detached root cannot spin. */
+const MAX_HOST_RETRIES = 12
 
 /**
  * Render every decorator's React face into its editor host element.
@@ -32,33 +40,74 @@ export function DecoratorPortals({ editor }: DecoratorPortalsProps): ReactNode {
     () => editor === null ? {} : editor.getDecorators<React.JSX.Element>(),
   )
   const retryArmed = React.useRef(false)
+  const retryCount = React.useRef(0)
+  /** Keys we have already forced a post-host-ready paint for. */
+  const paintedKeys = React.useRef(new Set<NodeKey>())
 
   React.useLayoutEffect(() => {
     if (editor === null) return
+    paintedKeys.current.clear()
+    retryCount.current = 0
     setDecorators(editor.getDecorators<React.JSX.Element>())
     return editor.registerDecoratorListener<React.JSX.Element>((next) => {
       retryArmed.current = false
-      setDecorators(next)
+      retryCount.current = 0
+      // Same-tick paint as Lexical's useDecorators: hosts from the just-finished
+      // reconcile are still in the key→DOM map when portals mount.
+      flushSync(() => {
+        setDecorators(next)
+      })
+    })
+  }, [editor])
+
+  // Root remount: decorator map may be unchanged while hosts are new.
+  React.useLayoutEffect(() => {
+    if (editor === null) return
+    return editor.registerRootListener((root) => {
+      if (root === null) {
+        paintedKeys.current.clear()
+        return
+      }
+      retryArmed.current = false
+      retryCount.current = 0
+      const next = { ...editor.getDecorators<React.JSX.Element>() }
+      // registerRootListener may fire synchronously during this layout effect;
+      // flushSync is illegal there. A microtask still lands before paint.
+      queueMicrotask(() => {
+        flushSync(() => { setDecorators(next) })
+      })
     })
   }, [editor])
 
   React.useLayoutEffect(() => {
     if (editor === null) return
     const keys = Object.keys(decorators)
-    if (keys.length === 0) return
-    if (!keys.some((key) => editor.getElementByKey(key) === null)) return
-    if (retryArmed.current) return
-    retryArmed.current = true
-    let completed = false
-    const raf = window.requestAnimationFrame(() => {
-      completed = true
-      setDecorators((prev) => ({ ...prev }))
-    })
-    return () => {
-      window.cancelAnimationFrame(raf)
-      // Completed paint keeps the latch (blocks rAF storms). Superseded arm releases.
-      if (!completed) retryArmed.current = false
+    if (keys.length === 0) {
+      paintedKeys.current.clear()
+      return
     }
+    const missing = keys.filter((key) => editor.getElementByKey(key) === null)
+    if (missing.length > 0) {
+      if (retryArmed.current || retryCount.current >= MAX_HOST_RETRIES) return
+      retryArmed.current = true
+      retryCount.current += 1
+      const raf = window.requestAnimationFrame(() => {
+        // Release so another frame can retry if hosts are still missing.
+        retryArmed.current = false
+        setDecorators((prev) => ({ ...prev }))
+      })
+      return () => {
+        window.cancelAnimationFrame(raf)
+        retryArmed.current = false
+      }
+    }
+    // Hosts ready now, but the commit that observed them may have rendered
+    // null portals (sibling setRootElement had not run yet). Bounce once per
+    // new key so portals mount into the live hosts.
+    const unpainted = keys.filter((key) => !paintedKeys.current.has(key))
+    if (unpainted.length === 0) return
+    for (const key of keys) paintedKeys.current.add(key)
+    setDecorators((prev) => ({ ...prev }))
   }, [editor, decorators])
 
   if (editor === null) return null

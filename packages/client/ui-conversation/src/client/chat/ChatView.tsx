@@ -31,6 +31,7 @@ import {
   Button,
   IconChevronDownOutlineRegular,
   isExpandFollowSuppressed,
+  isSelectionScrollGestureActive,
   Modal,
   registerExpandScrollWriter,
   SHELL_KEYBOARD_ATTR,
@@ -63,10 +64,7 @@ import { TurnNavigator } from './TurnNavigator.tsx'
 import { mergeTurnRailItems, slideTurnRailWindow, type TurnRailItem } from './turn-rail-items.ts'
 import { formatRunDuration } from './message-chrome.ts'
 import { openerKeysFromRail, userRoundLabelKind } from './round-label.ts'
-import {
-  isSelectionScrollGestureActive,
-  useSelectionEdgeScroll,
-} from './use-selection-edge-scroll.ts'
+import { useSelectionEdgeScroll } from './use-selection-edge-scroll.ts'
 import css from './ChatView.module.css'
 
 /**
@@ -711,7 +709,7 @@ function TurnStatus({ visible, startTime, sessionId, t }: {
  * ordered business Node crosses the keyed renderer seat.
  */
 export function ChatView({
-  useSession, useSessions, useStore, useProjection, renderSlot, sessionId, openFile, loadOlder, loadThrough, loadImage, inspectCall, chatScroll, forkAt, restoreAt, editAt, regenerateAt, deleteAt, withdrawSteer,
+  useSession, useSessions, useStore, useProjection, renderSlot, sessionId, openFile, loadOlder, retryOpen, loadThrough, loadImage, inspectCall, chatScroll, forkAt, restoreAt, editAt, regenerateAt, deleteAt, withdrawSteer,
   fileMentions, loadAttachment, useToolsDefaultExpanded: _toolsDefaultExpanded, useTranscriptView, t,
 }: ChatViewSlotProps) {
   // Work-details mode resolves to capability flags; renderers read the flags,
@@ -1386,7 +1384,12 @@ export function ChatView({
     const distance = floor - el.scrollTop
     const movedByReader = Math.abs(el.scrollTop - Math.min(observedTopRef.current, floor)) > 0.5
     const selecting = isSelectionScrollGestureActive()
-    const nextBottom = followAtBottom(atBottomRef.current, distance)
+    // A deliberate upward scroll past the enter band unpins at once: the leave
+    // band only absorbs non-reader deliveries (shrink clamps, programmatic
+    // writes). A ~20px flick used to stay latched under FOLLOW_LEAVE_PX and
+    // the next stream/dock growth yanked the reader back to the floor.
+    const leftByReader = movedByReader && distance > FOLLOW_ENTER_PX + 1
+    const nextBottom = !leftByReader && followAtBottom(atBottomRef.current, distance)
     // Selection edge-scroll owns the port: never reclaim / snap follow under
     // the finger (ledger writes still update observedTop via writeFoldScroll).
     if (selecting) {
@@ -1564,7 +1567,10 @@ export function ChatView({
       if (local === null) return
       const el = scrollerOf(local)
       const floor = Math.max(0, el.scrollHeight - el.clientHeight)
-      const nearFloor = floor - el.scrollTop <= FOLLOW_LEAVE_PX + Math.max(0, delta) + 1
+      // Keyboard-inset growth only keeps a reader who was near the ENTER band:
+      // using the leave band here yanked a small voluntary scroll back into
+      // follow when the soft keyboard opened.
+      const nearFloor = floor - el.scrollTop <= FOLLOW_ENTER_PX + Math.max(0, delta) + 1
       if (!atBottomRef.current && !nearFloor) return
       el.scrollTop = el.scrollHeight
       observedTopRef.current = el.scrollTop
@@ -1966,8 +1972,11 @@ export function ChatView({
         <div ref={columnRef} className={css.column} data-chat-flow="">
           {openState === 'loading' && <div className={css.hint}>{t('chat.loadingHistory')}</div>}
           {openState === 'error' && openError !== null && (
-            <div className={css.openError}>
-              {t('chat.loadError', { message: openError.message, code: openError.code })}
+            <div className={css.openError} role="alert">
+              <div>{t('chat.loadError', { message: openError.message, code: openError.code })}</div>
+              <button type="button" className={css.retryOpen} onClick={retryOpen}>
+                {t('retry')}
+              </button>
             </div>
           )}
           {hasMore && !historyAtHead && (

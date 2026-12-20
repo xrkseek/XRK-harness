@@ -54,12 +54,6 @@
 .stage:hover {
   border-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 36%, var(--dsw-alias-border-l2));
 }
-
-.stage:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 55%, transparent);
-  outline-offset: 2px;
-}
-
 .stage[data-source='tool'],
 .stage[data-source='local'] {
   border-color: color-mix(in srgb, var(--dsw-alias-label-secondary) 42%, var(--dsw-alias-border-l2));
@@ -519,8 +513,97 @@
   }
 }
 
+/* Header rail: plaque drops in from above (toward the ball). */
+@keyframes presenceFloorBubbleInBelow {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
 .root[data-compact][data-density='composer'] .floorBubble[data-enter] {
   animation: presenceFloorBubbleIn 220ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-enter] {
+  animation: presenceFloorBubbleInBelow 220ms var(--ds-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
+}
+
+/*
+ * Header rail: plaque under the ball so it stays in conversation chrome
+ * (above would kiss the window edge). Sole inset mirrors crown tracking.
+ */
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'] {
+  bottom: auto;
+  top: calc(
+    100%
+    - var(--dsh-presence-sole-inset, 4.523%)
+    + var(--dsh-presence-bubble-gap, 10px)
+  );
+  border-bottom-width: 1px;
+  border-bottom-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 36%, var(--dsw-alias-border-l2));
+  border-top-width: 2px;
+  border-top-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 78%, transparent);
+  box-shadow:
+    0 -1px 0 color-mix(in srgb, var(--dsw-alias-accent-soft) 55%, transparent),
+    0 6px 16px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+  background:
+    linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--dsw-alias-accent-soft) 42%, var(--dsw-alias-bg-layer-1)) 0%,
+      color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, transparent) 100%
+    );
+}
+
+/*
+ * Tip must aim at the ball. Above-rail uses a 45° diamond at the bottom
+ * (tip down). Below-rail cannot spin that diamond — half sits inside the
+ * plaque and reads as a caret into the text. Use an explicit up-triangle.
+ */
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below']::after {
+  bottom: auto;
+  top: -6px;
+  width: 10px;
+  height: 6px;
+  border: none;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 96%, transparent);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 78%, transparent);
+  clip-path: polygon(50% 0, 0 100%, 100% 100%);
+  transform: translateX(-50%);
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='info'] {
+  border-top-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 86%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--dsw-alias-accent-primary) 52%, var(--dsw-alias-border-l2));
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='info']::after {
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--dsw-alias-accent-primary) 86%, transparent);
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='danger'] {
+  border-top-color: color-mix(in srgb, var(--dsw-alias-state-danger, #e11d48) 70%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--dsw-alias-state-danger, #e11d48) 45%, var(--dsw-alias-border-l2));
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='danger']::after {
+  background: color-mix(in srgb, var(--dsw-alias-state-danger, #e11d48) 10%, var(--dsw-alias-bg-layer-1));
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--dsw-alias-state-danger, #e11d48) 70%, transparent);
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='warn'] {
+  border-top-color: color-mix(in srgb, var(--dsw-alias-state-warning, #d97706) 70%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--dsw-alias-state-warning, #d97706) 45%, var(--dsw-alias-border-l2));
+}
+
+.root[data-compact][data-density='composer'] .floorBubble[data-bubble-side='below'][data-tone='warn']::after {
+  background: color-mix(in srgb, var(--dsw-alias-state-warning, #d97706) 10%, var(--dsw-alias-bg-layer-1));
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--dsw-alias-state-warning, #d97706) 70%, transparent);
 }
 
 /*

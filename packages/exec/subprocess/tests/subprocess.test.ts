@@ -1,5 +1,9 @@
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  assertSpawnCwd,
   createLocalSubprocess,
   SUBPROCESS_CAPTURE_MAX_BYTES,
   taskkillProcessTree,
@@ -40,6 +44,33 @@ const ORPHAN_EXIT_SCRIPT =
   `spawn(process.execPath,['-e','setTimeout(()=>{},5000);'],{stdio:'inherit'});` +
   "process.stderr.write('BOOM');" +
   "process.exit(7);";
+
+describe("assertSpawnCwd", () => {
+  it("allows undefined and existing directories", async () => {
+    expect(() => assertSpawnCwd(undefined)).not.toThrow();
+    const root = await mkdtemp(path.join(tmpdir(), "xrk-spawn-cwd-"));
+    expect(() => assertSpawnCwd(root)).not.toThrow();
+  });
+
+  it("rejects a missing directory with an honest message", async () => {
+    const missing = path.join(
+      await mkdtemp(path.join(tmpdir(), "xrk-spawn-miss-")),
+      "gone",
+    );
+    expect(() => assertSpawnCwd(missing)).toThrow(/directory does not exist:/);
+  });
+
+  it("refuses spawn when cwd is missing (not ENOENT on the binary)", async () => {
+    const missing = path.join(
+      await mkdtemp(path.join(tmpdir(), "xrk-spawn-miss2-")),
+      "gone",
+    );
+    const subprocess = createLocalSubprocess();
+    await expect(
+      subprocess.spawn([NODE, "-e", "console.log(1)"], { cwd: missing }),
+    ).rejects.toThrow(/directory does not exist:/);
+  });
+});
 
 describe("createLocalSubprocess", () => {
   it("gives stdin-reading commands immediate EOF instead of an open pipe", async () => {

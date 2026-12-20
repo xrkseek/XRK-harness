@@ -95,8 +95,16 @@ export function foldRequestHeader(
     if (adapterDefaults === undefined && h.adapterDefaults) {
       adapterDefaults = h.adapterDefaults;
     }
-    // Common case: one full header → all fields on the first hit.
-    if (config !== undefined && tools !== undefined) break;
+    // Wait for system too: a tools-change / hash-only row can carry config+tools
+    // without a system body — breaking early dropped the prior standing prompt
+    // and cold fold looked like "no system".
+    if (
+      config !== undefined
+      && tools !== undefined
+      && system !== undefined
+    ) {
+      break;
+    }
   }
   if (!saw || config === undefined) return undefined;
   return {

@@ -19,6 +19,7 @@ import type { PropsLocale, PropsRuntime, TranslateNS } from '@xrkseek/client-ui-
 import { NS } from './locales.ts'
 import type {} from '@xrkseek/client-ui-conversation/client'
 import { isLiveJob, orderedJobs } from './job-list-shared.ts'
+import { fitJobSheet, JOB_SHEET_GAP_PX } from './job-sheet-fit.ts'
 import { JobOutputPanel, JobRows } from './JobRows.tsx'
 import { useJobClock } from './use-job-clock.ts'
 import css from './JobListAction.module.css'
@@ -59,26 +60,30 @@ function jobListMargin(): number {
   return isPhoneLayout() ? 16 : 12
 }
 
-const JOB_LIST_GAP = 5
-/** Design ceiling without output — keep the header chip reachable. */
-const JOB_LIST_CAP_PX = 360
-/** Slightly taller when a TerminalBlock is open; still below half the viewport. */
-const JOB_LIST_OUTPUT_CAP_PX = 420
+const JOB_LIST_GAP = JOB_SHEET_GAP_PX
+
+type JobSheetCssVars = {
+  menuMaxHeight: number
+  listMaxHeight: number
+  terminalHeight: number
+}
 
 /**
- * Cap the portaled sheet to the space *below* the trigger so
- * `useAnchoredPosition`'s top-edge clamp never covers the collapse chip
- * (tall menus used to force scrolling the chat to re-reach the trigger).
+ * Cap the portaled sheet to the space *below* the trigger and split list /
+ * terminal heights so an expanded card never overflows a short phone viewport.
  */
-function jobListMaxHeightPx(trigger: HTMLElement, outputOpen: boolean): number {
-  const margin = jobListMargin()
-  const rect = trigger.getBoundingClientRect()
-  const below = window.innerHeight - rect.bottom - JOB_LIST_GAP - margin
-  const designCap = Math.min(
-    outputOpen ? JOB_LIST_OUTPUT_CAP_PX : JOB_LIST_CAP_PX,
-    window.innerHeight * (outputOpen ? 0.48 : 0.42),
-  )
-  return Math.max(140, Math.min(designCap, below))
+function jobSheetCssVars(trigger: HTMLElement, outputOpen: boolean): JobSheetCssVars {
+  const phone = isPhoneLayout()
+  const vv = window.visualViewport
+  const viewportHeight = vv?.height ?? window.innerHeight
+  return fitJobSheet({
+    viewportHeight,
+    triggerBottom: trigger.getBoundingClientRect().bottom,
+    outputOpen,
+    phone,
+    margin: jobListMargin(),
+    gap: JOB_LIST_GAP,
+  })
 }
 
 /**
@@ -95,7 +100,7 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
   const jobs = useSessions(state => state.jobsBySession[sessionId]) ?? NO_TASKS
   const [open, setOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<string | undefined>(undefined)
-  const [menuMaxHeight, setMenuMaxHeight] = useState<number | undefined>(undefined)
+  const [sheetFit, setSheetFit] = useState<JobSheetCssVars | undefined>(undefined)
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -121,20 +126,25 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
 
   useLayoutEffect(() => {
     if (!open) {
-      setMenuMaxHeight(undefined)
+      setSheetFit(undefined)
       return
     }
     const fit = (): void => {
       const trigger = triggerRef.current
       if (trigger === null) return
-      setMenuMaxHeight(jobListMaxHeightPx(trigger, outputOpen))
+      setSheetFit(jobSheetCssVars(trigger, outputOpen))
     }
     fit()
     window.addEventListener('resize', fit)
     window.addEventListener('scroll', fit, true)
+    const vv = window.visualViewport
+    vv?.addEventListener('resize', fit)
+    vv?.addEventListener('scroll', fit)
     return () => {
       window.removeEventListener('resize', fit)
       window.removeEventListener('scroll', fit, true)
+      vv?.removeEventListener('resize', fit)
+      vv?.removeEventListener('scroll', fit)
     }
   }, [open, outputOpen])
 
@@ -203,7 +213,16 @@ export function JobListAction({ sessionId, useSessions, killJob, backgroundJob, 
 
   const menuStyle: CSSProperties = {
     ...(fixedPos ?? ANCHORED_MEASURE_STYLE),
-    ...(menuMaxHeight === undefined ? {} : { maxHeight: menuMaxHeight }),
+    ...(sheetFit === undefined
+      ? {}
+      : {
+          maxHeight: sheetFit.menuMaxHeight,
+          // Live split so fixed CSS pane tokens cannot overflow the JS budget.
+          ['--xrk-job-list-max-height' as string]: `${sheetFit.listMaxHeight}px`,
+          ['--xrk-job-terminal-height' as string]: sheetFit.terminalHeight > 0
+            ? `${sheetFit.terminalHeight}px`
+            : undefined,
+        }),
   }
 
   const menu = open

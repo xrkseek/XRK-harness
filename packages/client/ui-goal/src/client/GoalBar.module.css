@@ -26,9 +26,10 @@
   height: 36px;
   margin: 0 auto;
   padding: 4px 5px 4px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
+  border: 1px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-lg, 10px);
-  background: var(--dsw-specific-tip);
+  /* Floor-safe wash — opaque tip slab pierces conversation chrome. */
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 5%, transparent);
 }
 
 .goalGlyph {
@@ -89,10 +90,9 @@
   outline: none;
 }
 
-.objectiveInput:focus-visible {
-  outline: none;
+/* Editing seat: border only. Tab outline from interaction.css floor. */
+.objectiveInput:focus {
   border-color: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, transparent);
 }
 
 .objectiveInput::placeholder {

@@ -310,18 +310,34 @@ describe("outbound pipeline", () => {
     ]);
   });
 
-  it("stabilizeToolsForSeries drops removals without reshuffling survivors", () => {
+  it("stabilizeToolsForSeries keeps ghost slots so removals do not shrink the tools prefix", () => {
     const next = stabilizeToolsForSeries(
       [
-        { name: "zeta", description: "Z", parameters: {} },
-        { name: "alpha", description: "A", parameters: {} },
+        { name: "zeta", description: "Z-live", parameters: { n: 9 } },
+        { name: "alpha", description: "A-live", parameters: { n: 8 } },
       ],
       [
+        { name: "alpha", description: "A", parameters: { n: 1 } },
+        { name: "mid", description: "M", parameters: { n: 2 } },
+        { name: "zeta", description: "Z", parameters: { n: 3 } },
+      ],
+    );
+    // Ghost `mid` stays frozen in place; survivors keep prior schema bytes.
+    expect(next).toEqual([
+      { name: "alpha", description: "A", parameters: { n: 1 } },
+      { name: "mid", description: "M", parameters: { n: 2 } },
+      { name: "zeta", description: "Z", parameters: { n: 3 } },
+    ]);
+  });
+
+  it("stabilizeToolsForSeries empty fresh disables tools without resurrecting ghosts", () => {
+    const next = stabilizeToolsForSeries(
+      [],
+      [
         { name: "alpha", description: "A", parameters: {} },
-        { name: "mid", description: "M", parameters: {} },
         { name: "zeta", description: "Z", parameters: {} },
       ],
     );
-    expect(next.map((t) => t.name)).toEqual(["alpha", "zeta"]);
+    expect(next).toEqual([]);
   });
 });

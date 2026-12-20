@@ -15,22 +15,24 @@ Each child = a full model session. Prefer doing it yourself.
 
 **Parity:** `team_*` = Team UI. Settings → `xrk-capability-attach`. Habits → `xrk-create-skill`.
 
-## Two kinds · two dispatch faces
+## Three kinds · three dispatch faces
 
 Names follow Settings titles (`<seat_identity>`). Do not invent seat words.
 
 | Face | When | Call | cwd |
 |------|------|------|-----|
 | Agent-kind home | Specialty / human speaks | `team_home` → `workspace_session_prompt` | agent-home |
-| Manager-kind spawn | Parallel slice in coding lead seat | `subagent member_id=` (ready) | **parent manager-kind** |
+| Manager-kind spawn | Parallel slice · company playbook | `subagent member_id=` (ready) | **parent** |
+| Outsource wear | Foreign tool/prompt clothes on this site | `subagent channel_id=` (minted desk) | **parent** (same); ⊥ `member_id` |
 
 Roster member ≠ agent-kind home. `team_save` / import / `team_ready` do **not** mint homes — only `team_home` / UI.
+`channel_id` wears a **user-minted** DeployManifest (not protocol seed ids); child is read-only on the desk (no `desk_self`). IM `workspace_id` = retarget coding cwd — **not** wear.
 
 Children: **no** `workspace_*` / TTS·ASR — parent opens peers. Tool map → `xrk-tool-surfaces`.
 
 ```
 - [ ] 1. Badge: Frugal/minimal/shell = no spawn; Shallow depth≤1; Harness nests
-- [ ] 2. Prefer team_list → member_id; else role
+- [ ] 2. Prefer team_list → member_id; foreign surface → channel_id; else role
 - [ ] 3. Standalone prompt (paths · acceptance); do not re-paste playbook
 - [ ] 4. Default continuable; one-shot only if user asked to wait
 - [ ] 5. Caps: ≤2 live, depth ≤2 — Plugins → Agent loop
@@ -50,6 +52,7 @@ Children: **no** `workspace_*` / TTS·ASR — parent opens peers. Tool map → `
 | Import | `team_import` → envPrep → `team_ready` → need home → `team_home` |
 | Revise / export / remove | `team_save id=` / `team_export` / `team_remove` |
 | Parallel inside manager-kind | `subagent member_id=`（须 ready） |
+| Wear outsource clothes | `subagent channel_id=`（已添加桌；⊥ member_id） |
 
 ```
 - [ ] Playbook = repeatable flow you wrote — not auto-trained from chat

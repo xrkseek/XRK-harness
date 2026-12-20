@@ -84,6 +84,19 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
         onEdit={(text) => { props.edit('autoContinueMaxRounds', text) }}
         onReset={() => { props.resetField('autoContinueMaxRounds') }}
       />
+      <ValueField
+        id="plugin-config-agent-loop-tool-order"
+        label={t('agentLoopToolOrder')}
+        hint={t('agentLoopToolOrderHint')}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        invalidLabel={t('agentLoopToolOrderInvalid')}
+        disabled={!state.writable}
+        placeholder={t('agentLoopToolOrderPlaceholder')}
+        {...state.toolOrder}
+        onEdit={(text) => { props.edit('toolOrder', text) }}
+        onReset={() => { props.resetField('toolOrder') }}
+      />
       <ChoiceField
         id="plugin-config-agent-loop-tool-settle"
         label={t('agentLoopToolSettle')}

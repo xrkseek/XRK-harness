@@ -12,8 +12,12 @@
  * Picking stages; the choice reaches a session when one becomes current.
  */
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { SnapshotStore } from '@xrkseek/client-runtime/client'
+import {
+  speechSeatTitlesSnapshot,
+  subscribeSpeechSeatTitles,
+} from '@xrkseek/client-runtime/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@xrkseek/client-ui-slots'
 import { IconAgentPresetOutlineRegular, IconChevronDownOutlineRegular, Menu } from '@xrkseek/client-ui-primitives'
 // Type-only: pulls the ui-conversation SlotMap merge (the hero seat).
@@ -26,13 +30,14 @@ import css from './AgentPresetSeat.module.css'
 function lockedSeatTitle(
   lock: AgentPresetSeatLock | undefined,
   current: string,
-  t: (key: AgentPresetSettingsKey) => string,
+  t: (key: AgentPresetSettingsKey, params?: Record<string, string>) => string,
+  agent: string,
 ): string {
   const kind = lock
     ?? (current === 'qichuang' ? 'qichuang' : current === 'im' ? 'im' : 'agent-home')
   if (kind === 'qichuang') return t('seatLockedQichuang')
   if (kind === 'im') return t('seatLockedIm')
-  return t('seatLockedAgentHome')
+  return t('seatLockedAgentHome', { agent })
 }
 
 /** Registration-side business face for the hero chip. */
@@ -83,6 +88,12 @@ export type AgentPresetSeatProps =
  */
 export function AgentPresetSeat({ load, select, introduced, useAgentPresetSeat, t }: AgentPresetSeatProps) {
   const state = useAgentPresetSeat(snapshot => snapshot)
+  const seatTitles = useSyncExternalStore(
+    subscribeSpeechSeatTitles,
+    speechSeatTitlesSnapshot,
+    speechSeatTitlesSnapshot,
+  )
+  const agent = seatTitles?.agent.trim() || '干员'
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
@@ -151,7 +162,7 @@ export function AgentPresetSeat({ load, select, introduced, useAgentPresetSeat, 
       aria-expanded={lockedSurface ? undefined : open}
       title={
         lockedSurface
-          ? lockedSeatTitle(state.lock, state.current, t)
+          ? lockedSeatTitle(state.lock, state.current, t, agent)
           : (state.error ?? t('seatHint'))
       }
       disabled={state.busy || lockedSurface}

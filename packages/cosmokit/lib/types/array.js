@@ -1,4 +1,4 @@
-import { isNullable } from "./misc.js";
+import { isNullable } from './misc.ts';
 /** Return true when every item in `array2` is present in `array1`. */
 export function contain(array1, array2) {
     return array2.every(item => array1.includes(item));

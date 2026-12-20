@@ -33,10 +33,9 @@
   font: inherit;
   font-size: 13px;
   line-height: 20px;
-  outline: none;
 }
 
-.pickerSearch:focus-visible {
+/* Editing seat only — Tab ring stays on interaction.css. */
+.pickerSearch:focus {
   border-color: var(--dsw-alias-border-l3);
-  box-shadow: 0 0 0 2px var(--dsw-alias-border-l3);
 }

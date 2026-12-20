@@ -49,6 +49,7 @@ import {
   PRESENCE_TITLE_AGENT_FIELD,
   PRESENCE_TITLE_BOSS_FIELD,
   PRESENCE_TITLE_MANAGER_FIELD,
+  PRESENCE_TITLE_OUTSOURCE_FIELD,
   PRESENCE_TITLE_SCHEME_FIELD,
   resolveEnginePick,
   resolveSeatTitles,
@@ -56,6 +57,7 @@ import {
   splitLegacyKit,
   type PresenceColor,
   type PresenceKit,
+  type PresenceSeatKey,
   type PresenceSeatTitles,
   type PresenceSettings,
   type PresenceShape,
@@ -63,6 +65,13 @@ import {
   type PresenceTitleLocale,
   type PresenceTitleSchemeId,
 } from '../presence-settings.ts'
+
+const TITLE_FIELD_BY_SEAT: Readonly<Record<PresenceSeatKey, string>> = {
+  boss: PRESENCE_TITLE_BOSS_FIELD,
+  manager: PRESENCE_TITLE_MANAGER_FIELD,
+  agent: PRESENCE_TITLE_AGENT_FIELD,
+  outsource: PRESENCE_TITLE_OUTSOURCE_FIELD,
+}
 
 export type PresencePrefsListener = () => void
 
@@ -93,6 +102,7 @@ export class PresenceSettingsRuntime {
   private titleBoss = ''
   private titleManager = ''
   private titleAgent = ''
+  private titleOutsource = ''
   private revision = 0
   private readonly listeners = new Set<PresencePrefsListener>()
 
@@ -108,10 +118,18 @@ export class PresenceSettingsRuntime {
 
   setEnabled(enabled: boolean): void {
     if (this.enabled === enabled) return
+    const previous = this.enabled
     this.enabled = enabled
     this.revision += 1
-    void this.host.set(PRESENCE_ENABLED_FIELD, enabled)
     this.publish()
+    // Host SettingsScope is also optimistic; on settings-invalid it reloads.
+    // Roll back local state if the promise rejects before that subscribe lands.
+    void this.host.set(PRESENCE_ENABLED_FIELD, enabled).catch(() => {
+      if (this.enabled !== enabled) return
+      this.enabled = previous
+      this.revision += 1
+      this.publish()
+    })
   }
 
   getShape(): PresenceShape {
@@ -237,12 +255,17 @@ export class PresenceSettingsRuntime {
     return this.titleAgent
   }
 
+  getTitleOutsource(): string {
+    return this.titleOutsource
+  }
+
   getSeatTitles(locale: PresenceTitleLocale = 'zh'): PresenceSeatTitles {
     return resolveSeatTitles({
       titleScheme: this.titleScheme,
       titleBoss: this.titleBoss,
       titleManager: this.titleManager,
       titleAgent: this.titleAgent,
+      titleOutsource: this.titleOutsource,
       locale,
     })
   }
@@ -255,37 +278,45 @@ export class PresenceSettingsRuntime {
       && !this.titleBoss
       && !this.titleManager
       && !this.titleAgent
+      && !this.titleOutsource
     ) return
     this.titleScheme = next
     this.titleBoss = ''
     this.titleManager = ''
     this.titleAgent = ''
+    this.titleOutsource = ''
     this.revision += 1
     void this.host.set(PRESENCE_TITLE_SCHEME_FIELD, this.titleScheme)
     void this.host.set(PRESENCE_TITLE_BOSS_FIELD, '')
     void this.host.set(PRESENCE_TITLE_MANAGER_FIELD, '')
     void this.host.set(PRESENCE_TITLE_AGENT_FIELD, '')
+    void this.host.set(PRESENCE_TITLE_OUTSOURCE_FIELD, '')
     this.publish()
   }
 
   /** Free-form seat title (any language); empty restores the preset for that seat. */
-  setSeatTitle(seat: 'boss' | 'manager' | 'agent', raw: string): void {
+  setSeatTitle(seat: PresenceSeatKey, raw: string): void {
     const next = parseSeatTitle(raw)
-    if (seat === 'boss') {
-      if (this.titleBoss === next) return
-      this.titleBoss = next
-      void this.host.set(PRESENCE_TITLE_BOSS_FIELD, this.titleBoss)
-    } else if (seat === 'manager') {
-      if (this.titleManager === next) return
-      this.titleManager = next
-      void this.host.set(PRESENCE_TITLE_MANAGER_FIELD, this.titleManager)
-    } else {
-      if (this.titleAgent === next) return
-      this.titleAgent = next
-      void this.host.set(PRESENCE_TITLE_AGENT_FIELD, this.titleAgent)
-    }
+    const current = this.titleCustom(seat)
+    if (current === next) return
+    this.writeTitleCustom(seat, next)
     this.revision += 1
+    void this.host.set(TITLE_FIELD_BY_SEAT[seat], next)
     this.publish()
+  }
+
+  private titleCustom(seat: PresenceSeatKey): string {
+    if (seat === 'boss') return this.titleBoss
+    if (seat === 'manager') return this.titleManager
+    if (seat === 'agent') return this.titleAgent
+    return this.titleOutsource
+  }
+
+  private writeTitleCustom(seat: PresenceSeatKey, next: string): void {
+    if (seat === 'boss') this.titleBoss = next
+    else if (seat === 'manager') this.titleManager = next
+    else if (seat === 'agent') this.titleAgent = next
+    else this.titleOutsource = next
   }
 
   setMood(moodId: string, statusLine?: string): Promise<void> {
@@ -405,6 +436,7 @@ export class PresenceSettingsRuntime {
     const nextTitleBoss = parseSeatTitle(section?.titleBoss)
     const nextTitleManager = parseSeatTitle(section?.titleManager)
     const nextTitleAgent = parseSeatTitle(section?.titleAgent)
+    const nextTitleOutsource = parseSeatTitle(section?.titleOutsource)
     if (
       this.enabled === nextEnabled
       && this.shape === nextShape
@@ -429,6 +461,7 @@ export class PresenceSettingsRuntime {
       && this.titleBoss === nextTitleBoss
       && this.titleManager === nextTitleManager
       && this.titleAgent === nextTitleAgent
+      && this.titleOutsource === nextTitleOutsource
     ) return
     this.enabled = nextEnabled
     this.shape = nextShape
@@ -453,6 +486,7 @@ export class PresenceSettingsRuntime {
     this.titleBoss = nextTitleBoss
     this.titleManager = nextTitleManager
     this.titleAgent = nextTitleAgent
+    this.titleOutsource = nextTitleOutsource
     this.revision += 1
     this.publish()
   }

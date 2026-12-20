@@ -4,7 +4,7 @@
 
 写法对标 DSH 对 Claude Code mods 的兼容页：每一行写清**对方行为**、**本桥接做法**、**原因或后续**。未列出的路径走诚实 catch-all，不假装完整实现。
 
-矩阵真源随代码：`packages/server/http/src/dsh-compat/`。能力总表仍见 [community-plugins.md](./community-plugins.md) · [status.md](./status.md)。
+矩阵真源随代码：`packages/dsh-compat/`。能力总表仍见 [community-plugins.md](./community-plugins.md) · [status.md](./status.md)。
 
 ---
 
@@ -174,7 +174,7 @@
 
 > **Audience**: Integrators · maintainers (map community client expectations to Host surfaces)
 
-Same table style as DSH’s Claude Code mods compatibility page: each row = **upstream** · **this bridge** · **why / later**. Code truth: `packages/server/http/src/dsh-compat/`. See also [community-plugins.md](./community-plugins.md).
+Same table style as DSH’s Claude Code mods compatibility page: each row = **upstream** · **this bridge** · **why / later**. Code truth: `packages/dsh-compat/`. See also [community-plugins.md](./community-plugins.md).
 
 Shared layer: scoped ↔ bare ModuleLoader family dual-register (install + `serve` reconcile align stamps; runtime dual-keys by boot-graph family so parallel `async` prefetch cannot drop a bare stamp under a sibling `executingId`); root Cordis `index.js` staged by layout (not publisher list) with incomplete-host restage only when `package.json` declares it missing; Host apply routes before baseline; `applyEntry` runs exported schemastery `Config(seed)` before `apply`; `dshHomePath` remaps via `@xrkseek/xrk-home-paths`; named hosts match bare family ids; catch-all is `incomplete` (path-shape empty arrays only for known Settings contracts).
 

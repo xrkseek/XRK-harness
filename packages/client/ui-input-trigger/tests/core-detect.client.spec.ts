@@ -33,6 +33,13 @@ describe('detectTrigger word boundaries', () => {
     expect(atEnd('foo_1@bar')).toBeNull()
   })
 
+  it('triggers after CJK prose (no inter-word spaces before the slash)', () => {
+    expect(atEnd('请帮我/co')).toMatchObject({ trigger: '/', query: 'co' })
+    expect(atEnd('修复一下/')).toMatchObject({ trigger: '/', query: '' })
+    expect(atEnd('日本語/go')).toMatchObject({ trigger: '/', query: 'go' })
+    expect(atEnd('한국어/go')).toMatchObject({ trigger: '/', query: 'go' })
+  })
+
   it('does not trigger on URL slashes', () => {
     // Both '//' slashes: first blocked by the ':' rule, second by the '/' rule.
     expect(atEnd('https://example')).toBeNull()

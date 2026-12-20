@@ -2,28 +2,45 @@
 import { describe, expect, it } from "vitest";
 import {
   a2aInboundSessionId,
+  a2aInboundSlug,
   resolveA2aInboundEnabled,
 } from "../src/a2a-inbound-public.js";
 
+describe("a2aInboundSlug", () => {
+  it("sanitizes path-unsafe characters", () => {
+    expect(a2aInboundSlug("ctx/one")).toBe("ctx-one");
+    expect(a2aInboundSlug("  hello world  ")).toBe("hello-world");
+  });
+});
+
 describe("a2aInboundSessionId", () => {
-  it("derives a stable a2a-* id from contextId", () => {
-    expect(a2aInboundSessionId("ctx/one")).toBe("a2a-ctx-one");
-    expect(a2aInboundSessionId("  hello world  ")).toBe("a2a-hello-world");
+  it("isolates peers: a2a-<peer>-<context>", () => {
+    expect(a2aInboundSessionId("ctx/one", {}, undefined, "alice")).toBe(
+      "a2a-alice-ctx-one",
+    );
+    expect(a2aInboundSessionId("ctx/one", {}, undefined, "bob")).toBe(
+      "a2a-bob-ctx-one",
+    );
   });
 
-  it("honors XRK_A2A_INBOUND_SESSION pin over product", () => {
+  it("defaults peer segment when omitted", () => {
+    expect(a2aInboundSessionId("hello world")).toBe("a2a-peer-hello-world");
+  });
+
+  it("honors XRK_A2A_INBOUND_SESSION pin over product (shared desk)", () => {
     expect(
       a2aInboundSessionId(
         "ctx/one",
         { XRK_A2A_INBOUND_SESSION: "sess-pinned" },
         { sessionId: "from-settings" },
+        "alice",
       ),
     ).toBe("sess-pinned");
   });
 
   it("honors product sessionId when env pin unset", () => {
     expect(
-      a2aInboundSessionId("ctx/one", {}, { sessionId: "from-settings" }),
+      a2aInboundSessionId("ctx/one", {}, { sessionId: "from-settings" }, "alice"),
     ).toBe("from-settings");
   });
 });

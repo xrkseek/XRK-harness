@@ -19,7 +19,7 @@ describe("session-tool-copy", () => {
     const parent = threadMessageDescription({ kind: "coding_parent" });
     expect(parent).toContain("parent peer");
     expect(parent).toContain("same lane only");
-    expect(parent).toContain("Never agent-home");
+    expect(parent).toContain("not agent-home");
     expect(parent).not.toContain("向阳↔agent-home");
     expect(parent).not.toContain("Live siblings");
 
@@ -35,7 +35,7 @@ describe("session-tool-copy", () => {
       fromAgentHome: true,
     });
     expect(home).toContain("agent-home↔向阳");
-    expect(home).toContain("Never project coding");
+    expect(home).toContain("not project coding");
     expect(home).not.toContain("Never agent-home");
 
     const child = threadMessageDescription({
@@ -49,22 +49,24 @@ describe("session-tool-copy", () => {
   });
 
   it("workspace / subagent copy flips on IM vs coding", () => {
-    expect(workspaceListDescription("qichuang")).toContain("no nested subagent");
-    expect(workspaceListDescription("qichuang")).toContain("create?");
+    expect(workspaceListDescription("qichuang")).toContain("channel_create");
+    expect(workspaceListDescription("qichuang")).toContain(
+      "subagent(member_id / channel_id)",
+    );
     expect(workspaceListDescription("qichuang")).toContain("team_home");
     expect(workspaceListDescription("im")).toContain("subagent(workspace_id)");
     expect(
       workspaceListDescription(undefined, { fromAgentHome: true }),
     ).toContain("向阳 or peer");
     expect(workspaceSessionPromptDescription({ surface: "im" })).toContain(
-      "not your child",
+      "Any workspace peer",
     );
     expect(
       workspaceSessionPromptDescription({ surface: "qichuang" }),
     ).toContain("其它经理工作区 peer");
     expect(
       workspaceSessionPromptDescription({ surface: "qichuang" }),
-    ).toMatch(/No nested subagent/);
+    ).toContain("外包沙盒");
     expect(
       workspaceSessionPromptDescription({ surface: "qichuang" }),
     ).not.toContain("Implement there");
@@ -73,7 +75,7 @@ describe("session-tool-copy", () => {
         surface: undefined,
         fromAgentHome: true,
       }),
-    ).toContain("never coding");
+    ).toContain("all managers may open");
     expect(
       subagentDescription({
         base: "BASE.",

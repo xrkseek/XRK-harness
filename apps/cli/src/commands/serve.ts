@@ -1,37 +1,24 @@
-import { resolveAgentPresetProfile } from "@xrkseek/server-face";
-import {
-  loadHostConfig,
-  defaultSessionsDir,
-  resolveXrkHome,
-  isHostRuntimePresetId,
-} from "@xrkseek/server-config";
-import { createHostManager, type AgentFactory } from "@xrkseek/server-host";
-import {
-  createServerAgentFactory,
-  createServerComposition,
-} from "@xrkseek/preset-server";
-import { createMinimalComposition } from "@xrkseek/preset-minimal";
-import { resolveLlmFromEnv } from "@xrkseek/llm-registry";
-import { createPolicyEngineFromFile, type PolicyEngine } from "@xrkseek/policy";
+/**
+ * `xrkh web` / `serve` — Host spawn entry.
+ *
+ * Heavy `@xrkseek/server-*` / preset graphs load **after** the first log line so
+ * cold start is not a multi-second silent gap before anything prints.
+ */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { PolicyEngine } from "@xrkseek/policy";
+import type { AgentFactory } from "@xrkseek/server-host";
 import { assertSafeHost, type ParsedArgs } from "../parse-args.js";
 import {
   ensureProductWebDist,
   readCliVersion,
   repoRoot,
 } from "../product-paths.js";
-import { establishProductHomeSeeds } from "../user-skill-seeds.js";
 import { createCliLogger, resolveLogLevel, type CliLogger } from "../log.js";
 import { clearHostLock, writeHostLock } from "../host-lock.js";
 import { forceFreeXrkPort } from "../port.js";
-import {
-  listPlugins,
-  reconcilePluginsDir,
-  resolvePluginsDir,
-} from "../plugin/index.js";
 import { reportCliStartupFailure } from "../startup-diagnostics.js";
 
 function openProductUrl(url: string, log: CliLogger): void {
@@ -53,50 +40,177 @@ function openProductUrl(url: string, log: CliLogger): void {
   child.unref();
 }
 
-function factoryForPreset(
+/** Listen-critical Host helpers shared by cold bundle and graph fallback. */
+type ServeRuntime = {
+  resolveAgentPresetProfile: (typeof import("@xrkseek/server-face"))["resolveAgentPresetProfile"];
+  loadHostConfig: (typeof import("@xrkseek/server-config"))["loadHostConfig"];
+  defaultSessionsDir: (typeof import("@xrkseek/server-config"))["defaultSessionsDir"];
+  resolveXrkHome: (typeof import("@xrkseek/server-config"))["resolveXrkHome"];
+  isHostRuntimePresetId: (typeof import("@xrkseek/server-config"))["isHostRuntimePresetId"];
+  createHostManager: (typeof import("@xrkseek/server-host"))["createHostManager"];
+};
+
+/**
+ * Listen-critical surface. Prefer `serve-runtime.cold.js` (single-file bundle)
+ * so cold `xrkh web` / mobile guest skip the ~1000-module ESM walk. Fall back
+ * to workspace packages when the cold file is absent (incomplete build).
+ * Preset-server / minimal / llm / policy stay lazy until first agent resolve.
+ */
+type ServeRuntimeLoad = {
+  readonly runtime: ServeRuntime;
+  readonly via: "cold" | "graph";
+};
+
+async function loadServeRuntime(): Promise<ServeRuntimeLoad> {
+  try {
+    // Produced by apps/cli/scripts/bundle-serve-cold.mjs after tsc (not a TS input).
+    const coldUrl = new URL("../serve-runtime.cold.js", import.meta.url);
+    const cold = (await import(coldUrl.href)) as Partial<ServeRuntime>;
+    if (
+      typeof cold.createHostManager === "function" &&
+      typeof cold.loadHostConfig === "function" &&
+      typeof cold.resolveAgentPresetProfile === "function" &&
+      typeof cold.defaultSessionsDir === "function" &&
+      typeof cold.resolveXrkHome === "function" &&
+      typeof cold.isHostRuntimePresetId === "function"
+    ) {
+      return {
+        via: "cold",
+        runtime: {
+          resolveAgentPresetProfile: cold.resolveAgentPresetProfile,
+          loadHostConfig: cold.loadHostConfig,
+          defaultSessionsDir: cold.defaultSessionsDir,
+          resolveXrkHome: cold.resolveXrkHome,
+          isHostRuntimePresetId: cold.isHostRuntimePresetId,
+          createHostManager: cold.createHostManager,
+        },
+      };
+    }
+  } catch {
+    // Missing cold artifact — graph path below.
+  }
+  const [
+    { resolveAgentPresetProfile },
+    {
+      loadHostConfig,
+      defaultSessionsDir,
+      resolveXrkHome,
+      isHostRuntimePresetId,
+    },
+    { createHostManager },
+  ] = await Promise.all([
+    import("@xrkseek/server-face"),
+    import("@xrkseek/server-config"),
+    import("@xrkseek/server-host"),
+  ]);
+  return {
+    via: "graph",
+    runtime: {
+      resolveAgentPresetProfile,
+      loadHostConfig,
+      defaultSessionsDir,
+      resolveXrkHome,
+      isHostRuntimePresetId,
+      createHostManager,
+    },
+  };
+}
+
+/**
+ * Agent factory that loads harness / minimal compositions on first use.
+ * Prefetch the default harness path so the first turn overlaps bind work.
+ */
+export function createLazyServeAgentFactory(
+  rt: ServeRuntime,
   hostPreset: string,
   workspaceRoot: string,
   policy?: PolicyEngine,
 ): AgentFactory {
-  const minimalFactory: AgentFactory = async ({
-    sessionId,
-    store,
-    workspaceRoot: root,
-    plugins,
-    resolveImage,
-    resolveLlm,
-  }) => {
-    const fromFace = resolveLlm?.(sessionId);
-    const fromEnv = fromFace ? undefined : resolveLlmFromEnv(process.env);
-    const composition = createMinimalComposition({
-      workspaceRoot: root || workspaceRoot,
-      sessionStore: store,
-      sessionId,
-      assemble: true,
-      plugins,
-      ...(fromFace ? { llm: fromFace } : fromEnv ? { llm: fromEnv.adapter } : {}),
-      ...(policy ? { policy } : {}),
-      ...(resolveImage ? { resolveImage } : {}),
-    });
-    return composition.createAgent();
+  let harnessFactory: AgentFactory | undefined;
+  let harnessLoading: Promise<AgentFactory> | undefined;
+  let minimalParts:
+    | {
+        createMinimalComposition: (typeof import("@xrkseek/preset-minimal"))["createMinimalComposition"];
+        resolveLlmFromEnv: (typeof import("@xrkseek/llm-registry"))["resolveLlmFromEnv"];
+      }
+    | undefined;
+  let minimalLoading: Promise<NonNullable<typeof minimalParts>> | undefined;
+
+  const loadHarnessFactory = (): Promise<AgentFactory> => {
+    if (harnessFactory) return Promise.resolve(harnessFactory);
+    if (!harnessLoading) {
+      harnessLoading = import("@xrkseek/preset-server").then(
+        ({ createServerAgentFactory }) => {
+          harnessFactory = createServerAgentFactory({
+            workspaceRoot,
+            ...(policy ? { policy } : {}),
+          });
+          return harnessFactory;
+        },
+      );
+    }
+    return harnessLoading;
   };
 
-  const harnessFactory = createServerAgentFactory({
-    workspaceRoot,
-    ...(policy ? { policy } : {}),
-  });
-
-  return async (input) => {
-    const profile = resolveAgentPresetProfile(input.agentPreset, hostPreset);
-    if (profile.composition === "minimal") return minimalFactory(input);
-    return harnessFactory(input);
+  const loadMinimalParts = (): Promise<NonNullable<typeof minimalParts>> => {
+    if (minimalParts) return Promise.resolve(minimalParts);
+    if (!minimalLoading) {
+      minimalLoading = Promise.all([
+        import("@xrkseek/preset-minimal"),
+        import("@xrkseek/llm-registry"),
+      ]).then(([minimal, llm]) => {
+        minimalParts = {
+          createMinimalComposition: minimal.createMinimalComposition,
+          resolveLlmFromEnv: llm.resolveLlmFromEnv,
+        };
+        return minimalParts;
+      });
+    }
+    return minimalLoading;
   };
+
+  const factory: AgentFactory = async (input) => {
+    const profile = rt.resolveAgentPresetProfile(input.agentPreset, hostPreset);
+    if (profile.composition === "minimal") {
+      const parts = await loadMinimalParts();
+      const fromFace = input.resolveLlm?.(input.sessionId);
+      const fromEnv = fromFace
+        ? undefined
+        : parts.resolveLlmFromEnv(process.env);
+      const composition = parts.createMinimalComposition({
+        workspaceRoot: input.workspaceRoot || workspaceRoot,
+        sessionStore: input.store,
+        sessionId: input.sessionId,
+        assemble: true,
+        plugins: input.plugins,
+        ...(fromFace
+          ? { llm: fromFace }
+          : fromEnv
+            ? { llm: fromEnv.adapter }
+            : {}),
+        ...(policy ? { policy } : {}),
+        ...(input.resolveImage ? { resolveImage: input.resolveImage } : {}),
+        ...(input.toolSearchState
+          ? { toolSearchState: input.toolSearchState }
+          : {}),
+      });
+      return composition.createAgent();
+    }
+    const create = await loadHarnessFactory();
+    return create(input);
+  };
+
+  // Prefetch harness while Face/store/HTTP bind (Desktop Host same class).
+  void loadHarnessFactory();
+  return factory;
 }
 
 export async function runServe(args: ParsedArgs): Promise<number> {
   const log = createCliLogger(
     resolveLogLevel({ verbose: args.verbose, quiet: args.quiet }),
   );
+  // First visible line — before the server-host ESM graph compiles.
+  log.info("xrkh web: starting…");
 
   try {
     return await runServeInner(args, log);
@@ -110,11 +224,40 @@ async function runServeInner(
   args: ParsedArgs,
   log: CliLogger,
 ): Promise<number> {
+  const loadStarted = Date.now();
+  // Plugin inventory is only needed after listen (reconcile / list). Loading it
+  // here pinned cold open on a ~1s CLI plugin graph beside the Host cold file.
+  const [loaded, { establishProductHomeSeeds }] = await Promise.all([
+    loadServeRuntime(),
+    import("../user-skill-seeds.js"),
+  ]);
+  const rt = loaded.runtime;
+  log.info(
+    `xrkh web: host modules ready via ${loaded.via} (${Date.now() - loadStarted}ms)`,
+  );
+
   // Product establish: seed system data (~/.xrk), never the workspace.
-  const home = resolveXrkHome();
-  await establishProductHomeSeeds(home, (msg) => {
+  // First home: await so the first prompt sees standing/skills. Warm home:
+  // background like Desktop Host — fingerprinting the seed tree must not pin
+  // cold `xrkh web` listen (reboot / reopen).
+  const home = rt.resolveXrkHome();
+  const seedLog = (msg: string) => {
     log.info(msg);
-  });
+  };
+  const standingManifest = path.join(home, ".standing-seed-manifest.json");
+  const firstHomeEstablish = !existsSync(standingManifest);
+  const seedWork = establishProductHomeSeeds(home, seedLog).catch(
+    (err: unknown) => {
+      const message = err instanceof Error ? err.message : String(err);
+      log.warn(`home seeds: ${message}`);
+      return undefined;
+    },
+  );
+  if (firstHomeEstablish) {
+    await seedWork;
+  } else {
+    void seedWork;
+  }
 
   const patch: Record<string, unknown> = {
     ...args.patch,
@@ -124,28 +267,33 @@ async function runServeInner(
   if (args.host) patch.host = args.host;
   if (args.port !== undefined) patch.port = args.port;
 
-  const config = loadHostConfig({ patch });
+  const config = rt.loadHostConfig({ patch });
   assertSafeHost(config.runtime.host);
 
   if (args.force && config.runtime.port > 0) {
     await forceFreeXrkPort(config.runtime.port, log);
   }
 
-  const preset = isHostRuntimePresetId(args.preset)
+  const preset = rt.isHostRuntimePresetId(args.preset)
     ? args.preset
     : config.runtime.preset;
 
   const policy = config.runtime.policyFile
-    ? await createPolicyEngineFromFile(config.runtime.policyFile)
+    ? await (async () => {
+        const { createPolicyEngineFromFile } = await import("@xrkseek/policy");
+        return createPolicyEngineFromFile(config.runtime.policyFile!);
+      })()
     : undefined;
 
   const webDist = await ensureProductWebDist(config.runtime.webDist);
   const sessionsDir = args.persist
-    ? (config.runtime.sessionsDir?.trim() || defaultSessionsDir())
+    ? (config.runtime.sessionsDir?.trim() || rt.defaultSessionsDir())
     : undefined;
 
-  const manager = createHostManager();
-  const factory = factoryForPreset(
+  log.info("xrkh web: binding Host…");
+  const manager = rt.createHostManager();
+  const factory = createLazyServeAgentFactory(
+    rt,
     preset,
     config.runtime.workspaceRoot,
     policy,
@@ -180,20 +328,27 @@ async function runServeInner(
   log.info(
     `  mcpAllow=${health.mcpAllowConnect ? "on" : "off"}  log=${log.level}`,
   );
+  // After listen: plugin inventory / reconcile (was on the cold-open critical path).
+  const pluginApi = await import("../plugin/index.js");
   const pluginsDir =
     config.runtime.pluginsDir?.trim() ||
-    (existsSync(resolvePluginsDir()) ? resolvePluginsDir() : undefined);
+    (existsSync(pluginApi.resolvePluginsDir())
+      ? pluginApi.resolvePluginsDir()
+      : undefined);
   if (pluginsDir) {
     // Heal bare↔scoped ModuleLoader stamps left by older installs, prune
     // orphan staging, refresh web/boot.json before the shell boots plugins.
-    reconcilePluginsDir(pluginsDir, {
+    pluginApi.reconcilePluginsDir(pluginsDir, {
       log: (line) => log.info(line),
       warn: (line) => log.warn(line),
     });
-    const inventory = listPlugins({ pluginsDir });
+    const inventory = pluginApi.listPlugins({ pluginsDir });
     const processIds = health.plugins ?? [];
+    const processTip = health.pluginsDeferred
+      ? "deferred"
+      : String(processIds.length);
     log.info(
-      `  pluginsDir=${pluginsDir}  inventory=${inventory.length}  process=${processIds.length}`,
+      `  pluginsDir=${pluginsDir}  inventory=${inventory.length}  process=${processTip}`,
     );
     if (log.level === "debug") {
       const pluginLog = log.child("plugin");
@@ -212,9 +367,11 @@ async function runServeInner(
           pluginLog.debug(
             `web overlay boot entries=${boot.entries?.length ?? 0}`,
           );
-        } catch (err) {
+        } catch (err: unknown) {
           pluginLog.warn(
-            `web/boot.json unreadable: ${err instanceof Error ? err.message : String(err)}`,
+            `web/boot.json unreadable: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
           );
         }
       }
@@ -261,7 +418,7 @@ async function runServeInner(
       .then(() => {
         process.exit(0);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : String(err);
         log.error(`shutdown failed: ${message}`);
         process.exit(1);
@@ -279,7 +436,10 @@ async function runServeInner(
 }
 
 /** Dump server-preset config for `dump-config --preset server`. */
-export function dumpServeConfig(args: ParsedArgs): Record<string, unknown> {
+export async function dumpServeConfig(
+  args: ParsedArgs,
+): Promise<Record<string, unknown>> {
+  const { createServerComposition } = await import("@xrkseek/preset-server");
   return createServerComposition({
     workspaceRoot: args.workspace,
   }).dumpConfig(args.patch);

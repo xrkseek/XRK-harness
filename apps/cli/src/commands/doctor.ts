@@ -13,12 +13,19 @@ import { probeSandboxEnvironment } from "@xrkseek/exec-sandbox";
 import {
   getOutboundAllowlistAuditLog,
   parseOutboundAllowlistHosts,
+  pinAgentBrowserEnv,
+  resolveAgentBrowserBin,
+  resolveAgentBrowserExecutable,
 } from "@xrkseek/exec-web";
 import { probeHttpExecEnvironment } from "@xrkseek/exec-environment";
 import { probeSshTarget, resolveSshConfig } from "@xrkseek/exec-ssh";
 import { describeVoiceAccess } from "@xrkseek/exec-voice";
 import { resolveMemoryProvider } from "@xrkseek/exec-memory";
 import { runSkillCurator } from "@xrkseek/workspace";
+import {
+  pinAgentDesktopEnv,
+  resolveAgentDesktopBin,
+} from "@xrkseek/exec-computer-use";
 import {
   IM_GATEWAY_CONTRACT_VERSION,
   IM_GATEWAY_HOST_LOCAL_WS_PATH,
@@ -27,10 +34,6 @@ import {
   readImGatewaySidecarConfig,
 } from "@xrkseek/im-gateway-contract";
 import { resolveA2aInboundEnabled } from "@xrkseek/server-host";
-import {
-  describeAutoReviewAccess,
-  probeAutoReviewClassifier,
-} from "@xrkseek/server-http";
 import {
   PRODUCT_SHELL_BUILD_HINT,
   harnessAppsRoot,
@@ -179,17 +182,39 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
         : `none staged — xrkh plugin add <pkg> then xrkh restart`,
   });
 
-  const dshCompatExt = path.join(
-    workspace,
-    "extensions",
-    "dsh-compat",
-    "xrk.plugin.json",
-  );
-  if (existsSync(dshCompatExt)) {
+  {
+    let resolved = false;
+    try {
+      // Spec as variable so CLI need not depend on the optional package at build time.
+      const spec = "@xrkseek/dsh-compat";
+      await import(spec);
+      resolved = true;
+    } catch {
+      /* optional package */
+    }
+    // Process install lives under {XRK_HOME}/plugins/@xrkseek/dsh-compat
+    // (not web/plugins — that tree is community client.js only).
+    const staged = path.join(
+      xrkHome,
+      "plugins",
+      "@xrkseek",
+      "dsh-compat",
+      "xrk.plugin.json",
+    );
+    const stagedPresent = existsSync(staged);
+    if (!resolved && stagedPresent) {
+      // Host path-imports staged process install; doctor treats that as ready.
+      resolved = true;
+    }
+    // Optional like better-sidebar — missing is not a Host failure.
     checks.push({
       name: "dsh-compat-host",
       ok: true,
-      detail: "extensions/dsh-compat present (dev tree)",
+      detail: resolved
+        ? stagedPresent
+          ? "@xrkseek/dsh-compat ready (staged under plugins)"
+          : "@xrkseek/dsh-compat resolved (optional community bridge)"
+        : "optional — not installed (Settings → Plugins recommend, or xrkh plugin add @xrkseek/dsh-compat)",
     });
   }
 
@@ -401,22 +426,43 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
   });
 
   {
-    const arProduct = peekSettingsYamlSection(xrkHome, "auto-review");
-    const product = {
-      ...(typeof arProduct?.classifierUrl === "string"
-        ? { classifierUrl: arProduct.classifierUrl }
-        : {}),
-    };
-    const desc = describeAutoReviewAccess(process.env, product);
-    const probe = await probeAutoReviewClassifier({
-      env: process.env,
-      product,
-    });
-    checks.push({
-      name: "auto-review",
-      ok: probe.ok,
-      detail: `${desc.summary} · ${probe.detail}`,
-    });
+    // Auto-review probe lives in optional @xrkseek/dsh-compat — skip when absent.
+    try {
+      const spec = "@xrkseek/dsh-compat";
+      const dsh = (await import(spec)) as {
+        describeAutoReviewAccess: (
+          env: NodeJS.ProcessEnv,
+          product: { readonly classifierUrl?: string },
+        ) => { readonly summary: string };
+        probeAutoReviewClassifier: (args: {
+          readonly env: NodeJS.ProcessEnv;
+          readonly product: { readonly classifierUrl?: string };
+        }) => Promise<{ readonly ok: boolean; readonly detail: string }>;
+      };
+      const arProduct = peekSettingsYamlSection(xrkHome, "auto-review");
+      const product = {
+        ...(typeof arProduct?.classifierUrl === "string"
+          ? { classifierUrl: arProduct.classifierUrl }
+          : {}),
+      };
+      const desc = dsh.describeAutoReviewAccess(process.env, product);
+      const probe = await dsh.probeAutoReviewClassifier({
+        env: process.env,
+        product,
+      });
+      checks.push({
+        name: "auto-review",
+        ok: probe.ok,
+        detail: `${desc.summary} · ${probe.detail}`,
+      });
+    } catch {
+      checks.push({
+        name: "auto-review",
+        ok: true,
+        detail:
+          "skipped — @xrkseek/dsh-compat not installed (optional community bridge)",
+      });
+    }
   }
 
   try {
@@ -467,6 +513,37 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
       : "unset (run/serve use replay until set)",
   });
 
+  {
+    pinAgentBrowserEnv(process.env);
+    pinAgentDesktopEnv(process.env);
+    const browserBin = resolveAgentBrowserBin(process.env);
+    const desktopBin = resolveAgentDesktopBin(process.env);
+    const browserOk = path.isAbsolute(browserBin) && existsSync(browserBin);
+    const desktopOk = path.isAbsolute(desktopBin) && existsSync(desktopBin);
+    checks.push({
+      name: "agent-browser-cli",
+      ok: browserOk,
+      detail: browserOk
+        ? browserBin
+        : "missing — Desktop Host ships it; CLI: `xrkh prepare-tools` (or npm i -g agent-browser)",
+    });
+    checks.push({
+      name: "agent-desktop-cli",
+      ok: desktopOk,
+      detail: desktopOk
+        ? desktopBin
+        : "missing — Desktop Host ships it; CLI: `xrkh prepare-tools` (or npm i -g agent-desktop)",
+    });
+    const chrome = resolveAgentBrowserExecutable(process.env, "auto");
+    checks.push({
+      name: "system-browser",
+      ok: Boolean(chrome),
+      detail: chrome
+        ? chrome
+        : "no Chrome/Edge — install one, or `agent-browser install` + Settings → Browser executable",
+    });
+  }
+
   return {
     ok: checks
       .filter(
@@ -483,6 +560,10 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
           c.name !== "voice" &&
           c.name !== "exec-environment" &&
           c.name !== "cost-ledger" &&
+          // Soft: clean CLI without prepare-tools still doctors other surfaces.
+          c.name !== "agent-browser-cli" &&
+          c.name !== "agent-desktop-cli" &&
+          c.name !== "system-browser" &&
           // sandbox-backend is always ok; sandbox-helper fails closed when backend needs a helper
           c.name !== "sandbox-backend",
       )

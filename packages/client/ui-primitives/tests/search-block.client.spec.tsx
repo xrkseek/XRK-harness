@@ -62,6 +62,22 @@ describe('SearchBlock matches kind', () => {
     expect(lines(view.container)).toEqual(['1: x', '2: y'])
   })
 
+  it('keys collapsed state by path so a fresh result does not inherit a stale index', () => {
+    const view = render(<SearchBlock kind="matches" truncated={false} total={2} files={[
+      { path: 'a.ts', matches: [{ lineNumber: 1, line: 'x' }] },
+      { path: 'b.ts', matches: [{ lineNumber: 2, line: 'y' }] },
+    ]} />)
+    const [headerA] = view.container.querySelectorAll('[class^="_fileHeader_"]')
+    fireEvent.click(headerA!)
+    expect(lines(view.container)).toEqual(['2: y'])
+    // The same card seat re-renders with a different result set: a.ts's
+    // collapsed index 0 must not fold the new first file c.ts.
+    view.rerender(<SearchBlock kind="matches" truncated={false} total={1} files={[
+      { path: 'c.ts', matches: [{ lineNumber: 5, line: 'z' }] },
+    ]} />)
+    expect(lines(view.container)).toEqual(['5: z'])
+  })
+
   it('folds the pre-cap total into the summary when truncated', () => {
     const view = render(<SearchBlock kind="matches" truncated total={99} files={[group('a.ts', 2)]} />)
     expect(view.getByText('显示 2 / 共 99 处匹配 · 1 个文件')).toBeTruthy()

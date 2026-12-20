@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { computeInjectFingerprint } from "../src/inject-fingerprint.js";
 import {
   HOME_CONVENTION_INJECT,
+  HOME_CONVENTION_SKILL_REL_DIRS,
   HOME_OS_INSTRUCTION_FINGERPRINT_MARKERS,
   SKILL_VENDOR_PRIORITY,
   USER_HOME_SKILL_REL_DIRS,
@@ -12,6 +13,7 @@ import {
   WORKSPACE_SKILL_REL_DIRS,
 } from "../src/inject-sources.js";
 import { resolveSkillDirs } from "../src/skill-dirs.js";
+import { standingCatalogSkillDirCandidates } from "../src/standing-skill-dirs.js";
 
 describe("inject policy (inject-sources)", () => {
   it("home profile excludes cursor and github", () => {
@@ -27,10 +29,34 @@ describe("inject policy (inject-sources)", () => {
     expect(SKILL_VENDOR_PRIORITY[0]).toBe(".xrk/skills");
   });
 
-  it("home skill roots omit .cursor/skills", () => {
-    expect(USER_HOME_SKILL_REL_DIRS).not.toContain(".cursor/skills");
+  it("industry home skill roots omit .xrk and .cursor", () => {
+    expect(HOME_CONVENTION_SKILL_REL_DIRS).not.toContain(".cursor/skills");
+    expect(HOME_CONVENTION_SKILL_REL_DIRS).not.toContain(".xrk/skills");
+    expect(HOME_CONVENTION_SKILL_REL_DIRS[0]).toBe(".agents/skills");
     expect(USER_HOME_SKILL_REL_DIRS[0]).toBe(".xrk/skills");
     expect(WORKSPACE_SKILL_REL_DIRS).toContain(".cursor/skills");
+  });
+
+  it("XRK_HOME relocation does not remap ~/.agents/skills", () => {
+    const root = path.join(tmpdir(), "xrk-sk-axes");
+    const fakeOsHome = path.join(root, "os-home");
+    const cands = standingCatalogSkillDirCandidates({
+      workspaceRoot: root,
+      homeDir: fakeOsHome,
+      includeUserHome: true,
+      includeUserHomeSkills: true,
+    });
+    // Product skills follow resolveUserProductHome(fakeOsHome) = fakeOsHome/.xrk/skills
+    expect(
+      cands.some((d) => d.replace(/\\/g, "/").endsWith(".xrk/skills")),
+    ).toBe(true);
+    // Industry skills stay under OS/test home, not under a relocated product tree alone.
+    expect(
+      cands.some((d) =>
+        d.replace(/\\/g, "/").endsWith("/.agents/skills")
+        && d.replace(/\\/g, "/").includes("/os-home/"),
+      ),
+    ).toBe(true);
   });
 
   it("home OS fingerprint markers omit .xrk (product home is separate)", () => {

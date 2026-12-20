@@ -119,6 +119,12 @@ export function createServerAgentFactory(
       skillTools: profile.tools.skill,
       webTools: profile.tools.web,
       lspTools: profile.tools.lsp,
+      // A2A peer tools are for IM / manager desks — not Shell / 轻工具面.
+      a2aTools: !(
+        profile.id === "shell" ||
+        profile.id === "minimal" ||
+        profile.id === "frugal"
+      ),
       ...(profile.tools.pty
         ? ptyService
           ? { ptyTools: ptyService }

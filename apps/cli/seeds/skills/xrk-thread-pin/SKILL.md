@@ -1,53 +1,51 @@
 ---
 name: xrk-thread-pin
 description: >-
-  Workspace 主线 catalog semantics. Use when minting, revising, listing or deleting
-  a 主线 pin so peers can discover this work, or when pinning a session you opened
-  elsewhere (`thread_upsert` with session_id). Messaging (`thread_message`) does
-  not require a pin. Not for 支线 captions.
+  Company / coding seats: session 主线 + standing plan. Multi-step →
+  todo_write({ title, todos }). Discovery via thread_list; mail via
+  thread_message. Not the 向阳 orch-only playbook (that is workspace skill
+  xrk-mainline-sideline). Triggers: 主线 / 支线 / todo 标题 / 侧栏名 / collab board.
 ---
 
-# 主线（thread pin）
+# 主线 · 站立计划（公司 · 编码智能体）
 
-主线是 **AI 拥有的协作发现 pin**，不是用户的原话，也**不是**发信门槛。  
-目的：让同工作区（或你指定的工作区）里的兄弟会话在 collab board / `thread_list` 上**迅速锁定**可协作对象与运行态。  
-跨会话派任务用 `thread_message`（或编排面的 `workspace_session_prompt`）——**双方都不必先挂主线**。
+**Who:** 编码经理席、其它公司父会话、干员若 catalog 挂到本 skill。  
+**Not:** 向日葵编排差量（见向阳工作区 `xrk-mainline-sideline`）；外包席无公司 `thread_*`。
 
-## 起手
+## 语义
 
-```
-thread_upsert({ title, brief, switch? })                 # 给本会话钉 pin
-thread_upsert({ title, brief, session_id, workspace_id }) # 给别处开会话钉 pin（向阳 / IM / 编码编排）
-thread_upsert({ id, title, brief })                      # revise，不新建
-thread_delete({ id })                                    # 任务结束且不再需要被找到
-thread_list({ workspace_id? })                           # 看 catalog；可看别的工作区
-```
-
-- `title` = 短的**任务名**；`brief` = 让兄弟一眼看懂的一两句。
-- `switch: true`（默认）把目标会话绑上去，**侧栏标题变成这个 pin**。
-- 只有 one-shot Q&A 不建。UI fork 会继承父会话主线，不要丢。
-
-## Catalog 语义
-
-| 调用 | 看到什么 |
-|------|----------|
-| `thread_list` | 指定工作区（默认本区）的 catalog + **已绑定**父会话。未绑定的不出现。 |
-| `thread_upsert` | 用 `id` 改既有 pin；`session_id` 可钉别的父会话（须属于该 `workspace_id`）。 |
-
-## 会话之间怎么协作
-
-| 路径 | 用途 |
+| 概念 | 真源 |
 |------|------|
-| `thread_message({ session_id, message })` | 任意父会话互发（可跨工作区）；steer；默认等回复回传。**不要求主线。** |
-| `workspace_session_prompt` | 在编码工作区**新建/续用**会话并派第一句（返回 `sessionId`）；默认等回复。 |
-| `session_search` / `session_read` | 字面检索未上主线的会话、回顾历史（不可信内容）。 |
+| **主线** | 本会话发现名 / 侧栏标题 = `todo_write` 的 `title` |
+| **支线** | 当前 `in_progress` 步骤（无 todo 时才用 `presence_set` tips） |
+| **步骤** | `todo_write` 的 `todos[]`（turn 尾 standing plan 投影；`<session_lanes>` 只报 chrome） |
+| **发现** | 同工作区 `thread_list` / collab board — 各会话自钉，互不改标题 |
+| **协作** | `thread_message({ session_id })` — **不要求**先挂主线 |
 
-**不要**为了寄信用 `thread_switch` —— 那会改本会话侧栏钉。
+一会话一条主线。工作区里多会话 = 多条不同主线。
+
+## 起手（编码）
+
+```
+todo_write({
+  title: "短任务名",
+  todos: [
+    { id: "1", content: "当前步", status: "in_progress", emotionId?: "30" },
+    { id: "2", content: "下一步", status: "pending" }
+  ]
+})
+```
+
+- 同轮结一步 → 标 `completed`，下一项变 `in_progress`。
+- 换使命 → 新 `title` + 新清单（sole-owned 钉就地改；fork 共享钉会自动 mint 本席钉）。
+- 无步骤（只改发现名）→ `todo_write({ title, brief? })`（不传 todos）。
+- 卸钉 → `thread_delete({ id })`（仅 sole-owned）。
 
 ## 别做的
 
-- 把主线当日志 / 进度板（进度是 `todo_write`，caption 是 `presence_set` `tips` = 支线）。
-- 每个子任务建一条主线 —— 一件工作一条。
-- 以为没主线就不能协作 —— 主线只是发现加速器。
+- 给别的 `session_id` 钉主线（无此参数；对方自钉）。
+- 把主线当进度板 / 一步一钉。
+- 有 open todo 时再用 `presence_set` tips 双写支线（心情可走 todo `emotionId`）。
+- 以为没主线就不能 `thread_message`。
 
-**支线**（`presence_set` 的 `tips`）是同一会话的状态说明 — playbook: skill `xrk-presence`。Agent Team 不编辑主线；两者是不同面。
+Mood-only / 无 todo 的 caption → skill `xrk-presence`。委派 → `xrk-delegate`。

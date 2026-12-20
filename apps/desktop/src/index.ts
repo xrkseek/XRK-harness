@@ -213,6 +213,13 @@ export {
   type DesktopPaths,
 } from "./paths.js";
 export {
+  PRODUCT_HOME_PREF_NAME,
+  productHomePrefPath,
+  readProductHomePref,
+  writeProductHomePref,
+  type ProductHomePref,
+} from "./product-home-pref.js";
+export {
   DESKTOP_WEB_ROOT_ENV,
   resolveDesktopBuildResourcesDir,
   resolveDesktopWebRoot,

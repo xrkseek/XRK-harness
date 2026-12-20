@@ -39,6 +39,7 @@ export NPM_CONFIG_OTP=123456   # PowerShell: $env:NPM_CONFIG_OTP="123456"
 
 1. bump · 发行说明 · `pnpm check` · **commit · push**
 2. **先** `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
+   - 社区兼容器 **另发**：`pnpm release:stage:compat` · `pnpm release:compat`（`@xrkseek/dsh-compat`，**不**并入本步）
 3. **`pnpm release`**（GitHub + npmjs）→ 再装回根 `devDeps`
 4. **再** `pnpm package:desktop`（`XRK_DESKTOP_PACKAGE=1`；**禁止**与 stage/release 并行）
 5. 桌面包完成后 **把 exe + blockmap + nightly.yml（相对文件名）挂到主仓 GitHub Release**（应用内更新与官网下载同源；细节见 skill `xrk-desktop-update-feed`）。**不要**再上 AGT harness-download。然后改 `apps/site/releases.json`（`win-x64`；若同发手机再改 `android-arm64` 的 `version`/`filename`，指向 `XRK-harness-mobile` Release）并 **push main**（下载页 Worker 跟随本仓 GitHub，连仓自动部署）
@@ -67,12 +68,13 @@ node scripts/npm-prune-withdrawn.mjs            # 撤中间版（保留当前正
 | Desktop 版本快照 / stage | 同级 `unsigned-artifacts-<ver>/` · `upload-stage-<ver>/` | **≤5** |
 | 手测 exe | `.release/desktop/<ver>/` | **≤5**；勿放用户桌面根目录 |
 | 开发壳 home | `apps/desktop/.desktop-build/development/home` | 与 `~/.xrk` 隔离 |
+| CLI / Host 手工 smoke | `%USERPROFILE%\.xrk-smoke`（`XRK_HOME`） | **唯一**手工槽；勿再开 `%TEMP%\xrk-smoke-*` |
 
 ```bash
 pnpm prune:local                 # 按上表裁到 ≤5
 pnpm prune:local -- --junk       # 另删 .release 一次性日志/脚本
 pnpm clean:desktop               # 清当前工作槽（不动版本快照）
-pnpm clean:test-temp             # 清 %TEMP%/xrk-*（vitest 残留）
+pnpm clean:test-temp             # 清 %TEMP%/xrk-*（vitest 残留；不是再建 smoke home）
 ```
 
 Windows NSIS：仓库路径含非 ASCII 时，固定 `subst X:` → 仓库根，结束后 `subst X: /d`。细节见笔记 skill `xrk-desktop-update-feed`。
@@ -96,7 +98,8 @@ Windows NSIS：仓库路径含非 ASCII 时，固定 `subst X:` → 仓库根，
 
 | 档                  | 版本       | 用途                                                           |
 | ------------------- | ---------- | -------------------------------------------------------------- |
-| **当前（@latest）** | **0.8.29** | `0.8.x` 补丁；`npm i -g @xrkseek/harness-cli@latest` |
+| **当前（@latest）** | **0.9.0** | `0.9.x` 正式线首发；`npm i -g @xrkseek/harness-cli@latest` |
+| **上一线终点**      | **0.8.29** | `0.8.x` 收官；仍可精确安装 |
 | **上一补丁**        | **0.8.28** | `0.8.x` 补丁，仍可精确安装 |
 | **上一补丁**        | **0.8.27** | `0.8.x` 补丁，仍可精确安装 |
 | **上一补丁**        | **0.8.15** | `0.8.x` 补丁，仍可精确安装 |
@@ -111,13 +114,13 @@ Windows NSIS：仓库路径含非 ASCII 时，固定 `subst X:` → 仓库根，
 | **过程号（历史）**  | **0.8.0-rc.1** · **0.7.0-rc.3** · **0.7.0-rc.2** · **0.7.0-rc.1** · **0.6.0-rc.2** | 仅留档 |
 | **回退钉**          | **0.3.11** | npm 另留此号供回退                                           |
 
-`0.6.x` 以 **0.6.0** 收口、**0.6.23** 收官；**0.7.0** 正式线首发至 **0.7.22**；**0.8.0** 开 `0.8.x`；**0.8.29** 接管 `@latest`（表情球座位 · 侧栏插件路径）。GitHub Release 文稿可保留历史号。
+`0.6.x` 以 **0.6.0** 收口、**0.6.23** 收官；**0.7.0** 正式线首发至 **0.7.22**；**0.8.0** 开 `0.8.x` 至 **0.8.29** 收官；**0.9.0** 开 `0.9.x` 并接管 `@latest`（外包沙盒 · todo 主线 · 冷开 · Plan A · 可选 dsh-compat）。GitHub Release 文稿可保留历史号。
 
 npm **不能**同号重发；改坏包就升修订号。清理用 `npm-prune-withdrawn.mjs`（先 unpublish，Granular token 失败则 deprecate）。deprecate 消息不得含空格 / 未配对引号；清除弃用须传真正的空字符串（脚本经 `npm-cli.js`）。
 
 预发布号（`-rc.N`）由 `release.mjs` 自动附 `--tag`；收口号与正式版无后缀 ⇒ 落 `@latest`。
 
-GitHub Release 公开页保留 **v0.8.29**（当前 `@latest`）、**v0.8.28**、**v0.8.27**、**v0.8.15**、**v0.8.14**、**v0.8.13**、**v0.8.3**（Desktop / 手机）、**v0.8.2**、**v0.8.0**、**v0.8.0-rc.2** / **v0.8.0-rc.1**（过程号留档）、**v0.7.22** … **v0.7.0**、**v0.7.0-rc.3**、**v0.6.23**（上一预览收官）与 **v0.3.11**（回退钉）；其余历史 Release 可不删。
+GitHub Release 公开页保留 **v0.9.0**（当前 `@latest`）、**v0.8.29**（上一线终点）、**v0.8.28**、**v0.8.27**、**v0.8.15**、**v0.8.14**、**v0.8.13**、**v0.8.3**（Desktop / 手机）、**v0.8.2**、**v0.8.0**、**v0.8.0-rc.2** / **v0.8.0-rc.1**（过程号留档）、**v0.7.22** … **v0.7.0**、**v0.7.0-rc.3**、**v0.6.23**（上一预览收官）与 **v0.3.11**（回退钉）；其余历史 Release 可不删。
 
 完整交接：[maintainer](./maintainer.md)。发行说明索引：[releases/](./releases/)。
 
@@ -164,6 +167,7 @@ export NPM_CONFIG_OTP=123456   # PowerShell: $env:NPM_CONFIG_OTP="123456"
 
 1. bump · release notes · `pnpm check` · **commit · push**
 2. **First** `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
+   - Community adapter **separate**: `pnpm release:stage:compat` · `pnpm release:compat` (`@xrkseek/dsh-compat`, **not** folded into this step)
 3. **`pnpm release`** (GitHub + npmjs) → restore root `devDeps`
 4. **Then** `pnpm package:desktop` (`XRK_DESKTOP_PACKAGE=1`; **never** parallel with stage/release)
 5. After the desktop build: **attach exe + blockmap + nightly.yml (relative filenames) to the main-repo GitHub Release** (in-app updates and the download page share that SoT; see skill `xrk-desktop-update-feed`). **Do not** upload to AGT harness-download. Then update `apps/site/releases.json` (`win-x64`; also bump `android-arm64` `version`/`filename` when shipping the phone APK from `XRK-harness-mobile`) and **push main** (the download-page Worker tracks this GitHub repo and deploys from the connected build)
@@ -192,12 +196,13 @@ node scripts/npm-prune-withdrawn.mjs            # deprecate intermediate version
 | Desktop version snapshots / stage | sibling `unsigned-artifacts-<ver>/` · `upload-stage-<ver>/` | **≤5** |
 | Hand-test exe | `.release/desktop/<ver>/` | **≤5**; do not drop on the user Desktop root |
 | Dev shell home | `apps/desktop/.desktop-build/development/home` | isolated from `~/.xrk` |
+| CLI / Host manual smoke | `%USERPROFILE%\.xrk-smoke` (`XRK_HOME`) | **sole** manual slot; do not spawn `%TEMP%\xrk-smoke-*` |
 
 ```bash
 pnpm prune:local                 # enforce ≤5
 pnpm prune:local -- --junk       # also delete one-off .release logs/scripts
 pnpm clean:desktop               # clear current working slots (keeps version snapshots)
-pnpm clean:test-temp             # remove %TEMP%/xrk-* vitest leftovers
+pnpm clean:test-temp             # remove %TEMP%/xrk-* vitest leftovers (not a new smoke home)
 ```
 
 Windows NSIS: if the repo path is non-ASCII, use a fixed `subst X:` to the repo root and always `subst X: /d` afterward. See skill `xrk-desktop-update-feed`.
@@ -221,7 +226,8 @@ Rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **odd = fo
 
 | Line                      | Version    | Use                                                                          |
 | ------------------------- | ---------- | ---------------------------------------------------------------------------- |
-| **Current (@latest)**     | **0.8.29** | `0.8.x` patch; `npm i -g @xrkseek/harness-cli@latest` |
+| **Current (@latest)**     | **0.9.0** | Opens `0.9.x` formal; `npm i -g @xrkseek/harness-cli@latest` |
+| **Prior line end**        | **0.8.29** | End of `0.8.x`; still installable by exact version |
 | **Previous patch**        | **0.8.28** | `0.8.x` patch; still installable by exact version |
 | **Previous patch**        | **0.8.27** | `0.8.x` patch; still installable by exact version |
 | **Previous patch**        | **0.8.15** | `0.8.x` patch; still installable by exact version |
@@ -236,12 +242,12 @@ Rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **odd = fo
 | **Process numbers (past)**| **0.8.0-rc.1** · **0.7.0-rc.3** · **0.7.0-rc.2** · **0.7.0-rc.1** · **0.6.0-rc.2** | Archive only |
 | **Rollback pin**          | **0.3.11** | Only other npm pin kept for rollback                                         |
 
-`0.6.x` took `@latest` at **0.6.0** and closed at **0.6.23**; **0.7.0** opened the formal line through **0.7.22**; **0.8.0** opened `0.8.x`; **0.8.29** owns `@latest` (presence seats · sidebar Plugins path). GitHub Release notes may retain historical tags.
+`0.6.x` took `@latest` at **0.6.0** and closed at **0.6.23**; **0.7.0** opened the formal line through **0.7.22**; **0.8.0** opened `0.8.x` through **0.8.29**; **0.9.0** opens `0.9.x` and owns `@latest` (channel sandboxes · todo 主线 · cold listen · Plan A · optional dsh-compat). GitHub Release notes may retain historical tags.
 
 npm **cannot** republish the same version; bump the patch if a bad pack ships. Clean with `npm-prune-withdrawn.mjs` (unpublish first; deprecate when Granular tokens block). Deprecation messages must not contain spaces / unbalanced quotes; clearing a deprecation requires a real empty string (script uses `npm-cli.js`).
 
 Prereleases (`-rc.N`) get an automatic `--tag` from `release.mjs`; suffix-free versions land on `@latest`.
 
-The GitHub Releases page keeps **v0.8.29** (current `@latest`), **v0.8.28**, **v0.8.27**, **v0.8.15**, **v0.8.14**, **v0.8.13**, **v0.8.3** (Desktop / phone), **v0.8.2**, **v0.8.0**, **v0.8.0-rc.2** / **v0.8.0-rc.1** (process archive), **v0.7.22** … **v0.7.0**, **v0.7.0-rc.3**, **v0.6.23** (prior preview close), and **v0.3.11** (rollback pin); other historical Releases need not be deleted.
+The GitHub Releases page keeps **v0.9.0** (current `@latest`), **v0.8.29** (prior line end), **v0.8.28**, **v0.8.27**, **v0.8.15**, **v0.8.14**, **v0.8.13**, **v0.8.3** (Desktop / phone), **v0.8.2**, **v0.8.0**, **v0.8.0-rc.2** / **v0.8.0-rc.1** (process archive), **v0.7.22** … **v0.7.0**, **v0.7.0-rc.3**, **v0.6.23** (prior preview close), and **v0.3.11** (rollback pin); other historical Releases need not be deleted.
 
 Full handoff: [maintainer](./maintainer.md). Release notes index: [releases/](./releases/).

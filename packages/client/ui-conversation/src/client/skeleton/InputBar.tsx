@@ -20,9 +20,6 @@ import {
   IconPaperclipOutlineRegular, IconPlusOutlineRegular, IconWarningOutlineRegular, Toast, Tooltip,
   writeConversationScroll,
 } from '@xrkseek/client-ui-primitives'
-// Type-only: the `plan` projection key merge (the TodoDock posture — the
-// composer reads a host-computed value; the domain owns the key).
-import type {} from '@xrkseek/xrk-plan-mode/client'
 // Type-only: the `goal` projection key merge (hint disambiguation).
 import type {} from '@xrkseek/xrk-goal/client'
 // The `imageLimits` projection key merge (intake pre-check) arrives with the
@@ -89,8 +86,9 @@ export const InputBar = memo(function InputBar({
   const fileUploads = useFileUploads(s => s)
   const commandMenuOpen = useMenuLauncher(source => source === 'command')
   const promptError = useSession(s => s.promptError) ?? null
-  // Delivery / 插队 follow Host `running` only (same latch as Stop). Tools
-  // still draining after cancel must not keep busy-Enter / 插队中 painted.
+  // Busy-Enter / 排队·插队 labels need Host `running` AND a live-turn opener
+  // (composerDeliveryBusy). Stop uses `agentActive` alone — opener lag must
+  // not keep 插队 painted after cancel, and must not gate whole-queue flush.
   // Skip the full-node scan while Host is idle — stream flushes must not pay
   // collectUserShapedSeqs on every animation-frame notify when Stop is already off.
   const deliveryBusy = useSession(s => {
@@ -144,9 +142,6 @@ export const InputBar = memo(function InputBar({
     return () => { window.removeEventListener('keydown', onKeyDown) }
   }, [stagingActive, resubmitIntent, cancelEditStaging])
 
-  // Plan mode swaps the composer placeholder (the projection is the folded
-  // host value; owner-prop placeholders — hero, session-unavailable — win).
-  const planActive = useProjection('plan', plan => plan !== undefined && (plan.pending ? !plan.active : plan.active))
   // Absent (undefined: no frame yet) and cleared (null) both mean no goal.
   const hasGoal = useProjection('goal', goal => goal != null)
   // Session-maybe: the machine faces are absent together while no session is
@@ -284,7 +279,11 @@ export const InputBar = memo(function InputBar({
   // one-shot stays Queue-only. A one-shot child's Stop also rides the primary
   // (cannot message/steer, but can cancel a hung tool).
   const steeringAvailable = subagent === null || subagent.address.mode === 'continuable'
-  const canSteerQueue = !locked && !machineBusy && !commandMenuOpen && empty && deliveryBusy && steeringAvailable
+  // Whole-queue flush shares Stop's Host `running` latch (`agentActive`), not
+  // `deliveryBusy`. deliveryBusy also needs a live-turn opener row — after
+  // settle lag / inject-before-opener that set is empty while `running` and
+  // QueueDock still have work, so requiring it made Ctrl+Enter a silent no-op.
+  const canSteerQueue = !locked && !machineBusy && !commandMenuOpen && empty && agentActive && steeringAvailable
     && (input?.queue.some(row => row.placement === 'queued') ?? false)
   // Chord hints only when a non-empty draft can actually submit — empty Enter
   // is a no-op; whole-queue flush is Cmd/Ctrl+Enter only.
@@ -598,9 +597,11 @@ export const InputBar = memo(function InputBar({
       : t('input.send')
   const primaryHint = primaryStops
     ? t('input.stop')
-    : showBusyDeliveryLabel
-      ? t(primarySubmitMode === 'steer' ? 'input.send.steer.hint' : 'input.send.queue.hint')
-      : t('input.send')
+    : filesNotReady
+      ? t('file.uploading')
+      : showBusyDeliveryLabel
+        ? t(primarySubmitMode === 'steer' ? 'input.send.steer.hint' : 'input.send.queue.hint')
+        : t('input.send')
   const onPrimary = (): void => {
     if (primaryStops) {
       stop?.()
@@ -658,16 +659,13 @@ export const InputBar = memo(function InputBar({
         ? t('placeholder.parentOffline')
         : disabled
           ? t('placeholder.unavailable')
-          // The steer hint deliberately outranks the plan placeholder:
-          // while it shows, the whole-queue gesture is genuinely available
-          // (the gate never consults plan mode), so the actionable hint wins.
           : canSteerQueue
             ? t('placeholder.steerQueue')
             : busyEnterHint === 'queue'
               ? t('placeholder.busyQueue')
               : busyEnterHint === 'steer'
                 ? t('placeholder.busySteer')
-                : planActive ? t('placeholder.plan') : t('placeholder.default'))
+                : t('placeholder.default'))
 
   // Disabled tool chrome must explain *why* (native disabled buttons swallow
   // hover — wrap a hit target so Tooltip can still land).
@@ -856,7 +854,6 @@ export const InputBar = memo(function InputBar({
             </Tooltip>
             <div className={css.modes}>
               {accessSelect}
-              {renderSlot('conversation.input.plan', { locked })}
             </div>
             {leftItems}
           </div>
@@ -869,8 +866,11 @@ export const InputBar = memo(function InputBar({
               <ContextMeter useProjection={useProjection} t={t} />
               {showDictation ? (
                 <VoiceInputButton
-                  locked={modelSeatLocked}
-                  lockedHint={modelSeatLocked ? lockHint : undefined}
+                  // One-shot / parent-offline / inert: composer `locked`, not
+                  // modelSeatLocked — addressed children already paint a model
+                  // chip via `available:false`, but voice must follow the bar.
+                  locked={locked}
+                  lockedHint={locked ? lockHint : undefined}
                   transcribeVoice={transcribeVoice}
                   probeVoiceAccess={probeVoiceAccess}
                   openVoiceSettings={openVoiceSettings}

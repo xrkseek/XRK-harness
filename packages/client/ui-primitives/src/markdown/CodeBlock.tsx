@@ -175,7 +175,7 @@ export function CodeBlock({
       )
 
   return (
-    <div ref={rootRef} className={clsx(css.block, 'md-code-block', className)}>
+    <div ref={rootRef} className={clsx(css.block, 'md-code-block', className)} data-code-block="">
       <div className={css.bannerWrap}>
         <div className={css.banner} data-code-block-banner="">
           <div className={css.infostring}>{lang ?? ''}</div>

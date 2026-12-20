@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { bindSnapshotSelector } from '@xrkseek/client-web-react'
 import type { HostDescription } from '@xrkseek/client-connection/client'
 import {
@@ -28,6 +28,16 @@ function openViewOptions(): void {
   fireEvent.click(screen.getAllByRole('button', { name: '视图选项' })[0]!)
 }
 
+/** Manager-pane search control (agent pane mirrors the same aria-label). */
+function projectSearchButton(): HTMLElement {
+  return screen.getAllByRole('button', { name: '搜索会话' })[0]!
+}
+
+/** Manager-pane search field (agent pane mirrors the same placeholder). */
+function projectSearchInput(): HTMLInputElement {
+  return screen.getAllByPlaceholderText('搜索会话…')[0]! as HTMLInputElement
+}
+
 const sid = (id: string) => id as SessionId
 const wid = (id: string) => id as WorkspaceId
 const summary = (id: string, updatedAt: number, overrides: Partial<SessionSummary> = {}): SessionSummary => ({
@@ -38,13 +48,23 @@ const sessionState = (items: readonly SessionSummary[], overrides: Partial<Sessi
   byId: Object.fromEntries(items.map(item => [item.id, item])),
   current: undefined,
   phase: 'ready',
-  subagentsByParent: {}, jobsBySession: {},
+  subagentsByParent: {}, jobsBySession: {}, runningDirectSubagentCounts: {},
   currentAddress: undefined,
   ...overrides,
 })
-const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView => ({
-  workspaceId: wid(id), path: `/projects/${id}`, title,
-  sessionIds: sessionIds.map(sid), createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
+const workspace = (
+  id: string,
+  sessionIds: string[],
+  title = id,
+  kind?: WorkspaceView['kind'],
+): WorkspaceView => ({
+  workspaceId: wid(id),
+  path: kind === 'channel' ? `/channels/${id}` : `/projects/${id}`,
+  title,
+  sessionIds: sessionIds.map(sid),
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z',
+  ...(kind ? { kind } : {}),
 })
 const workspaceState = (items: readonly WorkspaceView[], archivedSessionIds: readonly SessionId[] = []): WorkspaceListState => ({
   items, archivedSessionIds, pinnedSessionIds: [], pinnedWorkspaceIds: [], state: 'idle', phase: 'ready', error: null, baselinesReady: true,
@@ -104,6 +124,13 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     insertWorkspaceBefore: vi.fn(async () => {}),
     insertSessionBefore: vi.fn(async () => {}),
     createWorkspace: vi.fn(async () => workspace('created', [])),
+    createChannel: vi.fn(async () => workspace('channel-created', [], 'sandbox', 'channel')),
+    listSessionTools: vi.fn(async () => ({
+      tools: [
+        { name: 'read_file', description: 'Read a file', surface: 'filesystem' },
+        { name: 'web_search', description: 'Search the web', surface: 'web' },
+      ],
+    })),
     useDirectoryFlow: bindSnapshotSelector({ getSnapshot: () => true, subscribe: () => () => {} }),
     // No Host description: these accounts never assert on `~`-abbreviated paths.
     useHostDescription: hook<HostDescription | undefined>(undefined),
@@ -139,15 +166,102 @@ describe('WorkspaceBrowser', () => {
     rerender(b, { useWorkspaces: hook(workspaceState([])) })
     await waitFor(() => {
       expect(b.store.getSnapshot().groupExpansion).toEqual({})
-      expect(b.store.getSnapshot().sessionOrderByAccount).toEqual({
-        [UNGROUPED_KEY]: [],
-        [AGENT_UNGROUPED_ORDER_KEY]: [],
-      })
-      expect(b.store.getSnapshot().sessionUpdatedAtByAccount).toEqual({
-        [UNGROUPED_KEY]: {},
-        [AGENT_UNGROUPED_ORDER_KEY]: {},
-      })
+      // Empty agent pane does not mount SessionTree, so agent-ungrouped is
+      // never seeded — retain only keeps keys that already exist.
+      const order = b.store.getSnapshot().sessionOrderByAccount
+      expect(order).toHaveProperty(UNGROUPED_KEY)
+      expect(order).not.toHaveProperty('deleted')
+      expect(b.store.getSnapshot().sessionUpdatedAtByAccount).not.toHaveProperty('deleted')
     })
+  })
+
+  it('puts 外包沙盒 below 干员工作区, with team buttons on all three rows', () => {
+    const channelRow: WorkspaceView = {
+      workspaceId: wid('ws_acp'),
+      path: '/channels/ws_acp',
+      title: 'ACP',
+      sessionIds: [sid('acp-s')],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      kind: 'channel',
+      channel: {
+        toolSurface: 'acp-editor',
+        bridges: ['acp'],
+        bridgeState: 'disconnected',
+        seed: true,
+        hintKey: 'acp',
+        hang: 'coding',
+        injectProfile: 'sandbox-thin',
+      },
+    }
+    const lightToolsRow: WorkspaceView = {
+      workspaceId: wid('ws_opencode_compat'),
+      path: '/channels/ws_opencode_compat',
+      title: 'OpenCode',
+      sessionIds: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      kind: 'channel',
+      channel: {
+        toolSurface: 'opencode-compat',
+        bridges: ['none'],
+        bridgeState: 'wired',
+        seed: true,
+        hintKey: 'lightTools',
+        hang: 'coding',
+        injectProfile: 'sandbox-zero',
+      },
+    }
+    const agentRow: WorkspaceView = {
+      workspaceId: wid('home_worker'),
+      path: '/agent-homes/home_worker',
+      title: '施工员',
+      sessionIds: [sid('agent-s')],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      kind: 'agent-home',
+      boundMemberId: 'mem_worker',
+    }
+    mount({
+      useSessions: hook(sessionState([summary('proj-s', 2), summary('acp-s', 1), summary('agent-s', 3)])),
+      useWorkspaces: hook(workspaceState([
+        workspace('alpha', ['proj-s'], 'XRK-harness'),
+        channelRow,
+        lightToolsRow,
+        agentRow,
+      ])),
+      listTeam: vi.fn(async () => []),
+      upsertTeamMember: vi.fn(async () => ({ id: 'mem_x' })),
+    })
+    expect(screen.getByText('经理工作区')).toBeTruthy()
+    expect(screen.getByText('干员工作区')).toBeTruthy()
+    expect(screen.getByText('外包沙盒')).toBeTruthy()
+    expect(screen.getByText('XRK-harness')).toBeTruthy()
+    // Seed acronyms remap to product display names.
+    expect(screen.getByText('ACP 协作')).toBeTruthy()
+    expect(screen.getByText('轻工具面')).toBeTruthy()
+    expect(screen.queryByText('OpenCode')).toBeNull()
+    expect(screen.getByLabelText('未接线')).toBeTruthy()
+    expect(screen.getByLabelText('本机')).toBeTruthy()
+    expect(screen.getByText('施工员')).toBeTruthy()
+    expect(screen.getByLabelText('干员团队')).toBeTruthy()
+    expect(screen.getByLabelText('打开老板与经理席位')).toBeTruthy()
+    expect(screen.getByLabelText('打开外包沙盒')).toBeTruthy()
+    expect(screen.getByLabelText('添加外包沙盒')).toBeTruthy()
+    // Channel / agent sessions must not ghost under 经理「未分组」.
+    expect(screen.queryByText('未分组')).toBeNull()
+    const managerHeader = screen.getByText('经理工作区').closest('[data-phone-section-chrome]')
+    expect(managerHeader?.querySelector('[aria-label="打开老板与经理席位"]')).toBeTruthy()
+    expect(managerHeader?.querySelector('[aria-label="干员团队"]')).toBeNull()
+    const agentsHeader = screen.getByText('干员工作区').closest('[data-phone-section-chrome]')
+    expect(agentsHeader?.querySelector('[aria-label="干员团队"]')).toBeTruthy()
+    const channelHeaderEl = screen.getByText('外包沙盒').closest('[data-phone-section-chrome]')
+    expect(channelHeaderEl?.querySelector('[aria-label="打开外包沙盒"]')).toBeTruthy()
+    const agentsHeaderText = screen.getByText('干员工作区')
+    const channelHeader = screen.getByText('外包沙盒')
+    expect(
+      agentsHeaderText.compareDocumentPosition(channelHeader) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('renders the grouped tree by default and switches to the flat list via Group by', () => {
@@ -375,23 +489,18 @@ describe('WorkspaceBrowser', () => {
   it('logs and keeps the tree when the archive call rejects', async () => {
     const rejection = new Error('archive exploded')
     const archiveSession = vi.fn(async () => { throw rejection })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      mount({
-        useSessions: hook(sessionState([summary('alpha-s', 1)])),
-        useWorkspaces: hook(workspaceState([workspace('alpha', ['alpha-s'])])),
-        archiveSession,
-      })
-      fireEvent.click(screen.getByText('alpha'))
-      fireEvent.click(screen.getByRole('button', { name: '会话“alpha-s”的操作' }))
-      fireEvent.click(screen.getByRole('menuitem', { name: '归档会话' }))
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(warn).toHaveBeenCalledWith('session archive rejected:', rejection)
-      expect(screen.getByText('alpha-s')).toBeTruthy()
-    } finally {
-      warn.mockRestore()
-    }
+    mount({
+      useSessions: hook(sessionState([summary('alpha-s', 1)])),
+      useWorkspaces: hook(workspaceState([workspace('alpha', ['alpha-s'])])),
+      archiveSession,
+    })
+    fireEvent.click(screen.getByText('alpha'))
+    fireEvent.click(screen.getByRole('button', { name: '会话“alpha-s”的操作' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '归档会话' }))
+    await waitFor(() => {
+      expect(screen.getByText(/archive exploded/)).toBeTruthy()
+    })
+    expect(screen.getByText('alpha-s')).toBeTruthy()
   })
 
   it('confirms force archive when Host refuses with session-active', async () => {
@@ -508,9 +617,9 @@ describe('WorkspaceBrowser', () => {
     expect(screen.getAllByText('新会话')).toHaveLength(1)
     // Search excludes blank rows entirely — neither the canonical stored
     // title nor the localized display label participates in matching.
-    fireEvent.change(screen.getByPlaceholderText('搜索会话…'), { target: { value: 'new session' } })
+    fireEvent.change(projectSearchInput(), { target: { value: 'new session' } })
     expect(screen.queryByText('新会话')).toBeNull()
-    fireEvent.change(screen.getByPlaceholderText('搜索会话…'), { target: { value: '新会话' } })
+    fireEvent.change(projectSearchInput(), { target: { value: '新会话' } })
     expect(screen.queryByText('新会话')).toBeNull()
   })
 
@@ -525,8 +634,8 @@ describe('WorkspaceBrowser', () => {
         useSessions: hook(sessions),
         useWorkspaces: hook(workspaceState([workspace('alpha', ['needle-row', 'other-row'])])),
       })
-      fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
-      const input = screen.getByPlaceholderText<HTMLInputElement>('搜索会话…')
+      fireEvent.click(projectSearchButton())
+      const input = projectSearchInput()
       fireEvent.change(input, { target: { value: 'needle' } })
       const resultTree = screen.getByRole('tree', { name: '搜索结果' })
       expect(screen.getByText('Needle row')).toBeTruthy()
@@ -551,14 +660,14 @@ describe('WorkspaceBrowser', () => {
 
   it('collapses an empty search on outside click but keeps a non-empty query expanded', () => {
     mount()
-    const search = screen.getByRole('button', { name: '搜索会话' })
+    const search = projectSearchButton()
     fireEvent.click(search)
     expect(search.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(document.body)
     expect(search.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(search)
-    const input = screen.getByPlaceholderText<HTMLInputElement>('搜索会话…')
+    const input = projectSearchInput()
     fireEvent.change(input, { target: { value: '   ' } })
     fireEvent.click(document.body)
     expect(search.getAttribute('aria-expanded')).toBe('false')
@@ -588,7 +697,7 @@ describe('WorkspaceBrowser', () => {
         open,
         searchSessions,
       })
-      const input = screen.getByPlaceholderText<HTMLInputElement>('搜索会话…')
+      const input = projectSearchInput()
       fireEvent.change(input, { target: { value: 'waterfall token' } })
       expect(screen.getByText('正在搜索会话历史…')).toBeTruthy()
       expect(screen.queryByText('Research notes')).toBeNull()
@@ -613,7 +722,7 @@ describe('WorkspaceBrowser', () => {
     try {
       const searchSessions = vi.fn(async () => ({ items: [], hasMore: false }))
       mount({ searchSessions })
-      const input = screen.getByPlaceholderText<HTMLInputElement>('搜索会话…')
+      const input = projectSearchInput()
       expect(input.maxLength).toBe(500)
       fireEvent.change(input, { target: { value: 'y'.repeat(501) } })
       expect(input.value).toBe('y'.repeat(500))
@@ -644,7 +753,7 @@ describe('WorkspaceBrowser', () => {
         useWorkspaces: hook(workspaceState([workspace('alpha', ['local-hit'])])),
         searchSessions,
       })
-      fireEvent.change(screen.getByPlaceholderText('搜索会话…'), {
+      fireEvent.change(projectSearchInput(), {
         target: { value: 'needle' },
       })
       expect(screen.getByText('Needle title')).toBeTruthy()
@@ -681,7 +790,7 @@ describe('WorkspaceBrowser', () => {
         ])),
         searchSessions,
       })
-      const input = screen.getByPlaceholderText('搜索会话…')
+      const input = projectSearchInput()
       fireEvent.change(input, { target: { value: 'first' } })
       await act(async () => { await vi.advanceTimersByTimeAsync(250) })
       const firstSignal = searchSessions.mock.calls[0]?.[1] as AbortSignal
@@ -715,7 +824,7 @@ describe('WorkspaceBrowser', () => {
         ? first
         : Promise.resolve({ items: [], hasMore: false }))
       mount({ searchSessions })
-      const input = screen.getByPlaceholderText('搜索会话…')
+      const input = projectSearchInput()
       fireEvent.change(input, { target: { value: 'first' } })
       await act(async () => { await vi.advanceTimersByTimeAsync(250) })
 
@@ -738,7 +847,7 @@ describe('WorkspaceBrowser', () => {
       b.store.actions.setGroupBy('flat')
       rerender(b, {})
       expect(screen.getByText('暂无会话')).toBeTruthy()
-      fireEvent.change(screen.getByPlaceholderText('搜索会话…'), { target: { value: 'x' } })
+      fireEvent.change(projectSearchInput(), { target: { value: 'x' } })
       expect(screen.getByText('正在搜索会话历史…')).toBeTruthy()
       await act(async () => { await vi.advanceTimersByTimeAsync(250) })
       expect(screen.getByText('无匹配会话')).toBeTruthy()
@@ -755,15 +864,15 @@ describe('WorkspaceBrowser', () => {
       // No wide chrome in rail state.
       expect(screen.queryByText('工作区')).toBeNull()
       expect(screen.queryByPlaceholderText('搜索会话…')).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
+      fireEvent.click(projectSearchButton())
       expect(expandSidebar).toHaveBeenCalledTimes(1)
       // The wide flip mounts the input and focuses it after the slide.
       rerender(b, { wide: true })
-      const input = screen.getByPlaceholderText('搜索会话…')
+      const input = projectSearchInput()
       act(() => { vi.advanceTimersByTime(300) })
       expect(document.activeElement).toBe(input)
       // Wide search button is decorative (tabIndex -1, no expand call).
-      fireEvent.click(screen.getByRole('button', { name: '搜索会话' }))
+      fireEvent.click(projectSearchButton())
       expect(expandSidebar).toHaveBeenCalledTimes(1)
     } finally {
       vi.useRealTimers()
@@ -1206,7 +1315,7 @@ describe('WorkspaceBrowser', () => {
       useSessions: hook(sessions),
       useWorkspaces: hook(workspaceState([workspace('alpha', ['needle-a'])])),
     })
-    fireEvent.change(screen.getByPlaceholderText('搜索会话…'), { target: { value: 'needle' } })
+    fireEvent.change(projectSearchInput(), { target: { value: 'needle' } })
     const row = screen.getByText('Needle A').closest('[role="treeitem"]') as HTMLElement
     expect(row.hasAttribute('draggable')).toBe(false)
   })
@@ -1240,6 +1349,79 @@ describe('WorkspaceBrowser', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Alpha/ }))
     expect(startSession).toHaveBeenCalledWith(wid('alpha'))
     expect(listTeam).toHaveBeenCalledWith(sid('alpha-s'))
+  })
+
+  it('filters team roster by sidebar lane (经理 / 干员 / 外包)', async () => {
+    const listTeam = vi.fn(async () => [
+      {
+        id: 'mem_seed_manager',
+        name: '经理',
+        playbook: 'mgr',
+        role: 'manager',
+        scope: 'global' as const,
+        catalog: true as const,
+        updatedAt: 1,
+      },
+      {
+        id: 'mem_seed_xrkseek',
+        name: '向日葵',
+        playbook: 'sun',
+        role: 'author',
+        scope: 'global' as const,
+        catalog: true as const,
+        updatedAt: 1,
+      },
+      {
+        id: 'mem_seed_worker',
+        name: '施工员',
+        playbook: 'ship',
+        role: 'worker',
+        scope: 'global' as const,
+        catalog: true as const,
+        updatedAt: 1,
+      },
+    ])
+    mount({
+      useSessions: hook(sessionState([summary('alpha-s', 1)], { current: sid('alpha-s') })),
+      useWorkspaces: hook(workspaceState([
+        workspace('alpha', ['alpha-s'], 'Alpha'),
+        workspace('ws_acp', [], 'ACP 协作', 'channel'),
+        workspace('ws_a2a', [], 'A2A 互联', 'channel'),
+      ])),
+      listTeam,
+      upsertTeamMember: vi.fn(async () => ({ id: 'mem_seed_worker' })),
+    })
+
+    fireEvent.click(screen.getByLabelText('打开老板与经理席位'))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '老板与经理' })).toBeTruthy()
+    })
+    const managerDialog = screen.getByRole('dialog', { name: '老板与经理' })
+    expect(within(managerDialog).getByRole('button', { name: /经理/ })).toBeTruthy()
+    expect(within(managerDialog).queryByRole('button', { name: /向日葵/ })).toBeNull()
+    expect(within(managerDialog).queryByRole('button', { name: /施工员/ })).toBeNull()
+    fireEvent.click(within(managerDialog).getByRole('button', { name: '关闭' }))
+
+    fireEvent.click(screen.getByRole('button', { name: '干员团队' }))
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '干员团队' })).toBeTruthy()
+    })
+    const agentsDialog = screen.getByRole('dialog', { name: '干员团队' })
+    expect(within(agentsDialog).getByRole('button', { name: /施工员/ })).toBeTruthy()
+    expect(within(agentsDialog).queryByRole('button', { name: /^经理/ })).toBeNull()
+    expect(within(agentsDialog).queryByRole('button', { name: /向日葵/ })).toBeNull()
+    fireEvent.click(within(agentsDialog).getByRole('button', { name: '关闭' }))
+
+    const callsBeforeChannel = listTeam.mock.calls.length
+    fireEvent.click(screen.getByLabelText('打开外包沙盒'))
+    await waitFor(() => {
+      expect(screen.getByRole('dialog', { name: '外包沙盒' })).toBeTruthy()
+    })
+    const channelDialog = screen.getByRole('dialog', { name: '外包沙盒' })
+    expect(within(channelDialog).getByRole('button', { name: /轻聊/ })).toBeTruthy()
+    expect(within(channelDialog).getByRole('button', { name: /轻编码/ })).toBeTruthy()
+    expect(within(channelDialog).queryByRole('button', { name: /施工员/ })).toBeNull()
+    expect(listTeam.mock.calls.length).toBe(callsBeforeChannel)
   })
 
   it('team roster shows only the current workspace 干员 and toggles the picker closed', async () => {
@@ -1429,5 +1611,77 @@ describe('WorkspaceBrowser', () => {
     })
     expect(screen.queryByRole('button', { name: '经理' })).toBeNull()
     expect(screen.queryByRole('button', { name: '向日葵' })).toBeNull()
+  })
+
+  it('phone drawer uses three exclusive lanes (经理 / 干员 / 外包)', () => {
+    document.documentElement.setAttribute('data-xrk-layout-phone', '')
+    try {
+      const channelRow: WorkspaceView = {
+        workspaceId: wid('acp_desk'),
+        path: '/channels/acp_desk',
+        title: 'ACP desk',
+        sessionIds: [sid('acp-s')],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        kind: 'channel',
+        channelMeta: {
+          surface: 'acp',
+          bridgeState: 'wired',
+          seed: true,
+          hintKey: 'acp',
+        },
+      }
+      const agentRow: WorkspaceView = {
+        workspaceId: wid('home_worker'),
+        path: '/agent-homes/home_worker',
+        title: '施工员',
+        sessionIds: [sid('agent-s')],
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        kind: 'agent-home',
+        boundMemberId: 'mem_worker',
+      }
+      const { view } = mount({
+        useSessions: hook(sessionState([
+          summary('proj-s', 2),
+          summary('acp-s', 1),
+          summary('agent-s', 3),
+        ])),
+        useWorkspaces: hook(workspaceState([
+          workspace('alpha', ['proj-s'], 'XRK-harness'),
+          channelRow,
+          agentRow,
+        ])),
+        listTeam: vi.fn(async () => []),
+      })
+      const root = view.container.querySelector('[data-phone-lane]') as HTMLElement | null
+      expect(root).not.toBeNull()
+      expect(root!.getAttribute('data-phone-lane')).toBe('workspaces')
+      const tabs = within(root!).getAllByRole('tab')
+      expect(tabs.map((tab) => tab.textContent)).toEqual([
+        '经理工作区',
+        '干员工作区',
+        '外包沙盒',
+      ])
+      expect(root!.querySelector('[data-phone-pane="workspaces"]')).toBeTruthy()
+      // CSS hides inactive panes — assert lane attribute + tab selection.
+      fireEvent.click(tabs[1]!)
+      expect(root!.getAttribute('data-phone-lane')).toBe('agents')
+      expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
+      expect(tabs[2]!.getAttribute('aria-selected')).toBe('false')
+      fireEvent.click(tabs[2]!)
+      expect(root!.getAttribute('data-phone-lane')).toBe('channel')
+      expect(tabs[2]!.getAttribute('aria-selected')).toBe('true')
+      expect(tabs[1]!.getAttribute('aria-selected')).toBe('false')
+      // 干员 band and 外包 band stay separate phone panes (not one shared lane).
+      expect(root!.querySelector('[data-phone-pane="agents"]')).toBeTruthy()
+      expect(root!.querySelector('[data-phone-pane="channel"]')).toBeTruthy()
+      expect(
+        root!.querySelector('[data-phone-pane="agents"]')!
+          .contains(root!.querySelector('[data-phone-pane="channel"]')!),
+      ).toBe(false)
+    } finally {
+      document.documentElement.removeAttribute('data-xrk-layout-phone')
+    }
   })
 })

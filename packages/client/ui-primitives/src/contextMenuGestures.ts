@@ -13,6 +13,10 @@
  * highlight.
  */
 import {
+  peekClipboardMirror,
+  rememberClipboardWrite,
+} from "./clipboard.ts";
+import {
   restoreContextMenuSelection,
 } from "./context-menu.ts";
 import type { ContextMenuActions, ContextMenuHit } from "./context-menu.ts";
@@ -136,25 +140,35 @@ function deleteSelection(hit: ContextMenuHit): void {
  */
 async function readClipboardContent(): Promise<ClipboardContent> {
   const clipboard = navigator.clipboard;
-  if (clipboard === undefined) return { text: "", files: [] };
   let text = "";
-  try {
-    text = typeof clipboard.readText === "function" ? await clipboard.readText() : "";
-  } catch {
-    // Permission refused: files may still be readable, and vice versa.
-  }
   const files: File[] = [];
-  try {
-    if (typeof clipboard.read === "function") {
-      for (const item of await clipboard.read()) {
-        for (const type of item.types) {
-          if (type === "text/plain") continue;
-          files.push(new File([await item.getType(type)], "clipboard", { type }));
+  if (clipboard !== undefined) {
+    try {
+      text =
+        typeof clipboard.readText === "function" ? await clipboard.readText() : "";
+    } catch {
+      // Permission refused: files may still be readable, and vice versa.
+    }
+    try {
+      if (typeof clipboard.read === "function") {
+        for (const item of await clipboard.read()) {
+          for (const type of item.types) {
+            if (type === "text/plain") continue;
+            files.push(
+              new File([await item.getType(type)], "clipboard", { type }),
+            );
+          }
         }
       }
+    } catch {
+      // Same tolerance: whatever landed still pastes.
     }
-  } catch {
-    // Same tolerance: whatever landed still pastes.
+  }
+  // Embedded browsers often block read* while Ctrl+V still works; fall back to
+  // the last in-app Copy so the menu Paste row is not a no-op.
+  if (text === "" && files.length === 0) {
+    const mirror = peekClipboardMirror();
+    if (mirror !== "") return { text: mirror, files: [] };
   }
   return { text, files };
 }
@@ -199,6 +213,7 @@ async function pasteAt(hit: ContextMenuHit, plainText: boolean): Promise<void> {
  */
 function writeClipboardText(text: string): void {
   if (text === "") return;
+  rememberClipboardWrite(text);
   const clipboard = navigator.clipboard;
   if (clipboard?.writeText) {
     void clipboard.writeText(text).catch(() => {
@@ -240,9 +255,16 @@ function flushClipboardData(event: Event, fallbackText: string): void {
 /** DOM-backed actions; every row mirrors the keyboard shortcut of the same name. */
 export const domContextMenuActions: ContextMenuActions = {
   copy(hit) {
+    // Prose / tool cards: opening the menu (or close()'s focus restore) often
+    // clears the live range. `execCommand('copy')` can still return true with
+    // an empty clipboard — the hit snapshot is the source of truth.
+    if (hit.editable === null) {
+      writeClipboardText(hit.selectionText);
+      return;
+    }
     focusEditable(hit);
     const el = hit.editable;
-    if (el !== null && !isNativeTextControl(el)) {
+    if (!isNativeTextControl(el)) {
       // Real Ctrl+C path: Lexical's COPY_COMMAND fills clipboardData.
       const event = dispatchEditorClipboard(el, "copy");
       if (event.defaultPrevented) {

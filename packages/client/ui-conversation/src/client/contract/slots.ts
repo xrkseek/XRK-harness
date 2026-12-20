@@ -342,23 +342,13 @@ declare module '@xrkseek/client-ui-slots' {
       owner: ComposerAttachmentsOwnerProps
     }
     /**
-     * The named plan-status seat in the composer tool row, immediately right
-     * of the access-mode control — one occupant, so taking it means rendering
-     * the plan affordance yourself. The owner passes only `locked` (see
-     * {@link InputControlOwnerProps}): honour it by refusing interaction, and
-     * take everything else from the framework session kit or your own inject.
-     * Unoccupied, the seat renders nothing at all — the bar paints no
-     * placeholder, so an absent plan plugin costs no layout.
-     */
-    'conversation.input.plan': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
-    /**
      * The named model-select seat at the right end of the composer tool row,
      * left of the send button — one occupant, so taking it means rendering the
-     * whole model affordance yourself. Same `locked`-only owner share and same
-     * renders-nothing-while-empty contract as the plan seat. Note the composer
-     * deliberately keeps this seat LIVE while it refuses text for a
-     * model-related block: every such block is one the user clears by picking
-     * a model here.
+     * whole model affordance yourself. The owner passes only `locked` (see
+     * {@link InputControlOwnerProps}). Unoccupied, the seat renders nothing.
+     * Note the composer deliberately keeps this seat LIVE while it refuses
+     * text for a model-related block: every such block is one the user clears
+     * by picking a model here.
      */
     'conversation.input.model': { kind: 'single'; scope: 'session'; owner: InputControlOwnerProps }
   }
@@ -787,8 +777,8 @@ export interface ComposerBarInjected {
 }
 
 /**
- * Owner share of the two named composer control seats (plan / model): the
- * bar passes its disable state; the filling entry owns everything else.
+ * Owner share of named composer control seats (model): the bar passes its
+ * disable state; the filling entry owns everything else.
  */
 export interface InputControlOwnerProps {
   /** Session-removed lock (the bar's chrome disable state). */
@@ -800,7 +790,6 @@ export type ComposerBarProps =
   PropsRuntime<'conversation.composer.bar'>
   & PropsRenderSlots<
     | 'conversation.input.attachments'
-    | 'conversation.input.plan'
     | 'conversation.input.model'
   >
   & InjectFace<ComposerBarInjected>
@@ -993,6 +982,8 @@ export interface ChatViewInjected {
    */
   openFile: (path: string) => Promise<void>
   loadOlder: () => void
+  /** Re-run history open after `openState === 'error'` (cold/error → doOpen). */
+  retryOpen: () => void
   /** Page history until the window covers `seq` (unloaded rail mark jump). */
   loadThrough: (seq: number) => Promise<void>
   /** Resolve a session-authorized historical image for inline display. */

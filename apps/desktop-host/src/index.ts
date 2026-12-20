@@ -140,16 +140,31 @@ export async function startDesktopHost(options: {
   };
 }
 
+/**
+ * True when this file is Node's entry script (Electron spawn /
+ * `node host.cold.js <projectDir>`). Dynamic `import(host.cold.js)` must not
+ * boot — including probes that pass the cold path as argv[1] under `node -e`.
+ */
 function isDirectEntry(): boolean {
   const entry = process.argv[1];
   if (!entry) return false;
   try {
-    return (
-      path.resolve(entry) === path.resolve(fileURLToPath(import.meta.url))
-    );
+    if (path.resolve(entry) !== path.resolve(fileURLToPath(import.meta.url))) {
+      return false;
+    }
   } catch {
     return false;
   }
+  // `node --input-type=module -e 'await import(cold)' cold` makes argv[1] the
+  // cold file while this module evaluates — treat as library import.
+  const evalProbe =
+    process.execArgv.includes("-e") ||
+    process.execArgv.includes("--eval") ||
+    process.execArgv.some((a) => a.startsWith("--input-type"));
+  if (evalProbe && process.argv[2] === undefined && process.send === undefined) {
+    return false;
+  }
+  return true;
 }
 
 async function main(): Promise<void> {

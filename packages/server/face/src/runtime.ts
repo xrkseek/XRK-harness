@@ -15,7 +15,6 @@ import { echoRpcForAdmit, rebuildAdmitRpcMaps } from "./admit-rpc-rebuild.js";
 import type { AgentHandle } from "@xrkseek/core-agent";
 import {
   applyStandingDeferredExposure,
-  EXIT_PLAN_MODE,
   type ToolRegistry,
 } from "@xrkseek/core-tools";
 import {
@@ -99,7 +98,10 @@ import {
   type FaceMcpServerDraft,
   type FaceUiSettings,
 } from "./settings-credentials.js";
-import { hydrateFaceSettingsDocument } from "./settings-document.js";
+import {
+  hydrateFaceSettingsDocument,
+  resolveHarnessHome,
+} from "./settings-document.js";
 import { FaceApprovalBroker, approvalRequestedFrame, approvalResolvedFrame } from "./approvals.js";
 import { SessionPathAllowlist } from "./path-allowlist.js";
 import { SessionToolDisclosure } from "./tool-disclosure.js";
@@ -120,7 +122,9 @@ import { bindAgentRosterTools } from "./agent-roster-tools.js";
 import {
   applyDelegatedInheritMask,
   applyRosterToolPolicy,
+  isCatalogSeedMemberId,
 } from "./agent-roster-store.js";
+import { resolveOfficeSelfMemberId } from "./agent-home-boundary.js";
 import {
   FacePeerCollabWaiters,
   deliverPeerCollabIdleHandoffs,
@@ -137,6 +141,7 @@ import {
 } from "./session-opener.js";
 import { FacePresenceStore } from "./presence-store.js";
 import { bindPresenceTools } from "./presence-tools.js";
+import { bindTodoLaneTools } from "./todo-lane-tools.js";
 import { bindProposeSkillTool } from "./propose-skill.js";
 import { resolveSessionCwd } from "./session-cwd.js";
 import { FaceWorkspaceRegistry } from "./workspace-registry.js";
@@ -148,7 +153,14 @@ import {
   hydrateWorkspaceRegistry,
   persistWorkspaceDoc,
 } from "./workspace-store.js";
-import { IM_WORKSPACE_ID } from "./im-workspace.js";
+import { IM_WORKSPACE_ID, isChannelWorkspaceId } from "./im-workspace.js";
+import {
+  isOutsourceToolLocale,
+  resolveWornChannelWorkspaceId,
+} from "./channel-predicates.js";
+import { stripCompanyLocaleTools } from "./tool-assign-locale.js";
+import { readChannelDeploy } from "./channel-deploy-store.js";
+import { bindChannelDeskTools } from "./channel-desk-tools.js";
 import { bindImWorkspaceTools } from "./im-workspace-tools.js";
 import { bindWorkspaceOrchestrateTools } from "./workspace-orchestrate-tools.js";
 import {
@@ -163,7 +175,9 @@ import {
 } from "./xiangyang-workspace.js";
 import { seedXiangyangSkills } from "./xiangyang-skills.js";
 import { bindXiangyangWorkspaceTools } from "./xiangyang-workspace-tools.js";
+import { ensureProductWorkspaceSeeds } from "./product-workspace-seeds.js";
 import { runLegacyPatchesOnBoot } from "./legacy-patches/index.js";
+
 import { FaceSubagentRegistry, subagentOwnedEvents } from "./subagent-registry.js";
 import { repairSessionStoreOnBoot } from "./session-subtree.js";
 import { FaceForkLineageStore } from "./fork-lineage.js";
@@ -1260,8 +1274,6 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
         }
         sessionToolsBound.add(agent.tools);
         rememberedTools.set(sessionId, agent.tools);
-        // Product plan mode retired — drop std exit_plan_mode from every surface.
-        agent.tools.unregister(EXIT_PLAN_MODE);
         // Tool surfaces:
         // - IM: channel + roster + orchestrate + thread (pin/mail peers) + search
         //   (Host binds im_send + subagent→coding). No canvas / ask_user.
@@ -1323,9 +1335,13 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
           const delegatedChild = childLink && childLink.mode !== "fork";
           const badge = effectiveSessionAgentPreset(runtime, sessionId);
           const codingProfile = resolveAgentPresetProfile(badge);
-          const officeOn = codingProfile.tools.office === true;
+          // Outsource desks (and wear children) are a foreign-platform locale:
+          // no company office / 主线·支线 / roster — only DeployManifest + Host generics.
+          const outsourceLocale = isOutsourceToolLocale(runtime, sessionId);
+          const officeOn =
+            !outsourceLocale && codingProfile.tools.office === true;
           // Peer (thread_* / workspace_*) only on shallow|harness (+ IM/奇创 branches above).
-          const peerCollab = isPeerCollabBadge(badge);
+          const peerCollab = !outsourceLocale && isPeerCollabBadge(badge);
           const opener = readSessionOpener(runtime, sessionId);
           const askOpener =
             !delegatedChild
@@ -1367,10 +1383,13 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
               runtime,
               sessionId,
             });
-            bindCanvasTools(agent.tools, {
-              runtime,
-              sessionId,
-            });
+            // canvas_* is parent-only (DELEGATED_INHERIT_DENY) — never bind then strip.
+            if (!delegatedChild) {
+              bindCanvasTools(agent.tools, {
+                runtime,
+                sessionId,
+              });
+            }
           }
           if (!delegatedChild && peerCollab) {
             bindSessionThreadTools(agent.tools, {
@@ -1392,34 +1411,31 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
           }
           // Roster surface (self-consistent):
           // - 向阳/IM/coding 经理 (office): full team_* (mint / install / remove)
-          // - agent-home identity seat: listOnly + team_self (revise self only)
-          // - delegated child with member_id: listOnly + team_self
+          // - custom agent-home / identity / member_id child: listOnly + team_self
+          // - catalog mem_seed_* seat: listOnly only (no team_self — template, not evolvable)
           // - delegated child without member_id: listOnly when office is on
           {
-            const identityMemberId =
-              runtime.sessionIdentities.get(sessionId)?.memberId?.trim() ||
-              undefined;
-            const childMemberId =
-              delegatedChild &&
-              typeof childLink?.memberId === "string" &&
-              childLink.memberId.trim()
-                ? childLink.memberId.trim()
+            const officeSelfId = resolveOfficeSelfMemberId(runtime, sessionId);
+            // Catalog seeds must not see team_self at all (not register-then-deny).
+            const reviseSelfId =
+              officeSelfId && !isCatalogSeedMemberId(officeSelfId)
+                ? officeSelfId
                 : undefined;
             if (delegatedChild && childLink) {
-              if (childMemberId || officeOn) {
+              if (officeSelfId || officeOn) {
                 bindAgentRosterTools(agent.tools, {
                   runtime,
                   sessionId,
                   listOnly: true,
-                  ...(childMemberId ? { selfMemberId: childMemberId } : {}),
+                  ...(reviseSelfId ? { selfMemberId: reviseSelfId } : {}),
                 });
               }
-            } else if (identityMemberId) {
+            } else if (officeSelfId) {
               bindAgentRosterTools(agent.tools, {
                 runtime,
                 sessionId,
                 listOnly: true,
-                selfMemberId: identityMemberId,
+                ...(reviseSelfId ? { selfMemberId: reviseSelfId } : {}),
               });
             } else if (officeOn) {
               bindAgentRosterTools(agent.tools, {
@@ -1435,9 +1451,18 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
             });
           }
         }
+        const childLink = runtime.subagents.getByChild(sessionId);
+        const isDelegatedChild = Boolean(
+          childLink && childLink.mode !== "fork",
+        );
         {
           const skillBadge = effectiveSessionAgentPreset(runtime, sessionId);
-          if (resolveAgentPresetProfile(skillBadge).tools.skill) {
+          // propose_skill is company parent-only — skip delegated + outsource locale.
+          if (
+            !isDelegatedChild &&
+            !isOutsourceToolLocale(runtime, sessionId) &&
+            resolveAgentPresetProfile(skillBadge).tools.skill
+          ) {
             bindProposeSkillTool(agent.tools, {
               resolveWorkspaceRoot: () => resolveSessionCwd(runtime, sessionId),
               sessionId,
@@ -1445,8 +1470,7 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
             });
           }
         }
-        const childLink = runtime.subagents.getByChild(sessionId);
-        if (childLink && childLink.mode !== "fork" && agent.tools) {
+        if (isDelegatedChild && childLink && agent.tools) {
           applyDelegatedInheritMask(agent.tools);
           // Role + member tools policy (child surface may be tighter than parent).
           applyRosterToolPolicy(agent.tools, childLink.role, childLink.tools);
@@ -1466,14 +1490,56 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
             }
           }
         }
+        // Outsource DeployManifest.tools + desk_self:
+        // - session membership on a channel desk, or
+        // - worn channel via subagent link.channelWorkspaceId (cwd stays parent).
+        // Path / MCP still follow membership (caller site for wear).
+        if (agent.tools) {
+          const wornChannelId = resolveWornChannelWorkspaceId(
+            runtime,
+            sessionId,
+          );
+          const wsKind = wsId ? runtime.workspaces.get(wsId)?.kind : undefined;
+          const deployWsId =
+            wornChannelId ||
+            (wsId &&
+            wsId !== IM_WORKSPACE_ID &&
+            isChannelWorkspaceId(wsId, wsKind)
+              ? wsId
+              : undefined);
+          if (deployWsId && deployWsId !== IM_WORKSPACE_ID) {
+            const deploy = readChannelDeploy(
+              resolveHarnessHome(runtime),
+              deployWsId,
+            );
+            if (deploy?.tools) {
+              applyRosterToolPolicy(agent.tools, undefined, deploy.tools);
+            }
+            bindChannelDeskTools(agent.tools, {
+              runtime,
+              sessionId,
+              deskWorkspaceId: deployWsId,
+            });
+          }
+        }
         // Voice (TTS/ASR): boss-created seats only — creator sticky, not later 委派方.
         if (agent.tools) {
           applyBossVoiceToolMask(runtime, sessionId, agent.tools);
+        }
+        // Standing plan owns 主线/支线 chrome (title + in_progress); wrap before defer.
+        if (agent.tools) {
+          bindTodoLaneTools(agent.tools, { runtime, sessionId });
         }
         // After Face binds session_*/team-admin/workspace_*: same thin standing
         // wire as the harness preset (tool_search expands on demand).
         if (agent.tools) {
           applyStandingDeferredExposure(agent.tools);
+        }
+        // Outsource locale (channel desk / worn child): company-localized tools
+        // never reach the model — the Host preset registers settings_* and
+        // propose_skill before Face binds, and this desk is another company's AI.
+        if (agent.tools && isOutsourceToolLocale(runtime, sessionId)) {
+          stripCompanyLocaleTools(agent.tools);
         }
       }
     }
@@ -2272,6 +2338,11 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
     }
     void seedXiangyangSkills(xyPath).catch(() => {
       /* skills seed is best-effort */
+    });
+    // Product defaults: coding「default」+ 施工员家 + 外包三桌（轻聊/调研/轻编码）.
+    // After 向阳 so agent-home mint can list catalog against ws_default.
+    void ensureProductWorkspaceSeeds(runtime).catch(() => {
+      /* best-effort — Host still usable without fixtures */
     });
     // Legacy on-disk repairs (Xiangyang membership, hot title backfill, …).
     // After store offload repair when enabled so title patch skips archive rows.

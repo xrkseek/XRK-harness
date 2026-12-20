@@ -28,6 +28,8 @@ export interface HostInfoSection {
   readonly preset?: string
   readonly corsOrigin?: string
   readonly rateLimitPerMinute?: number
+  /** Product home for this Host process (`{XRK_HOME}`). */
+  readonly xrkHome?: string
   readonly pluginsDir?: string
   readonly webDistConfigured?: boolean
   readonly cordisHostApplied?: readonly string[]
@@ -66,6 +68,7 @@ function project(snapshot: SettingsScopeSnapshot<HostInfoSection>): HostInfoCard
         label: 'hostRateLimit',
         value: value.rateLimitPerMinute === undefined ? ABSENT : String(value.rateLimitPerMinute),
       },
+      { label: 'hostProductHome', value: value.xrkHome ?? ABSENT },
       { label: 'hostPluginsDir', value: value.pluginsDir ?? ABSENT },
       {
         label: 'hostWebDist',

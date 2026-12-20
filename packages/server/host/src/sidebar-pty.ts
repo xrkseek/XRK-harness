@@ -18,7 +18,10 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { homedir } from "node:os";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket, type RawData } from "ws";
-import { windowsPtySpawnOptions } from "@xrkseek/exec-pty";
+import {
+  BoundedTextBuffer,
+  windowsPtySpawnOptions,
+} from "@xrkseek/exec-pty";
 import type { AgentOpenRegistry } from "./sidebar-agent-opens.js";
 import type { AgentPtyRegistry } from "./sidebar-agent-pty.js";
 
@@ -30,13 +33,15 @@ const PTY_DEPS_MISSING = "pty-deps-missing";
  * G11 audits find the policy — do not stretch this to hours.
  */
 const RECONNECT_GRACE_MS = 30_000;
+/** UTF-8 byte ceiling for UI-tab scrollback (matches agent terminal ring). */
+const TRANSCRIPT_MAX_BYTES = 1 << 20;
 /** WebSocket.OPEN — also used by Desktop HTTP sinks. */
 const PTY_CLIENT_OPEN = 1;
 
 export interface SidebarPtyOptions {
   readonly defaultCwd: string;
   readonly checkAuth: (req: IncomingMessage) => boolean;
-  /** Agent `terminal_create` registry — drives `/sidebar/ws/agent-terminals`. */
+  /** Agent `sidebar_terminal_create` registry — drives `/sidebar/ws/agent-terminals`. */
   readonly agentPty?: AgentPtyRegistry;
   /** `sidebar_open` registry — drives `/sidebar/ws/agent-opens`. */
   readonly agentOpens?: AgentOpenRegistry;
@@ -62,8 +67,67 @@ interface PtySlot {
   clients: Set<PtyClient>;
   graceTimer: ReturnType<typeof setTimeout> | undefined;
   exited: boolean;
+  /** Bounded scrollback so remount / panel reopen can replay history. */
+  transcript: BoundedTextBuffer;
   dataDisposable: { dispose(): void };
   exitDisposable: { dispose(): void };
+}
+
+/** Replay retained output to one client (WS text frame or HTTP SSE sink). */
+function replayTranscript(slot: PtySlot, client: PtyClient): void {
+  const replay = slot.transcript.snapshot().text;
+  if (replay.length === 0) return;
+  if (client.readyState !== PTY_CLIENT_OPEN) return;
+  try {
+    client.send(replay);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Wire onData → transcript + fan-out; onExit → mark + notify. */
+function attachPtyIo(
+  term: InteractivePty,
+  key: string | undefined,
+  slots: Map<string, PtySlot>,
+  onExitExtra?: () => void,
+): PtySlot {
+  const next: PtySlot = {
+    term,
+    clients: new Set(),
+    graceTimer: undefined,
+    exited: false,
+    transcript: new BoundedTextBuffer(TRANSCRIPT_MAX_BYTES),
+    dataDisposable: term.onData((data) => {
+      next.transcript.append(data);
+      for (const client of next.clients) {
+        if (client.readyState === PTY_CLIENT_OPEN) {
+          try {
+            client.send(data);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }),
+    exitDisposable: term.onExit(() => {
+      next.exited = true;
+      const notice = "\r\n[process exited]\r\n";
+      next.transcript.append(notice);
+      for (const client of [...next.clients]) {
+        if (client.readyState === PTY_CLIENT_OPEN) {
+          try {
+            client.send(notice);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      if (key) slots.delete(key);
+      onExitExtra?.();
+    }),
+  };
+  return next;
 }
 
 function defaultShellArgv(): string[] {
@@ -379,6 +443,8 @@ export function attachSidebarPtyUpgrades(
               slot.graceTimer = undefined;
             }
             slot.clients.add(ws);
+            // Fresh xterm after panel hide / remount — replay Host ring.
+            replayTranscript(slot, ws);
             return;
           }
         }
@@ -398,37 +464,8 @@ export function attachSidebarPtyUpgrades(
           return;
         }
 
-        const next: PtySlot = {
-          term,
-          clients: new Set([ws]),
-          graceTimer: undefined,
-          exited: false,
-          dataDisposable: term.onData((data) => {
-            for (const client of next.clients) {
-              if (client.readyState === PTY_CLIENT_OPEN) {
-                try {
-                  client.send(data);
-                } catch {
-                  /* ignore */
-                }
-              }
-            }
-          }),
-          exitDisposable: term.onExit(() => {
-            next.exited = true;
-            for (const client of [...next.clients]) {
-              if (client.readyState === PTY_CLIENT_OPEN) {
-                try {
-                  client.send("\r\n[process exited]\r\n");
-                } catch {
-                  /* ignore */
-                }
-              }
-            }
-            if (key) slots.delete(key);
-            // Do not close client sockets with 1000 — that triggers soft-reconnect forever.
-          }),
-        };
+        const next = attachPtyIo(term, key, slots);
+        next.clients.add(ws);
         slot = next;
         if (key) slots.set(key, next);
         else anonymous = true;
@@ -931,6 +968,7 @@ export function attachSidebarPtyUpgrades(
             slot.graceTimer = undefined;
           }
           slot.clients.add(sink);
+          replayTranscript(slot, sink);
         }
       }
       if (!slot) {
@@ -949,38 +987,11 @@ export function attachSidebarPtyUpgrades(
           clearInterval(keepalive);
           return;
         }
-        const next: PtySlot = {
-          term,
-          clients: new Set([sink]),
-          graceTimer: undefined,
-          exited: false,
-          dataDisposable: term.onData((data) => {
-            for (const client of next.clients) {
-              if (client.readyState === PTY_CLIENT_OPEN) {
-                try {
-                  client.send(data);
-                } catch {
-                  /* ignore */
-                }
-              }
-            }
-          }),
-          exitDisposable: term.onExit(() => {
-            next.exited = true;
-            for (const client of [...next.clients]) {
-              if (client.readyState === PTY_CLIENT_OPEN) {
-                try {
-                  client.send("\r\n[process exited]\r\n");
-                } catch {
-                  /* ignore */
-                }
-              }
-            }
-            if (key) slots.delete(key);
-            clearInterval(keepalive);
-            endStream({ type: "exit" });
-          }),
-        };
+        const next = attachPtyIo(term, key, slots, () => {
+          clearInterval(keepalive);
+          endStream({ type: "exit" });
+        });
+        next.clients.add(sink);
         slot = next;
         if (key) slots.set(key, next);
         else anonymous = true;

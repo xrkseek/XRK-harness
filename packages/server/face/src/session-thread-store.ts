@@ -14,7 +14,7 @@ export const SIDELINE_MAX = 200;
 /**
  * Auto-minted when `presence_set` / sideline needs a bind but no 主线 exists.
  * Not a real chrome title — {@link isPlaceholderThread} keeps it out of
- * `displayTitle` until `thread_upsert` / rename writes a real name.
+ * `displayTitle` until `todo_write` title / rename writes a real name.
  */
 export const PLACEHOLDER_THREAD_TITLE = "会话";
 
@@ -92,12 +92,29 @@ function clip(value: string, max: number): string {
   return value.replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+/** 支线 may carry multiple in_progress lines (`\\n`); do not flatten them. */
+function clipSideline(value: string, max: number): string {
+  const lines = value
+    .split(/\n+/)
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0);
+  if (lines.length === 0) return "";
+  if (lines.length === 1) return lines[0]!.slice(0, max);
+  let out = "";
+  for (const line of lines) {
+    const next = out ? `${out}\n${line}` : line;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out || lines[0]!.slice(0, max);
+}
+
 function parseBind(raw: unknown): SessionThreadBind | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const o = raw as Record<string, unknown>;
   if (typeof o.threadId !== "string" || !ID_RE.test(o.threadId)) return undefined;
   const sideline =
-    typeof o.sideline === "string" ? clip(o.sideline, SIDELINE_MAX) : "";
+    typeof o.sideline === "string" ? clipSideline(o.sideline, SIDELINE_MAX) : "";
   const emotionId =
     typeof o.emotionId === "string" && o.emotionId.trim()
       ? o.emotionId.trim().slice(0, 16)
@@ -288,13 +305,13 @@ export class FaceSessionThreadStore {
 
   /**
    * Write 支线 and/or durable presence emotion onto the session bind.
-   * @param sideline - Caption under the session name (empty keeps prior).
+   * @param sideline - Caption under the session name (`""` keeps prior; `null` clears).
    * @param presence - `emotionId` sets mood; `null` clears durable mood only.
    */
   setSideline(
     workspaceId: string,
     sessionId: string,
-    sideline: string,
+    sideline: string | null,
     presence?: { readonly emotionId?: string | null },
   ): SessionThreadBind | undefined {
     const doc = this.load(workspaceId);
@@ -314,8 +331,10 @@ export class FaceSessionThreadStore {
       threads = [...threads, minted];
       prev = { threadId: minted.id };
     }
-    const clipped = clip(sideline, SIDELINE_MAX);
-    const nextSideline = clipped || prev.sideline;
+    const nextSideline =
+      sideline === null
+        ? undefined
+        : clipSideline(sideline, SIDELINE_MAX) || prev.sideline;
     let emotionId = prev.emotionId;
     let presenceAt = prev.presenceAt;
     if (presence && "emotionId" in presence) {

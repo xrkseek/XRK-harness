@@ -43,16 +43,28 @@ import {
   resolveRollbackTarget,
   workspaceCheckpointStoreForSession,
 } from "./workspace-checkpoint.js";
+import { resolveSessionCwd } from "./session-cwd.js";
+import { resolveSessionInjectProfile } from "./resolve-inject-profile.js";
+import { standingCatalogOptionsForInjectProfile } from "./skill-standing-options.js";
+import { readWorkspaceInjectConvention } from "./workspace-inject-settings.js";
 
 export type SlashRecipesLoader = () => Promise<readonly Recipe[]> | readonly Recipe[];
 
 /**
- * Home system recipes (`~/.xrk/recipes`, seeded by CLI) then workspace
+ * Home system recipes (`{XRK_HOME}/recipes`, seeded by CLI) then workspace
  * `.agents/recipes` then `.xrk/recipes` (later id wins).
+ *
+ * @param harnessHome - optional harness home override (Face test `productDir` /
+ *   `XRK_HOME`). Defaults to {@link resolveXrkHome}.
  */
-export function defaultRecipesLoader(workspaceRoot: string): SlashRecipesLoader {
+export function defaultRecipesLoader(
+  workspaceRoot: string,
+  harnessHome?: string,
+): SlashRecipesLoader {
   return async () => {
-    const home = resolveXrkHome();
+    const home = harnessHome?.trim()
+      ? path.resolve(harnessHome)
+      : resolveXrkHome();
     const homeRecipes = await loadOfficeRecipes(path.join(home, "recipes"));
     const agents = await loadOfficeRecipes(
       path.join(workspaceRoot, ".agents", "recipes"),
@@ -163,16 +175,6 @@ export async function listFaceCommandDescriptors(
             input: { hint: "<mode>" },
           },
         ]),
-    ...(used.has("plan")
-      ? []
-      : [
-          {
-            name: "plan",
-            description:
-              "Retired — replies with migration hint (outline → todo_write)",
-            input: { hint: "[ignored]" },
-          },
-        ]),
     ...(used.has("mcp")
       ? []
       : [
@@ -188,7 +190,7 @@ export async function listFaceCommandDescriptors(
       : [
           {
             name: "status",
-            description: "Show session badge, permission, plan, theme, model, cwd",
+            description: "Show session badge, permission, theme, model, cwd",
           },
         ]),
     ...(used.has("model")
@@ -460,11 +462,31 @@ export async function executeFaceCommand(
         text: "Usage: /skills",
       });
     }
-    const skills = await listStandingCatalogSkills({
-      workspaceRoot: runtime.workspaceRoot,
-      productDir: path.join(runtime.workspaceRoot, ".xrk"),
-      audience: "user",
-    });
+    const skillsRoot = path.resolve(resolveSessionCwd(runtime, sessionId));
+    const injectProfile = resolveSessionInjectProfile(runtime, sessionId);
+    const convention = readWorkspaceInjectConvention(runtime.settingsNamespaces);
+    const catalogOpts = standingCatalogOptionsForInjectProfile(
+      skillsRoot,
+      injectProfile,
+      {
+        homeVendors: convention.homeVendors,
+        workspaceVendors: convention.workspaceVendors,
+        ...(convention.extraStandingRoots.length > 0
+          ? { extraStandingRoots: convention.extraStandingRoots }
+          : {}),
+        ...(convention.extraWorkspaceRoots.length > 0
+          ? { extraWorkspaceRoots: convention.extraWorkspaceRoots }
+          : {}),
+      },
+    );
+    const { skillCatalogEnabled, ...listOpts } = catalogOpts;
+    if (!skillCatalogEnabled) {
+      return appendCommandPair(runtime, sessionId, parsed, {
+        kind: "success",
+        text: "Skills catalog is off for this session's inject profile.",
+      });
+    }
+    const skills = await listStandingCatalogSkills(listOpts);
     if (skills.length === 0) {
       return appendCommandPair(runtime, sessionId, parsed, {
         kind: "success",
@@ -517,13 +539,11 @@ export async function executeFaceCommand(
   }
 
   if (parsed.name === "plan") {
-    // Product plan mode retired — keep slash for muscle memory / old UI.
-    // command/run name=plan would leave projection `pending` unless we
-    // settle with plan/mode inactive (no steer / no activate).
+    // Legacy slash: settle inactive so old `command/run name=plan` does not
+    // leave projection pending. Not advertised in commands/list.
     const execution = appendCommandPair(runtime, sessionId, parsed, {
       kind: "success",
-      text:
-        "Plan mode is retired. For large work: same session — headed outline → ask when the deliverable changes → todo_write → build. Old plan/mode log events still fold for replay.",
+      text: "ok",
     });
     commitPlanMode(runtime.store, sessionId, false);
     return execution;

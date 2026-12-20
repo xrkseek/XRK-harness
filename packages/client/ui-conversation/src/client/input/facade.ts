@@ -55,6 +55,13 @@ export interface SessionInputDeps {
    * @returns true when the staged path handled the gesture (including cancel).
    */
   tryStagedEditSubmit?: (() => Promise<boolean>) | undefined
+  /**
+   * Sync peek for edit staging. When false, {@link submit} skips the async
+   * staged gate so rapid Enter / Ctrl+Enter / Send are not silent no-ops
+   * while `stagedEditBusy` would otherwise stay latched across a microtask.
+   * Absent = treat as maybe-staged (legacy test shells that only pass tryStaged).
+   */
+  hasStagedEdit?: (() => boolean) | undefined
   /** The plain-message sink (send choreography / materialize fork — the hub owns it). */
   defaultSink(
     text: string,
@@ -277,7 +284,11 @@ export class SessionInputShell implements SessionInput {
   submit(mode: InputSubmitMode = 'queue'): void {
     if (this.stagedEditBusy) return
     const tryStaged = this.deps.tryStagedEditSubmit
-    if (tryStaged !== undefined) {
+    // Production hub always wires hasStagedEdit. Skipping the async gate when
+    // nothing is staged keeps ordinary Send / Ctrl+Enter synchronous — under
+    // stream load a microtask-latched busy flag made the next chord a no-op
+    // while the draft looked "armed" (send lit) and Stop stayed unavailable.
+    if (tryStaged !== undefined && (this.deps.hasStagedEdit?.() ?? true)) {
       this.stagedEditBusy = true
       void tryStaged().then((handled) => {
         this.stagedEditBusy = false

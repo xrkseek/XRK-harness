@@ -56,12 +56,12 @@ export function McpCard(props: McpCardProps) {
       onSave={props.save}
       onDiscard={props.discard}
     >
-      {state.note
+      {/* Restart Hosts: short Face note. Suppress legacy live-remount walls of text. */}
+      {state.note && !/Allow connect mounts|Allow already on remounts/i.test(state.note)
         ? (
           <p className={css.note} role="note">{state.note}</p>
         )
         : null}
-      <p className={css.masterHint} role="note">{t('mcpAllowConnectHint')}</p>
       {state.rows.some(row => row.transport === 'stdio' && row.cwd.trim())
         ? (
           <label className={css.allowRow}>
@@ -112,13 +112,13 @@ export function McpCard(props: McpCardProps) {
           className={css.paste}
           disabled={disabled}
           placeholder={t('mcpPasteHint')}
-          rows={8}
+          rows={4}
           spellCheck={false}
           onChange={() => { if (pasteHint) setPasteHint(undefined) }}
         />
         <button
           type="button"
-          className={css.add}
+          className={`${css.add} ${css.addFlush}`}
           disabled={disabled}
           onClick={addFromPaste}
         >
@@ -129,7 +129,7 @@ export function McpCard(props: McpCardProps) {
       </section>
       <section className={css.block} aria-label={t('mcpWorkspaceHeading')}>
         <h3 className={css.heading}>{t('mcpWorkspaceHeading')}</h3>
-        <p className={css.empty}>{t('mcpWorkspaceHint')}</p>
+        <p className={css.note} role="note">{t('mcpWorkspaceHint')}</p>
         {state.workspaceOptions.length === 0
           ? <p className={css.empty}>{t('mcpWorkspaceEmpty')}</p>
           : (
@@ -148,12 +148,12 @@ export function McpCard(props: McpCardProps) {
               />
               {state.rows.length > 0
                 ? (
-                  <div className={css.block} aria-label={t('mcpDenyGlobalHeading')}>
+                  <div className={css.subBlock} aria-label={t('mcpDenyGlobalHeading')}>
                     <h3 className={css.heading}>{t('mcpDenyGlobalHeading')}</h3>
-                    <p className={css.empty}>{t('mcpDenyGlobalHint')}</p>
-                    <ul className={css.list}>
+                    <p className={css.note} role="note">{t('mcpDenyGlobalHint')}</p>
+                    <ul className={css.checkList}>
                       {state.rows.map(row => (
-                        <li key={`deny-${row.serverName}`} className={css.entry}>
+                        <li key={`deny-${row.serverName}`} className={css.checkEntry}>
                           <label className={css.allowRow}>
                             <input
                               type="checkbox"
@@ -198,13 +198,13 @@ export function McpCard(props: McpCardProps) {
                 className={css.paste}
                 disabled={disabled}
                 placeholder={t('mcpPasteHint')}
-                rows={6}
+                rows={3}
                 spellCheck={false}
               />
-              <div className={css.entryHead}>
+              <div className={css.wsActions}>
                 <button
                   type="button"
-                  className={css.add}
+                  className={`${css.add} ${css.addFlush}`}
                   disabled={disabled}
                   onClick={() => {
                     const pasted = wsPasteRef.current?.value ?? ''
@@ -222,28 +222,34 @@ export function McpCard(props: McpCardProps) {
                   <IconPlusOutlineRegular size={14} />
                   {t('mcpAddServer')}
                 </button>
-                <button
-                  type="button"
-                  className={css.add}
-                  disabled={disabled || state.workspaceSaving || !state.workspaceDirty}
-                  onClick={() => { props.saveWorkspace() }}
-                >
-                  {t('mcpWorkspaceSave')}
-                </button>
-                <button
-                  type="button"
-                  className={css.remove}
-                  disabled={disabled || !state.workspaceDirty}
-                  onClick={() => { props.discardWorkspace() }}
-                >
-                  {t('mcpWorkspaceDiscard')}
-                </button>
+                {state.workspaceDirty || state.workspaceSaving || state.workspaceFailed
+                  ? (
+                    <>
+                      <button
+                        type="button"
+                        className={css.wsDiscard}
+                        disabled={disabled || !state.workspaceDirty}
+                        onClick={() => { props.discardWorkspace() }}
+                      >
+                        {t('mcpWorkspaceDiscard')}
+                      </button>
+                      <button
+                        type="button"
+                        className={css.wsSave}
+                        disabled={disabled || state.workspaceSaving || !state.workspaceDirty}
+                        onClick={() => { props.saveWorkspace() }}
+                      >
+                        {t('mcpWorkspaceSave')}
+                      </button>
+                    </>
+                  )
+                  : null}
               </div>
               {wsPasteHint ? <p className={css.invalid} role="status">{wsPasteHint}</p> : null}
               {state.workspaceFailed
                 ? <p className={css.invalid} role="status">{state.workspaceNote}</p>
                 : state.workspaceNote
-                  ? <p className={css.empty}>{state.workspaceNote}</p>
+                  ? <p className={css.note} role="status">{state.workspaceNote}</p>
                   : null}
             </>
           )}
@@ -322,8 +328,10 @@ function ServerSummary({
               )
               : null}
           </div>
-          <p className={css.empty}>{summary || t('mcpServerRow').replace('{index}', '')}</p>
-          {cwdLine ? <p className={css.empty}>{cwdLine}</p> : null}
+          <p className={css.command} title={summary || undefined}>
+            {summary || t('mcpServerRow').replace('{index}', '')}
+          </p>
+          {cwdLine ? <p className={css.commandMeta}>{cwdLine}</p> : null}
           {row.failureMessage
             ? <p className={css.invalid} role="status">{row.failureMessage}</p>
             : null}

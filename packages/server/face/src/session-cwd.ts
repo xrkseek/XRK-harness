@@ -8,7 +8,7 @@
  * Effective cwd may diverge from the project workspace path after
  * `working_directory` / `create_worktree` (DSH working-directory semantic).
  */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { sessionSeatMemberId } from "./agent-home-boundary.js";
 import type { FaceRuntime } from "./context.js";
@@ -197,7 +197,9 @@ function isUsableDirectory(dir: string): boolean {
 /**
  * Validate the current cwd; if missing, restore workspace membership path
  * or Host root and commit the recovery the same way as a normal set.
- * When membership still points at a vanished path, fall through to Host root.
+ * Product channel desks (ACP / A2A / …) are rematerialized empty instead of
+ * falling through to the Host coding root. When a project path vanished,
+ * fall through to Host root.
  */
 export async function ensureSessionWorkingDirectory(
   runtime: FaceRuntime,
@@ -211,6 +213,21 @@ export async function ensureSessionWorkingDirectory(
     }
     const wsId = runtime.workspaces.workspaceIdOf(sessionId);
     const row = wsId ? runtime.workspaces.get(wsId) : undefined;
+    // Channel sandboxes are product-owned empty desks — recreate on disk.
+    if (row?.kind === "channel" && row.path?.trim()) {
+      const abs = path.resolve(row.path);
+      try {
+        mkdirSync(abs, { recursive: true });
+      } catch (err) {
+        return {
+          ok: false,
+          error: `cannot rematerialize channel workspace: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        };
+      }
+      return setSessionWorkingDirectoryUnlocked(runtime, sessionId, abs);
+    }
     const candidates = [
       ...(row?.path ? [row.path] : []),
       runtime.workspaceRoot,

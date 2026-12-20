@@ -11,8 +11,8 @@ import {
   saveSessionModelSelection,
   sessionModelsPath,
 } from "./session-model-store.js";
-import { resolveXrkHome } from "@xrkseek/server-config";
 import { resolveLlmForSelection } from "./llm-resolve.js";
+import { resolveHarnessHome } from "./settings-document.js";
 import {
   refreshModelSessionLiveRoute,
   reserveModelSessionSlot,
@@ -244,9 +244,7 @@ export async function selectSessionModel(
   publishSelectedContextWindow(runtime, sessionId, selected);
   try {
     saveSessionModelSelection(
-      sessionModelsPath(
-        runtime.productDir?.trim() || resolveXrkHome(),
-      ),
+      sessionModelsPath(resolveHarnessHome(runtime)),
       sessionId,
       selected,
     );

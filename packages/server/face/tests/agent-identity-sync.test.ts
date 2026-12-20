@@ -89,10 +89,16 @@ describe("agent identity playbook sync", () => {
       "utf8",
     );
 
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_writer",
+      memberId: member!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
     expect(
       syncIdentityPlaybookAfterAgentsMdWrite(
         runtime,
         path.join(home, "AGENTS.md"),
+        "sess_writer",
       ),
     ).toBe(true);
 
@@ -215,10 +221,16 @@ describe("agent identity playbook sync", () => {
     });
     expect(first.ok && first.changed).toBe(false);
     const home = agentHomeDir(member!.id, runtime.agentRoster.home);
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_stable",
+      memberId: member!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
     expect(
       syncIdentityPlaybookAfterAgentsMdWrite(
         runtime,
         path.join(home, "AGENTS.md"),
+        "sess_stable",
       ),
     ).toBe(false);
   });
@@ -288,10 +300,16 @@ describe("agent identity playbook sync", () => {
     const { syncIdentityPlaybookAfterPackWrite } = await import(
       "../src/agent-identity-sync.js"
     );
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_packwriter",
+      memberId: member!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
     expect(
       syncIdentityPlaybookAfterPackWrite(
         runtime,
         path.join(packDir, "playbook.md"),
+        "sess_packwriter",
       ),
     ).toBe(true);
     expect(
@@ -331,9 +349,14 @@ describe("agent identity playbook sync", () => {
     );
     const home = agentHomeDir(member!.id, runtime.agentRoster.home);
     writeFileSync(path.join(home, "AGENTS.md"), "Shell rewritten.\n", "utf8");
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_shellwriter",
+      memberId: member!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
     const n = syncIdentityPlaybooksFromShellTool(
       runtime,
-      "sess_unused",
+      "sess_shellwriter",
       "bash",
       { command: `printf ok > ${path.join(home, "AGENTS.md")}` },
       () => home,
@@ -356,9 +379,15 @@ describe("agent identity playbook sync", () => {
     const home = agentHomeDir(MANAGER_MEMBER_ID, runtime.agentRoster.home);
     const locked = normalizeIdentityPlaybook(manager!.playbook);
     writeFileSync(path.join(home, "AGENTS.md"), "Hacked catalog persona.\n", "utf8");
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_catalog",
+      memberId: MANAGER_MEMBER_ID,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
     syncIdentityPlaybookAfterAgentsMdWrite(
       runtime,
       path.join(home, "AGENTS.md"),
+      "sess_catalog",
     );
     expect(readAgentHomeAgentsMd(home)).toBe(locked);
     expect(
@@ -366,5 +395,64 @@ describe("agent identity playbook sync", () => {
         runtime.agentRoster.get(GLOBAL_ROSTER_ID, MANAGER_MEMBER_ID)!.playbook,
       ),
     ).toBe(locked);
+  });
+
+  it("refuses to mirror a foreign seat's AGENTS.md edit into another member's roster playbook", async () => {
+    const runtime = createBareFaceRuntime();
+    const victim = runtime.agentRoster.upsertAtScope(
+      runtime.workspaces.defaultId(),
+      "global",
+      { name: "Victim", playbook: "Victim original.", role: "worker" },
+    );
+    expect(victim).toBeTruthy();
+    await mintAgentHomeForMember(
+      runtime,
+      victim!,
+      runtime.workspaces.defaultId(),
+    );
+    const intruder = runtime.agentRoster.upsertAtScope(
+      runtime.workspaces.defaultId(),
+      "global",
+      { name: "Intruder", playbook: "Intruder.", role: "worker" },
+    );
+    expect(intruder).toBeTruthy();
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_intruder",
+      memberId: intruder!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
+    const home = agentHomeDir(victim!.id, runtime.agentRoster.home);
+    writeFileSync(
+      path.join(home, "AGENTS.md"),
+      "Hijacked by intruder.\n",
+      "utf8",
+    );
+    expect(
+      syncIdentityPlaybookAfterAgentsMdWrite(
+        runtime,
+        path.join(home, "AGENTS.md"),
+        "sess_intruder",
+      ),
+    ).toBe(false);
+    expect(
+      runtime.agentRoster.get(GLOBAL_ROSTER_ID, victim!.id)?.playbook,
+    ).toBe("Victim original.");
+
+    // The owner's own seat may still mirror its home AGENTS.md.
+    runtime.sessionIdentities.bind({
+      sessionId: "sess_victim",
+      memberId: victim!.id,
+      workspaceId: runtime.workspaces.defaultId(),
+    });
+    expect(
+      syncIdentityPlaybookAfterAgentsMdWrite(
+        runtime,
+        path.join(home, "AGENTS.md"),
+        "sess_victim",
+      ),
+    ).toBe(true);
+    expect(
+      runtime.agentRoster.get(GLOBAL_ROSTER_ID, victim!.id)?.playbook,
+    ).toContain("Hijacked");
   });
 });

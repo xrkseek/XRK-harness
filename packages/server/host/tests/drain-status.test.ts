@@ -80,4 +80,42 @@ describe("wireDrainStatus", () => {
     expect(frames.filter((f) => f.running)).toHaveLength(1);
     expect(frames.at(-1)).toEqual({ sessionId: "s1", running: false });
   });
+
+  it("skips deferred idle publish when isLive is false (Host stop race)", async () => {
+    const frames: { sessionId: string; running: boolean }[] = [];
+    let live = true;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const hub = createSessionDrainHub({
+      createDrain: (sessionId) => async () => {
+        try {
+          await gate;
+        } finally {
+          publishDrainIdle(
+            hub,
+            sessionId,
+            (_sid, running) => {
+              frames.push({ sessionId, running });
+            },
+            () => live,
+          );
+        }
+      },
+    });
+    const drain = wireDrainStatus(
+      hub,
+      (sessionId, running) => {
+        frames.push({ sessionId, running });
+      },
+      new Map(),
+    );
+
+    drain.wake("s1");
+    live = false;
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(frames).toEqual([{ sessionId: "s1", running: true }]);
+  });
 });

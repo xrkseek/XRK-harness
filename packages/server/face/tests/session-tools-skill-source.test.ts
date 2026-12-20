@@ -173,8 +173,23 @@ describe("session.tools Face RPC", () => {
       exposure: "direct",
       onModel: true,
     });
-    // On-model (direct) rows sort before deferred MCP within the catalog.
+    // On-model (direct) rows sort before parked deferred (progressive disclosure).
     expect(names.indexOf("read_file")).toBeLessThan(names.indexOf("mcp__demo__search"));
+    const cost = (res.result.value as { contextCost: {
+      onModelChars: number;
+      onModelTokens: number;
+      deferredOffModelChars: number;
+      deferredOffModelTokens: number;
+      deferredNameIndexChars: number;
+    } }).contextCost;
+    expect(cost.onModelChars).toBeGreaterThan(0);
+    expect(cost.onModelTokens).toBeGreaterThan(0);
+    expect(cost.deferredOffModelChars).toBeGreaterThan(0);
+    expect(cost.deferredOffModelTokens).toBeGreaterThan(0);
+    expect(cost.deferredNameIndexChars).toBeGreaterThan(0);
+    expect(value.tools.find((t) => t.name === "read_file")).toMatchObject({
+      schemaChars: expect.any(Number),
+    });
   });
 });
 

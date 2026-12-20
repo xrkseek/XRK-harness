@@ -104,6 +104,7 @@ export class InputHub implements SessionInputResolver {
       queue: queueReadFaceOf(session),
       defaultSink: (text, imageIds, mode, signal) => this.sink(session, text, imageIds, mode, signal),
       tryStagedEditSubmit: (): Promise<boolean> => this.tryStagedEditSubmit(id, shell),
+      hasStagedEdit: () => peekEditStagingFor(id) !== null,
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandImages: {
         serialize: ids => this.conversation().serializeDraftImages(ids),

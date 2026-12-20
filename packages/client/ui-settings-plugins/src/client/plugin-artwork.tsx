@@ -52,6 +52,7 @@ const ARTWORK: Partial<Record<PluginsSettingsLocaleKey, Artwork>> = {
   a2aInboundTitle: IconQueueOutlineRegular,
   externalAgentTitle: IconSkillOutlineRegular,
   cronTitle: IconChecklistOutlineRegular,
+  desktopProductHomeTitle: IconFolderOpenOutlineRegular,
   autoReviewTitle: IconWarningOutlineRegular,
   memoryEmbedTitle: IconPersonalizationOutlineRegular,
   hostTitle: IconGlobeOutlineRegular,

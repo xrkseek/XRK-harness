@@ -105,15 +105,24 @@ export function resolveDesktopDevelopmentLayout(
 
 /**
  * Harness home for Desktop:
- * - packaged → {@link resolveXrkHome} (user product home)
- * - unpackaged → isolated development home (unless `XRK_HOME` / aliases set)
+ * 1. env `XRK_HOME` (aliases) — always wins
+ * 2. durable pref outside product home (`productHomePref`) — restart required
+ * 3. packaged → {@link resolveXrkHome}; unpackaged → isolated development home
  */
 export function resolveDesktopHarnessHome(options: {
   isPackaged: boolean;
   desktopAppRoot: string;
   env?: NodeJS.ProcessEnv;
+  /**
+   * Absolute path from Electron userData pref (never under `{XRK_HOME}`).
+   * Ignored when env already sets a harness home.
+   */
+  productHomePref?: string;
 }): string {
   const env = options.env ?? process.env;
+  if (harnessHomeEnvSet(env)) return resolveXrkHome(env);
+  const pref = options.productHomePref?.trim();
+  if (pref) return path.resolve(pref);
   if (options.isPackaged) return resolveXrkHome(env);
   return resolveDesktopDevelopmentLayout(options.desktopAppRoot, env).home;
 }

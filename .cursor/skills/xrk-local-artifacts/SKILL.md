@@ -28,8 +28,19 @@ Desktop 打包 / GitHub Release 上传步骤：`.agents/skills/xrk-desktop-updat
 | 手测 exe | `.release/desktop/<ver>/` | ≤5 |
 | 给朋友 | 用户桌面一份 `xrk-harness-<ver>-win-x64.exe` | Desktop 公开发版后拷；见 `xrk-desktop-update-feed` |
 | 开发壳 | `.desktop-build/development/home` | ≠ `~/.xrk` |
-| CLI smoke | `XRK_HOME=%USERPROFILE%\.xrk-smoke` | 独立会话库 |
+| CLI / Host smoke（**唯一手工槽**） | `XRK_HOME=%USERPROFILE%\.xrk-smoke` | 独立会话库；要干净就删重建，勿另开 TEMP 槽 |
 | vitest | `mkdtemp` / `withIsolatedXrkHome` | 结束后删除 |
+
+## 手工验收两类
+
+| 类 | home | 做法 |
+|----|------|------|
+| 示例 Host / Web | `%USERPROFILE%\.xrk-smoke` | 复用同一槽；`web --port 17890`；测完停进程 |
+| 示例 Desktop | `.desktop-build/development/home` | 开发投影；勿指到日用 `~/.xrk` |
+
+**禁止**为每次冒烟新建 `%TEMP%\xrk-smoke-*`。日用 `~/.xrk` 默认不动；主人允许才用，且与 smoke 槽互斥（一次一个 Host）。
+
+收尾：停听端口 → 必要时重建 `.xrk-smoke` → `pnpm clean:test-temp`。
 
 ## 流程
 
@@ -43,10 +54,10 @@ Desktop 打包 / GitHub Release 上传步骤：`.agents/skills/xrk-desktop-updat
 
 | 面 | 做法 |
 |----|------|
-| vitest | 不得依赖真实 `~/.xrk`；Host 测用 `withIsolatedXrkHome` |
-| CLI | `$env:XRK_HOME="$env:USERPROFILE\.xrk-smoke"; xrkh …` |
+| vitest | 不得依赖真实 `~/.xrk`；Host 测用 `withIsolatedXrkHome`（测后删） |
+| CLI / 示例 Host | **只** `$env:XRK_HOME="$env:USERPROFILE\.xrk-smoke"`；禁 TEMP 并行槽 |
 | Desktop 未打包 | 默认 development home |
-| Desktop 已安装 | 另开测试用户或临时 `XRK_HOME`，勿动日用家目录 |
+| Desktop 已安装 | 另开测试用户或征得同意的临时 `XRK_HOME`，勿默动日用家目录 |
 
 ## 命令
 

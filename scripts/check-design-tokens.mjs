@@ -231,6 +231,31 @@ for (const file of files) {
   })
 }
 
+// ------------------------------------ 4b. no invented soft focus rings
+// Keyboard cue is owned by `interaction.css` (`--ds-focus-outline-*`). A module
+ // that paints `outline: none` + a 2px glow on `:focus-visible` re-invents the
+// floor and usually looks worse. Prefer deleting the rule so the floor shows.
+const inventedFocusRings = []
+for (const file of files) {
+  if (!file.endsWith('.css')) continue
+  const css = readFileSync(file, 'utf8')
+  if (!/:focus-visible/.test(css) || !/outline\s*:\s*none/.test(css)) continue
+  // Rough block scan: selector with :focus-visible whose body kills outline and
+  // paints a 2px box-shadow ring (the historical soft-glow pattern).
+  const re =
+    /([^{}/]|:focus-visible)[^{]*:focus-visible[^{]*\{([^}]*)\}/g
+  let m
+  while ((m = re.exec(css))) {
+    const body = m[2]
+    if (!/outline\s*:\s*none/.test(body)) continue
+    if (!/box-shadow\s*:\s*0\s+0\s+0\s+2px/.test(body)) continue
+    const line = css.slice(0, m.index).split(/\r?\n/).length
+    inventedFocusRings.push(
+      `${relative(ROOT, file).replace(/\\/g, '/')}:${line}`,
+    )
+  }
+}
+
 // ------------------------------------------ 5. module container-name overwrite
 // lightningcss hashes `container-name` inside `.module.css`. A module-local
 // name on the same element as `containers.css` [data-*] rules overwrites the
@@ -306,11 +331,50 @@ if (structural.length) {
   log('')
 }
 
+// Soft glow rings that kill/replace the interaction.css floor. Component sheets
+// may change color/background on :focus-visible, but must not invent a second
+// outline / 2px box-shadow ring (product Tab cue is `--ds-focus-outline-*`).
+const softFocusRings = []
+for (const file of files) {
+  if (!file.endsWith('.css')) continue
+  const rel = relative(ROOT, file).replace(/\\/g, '/')
+  // Intentional suppressions: wrapper wash / menu selection chrome.
+  if (rel.includes('QuestionComposer.module.css')) continue
+  if (rel.includes('Menu.module.css')) continue
+  const css = readFileSync(file, 'utf8')
+  if (!/:focus-visible/.test(css)) continue
+  const lines = css.split(/\r?\n/)
+  for (let i = 0; i < lines.length; i++) {
+    if (!/:focus-visible/.test(lines[i])) continue
+    // Gather rule body until closing brace.
+    let j = i
+    while (j < lines.length && !/\{/.test(lines[j])) j++
+    let body = ''
+    for (let k = j + 1; k < lines.length; k++) {
+      if (/\}/.test(lines[k])) break
+      body += lines[k] + '\n'
+    }
+    if (
+      /outline\s*:\s*none/.test(body) &&
+      /box-shadow\s*:\s*0\s+0\s+0\s+2px/.test(body)
+    ) {
+      softFocusRings.push(`${rel}:${i + 1}`)
+    }
+  }
+}
+
 if (focusKilled.length) {
   failed = true
   log(`FAIL  ${focusKilled.length} outline suppression(s) with no focus replacement in the same sheet — keyboard users get no focus cue:\n`)
   for (const s of focusKilled) log(`  ${s}`)
   log('      (a `:focus-within` wrapper counts; add a `focus-exempt` note if the element is not focusable)\n')
+}
+
+if (softFocusRings.length) {
+  failed = true
+  log(`FAIL  ${softFocusRings.length} local :focus-visible soft ring(s) — use interaction.css --ds-focus-outline-* instead of outline:none + 2px glow:\n`)
+  for (const s of softFocusRings) log(`  ${s}`)
+  log('')
 }
 
 if (moduleContainerNames.length) {

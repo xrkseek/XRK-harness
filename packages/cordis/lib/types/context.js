@@ -1,9 +1,9 @@
-import { EventsService } from "./events.js";
-import { LoggerService } from "./logger.js";
-import { ReflectService } from "./reflect.js";
-import { RegistryService } from "./registry.js";
-import { getTraceable, symbols } from "./utils.js";
-import { Fiber } from "./fiber.js";
+import { EventsService } from './events.ts';
+import { LoggerService } from './logger.ts';
+import { ReflectService } from './reflect.ts';
+import { RegistryService } from './registry.ts';
+import { getTraceable, symbols } from './utils.ts';
+import { Fiber } from './fiber.ts';
 /**
  * Root and child dependency containers for Cordis plugins.
  *

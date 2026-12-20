@@ -2,7 +2,7 @@
  * IM tool surface for `ws_im` / agentPreset `im`.
  * Outbound is tool-driven only (text + image/video/file/audio). Ports are
  * injectable so AGT (or other hosts) can replace send/lookup without forking
- * the tool defs.
+ * the tool defs. Native Host bridge — no @xrkseek/dsh-compat required.
  */
 import type {
   ToolDefinition,
@@ -13,16 +13,23 @@ import {
   lookupImSessionBySessionId,
   normalizeImAttachments,
   sendImMessage,
-  type ImAttachment,
-  type ImSessionMapEntry,
+  type ImAttachment as NativeImAttachment,
+  type ImSessionMapEntry as NativeImSessionMapEntry,
 } from "@xrkseek/server-http";
+
+type ImSessionMapEntry = {
+  readonly channel: string;
+  readonly chatKey: string;
+  readonly sessionId?: string;
+  readonly updatedAt?: string | number;
+};
 
 export type ImSendRequest = {
   readonly channel: string;
   readonly chatKey: string;
   readonly sessionId: string;
   readonly text: string;
-  readonly attachments?: readonly ImAttachment[];
+  readonly attachments?: readonly NativeImAttachment[];
   readonly botId?: string;
   readonly raw?: Record<string, unknown>;
 };
@@ -41,9 +48,21 @@ export interface ImToolPorts {
   ): ImSendResult | Promise<ImSendResult>;
 }
 
+function toPortEntry(
+  row: NativeImSessionMapEntry | undefined,
+): ImSessionMapEntry | undefined {
+  if (!row) return undefined;
+  return {
+    channel: row.channel,
+    chatKey: row.chatKey,
+    sessionId: row.sessionId,
+    updatedAt: row.updatedAt,
+  };
+}
+
 const defaultPorts: ImToolPorts = {
   lookupBinding(sessionId, xrkHome) {
-    return lookupImSessionBySessionId(xrkHome, sessionId);
+    return toPortEntry(lookupImSessionBySessionId(xrkHome, sessionId));
   },
   send(request, xrkHome) {
     return sendImMessage(xrkHome, request.channel, {
@@ -239,6 +258,12 @@ export function createImToolDefinitions(
         },
         xrkHome,
       );
+      if (out && typeof out === "object" && (out as { ok?: boolean }).ok === false) {
+        return {
+          content: JSON.stringify({ ...out, chatKey: binding.chatKey }),
+          isError: true,
+        };
+      }
       const final = a.final === true;
       return {
         content: JSON.stringify({ ...out, chatKey: binding.chatKey }),
@@ -288,26 +313,22 @@ export function createImToolDefinitions(
       }
       return {
         content: JSON.stringify({
-          sessionId,
           channel: binding.channel,
           chatKey: binding.chatKey,
+          sessionId: binding.sessionId ?? sessionId,
           updatedAt: binding.updatedAt,
         }),
       };
     },
   });
 
-  const mapped = options.mapTools ? [...options.mapTools(defs)] : defs;
-  if (options.extraTools?.length) {
-    return [...mapped, ...options.extraTools];
-  }
-  return mapped;
+  const mapped = options.mapTools ? options.mapTools(defs) : defs;
+  return options.extraTools?.length
+    ? [...mapped, ...options.extraTools]
+    : [...mapped];
 }
 
-/**
- * Register IM tools on a session registry.
- * Prefer {@link createImToolDefinitions} when AGT needs to inspect/edit first.
- */
+/** Register default IM tools onto a registry. */
 export function bindImTools(
   tools: ToolRegistry,
   options: CreateImToolDefinitionsOptions,

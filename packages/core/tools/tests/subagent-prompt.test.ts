@@ -13,9 +13,7 @@ describe("subagent routing prompt", () => {
     expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain("worktree: true");
     expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain("same cwd");
     expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain("workspace_id");
-    expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain(
-      "never tell the child to read AGENTS.md",
-    );
+    expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain("put the job in `prompt`");
     expect(SUBAGENT_ROUTING_PROMPT_TEXT).toContain("followup_task");
   });
 
@@ -23,7 +21,7 @@ describe("subagent routing prompt", () => {
     const explicit = delegationModeLine("explicit");
     const proactive = delegationModeLine("proactive");
     expect(explicit).toContain("explicit only");
-    expect(explicit).toContain("NOT authorization");
+    expect(explicit).toContain("is not authorization");
     expect(proactive).toContain("proactive");
     expect(proactive).toContain("genuinely helps");
     // Exactly one posture is ever in the assembled prompt.
@@ -39,7 +37,7 @@ describe("subagent routing prompt", () => {
     expect(prompt).toContain("member_id");
     expect(prompt).toContain("Frugal");
     expect(prompt).toContain("thread_message");
-    expect(prompt).toContain("thread_switch");
+    expect(prompt).not.toContain("thread_switch");
     expect(prompt).toContain("close_agent");
     expect(prompt).toContain("no catalog match");
     expect(prompt).not.toContain("发版");

@@ -129,8 +129,8 @@
 }
 
 .colorTools {
-  /* The design platform ships no purple static token; violet-400 literal. */
-  --meter-tint: rgb(167, 139, 250);
+  /* Stay on sunflower accent — no off-brand purple literal. */
+  --meter-tint: var(--dsw-static-sunflower-400);
 }
 
 .colorMessages {

@@ -192,8 +192,9 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         clock="end"
         onBranch={() => { forkAt(finalNode.seq) }}
         onRestore={() => { restoreAt(finalNode.seq) }}
-        // Only mount regenerate when this turn has a human opener and is tip.
-        onRegenerate={regenerateSource === null || tipActionsUnavailable
+        // Mount whenever this turn has a human opener; off-tip renders disabled
+        // (message.regenerateUnavailable) exactly like restore above.
+        onRegenerate={regenerateSource === null
           ? undefined
           : () => { regenerateAt(regenerateSource.seq, regenerateSource.content) }}
         tipUnavailable={tipActionsUnavailable}

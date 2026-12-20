@@ -5,7 +5,7 @@
 // scrolls horizontally instead of folding. Colors resolve through --dsw-*
 // tokens; ANSI parsing lives in ansi.ts.
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { headTailCap } from './head-tail-cap.ts'
@@ -14,12 +14,23 @@ import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
 
+/** Distance-to-floor (px) that still counts as "following" live output. */
+const OUTPUT_FOLLOW_LEAVE_PX = 24
+
 /**
  * Output lines shown before the height cap collapses the middle. Matches the
  * TUI transcript's default tool-output budget so both front ends cut a long
  * command's output at the same place.
  */
 export const DEFAULT_TERMINAL_MAX_LINES = 16
+
+/**
+ * Prompt rows shown before a multi-line command banner collapses the rest.
+ * Background-job labels and heredoc bash scripts routinely span dozens of
+ * lines; without a cap the banner alone can fill the conversation viewport
+ * (output max-height never touches `.header`).
+ */
+export const DEFAULT_TERMINAL_COMMAND_MAX_LINES = 4
 
 /**
  * Display copy for the terminal surface; the owner passes localized labels
@@ -52,6 +63,14 @@ export interface TerminalBlockLabels {
   expandAria: (hidden: number) => string
   /** Expand-toggle text while capped, given the hidden line count. */
   expand: (hidden: number) => string
+  /** Collapse-toggle aria label while the command banner is fully open. */
+  commandCollapseAria: string
+  /** Collapse-toggle text while the command banner is fully open. */
+  commandCollapse: string
+  /** Expand-toggle aria label while the command banner is capped. */
+  commandExpandAria: (hidden: number) => string
+  /** Expand-toggle text while the command banner is capped. */
+  commandExpand: (hidden: number) => string
 }
 
 const DEFAULT_LABELS: TerminalBlockLabels = {
@@ -67,6 +86,10 @@ const DEFAULT_LABELS: TerminalBlockLabels = {
   collapse: '收起',
   expandAria: hidden => `展开其余 ${hidden} 行输出`,
   expand: hidden => `… 其余 ${hidden} 行`,
+  commandCollapseAria: '收起命令',
+  commandCollapse: '收起命令',
+  commandExpandAria: hidden => `展开其余 ${hidden} 行命令`,
+  commandExpand: hidden => `… 其余 ${hidden} 行命令`,
 }
 
 export interface TerminalBlockProps {
@@ -86,8 +109,19 @@ export interface TerminalBlockProps {
   running?: boolean | undefined
   /** Height cap in output lines before the middle collapses (default {@link DEFAULT_TERMINAL_MAX_LINES}); Infinity disables the cap. */
   maxLines?: number | undefined
+  /**
+   * Prompt-row cap for multi-line commands (default
+   * {@link DEFAULT_TERMINAL_COMMAND_MAX_LINES}); Infinity shows every line.
+   */
+  maxCommandLines?: number | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
+  /**
+   * Height-bounded hosts (jobs dock / header menu): command + output are
+   * fixed scrollports (CSS `--dsl-terminal-*-max-height`); every command line
+   * lives in `.commandScroll` with **no** expand/collapse chrome.
+   */
+  fill?: boolean | undefined
   /** Localized display copy; omitted fields keep the built-in defaults. */
   labels?: Partial<TerminalBlockLabels> | undefined
 }
@@ -180,7 +214,9 @@ export function TerminalBlock({
   signal,
   running = false,
   maxLines = DEFAULT_TERMINAL_MAX_LINES,
+  maxCommandLines = DEFAULT_TERMINAL_COMMAND_MAX_LINES,
   className,
+  fill = false,
   labels,
 }: TerminalBlockProps) {
   const copy = useMemo<TerminalBlockLabels>(
@@ -203,11 +239,28 @@ export function TerminalBlock({
     return terminated ? parsed.slice(0, -1) : parsed
   }, [text])
   const [expanded, setExpanded] = useState(false)
+  const [commandExpanded, setCommandExpanded] = useState(false)
+  const outputRef = useRef<HTMLDivElement>(null)
+  // Live output sticks to the floor until the reader scrolls away (chat stick
+  // posture). Settled cards do not re-pin.
+  const followOutputRef = useRef(true)
   // The raw output, never the rendered tree: the prompt line and the status pill
   // are chrome the user did not run.
   const { copied, onCopy } = useCopyFeedback(text)
 
   const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
+  const onToggleCommand = useCallback(() => { setCommandExpanded(value => !value) }, [])
+
+  useEffect(() => {
+    if (running) followOutputRef.current = true
+  }, [running])
+
+  const onOutputScroll = useCallback(() => {
+    const el = outputRef.current
+    if (el === null) return
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+    followOutputRef.current = distance <= OUTPUT_FOLLOW_LEAVE_PX
+  }, [])
 
   const status = statusText(exitCode, signal, copy)
   const state = runState(running, exitCode, signal, copy)
@@ -218,6 +271,15 @@ export function TerminalBlock({
     const body = command.endsWith('\n') ? command.slice(0, -1) : command
     return body.split('\n')
   }, [command])
+  const commandHidden = !fill && Number.isFinite(maxCommandLines) && commandLines.length > maxCommandLines
+    ? commandLines.length - maxCommandLines
+    : 0
+  // Transcript: collapsed head +「展开」; expanded = one scrollport with
+  //「收起」below. Fill hosts: every line in `.commandScroll`, no toggle.
+  const commandHead = commandHidden > 0 && !commandExpanded
+    ? commandLines.slice(0, maxCommandLines)
+    : commandLines
+  const commandScrollOpen = fill || (commandHidden > 0 && commandExpanded)
   // Read from the parsed lines the card actually renders, not from the raw text:
   // output that is only escapes or control bytes (a lone reset, an OSC title, an
   // erase) survives `text.trim()` yet parses to nothing visible. Judging it on
@@ -225,37 +287,104 @@ export function TerminalBlock({
   // for invisible bytes, and hide the placeholder that belongs there.
   const empty = lines.every(line => line.every(span => span.text.trim() === ''))
   const { hidden, capped, headLines, tailLines } = headTailCap(lines.length, maxLines, expanded)
+  const outputOverCap = hidden > 0
+  const outputHead = outputOverCap ? lines.slice(0, headLines) : lines
+  const outputRest = outputOverCap && expanded ? lines.slice(headLines) : []
+  const outputTail = capped ? lines.slice(lines.length - tailLines) : []
+
+  // Live streaming: keep the latest line in view unless the reader scrolled up
+  // (same stick/release posture as the conversation transcript).
+  useEffect(() => {
+    if (!running || empty) return
+    const el = outputRef.current
+    if (el === null || !followOutputRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [running, empty, text, expanded, lines.length])
+
+  const renderPromptLine = (line: string, index: number) => {
+    // Only the first prompt row carries `$` / cwd. Repeating `$` on every
+    // line turns a PowerShell script (`$x = 1`) into `$$x = 1`. The bare `$`
+    // glyph is also skipped when that lead line already starts with `$`
+    // (same PowerShell shape on row 1).
+    const lead = index === 0
+    let cwdText = '\u00A0'
+    if (lead) {
+      if (cwd !== undefined) {
+        cwdText = promptLabel(cwd, home)
+      } else if (!line.startsWith('$')) {
+        cwdText = '$'
+      }
+    }
+    return (
+      <div key={`cmd-${index}`} className={css.promptLine}>
+        {/* One dot for the card, on the first row: the exit status the
+            view carries is the whole call's, and bash reports no
+            per-command status, so a dot per row would assert a
+            per-line outcome nothing here knows. */}
+        {lead && (
+          <StateDot state={state.state} className={css.runState} />
+        )}
+        {/* The cwd labels the CALL. Continuation rows keep a same-width
+            gutter so wrapped scripts stay column-aligned without another `$`. */}
+        <span className={css.cwd} aria-hidden={lead ? undefined : true}>
+          {cwdText}
+        </span>
+        <span className={css.command} data-selectable-text="">{line}</span>
+      </div>
+    )
+  }
+
+  const commandToggle = commandHidden > 0
+    ? (
+        <button
+          type="button"
+          className={css.commandExpand}
+          aria-expanded={commandExpanded}
+          aria-label={commandExpanded ? copy.commandCollapseAria : copy.commandExpandAria(commandHidden)}
+          onClick={onToggleCommand}
+        >
+          {commandExpanded ? copy.commandCollapse : copy.commandExpand(commandHidden)}
+        </button>
+      )
+    : null
 
   return (
-    <div className={clsx(css.block, className)} data-terminal="" data-running={running ? '' : undefined}>
-      <div className={css.header}>
+    <div
+      className={clsx(css.block, fill && css.fill, className)}
+      data-terminal=""
+      data-terminal-fill={fill ? '' : undefined}
+      data-running={running ? '' : undefined}
+    >
+      <div className={css.header} data-terminal-header="">
         <div className={css.prompt}>
           <span className={css.runStateLabel}>{state.label}</span>
-          {commandLines.map((line, index) => (
-            <div key={index} className={css.promptLine}>
-              {/* One dot for the card, on the first row: the exit status the
-                  view carries is the whole call's, and bash reports no
-                  per-command status, so a dot per row would assert a
-                  per-line outcome nothing here knows. */}
-              {index === 0 && <StateDot state={state.state} className={css.runState} />}
-              {/* The cwd labels the CALL, so only its first row carries it. The
-                  view knows one working directory — where the call started —
-                  and a later line may well run somewhere else (a `cd` in the
-                  command is enough), so repeating the label down the rows would
-                  assert a directory per line that nothing here knows. Later
-                  rows keep a bare `$` to stay aligned as prompts. */}
-              <span className={css.cwd}>
-                {index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)}
-              </span>
-              <span className={css.command}>{line}</span>
-            </div>
-          ))}
+          {commandScrollOpen
+            ? (
+              <div className={css.commandScroll} data-terminal-command-scroll="">
+                {commandHead.map((line, index) => renderPromptLine(line, index))}
+              </div>
+            )
+            : (
+              <div className={css.commandPlain} data-terminal-command-plain="">
+                {commandHead.map((line, index) => renderPromptLine(line, index))}
+              </div>
+            )}
+          {commandToggle}
         </div>
-        {status !== undefined && <Pill className={css.status}>{status}</Pill>}
-        {!running && !empty && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
-            {copied ? copy.copied : copy.copy}
-          </button>
+        {/* Absolute sticker cluster — never a flex sibling that steals width
+            from `.commandScroll`. CSS insets past `--dsh-scrollbar-width` so
+            the plate does not cover the right scrollbar rail. */}
+        {(status !== undefined || (!running && !empty)) && (
+          <div className={css.chrome} data-terminal-chrome="">
+            {status !== undefined ? <Pill className={css.status}>{status}</Pill> : null}
+            {!running && !empty
+              ? (
+                <button type="button" className={css.copyButton} onClick={onCopy}>
+                  {copied ? copy.copied : copy.copy}
+                </button>
+              )
+              : null}
+          </div>
         )}
       </div>
       {/* Live jobs stream mid-run chunks into `output`; show them while running.
@@ -265,11 +394,17 @@ export function TerminalBlock({
         : (empty
           ? <div className={css.empty}>{copy.noOutput}</div>
           : (
-            <div className={css.output}>
-              {(capped ? lines.slice(0, headLines) : lines).map((line, index) => (
-                <div key={index} className={css.line}>{renderLine(line)}</div>
+            <div
+              ref={outputRef}
+              className={css.output}
+              data-terminal-output=""
+              data-selectable-text=""
+              onScroll={onOutputScroll}
+            >
+              {outputHead.map((line, index) => (
+                <div key={`h-${index}`} className={css.line}>{renderLine(line)}</div>
               ))}
-              {hidden > 0 && (
+              {outputOverCap && (
                 <button
                   type="button"
                   className={css.expand}
@@ -280,8 +415,11 @@ export function TerminalBlock({
                   {expanded ? copy.collapse : copy.expand(hidden)}
                 </button>
               )}
-              {capped && lines.slice(lines.length - tailLines).map((line, index) => (
-                <div key={index} className={css.line}>{renderLine(line)}</div>
+              {outputTail.map((line, index) => (
+                <div key={`t-${index}`} className={css.line}>{renderLine(line)}</div>
+              ))}
+              {outputRest.map((line, index) => (
+                <div key={`r-${index}`} className={css.line}>{renderLine(line)}</div>
               ))}
             </div>
           ))}
