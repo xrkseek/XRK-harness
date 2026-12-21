@@ -385,21 +385,26 @@ function observedRpcIds(
   return observed
 }
 
-/** Stamped durable cover keyed by speech family (boss ≠ handoff). */
+/** Durable cover keyed by speech family (boss ≠ handoff). */
 type StampedDurableCover = {
   readonly family: string
   readonly text: string
   readonly media: ReadonlySet<string>
+  /** True when the durable carries a client echo rpcId (substring cover OK). */
+  readonly stamped: boolean
 }
 
 /**
- * Reader text + media on durable rows that already carry a client echo rpcId.
- * Used to drop rpcId-less Host 「插队中」 ghosts after promote (admitId ≠ umsg).
- * Rows without an echo stamp (fixtures / reused MessageId) are excluded so a
- * later pending occurrence with the same body can still paint. Cover is
- * family-scoped so a boss durable cannot hide a pending handoff by substring.
+ * Reader text + media on durable user / 插话 rows.
+ * Used to drop rpcId-less Host 「插队中」 ghosts after promote (admitId ≠ umsg)
+ * and to optimistically hide a local echo twin once the durable bubble is
+ * already painted — even when Face omitted the client echo stamp.
+ * Cover is family-scoped so a boss durable cannot hide a pending handoff.
+ * `stamped` marks rows that carry a client rpcId (substring cover allowed);
+ * unstamped rows only exact-match so older same-body history does not wipe a
+ * later legitimate pending.
  */
-function stampedDurableCovers(
+function durableBubbleCovers(
   order: readonly string[],
   nodes: ChatSnapshot['nodes'],
 ): readonly StampedDurableCover[] {
@@ -411,14 +416,32 @@ function stampedDurableCovers(
       readonly content?: readonly unknown[]
       readonly source?: unknown
     }
-    if (messageEchoIds(data).length === 0) continue
     covers.push({
       family: speechFamilyKey(data.source),
       text: humanBubbleText(data),
       media: new Set(attachmentIdsOfContent(data.content ?? [])),
+      stamped: messageEchoIds(data).length > 0,
     })
   }
   return covers
+}
+
+/** Host / echo pending covered by a durable bubble already in the window. */
+function pendingCoveredByDurable(
+  family: string,
+  text: string,
+  mediaIds: readonly string[],
+  covers: readonly StampedDurableCover[],
+): boolean {
+  return covers.some((cover) => {
+    if (cover.family !== family) return false
+    const textHit = text !== ''
+      && cover.text !== ''
+      && (cover.text === text || (cover.stamped && cover.text.includes(text)))
+    const mediaHit = mediaIds.length > 0
+      && mediaIds.every((id) => cover.media.has(id))
+    return textHit || mediaHit
+  })
 }
 
 /** Skip model-only handles / captions — same reader rule as MessageItem. */
@@ -912,7 +935,7 @@ export function ChatView({
   // keyed on them kept a stale `observed` set — durable already painted while
   // the echo / Host row still showed 「插队中」(假插队 until refresh).
   const observedDurable = observedRpcIds(order, nodeStore)
-  const stampedCovers = stampedDurableCovers(order, nodeStore)
+  const bubbleCovers = durableBubbleCovers(order, nodeStore)
   const echoBook = (() => {
     const local = new Map<string, PendingSubmission>()
     const localIds = new Set<string>()
@@ -922,7 +945,18 @@ export function ChatView({
       if (submission.placement === 'queued') continue
       localIds.add(submission.requestId)
       previews.set(submission.requestId, submission)
-      if (!observedDurable.has(submission.requestId)) local.set(submission.requestId, submission)
+      if (observedDurable.has(submission.requestId)) continue
+      // Optimistic: durable bubble already paints the same body → hide the
+      // echo twin even when rpcId stamp lagged (假插话 dashed 「插队中」).
+      if (submission.text !== '' && pendingCoveredByDurable(
+        speechFamilyKey(undefined),
+        submission.text,
+        [],
+        bubbleCovers,
+      )) {
+        continue
+      }
+      local.set(submission.requestId, submission)
     }
     return { local, localIds, previews }
   })()
@@ -959,26 +993,15 @@ export function ChatView({
       const rpcId = item.rpcId
       if (rpcId !== undefined && observedDurable.has(rpcId)) continue
       if (rpcId === undefined) {
-        // Stamped durable already owns this body; rpcId-less Host row is a
-        // ghost 「插队中」 (promote remints messageId so acceptDurable id-match
-        // misses). Unstamped durables keep the later-same-text pending path.
-        // Coalesced steers stamp one row whose text contains each admit body.
-        // Image-only admits have empty `text` — cover by attachment id instead.
-        // Same speech family only (boss durable must not hide a handoff row).
+        // Durable already owns this body; rpcId-less Host row is a ghost
+        // 「插队中」 (promote remints messageId so acceptDurable id-match
+        // misses). Optimistic: unstamped durables exact-cover too — a normal
+        // send must not leave a dashed 「插话」 twin beside the real bubble.
+        // Coalesced stamped steers may substring-cover each admit body.
+        // Image-only admits have empty `text` — cover by attachment id.
         const family = speechFamilyKey(item.source)
-        const textCovered = item.text !== ''
-          && stampedCovers.some((cover) => (
-            cover.family === family
-            && cover.text !== ''
-            && (cover.text === item.text || cover.text.includes(item.text))
-          ))
         const mediaIds = attachmentIdsOfContent(item.content)
-        const mediaCovered = mediaIds.length > 0
-          && stampedCovers.some((cover) => (
-            cover.family === family
-            && mediaIds.every((id) => cover.media.has(id))
-          ))
-        if (textCovered || mediaCovered) continue
+        if (pendingCoveredByDurable(family, item.text, mediaIds, bubbleCovers)) continue
         pending.push({ kind: 'steer', item })
         continue
       }
@@ -1008,6 +1031,16 @@ export function ChatView({
         continue
       }
       if (localIds.has(rpcId)) continue
+      // Host listed a rpcId that never matched the durable stamp — still drop
+      // when the durable bubble already shows the same body (optimistic).
+      if (pendingCoveredByDurable(
+        speechFamilyKey(item.source),
+        item.text,
+        attachmentIdsOfContent(item.content),
+        bubbleCovers,
+      )) {
+        continue
+      }
       const preview = steeringPreviews.get(rpcId)
       pending.push({
         kind: 'steer',
@@ -1017,9 +1050,7 @@ export function ChatView({
     }
     for (const [rpcId, submission] of local) {
       if (consumed.has(rpcId)) continue
-      // Retire only when this submission's rpcId is on a durable row. Text /
-      // time equality wrongly hides the echo once an inject user/message
-      // lands before the human durable bubble.
+      // Prefer rpcId handoff; text cover already filtered `echoBook.local`.
       if (observedDurable.has(rpcId)) continue
       pending.push({ kind: 'echo', submission })
     }

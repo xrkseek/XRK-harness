@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.3',
+    date: '2026-12-21',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '普通发送 / 插队：durable 已画出同文时收掉虚线「插队中」孪生；重连也按 stamp 收场回声。',
+        en: 'Ordinary send / steer: drop the dashed 「插队中」 twin once durable owns the same body; reconnect retires echoes by stamp.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.3.md。',
+        en: 'Full list: docs/releases/v0.9.3.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.2',
     date: '2026-12-21',
     title: {

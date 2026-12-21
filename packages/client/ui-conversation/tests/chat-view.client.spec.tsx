@@ -569,7 +569,9 @@ describe('ChatView', () => {
     expect(h.forkAt).toHaveBeenCalledWith(1)
   })
 
-  it('keeps a later pending occurrence visible when it reuses a durable MessageId', () => {
+  it('optimistically drops a Host 插队 twin once an unstamped durable owns the same text', () => {
+    // Normal send can land durable without a client rpc stamp while Host still
+    // mirrors the admit — paint one bubble, not durable + dashed 「插话」.
     const pending = {
       id: 'steer-occurrence-later' as never,
       messageId: 'shared-steer-message' as never,
@@ -589,8 +591,31 @@ describe('ChatView', () => {
     })
     const view = render(<h.ChatView {...h.props} />)
 
-    expect(view.getAllByText('same steering')).toHaveLength(2)
-    expect(view.container.querySelectorAll('[data-pending-steering]')).toHaveLength(1)
+    expect(view.getAllByText('same steering')).toHaveLength(1)
+    // Host twin gone — only the durable user bubble remains.
+    expect(view.container.querySelectorAll('[data-pending-steering]')).toHaveLength(0)
+  })
+
+  it('optimistically drops a local echo twin once durable paints the same text', () => {
+    const h = makeHarness({
+      nodes: [{
+        kind: 'user', seq: 2, time: 2_000,
+        content: [{ type: 'text', text: '三科都有几道题' }],
+        source: null,
+      }],
+      pendingSubmissions: [{
+        requestId: 'rpc-orphan-echo' as RpcId,
+        placement: 'steering',
+        time: 1_900,
+        text: '三科都有几道题',
+        attachments: [],
+      }],
+      running: true,
+      turnTimings: new Map([[1, { startTime: 1_000 }]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    expect(view.getAllByText('三科都有几道题')).toHaveLength(1)
+    expect(view.queryByRole('status', { name: '插队中' })).toBeNull()
   })
 
   it('drops an rpcId-less Host 插队 ghost once a stamped durable owns the same text', () => {

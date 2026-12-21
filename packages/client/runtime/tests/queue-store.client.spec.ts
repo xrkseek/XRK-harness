@@ -257,6 +257,43 @@ describe('queue snapshot intake', () => {
     expect(session.getSnapshot().queue).toEqual([])
   })
 
+  it('retires an rpcId-less steering row when an unstamped durable exact-covers it', async () => {
+    const session = makeSession()
+    await session.open()
+    session.handleMuxEnvelope(rid('env-unstamped-ghost'), {
+      type: 'session/queue',
+      sessionId: SID,
+      items: [{
+        id: iid('admit-unstamped'),
+        placement: 'steering',
+        message: createUserMessage({
+          content: text('三科都有几道题'),
+          source: { kind: 'user' },
+        }),
+      }],
+    })
+    expect(session.getSnapshot().queue.map(row => row.id)).toEqual(['admit-unstamped'])
+
+    session.handleMuxEnvelope(rid('env-unstamped-durable'), {
+      type: 'session/event',
+      sessionId: SID,
+      event: {
+        seq: 0,
+        time: 1_700_000_000_000,
+        type: 'user/message',
+        surfaceOp: 'append',
+        data: {
+          id: 'umsg_plain',
+          role: 'user',
+          content: text('三科都有几道题'),
+          source: { kind: 'user' },
+        },
+      },
+    })
+
+    expect(session.getSnapshot().queue).toEqual([])
+  })
+
   it('retires an rpcId-less steering row when stamped durable text covers it', async () => {
     const session = makeSession()
     await session.open()

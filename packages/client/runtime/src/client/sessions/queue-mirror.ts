@@ -230,17 +230,20 @@ export class SessionQueueMirror {
         retiredByMessageId = true
         return false
       }
-      // Durable already carries client echo ids, but this mirror row never got
-      // source.rpcId (admit→queue race). messageId cannot match (fresh umsg_*).
-      // Retire one covered row (reader text or every attachment id) so ChatView
-      // does not keep a ghost 「插队中」 — image-only admits have empty `text`.
-      // Same speech family only: a boss durable must not swallow a handoff row
-      // via substring / shared media after family-partitioned promote.
-      if (echoSet.size > 0 && item.rpcId === undefined && !retiredByCover) {
+      // Mirror row never got source.rpcId (admit→queue race / unstamped durable).
+      // messageId cannot match (fresh umsg_*). Retire one covered row so Chat
+      // does not keep a ghost 「插队中」 beside the durable bubble — including
+      // when the durable itself lacked a client echo stamp (optimistic cover).
+      // Same speech family only: a boss durable must not swallow a handoff row.
+      if (item.rpcId === undefined && !retiredByCover) {
         if (speechFamilyKey(item.source) !== durableFamily) return true
+        // Stamped durables may substring-cover coalesced admits; unstamped
+        // durables require exact text so an older same-body row does not wipe
+        // an unrelated later steer via loose includes().
         const textHit = item.text.length > 0
           && durableText.length > 0
-          && (item.text === durableText || durableText.includes(item.text))
+          && (item.text === durableText
+            || (echoSet.size > 0 && durableText.includes(item.text)))
         const itemMedia = attachmentIdsOf(item.content)
         // Sets use `size`, not `length` — the latter left image-only ghosts forever.
         const mediaHit = itemMedia.size > 0

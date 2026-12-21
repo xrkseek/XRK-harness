@@ -548,6 +548,70 @@ describe('beginSubmission', () => {
     expect(session.getSnapshot().pendingSubmissions[0]?.placement).toBe('transcript')
     expect(onRetire).not.toHaveBeenCalled()
   })
+
+  it('resync history with data.source.rpcId retires the echo (no top-level stamp)', async () => {
+    // Real hole: installWindow used to skip observeSubmissionEvent, and
+    // retireOrphanSubmissions read event.rpcId (Host log shape) instead of
+    // event.data.source.rpcId (mux wire) — reconnect left durable + dashed
+    // 「插队中」 until TTL.
+    vi.useFakeTimers()
+    let historyCalls = 0
+    let echoRpc: string | undefined
+    const api = {
+      sessions: {
+        prompt: () => Promise.resolve(ok({ accepted: true as const })),
+        cancel: () => Promise.resolve(ok({ accepted: true as const })),
+        history: () => {
+          historyCalls += 1
+          if (historyCalls === 1 || echoRpc === undefined) {
+            return Promise.resolve(ok({ events: [], hasMore: false }))
+          }
+          return Promise.resolve(ok({
+            events: [{
+              event: {
+                seq: 1,
+                time: 1,
+                type: 'user/message',
+                surfaceOp: 'append',
+                data: createUserMessage({
+                  content: [{ type: 'text', text: '重连后' }],
+                  source: { kind: 'user', rpcId: echoRpc as never },
+                }),
+              },
+              view: undefined,
+            }],
+            hasMore: false,
+          }))
+        },
+      },
+      subagents: {
+        prompt: () => Promise.resolve(ok({ messageId: 'm' as never })),
+        history: () => Promise.resolve(ok({ events: [], hasMore: false })),
+      },
+    } as unknown as IApiClient
+    const session = new Session(SID, api, remotes())
+    await session.open()
+    const onRetire = vi.fn()
+    const handle = session.beginSubmission({
+      mode: 'steer', text: '重连后', attachments: [], onRetire,
+    })
+    echoRpc = handle.requestId
+    await session.prompt(
+      [{ type: 'text', text: '重连后' }],
+      'steer',
+      undefined,
+      handle.requestId,
+    )
+    expect(session.getSnapshot().pendingSubmissions).toHaveLength(1)
+
+    await session.resync()
+    expect(session.getSnapshot().pendingSubmissions).toHaveLength(1)
+    await vi.runAllTimersAsync()
+    expect(session.getSnapshot().pendingSubmissions).toEqual([])
+    expect(onRetire).toHaveBeenCalledWith(expect.objectContaining({ reason: 'observed' }))
+    vi.useRealTimers()
+  })
+
   it('turn/end keeps running when Host queue still has work', async () => {
     const { api } = bareApi()
     const session = new Session(SID, api, remotes())

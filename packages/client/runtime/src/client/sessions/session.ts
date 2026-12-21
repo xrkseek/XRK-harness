@@ -1227,6 +1227,14 @@ export class Session implements SessionFace {
     }
     this.conversation.replaceWindow(entries.map(conversationInput), hasMore)
     if (projections !== undefined) this.projections.seed(projections)
+    // History rows skip appendLive — still retire local echoes / Host queue
+    // ghosts that match durable stamps (reconnect: durable already in log,
+    // echo still pending → twin 「插队中」 until TTL without this sweep).
+    for (const event of this.events) {
+      if (event.type !== 'user/message') continue
+      this.queueMirror.acceptDurable(event)
+      this.observeSubmissionEvent(event)
+    }
     const buffered = this.liveBuffer
     this.liveBuffer = []
     for (const item of buffered) this.appendLive(item.event, item.view)
@@ -1402,22 +1410,32 @@ export class Session implements SessionFace {
     }
   }
 
+  /**
+   * Client wire `user/message` keeps echo ids under `event.data` (Face stamps
+   * `source.rpcId` / `rpcIds`). Never read top-level `event.rpcId` — that shape
+   * is the durable Host log, not the mux frame the Session stores.
+   */
+  private echoRpcIdsFromWireEvent(event: SessionEvent): readonly string[] {
+    if (event.type !== 'user/message') return []
+    const data = event.data as {
+      readonly source?: { readonly kind?: unknown; readonly rpcId?: unknown }
+      readonly rpcId?: unknown
+      readonly rpcIds?: unknown
+    } | undefined
+    return echoRpcIdsFromUserMessage({
+      source: data?.source,
+      rpcId: data?.rpcId,
+      rpcIds: data?.rpcIds,
+    })
+  }
+
   /** Observe durable acceptance of a local submission echo. */
   private observeSubmissionEvent(event: SessionEvent): void {
     if (this.submissionSettlements.size === 0) return
     if (event.type !== 'user/message') return
-    const data = event.data as {
-      readonly source?: unknown
-      readonly content?: unknown
-      readonly rpcId?: unknown
-      readonly rpcIds?: unknown
-    } | undefined
-    const ids = echoRpcIdsFromUserMessage({
-      source: data?.source as { readonly kind?: unknown; readonly rpcId?: unknown } | undefined,
-      rpcId: data?.rpcId,
-      rpcIds: data?.rpcIds,
-    })
+    const ids = this.echoRpcIdsFromWireEvent(event)
     if (ids.length === 0) return
+    const data = event.data as { readonly content?: unknown } | undefined
     const attachments = attachmentRefsIn(data?.content)
     for (const id of ids) {
       this.scheduleObservedRetirement(id as SessionRequestId, attachments)
@@ -1540,17 +1558,7 @@ export class Session implements SessionFace {
     }
     const durableRpcs = new Set<string>()
     for (const event of this.events) {
-      if (event.type !== 'user/message') continue
-      for (const id of echoRpcIdsFromUserMessage({
-        source: (event as { readonly source?: unknown }).source as {
-          readonly kind?: unknown
-          readonly rpcId?: unknown
-        } | undefined,
-        rpcId: (event as { readonly rpcId?: unknown }).rpcId,
-        rpcIds: (event as { readonly rpcIds?: unknown }).rpcIds,
-      })) {
-        durableRpcs.add(id)
-      }
+      for (const id of this.echoRpcIdsFromWireEvent(event)) durableRpcs.add(id)
     }
     for (const echo of [...this.pendingSubmissions]) {
       const settlement = this.submissionSettlements.get(echo.requestId)
