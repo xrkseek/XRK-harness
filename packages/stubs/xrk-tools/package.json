@@ -37,7 +37,7 @@
     "lib/types/**/*.d.ts",
     "src/presentation.ts"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/xrk-invariants": "workspace:^",
     "@xrkseek/xrk-llm": "workspace:^",

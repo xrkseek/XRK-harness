@@ -44,7 +44,7 @@
     "bundle": "tsdown",
     "watch": "tsdown --watch"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/cordis": "workspace:^",
     "@xrkseek/exec-voice": "workspace:^",

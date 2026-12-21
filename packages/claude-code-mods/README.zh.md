@@ -169,4 +169,4 @@ npx vitest run packages/claude-code-mods/tests
 
 ## 许可
 
-MIT
+MITNC-1.0

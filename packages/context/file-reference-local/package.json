@@ -21,7 +21,7 @@
     "README.md",
     "README.zh.md"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@xrkseek/xrk-file-reference": "workspace:*",
     "ignore": "^7.0.5"

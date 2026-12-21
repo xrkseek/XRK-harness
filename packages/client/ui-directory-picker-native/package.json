@@ -39,7 +39,7 @@
     "bundle": "tsdown",
     "watch": "tsdown --watch"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/client-runtime": "workspace:^",
     "@xrkseek/client-ui-slots": "workspace:^",

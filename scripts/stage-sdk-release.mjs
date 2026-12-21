@@ -8,6 +8,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -130,7 +131,8 @@ for (const n of names) {
 }
 staged.dependencies = dependencies;
 staged.bundleDependencies = names;
-staged.files = ["dist", "README.md", "node_modules"];
+copyFileSync(path.join(ROOT, "LICENSE"), path.join(STAGE, "LICENSE"));
+staged.files = ["dist", "README.md", "node_modules", "LICENSE"];
 staged.description =
   staged.description ||
   "XRK-Harness public SDK — createAgent, session, tools, LLM adapters (embeddable).";

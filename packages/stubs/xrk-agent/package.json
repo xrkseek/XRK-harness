@@ -32,7 +32,7 @@
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@xrkseek/xrk-system-prompt": "workspace:^"
   },

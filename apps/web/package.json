@@ -21,7 +21,7 @@
     "dev": "vite",
     "watch": "vite build --watch"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@xrkseek/client-web": "workspace:^",
     "@xrkseek/cordis": "workspace:^",

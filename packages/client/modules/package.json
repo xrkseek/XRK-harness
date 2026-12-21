@@ -37,7 +37,7 @@
     "bundle": "tsdown",
     "watch": "tsdown --watch"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@xrkseek/cordis-plugin-loader": "workspace:^",
     "@xrkseek/xrk-host-webserver": "workspace:^",

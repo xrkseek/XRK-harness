@@ -30,7 +30,7 @@
     "lib/types/**/*.d.ts",
     "lib/types/**/*.js.map"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/xrk-agent": "workspace:^",
     "@xrkseek/xrk-brand": "workspace:^",

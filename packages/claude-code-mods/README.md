@@ -149,4 +149,4 @@ pipeline restored after `dispose`.
 
 ## License
 
-MIT
+MITNC-1.0

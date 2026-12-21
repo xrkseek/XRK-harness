@@ -57,7 +57,7 @@
     "@xrkseek/xrk-user-questions": "workspace:*",
     "qrcode-generator": "1.4.4"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/xrkseek/XRK-harness.git",

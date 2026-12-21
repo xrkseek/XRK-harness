@@ -16,7 +16,7 @@
     "@xrkseek/xrk-home-paths": "workspace:*",
     "sharp": "^0.35.3"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/xrkseek/XRK-harness.git",

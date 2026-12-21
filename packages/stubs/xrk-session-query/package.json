@@ -27,7 +27,7 @@
     "lib/types/**/*.js",
     "lib/types/**/*.d.ts"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "@xrkseek/xrk-llm": "workspace:^",
     "@xrkseek/xrk-session": "workspace:^",

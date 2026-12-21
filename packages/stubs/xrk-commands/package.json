@@ -48,7 +48,7 @@
     "lib/typert.remote-client.js",
     "lib/typert.remote-client.d.ts"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/xrk-brand": "workspace:^",
     "@xrkseek/xrk-invariants": "workspace:^",

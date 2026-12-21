@@ -122,7 +122,7 @@ const LABELS = {
     cliWeb: "装好后本地打开工作台",
     copy: "复制",
     copied: "已复制",
-    mit: "MIT",
+    mit: "MITNC-1.0",
     lang: "EN",
   },
   en: {
@@ -202,7 +202,7 @@ const LABELS = {
     cliWeb: "Then open the workbench locally",
     copy: "Copy",
     copied: "Copied",
-    mit: "MIT",
+    mit: "MITNC-1.0",
     lang: "中文",
   },
 };

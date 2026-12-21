@@ -20,7 +20,7 @@
     "@xrkseek/server-face": "workspace:*",
     "@xrkseek/server-host": "workspace:*"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/xrkseek/XRK-harness.git",

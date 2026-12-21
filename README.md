@@ -6,7 +6,7 @@
 
 **TypeScript Agent Harness + Server Kit**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D26-brightgreen.svg)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-11-blue.svg)](https://pnpm.io/)
 [![GitHub](https://img.shields.io/badge/github-xrkseek%2FXRK--harness-black.svg)](https://github.com/xrkseek/XRK-harness)
@@ -161,7 +161,7 @@ docs/ 用法与契约教科书
 
 ## 许可证
 
-[MIT](./LICENSE) © [xrkseek](https://github.com/xrkseek)。第三方：[THIRD_PARTY.md](./THIRD_PARTY.md)。
+[MITNC-1.0](./LICENSE)（MIT + NO CLAUDE）© [xrkseek](https://github.com/xrkseek)。第三方：[THIRD_PARTY.md](./THIRD_PARTY.md)。
 
 ## 开发与贡献
 
@@ -322,7 +322,7 @@ More: [troubleshooting](./docs/troubleshooting.md).
 
 ## License
 
-[MIT](./LICENSE) © [xrkseek](https://github.com/xrkseek). Third parties: [THIRD_PARTY.md](./THIRD_PARTY.md).
+[MITNC-1.0](./LICENSE) (MIT + NO CLAUDE) © [xrkseek](https://github.com/xrkseek). Third parties: [THIRD_PARTY.md](./THIRD_PARTY.md).
 
 ## Development & contributing
 

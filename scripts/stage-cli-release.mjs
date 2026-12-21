@@ -6,6 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -350,7 +351,8 @@ for (const n of names) {
 }
 staged.dependencies = dependencies;
 staged.bundleDependencies = names;
-staged.files = ["dist", "product-web", "seeds", "extensions", "README.md"];
+copyFileSync(path.join(ROOT, "LICENSE"), path.join(STAGE, "LICENSE"));
+staged.files = ["dist", "product-web", "seeds", "extensions", "README.md", "LICENSE"];
 staged.publishConfig = {
   access: "public",
   registry: "https://registry.npmjs.org",

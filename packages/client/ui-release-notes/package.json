@@ -41,7 +41,7 @@
     "bundle": "tsdown",
     "watch": "tsdown --watch"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "peerDependencies": {
     "@xrkseek/client-locale": "workspace:^",
     "@xrkseek/xrk-api-remotes": "workspace:^",
