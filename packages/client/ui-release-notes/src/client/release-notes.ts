@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.4',
+    date: '2026-12-21',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '添加干员 / 外包工作区：矮屏 Desktop 对话框可滚，不再裁掉底部。',
+        en: 'Add agent / outsource workspace: short Desktop dialogs scroll instead of clipping the footer.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.4.md。',
+        en: 'Full list: docs/releases/v0.9.4.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.3',
     date: '2026-12-21',
     title: {

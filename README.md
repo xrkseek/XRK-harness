@@ -65,7 +65,7 @@ npm install -g @xrkseek/harness-cli@latest
 xrkh web
 ```
 
-`@latest` 当前为 **v0.9.3**（`0.9.x` 正式线）。上一补丁 `0.9.2`、上一线终点 `0.8.29`、更早正式线 `0.7.22`、回退钉 `0.3.11` 仍可精确安装。
+`@latest` 当前为 **v0.9.4**（`0.9.x` 正式线）。上一补丁 `0.9.3`、上一线终点 `0.8.29`、更早正式线 `0.7.22`、回退钉 `0.3.11` 仍可精确安装。
 
 默认 **harness** preset（含 `web_search` / `web_fetch`）。仅要 fs 烟测时加 `--preset minimal`。
 
@@ -108,7 +108,7 @@ node apps/cli/dist/bin.js run --preset minimal --prompt "ping"
 | 多厂商 LLM Registry | **能跑** |
 | 社区 client（自研兼容器） | **能跑**（IM WS/sidecar · Vision · 记忆 · GenUI npm · TongFlow；`xrkh doctor`） |
 | 产品网页与浏览器 E2E | **能跑**（Playwright **17/17**；`pnpm test:web` 不进 `pnpm check`） |
-| 对外 CLI 包 `@xrkseek/harness-cli` | **能跑**（当前 **v0.9.3** = `@latest`；主 bin **`xrkh`**，亦 **`xrk-harness`**） |
+| 对外 CLI 包 `@xrkseek/harness-cli` | **能跑**（当前 **v0.9.4** = `@latest`；主 bin **`xrkh`**，亦 **`xrk-harness`**） |
 
 完整说明：[docs/status.md](./docs/status.md)。
 
@@ -124,7 +124,7 @@ node apps/cli/dist/bin.js run --preset minimal --prompt "ping"
 | 自己写工具 / 进程插件 / **开放平台** | [open-platform](./docs/open-platform.md) · [tool-pipeline](./docs/tool-pipeline.md) · [plugin-development](./docs/plugin-development.md) · [client-plugin-development](./docs/client-plugin-development.md) |
 | 排障 | [troubleshooting](./docs/troubleshooting.md) |
 | 短要点总览 | [learn](./docs/learn.md) |
-| 版本发行说明 | [releases](./docs/releases/)（当前 [v0.9.3](./docs/releases/v0.9.3.md) = `@latest` · 上一补丁 [v0.9.2](./docs/releases/v0.9.2.md) · 上一线 [v0.8.29](./docs/releases/v0.8.29.md) · 更早正式线 [v0.7.22](./docs/releases/v0.7.22.md) · 回退钉 [v0.3.11](./docs/releases/v0.3.11.md)） |
+| 版本发行说明 | [releases](./docs/releases/)（当前 [v0.9.4](./docs/releases/v0.9.4.md) = `@latest` · 上一补丁 [v0.9.3](./docs/releases/v0.9.3.md) · 上一线 [v0.8.29](./docs/releases/v0.8.29.md) · 更早正式线 [v0.7.22](./docs/releases/v0.7.22.md) · 回退钉 [v0.3.11](./docs/releases/v0.3.11.md)） |
 | 全部专题索引 | [docs/README.md](./docs/README.md) |
 
 ## 仓库里有什么
@@ -226,7 +226,7 @@ npm install -g @xrkseek/harness-cli@latest
 xrkh web
 ```
 
-`@latest` is currently **v0.9.3** (`0.9.x` formal). Prior patch `0.9.2`, prior line end `0.8.29`, earlier formal `0.7.22`, and rollback pin `0.3.11` remain installable by exact pin.
+`@latest` is currently **v0.9.4** (`0.9.x` formal). Prior patch `0.9.3`, prior line end `0.8.29`, earlier formal `0.7.22`, and rollback pin `0.3.11` remain installable by exact pin.
 
 The default preset is **harness** (includes `web_search` / `web_fetch`). For an fs-only smoke test, add `--preset minimal`.
 
@@ -269,7 +269,7 @@ Optional: copy `.xrk/.credentials.yaml.example`, or use a brand `apiKeyEnv` (e.g
 | Multi-provider LLM Registry | **Working** |
 | Community clients (first-party adapter) | **Working** (IM WS/sidecar · vision · memory · GenUI npm · TongFlow; `xrkh doctor`) |
 | Product web & browser E2E | **Working** (Playwright **17/17**; `pnpm test:web` not in `pnpm check`) |
-| Public CLI package `@xrkseek/harness-cli` | **Working** (current **v0.9.3** = `@latest`; primary bin **`xrkh`**, also **`xrk-harness`**) |
+| Public CLI package `@xrkseek/harness-cli` | **Working** (current **v0.9.4** = `@latest`; primary bin **`xrkh`**, also **`xrk-harness`**) |
 
 Full matrix: [docs/status.md](./docs/status.md).
 
@@ -285,7 +285,7 @@ Full matrix: [docs/status.md](./docs/status.md).
 | Author tools / process plugins / **open platform** | [open-platform](./docs/open-platform.md) · [tool-pipeline](./docs/tool-pipeline.md) · [plugin-development](./docs/plugin-development.md) · [client-plugin-development](./docs/client-plugin-development.md) |
 | Troubleshoot | [troubleshooting](./docs/troubleshooting.md) |
 | Short digest | [learn](./docs/learn.md) |
-| Release notes | [releases](./docs/releases/) (current [v0.9.3](./docs/releases/v0.9.3.md) = `@latest` · prior patch [v0.9.2](./docs/releases/v0.9.2.md) · prior line [v0.8.29](./docs/releases/v0.8.29.md) · earlier formal [v0.7.22](./docs/releases/v0.7.22.md) · rollback pin [v0.3.11](./docs/releases/v0.3.11.md)) |
+| Release notes | [releases](./docs/releases/) (current [v0.9.4](./docs/releases/v0.9.4.md) = `@latest` · prior patch [v0.9.3](./docs/releases/v0.9.3.md) · prior line [v0.8.29](./docs/releases/v0.8.29.md) · earlier formal [v0.7.22](./docs/releases/v0.7.22.md) · rollback pin [v0.3.11](./docs/releases/v0.3.11.md)) |
 | Full index | [docs/README.md](./docs/README.md) |
 
 ## Repository layout
