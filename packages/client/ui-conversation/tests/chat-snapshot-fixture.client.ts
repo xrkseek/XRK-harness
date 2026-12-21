@@ -161,11 +161,48 @@ export function chatSnapshotFixture(input: {
     const endSeq = legacy.turnEnds.get(turn)
     const data = new FixtureTurnDataStore()
     turnData.set(turn, data)
-    const hadStep = legacy.nodes.some(node =>
-      'turn' in node && typeof node.turn === 'number' && node.turn === turn
-      && (node.kind === 'assistant' || node.kind === 'tool-result' || node.kind === 'model-retry'))
-      || (legacy.partial !== null && legacy.partial.turn === turn)
-      || legacy.runningCalls.some(call => call.turn === turn)
+    // One fixture step per Host step index, with start.seq = earliest agent
+    // work on that step — mirrors production so `openedNextStep` can clear
+    // 「插队中」 once a later step/start lands after a durable steer.
+    const stepStartSeq = new Map<number, number>()
+    for (const node of legacy.nodes) {
+      if (!('turn' in node) || node.turn !== turn) continue
+      if (node.kind !== 'assistant' && node.kind !== 'tool-result' && node.kind !== 'model-retry') {
+        continue
+      }
+      const step = 'step' in node && typeof node.step === 'number' ? node.step : 1
+      const prev = stepStartSeq.get(step)
+      if (prev === undefined || node.seq < prev) stepStartSeq.set(step, node.seq)
+    }
+    if (legacy.partial !== null && legacy.partial.turn === turn) {
+      const step = legacy.partial.step
+      if (!stepStartSeq.has(step)) {
+        // Streaming-only step: sit after any concrete seqs on this turn.
+        let maxSeq = 0
+        for (const node of legacy.nodes) {
+          if ('turn' in node && node.turn === turn && typeof node.seq === 'number') {
+            maxSeq = Math.max(maxSeq, node.seq)
+          }
+        }
+        stepStartSeq.set(step, maxSeq + 1)
+      }
+    }
+    for (const call of legacy.runningCalls) {
+      if (call.turn !== turn) continue
+      const step = call.step
+      const prev = stepStartSeq.get(step)
+      // Prefer a concrete node seq; otherwise park after known work.
+      if (prev === undefined) {
+        let maxSeq = 0
+        for (const node of legacy.nodes) {
+          if ('turn' in node && node.turn === turn && typeof node.seq === 'number') {
+            maxSeq = Math.max(maxSeq, node.seq)
+          }
+        }
+        stepStartSeq.set(step, maxSeq + 1)
+      }
+    }
+    const stepEntries = [...stepStartSeq.entries()].sort((a, b) => a[0] - b[0])
     turns.set(turn, {
       turn,
       start: timing === undefined ? undefined : {
@@ -182,18 +219,22 @@ export function chatSnapshotFixture(input: {
         },
       } as never,
       status: endSeq === undefined ? 'open' : 'closed',
-      steps: hadStep
-        ? [{
+      steps: stepEntries.length === 0
+        ? EMPTY
+        : stepEntries.map(([step, startSeq]) => ({
           turn,
-          step: 1,
+          step,
           start: {
-            type: 'step/start', seq: 0, time: timing?.startTime ?? 0, turn, step: 1,
+            type: 'step/start',
+            seq: startSeq,
+            time: timing?.startTime ?? 0,
+            turn,
+            step,
           } as never,
           end: undefined,
           status: endSeq === undefined ? 'open' as const : 'closed' as const,
           data,
-        }]
-        : EMPTY,
+        })),
       data,
     })
   }

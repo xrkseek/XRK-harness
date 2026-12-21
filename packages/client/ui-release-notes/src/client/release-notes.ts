@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.2',
+    date: '2026-12-21',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '插队中：消息已写入且模型已开下一步后收掉徽章；「第 N 轮 插话」标签仍在。',
+        en: 'Steer badge clears after the cut-in is durable and the next step starts; the mid-turn round label stays.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.2.md。',
+        en: 'Full list: docs/releases/v0.9.2.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.1',
     date: '2026-12-20',
     title: {

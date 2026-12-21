@@ -161,8 +161,7 @@ export const UserSendFlow = memo(function UserSendFlow({
     ? null
     : {
       selectedCallId, cwd, openFile, inspectCall, forkAt, restoreAt, editAt, regenerateAt, deleteAt, withdrawSteer,
-      // Keep 「插队中」 across echo→durable handoff (same rpc: seat). Dropping
-      // it here left a copy-only durable bubble after pause/refresh.
+      // Pending badge comes from ChatView (`durableRpcFlow` / trailing peel).
       steer,
       loadImage, renderMessageImages, renderMessageFiles, fileMentions,
     }, [

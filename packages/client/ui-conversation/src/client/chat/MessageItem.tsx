@@ -817,9 +817,9 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   node, steer = false, editAt, deleteAt, withdrawSteer, renderMessageImages, renderMessageFiles, useSession, t,
 }: ChatNodeViewProps<'user' | 'steering'>) {
   const data = node.data
-  // Host may still list this rpc after the durable user/message lands (pause /
-  // refresh before FIFO claim finishes). Match any placement so the bubble
-  // keeps 「插队中」/「发送中」 instead of a copy-only finished look.
+  // Host queue: withdraw target + transcript 「发送中」 only. 「插队中」 is
+  // ChatView's flow-tail latch (`steer`) — OR-ing pendingAdmitId here re-badged
+  // body rows after step/start (0.9.1 stuck 插队 after insert).
   const hostQueueRow = useSession((s) => {
     const rpcId = data.source !== null && typeof data.source === 'object' && 'rpcId' in data.source
       ? data.source.rpcId
@@ -832,7 +832,7 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   })
   const pendingAdmitId = hostQueueRow?.placement === 'steering' ? hostQueueRow.id : undefined
   const pendingSend = hostQueueRow !== undefined && hostQueueRow.placement !== 'steering'
-  const liveSteer = steer || pendingAdmitId !== undefined
+  const liveSteer = steer
   const text = useMemo(() => visibleUserTexts(data.content).join(''), [data.content])
   const copyPayload = useMemo(() => clipboardTextForUserMessage(data.content), [data.content])
   const canEdit = text.trim() !== '' || userMessageHasMedia(data.content)
@@ -862,11 +862,9 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           clock="start"
           className={css.actions}
           t={t}
-          // Two different questions, deliberately kept apart: `steer` /
-          // `liveSteer` is ChatView's flow-tail verdict (still mid-turn → no
-          // edit/delete), `pendingAdmitId` is whether a withdrawable steering
-          // row still exists. Host may also keep a queued row after pause —
-          // `pendingSend` gates actions the same way without offering withdraw.
+          // `liveSteer` = ChatView flow-tail (no edit/delete while 插队).
+          // `pendingAdmitId` = withdrawable Host steering row; `pendingSend`
+          // = transcript claim still in queue (no withdraw).
           onEdit={
             !humanOwned || liveSteer || pendingSend || !canEdit || editing
               ? undefined

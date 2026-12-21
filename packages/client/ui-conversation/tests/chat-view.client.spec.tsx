@@ -1067,6 +1067,34 @@ describe('ChatView', () => {
       & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 
+  it('clears 插队中 once a later step has started under the durable steer', () => {
+    const h = makeHarness({
+      nodes: [
+        userOnTurn(1, 'opener', 1),
+        assistant(2, 'working', 1),
+        {
+          kind: 'steering',
+          messageId: 'steer-promoted' as never,
+          seq: 4, time: 4_000, turn: 1,
+          content: [{ type: 'text' as const, text: '插入后该收场' }],
+          source: { kind: 'user', rpcId: 'req-promoted-steer' as RpcId },
+        },
+        // New Host step after admit — production opens step/start past the steer seq.
+        { ...assistant(6, 'after insert', 1), step: 2 },
+      ],
+      running: true,
+      turnTimings: new Map([[1, { startTime: 1_000 }]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByText('插入后该收场').closest('[class*="userRow"]') as HTMLElement
+    expect(row).not.toBeNull()
+    expect(row.getAttribute('data-pending-steering')).toBeNull()
+    expect(within(row).queryByRole('status', { name: '插队中' })).toBeNull()
+    // Still labeled as mid-turn 插话; only the pending badge retires.
+    expect(view.getByText('插入后该收场').closest('[data-chat-flow-key]')?.textContent)
+      .toMatch(/插话/)
+  })
+
   it('does not badge a follow-up as 插队中 after Stop while the Turn is still open', () => {
     const h = makeHarness({
       nodes: [

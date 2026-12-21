@@ -1776,6 +1776,44 @@ export function ChatView({
   const handleFoldSettled = useCallback((): void => { onScrollRef.current() }, [])
   const columnRows: ReactNode[] = []
   const seenSendRpc = new Set<string>()
+  /**
+   * Durable user / 插话 with a send rpcId → stable `rpc:` UserSendFlow (echo
+   * twin retires without remount). Pending badge = `durableSteerPending` only
+   * — never `kind === 'steering'` (0.9.1 stamped that and left 「插队中」 after
+   * step/start). Round label 「插话」 stays independent of the badge.
+   */
+  const durableRpcFlow = (
+    nodeKey: string,
+    pendingSteer: boolean,
+  ): ReactNode | null => {
+    const node = nodeStore.get(nodeKey)
+    const rpc = promptRpcId(node)
+    if (rpc === undefined || node === undefined) return null
+    if (node.kind !== 'user' && node.kind !== 'steering') return null
+    seenSendRpc.add(rpc)
+    const hostTurn = hostTurnOf(node)
+    const round = hostTurn === undefined
+      ? nextSendRound
+      : (roundByTurn.get(hostTurn) ?? nextSendRound)
+    const source = node.data.source
+    const sourceKind = source !== null && typeof source === 'object' && 'kind' in source
+      ? String((source as { kind: unknown }).kind)
+      : undefined
+    const roundLabel = node.kind === 'steering'
+      ? 'steer'
+      : (userRoundLabelKind(nodeKey, hostTurn, openerKeyByTurn, sourceKind) ?? 'turn')
+    return (
+      <UserSendFlow
+        key={`rpc:${rpc}`}
+        flowKey={`rpc:${rpc}`}
+        nodeKey={nodeKey}
+        round={round}
+        roundLabel={roundLabel}
+        steer={pendingSteer}
+        {...nodeSeat}
+      />
+    )
+  }
   // DSH `collapseTiming: 'next-input'` reads the next send off the pending
   // tail: a `transcript` echo is the reader's new Turn starting, while a
   // `steering` echo joins the Turn that is already running. Only the former
@@ -1815,30 +1853,21 @@ export function ChatView({
       continue
     }
     const nodeKey = entry.key
-    const node = nodeStore.get(nodeKey)
-    const rpc = promptRpcId(node)
-    if (rpc !== undefined && (node?.kind === 'user' || node?.kind === 'steering')) {
-      seenSendRpc.add(rpc)
-      const hostTurn = hostTurnOf(node)
-      const round = hostTurn === undefined ? nextSendRound : (roundByTurn.get(hostTurn) ?? nextSendRound)
-      const source = node.data.source
-      const sourceKind = source !== null && typeof source === 'object' && 'kind' in source
-        ? String((source as { kind: unknown }).kind)
-        : undefined
-      const roundLabel = node.kind === 'steering'
-        ? 'steer'
-        : (userRoundLabelKind(nodeKey, hostTurn, openerKeyByTurn, sourceKind) ?? 'turn')
-      columnRows.push(
-        <UserSendFlow
-          key={`rpc:${rpc}`}
-          flowKey={`rpc:${rpc}`}
-          nodeKey={nodeKey}
-          round={round}
-          roundLabel={roundLabel}
-          steer={node.kind === 'steering' || roundLabel === 'steer'}
-          {...nodeSeat}
-        />,
-      )
+    // Body can still hold a live follow-up when a later non-steer row (e.g.
+    // running assistant-step) broke the trailing peel — badge from the same
+    // predicate as the peel, not from kind / not a hard false.
+    const flow = durableRpcFlow(
+      nodeKey,
+      isLiveSteerRow(
+        nodeStore.get(nodeKey),
+        steerPendingChrome,
+        userSeqs,
+        earliestAgentWork,
+        latestTurn,
+      ),
+    )
+    if (flow !== null) {
+      columnRows.push(flow)
       continue
     }
     columnRows.push(<ChatNodeSeat key={nodeKey} nodeKey={nodeKey} {...nodeSeat} />)
@@ -1996,26 +2025,9 @@ export function ChatView({
           {columnRows}
           <TurnStatus visible={showFlowWaiting} startTime={runningTurnStart} sessionId={sessionId} t={t} />
           {trailingSteerOrder.map((nodeKey) => {
-            const node = nodeStore.get(nodeKey)
-            const rpc = promptRpcId(node)
-            if (rpc !== undefined && node !== undefined) {
-              seenSendRpc.add(rpc)
-              const hostTurn = hostTurnOf(node)
-              const round = hostTurn === undefined
-                ? nextSendRound
-                : (roundByTurn.get(hostTurn) ?? nextSendRound)
-              return (
-                <UserSendFlow
-                  key={`rpc:${rpc}`}
-                  flowKey={`rpc:${rpc}`}
-                  nodeKey={nodeKey}
-                  round={round}
-                  roundLabel="steer"
-                  steer
-                  {...nodeSeat}
-                />
-              )
-            }
+            // Peel membership ⇒ isLiveSteerRow already true.
+            const flow = durableRpcFlow(nodeKey, true)
+            if (flow !== null) return flow
             return (
               <ChatNodeSeat key={nodeKey} nodeKey={nodeKey} {...nodeSeat} steer />
             )
