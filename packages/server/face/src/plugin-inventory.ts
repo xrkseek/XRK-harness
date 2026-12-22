@@ -373,6 +373,43 @@ export function reconcileManagedClientBoot(
   reconcileClientBootAt(pluginsDirOf(runtime));
 }
 
+/**
+ * Live Host process id (`xrk.plugin.json`) vs durable CLI inventory name
+ * (`plugin add @xrkseek/dsh-compat`). Without this pairing, Settings lists the
+ * package as enabled + not live → sticky `needsRestart` forever while the
+ * fiber is already registered as `dsh-compat-host`.
+ */
+const DSH_COMPAT_HOST_PLUGIN_ID = "dsh-compat-host";
+const DSH_COMPAT_INVENTORY_IDS = [
+  "@xrkseek/dsh-compat",
+  "dsh-compat",
+] as const;
+
+function isDshCompatLiveId(id: string): boolean {
+  return (
+    id === DSH_COMPAT_HOST_PLUGIN_ID ||
+    (DSH_COMPAT_INVENTORY_IDS as readonly string[]).includes(id)
+  );
+}
+
+/** Expand live / seen identity for the dsh-compat host ↔ inventory split. */
+function expandPluginIdAliases(id: string): readonly string[] {
+  if (!isDshCompatLiveId(id)) return [id];
+  return [DSH_COMPAT_HOST_PLUGIN_ID, ...DSH_COMPAT_INVENTORY_IDS];
+}
+
+/** Prefer durable inventory name when the Host fiber is `dsh-compat-host`. */
+function durableInventoryIdForPlugin(
+  pluginId: string,
+  packages: ReadonlyMap<string, FaceManagedPluginMeta>,
+): string {
+  if (pluginId !== DSH_COMPAT_HOST_PLUGIN_ID) return pluginId;
+  for (const name of DSH_COMPAT_INVENTORY_IDS) {
+    if (packages.has(name)) return name;
+  }
+  return pluginId;
+}
+
 function isManagedProcessPlugin(
   plugin: FaceProcessPlugin,
   userNames: ReadonlySet<string>,
@@ -386,6 +423,13 @@ function isManagedProcessPlugin(
   // not listed in CLI inventory — otherwise soft-disable cannot clear a live half.
   if (OPTIONAL_OFF_BY_DEFAULT_PLUGIN_IDS.includes(plugin.id)) return true;
   if (userNames.has(plugin.id)) return true;
+  // Staged community adapter: inventory key ≠ live Host plugin id.
+  if (
+    plugin.id === DSH_COMPAT_HOST_PLUGIN_ID &&
+    DSH_COMPAT_INVENTORY_IDS.some((name) => userNames.has(name))
+  ) {
+    return true;
+  }
   // Only staged / inventory community cordis are managed — not product-shell
   // cordis stubs (those must not gain Settings disable/delete).
   if (plugin.kind === "cordis") {
@@ -427,8 +471,14 @@ export function listFacePluginInventory(
     options: { readonly live?: boolean } = {},
   ) => {
     if (seen.has(entry.entryId)) return;
-    seen.add(entry.entryId);
-    if (options.live) liveIds.add(entry.entryId);
+    for (const alias of expandPluginIdAliases(entry.entryId)) {
+      seen.add(alias);
+    }
+    if (options.live) {
+      for (const alias of expandPluginIdAliases(entry.entryId)) {
+        liveIds.add(alias);
+      }
+    }
     entries.push(entry);
   };
 
@@ -447,7 +497,10 @@ export function listFacePluginInventory(
       : { enabled: true, fiberPhase: "active" as const };
     const managed =
       isMcp || isManagedProcessPlugin(plugin, userNames, runtime, packages);
-    const softDisabled = !isMcp && managed && softDisabledOf(plugin.id);
+    // Durable Settings row id (npm package) when Host fiber is dsh-compat-host.
+    const entryId = durableInventoryIdForPlugin(plugin.id, packages);
+    const softDisabled =
+      !isMcp && managed && softDisabledOf(plugin.id, entryId);
     const mcpRow = isMcp ? mcpDesiredById.get(plugin.id) : undefined;
     // Inventory switch = desired per-server on; master off still keeps desired.
     const mcpDesiredOn = isMcp
@@ -455,7 +508,10 @@ export function listFacePluginInventory(
       : true;
     const mcpLive =
       isMcp && mcpMasterOn && mcpDesiredOn && fiber.enabled;
-    const meta = metaOf(plugin.id);
+    const meta = {
+      ...metaOf(plugin.id),
+      ...metaOf(entryId),
+    };
     const kind =
       meta.kind ??
       (isMcp ? "mcp" : cordis ? "cordis" : "process");
@@ -468,8 +524,8 @@ export function listFacePluginInventory(
       : fiber.fiberPhase;
     push(
       {
-        entryId: plugin.id,
-        moduleName: plugin.id,
+        entryId,
+        moduleName: entryId,
         enabled: softDisabled
           ? false
           : isMcp

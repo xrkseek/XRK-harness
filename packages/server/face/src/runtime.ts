@@ -596,7 +596,9 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
       });
     },
   });
-  agentTeams.rebuildDelegations(subagents.entries());
+  // A corrupt sidecar (`loadFailed`) must not wipe durable delegation edges the
+  // team graph persisted — keep them until the registry recovers.
+  if (!subagents.loadFailed) agentTeams.rebuildDelegations(subagents.entries());
   const externalAgents = new ExternalAgentSessionRegistry(
     externalAgentHandlesPath(options.subagentPersistPath),
   );

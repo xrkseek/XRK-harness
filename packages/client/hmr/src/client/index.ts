@@ -76,6 +76,9 @@ export const name = 'client-hmr'
 /** Required services: the vendored Loader (entry governance) and the client module system (boot provide, service name `modules`). */
 export const inject = ['loader', 'modules']
 
+/** Max wait for the old fiber's disposers to drain before forcing the swap. */
+const DISPOSE_TIMEOUT_MS = 5_000
+
 /** Find the loader entry whose module specifier is `id` (entry tree ids are random; the package name lives in `options.name`). */
 function findEntry(loader: Loader, id: string): Entry | undefined {
   for (const entry of loader.entries()) {
@@ -124,8 +127,31 @@ export function apply(ctx: Context): void {
       const runtime = oldFiber.runtime
       if (runtime !== null) entry.ctx.registry.delete(runtime.callback)
       // Drain the unload: effect disposers (slots, subscriptions) must finish
-      // before the new bundle executes and the new apply re-registers.
-      while (oldFiber.inertia !== undefined) await oldFiber.inertia
+      // before the new bundle executes and the new apply re-registers. Wait
+      // with a deadline — a disposer that never settles must not pin the
+      // serial reload queue forever.
+      const deadline = Date.now() + DISPOSE_TIMEOUT_MS
+      while (oldFiber.inertia !== undefined) {
+        const pending = oldFiber.inertia
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) {
+          ctx.logger.warn(`client-hmr: unload of "${id}" did not settle; continuing`)
+          break
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const timedOut = new Promise<true>((resolve) => {
+          timer = setTimeout(() => resolve(true), remaining)
+        })
+        const timeoutHit = await Promise.race([
+          pending.then(() => false, () => false),
+          timedOut,
+        ])
+        if (timer !== undefined) clearTimeout(timer)
+        if (timeoutHit) {
+          ctx.logger.warn(`client-hmr: unload of "${id}" did not settle; continuing`)
+          break
+        }
+      }
       delete entry.fiber
     }
     // Old owned styles go before materialization re-injects them (the CSS

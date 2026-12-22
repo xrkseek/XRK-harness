@@ -205,6 +205,18 @@ export function readManagedPackageIndexAt(
         known.add(keyTrim);
         aliasToName.set(keyTrim, nameTrim);
       }
+      // Live Host fiber id (`xrk.plugin.json`) ≠ durable `plugin add` name.
+      // Without this, soft-disable / reconcile / needsRestart treat the package
+      // as not live while `dsh-compat-host` is already registered.
+      if (
+        nameTrim === "@xrkseek/dsh-compat" ||
+        nameTrim === "dsh-compat" ||
+        keyTrim === "@xrkseek/dsh-compat" ||
+        keyTrim === "dsh-compat"
+      ) {
+        known.add("dsh-compat-host");
+        aliasToName.set("dsh-compat-host", nameTrim);
+      }
     }
   } catch {
     /* empty index */

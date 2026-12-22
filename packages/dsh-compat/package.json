@@ -1,6 +1,6 @@
 {
   "name": "@xrkseek/dsh-compat",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "Optional XRK Host community adapter (DSH client.js / host.mjs). Install via plugin add — not shipped by harness-cli.",
   "type": "module",
   "exports": {

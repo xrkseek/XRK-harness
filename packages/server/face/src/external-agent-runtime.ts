@@ -937,17 +937,43 @@ export interface ExternalAgentHost {
   readonly store: SessionStore;
   readonly drain: { isActive(sessionId: string): boolean };
   readonly externalAgents: ExternalAgentSessionRegistry;
+  /**
+   * True after Stop marked the turn UI-idle while the drain body is still
+   * winding down (`sessionCancel` sets it; a new drain wake clears it).
+   * Optional so lightweight test doubles stay valid.
+   */
+  isTurnUiIdle?(sessionId: string): boolean;
   onSessionDrainStatus(sessionId: string, running: boolean): void;
   suppressOwnedSubagentCompletion(childSessionId: string): void;
 }
 
-/** True when Face drain or an external live session is mid-turn. */
+/** Host slice needed to tell whether a Face turn is visibly running. */
+export type TurnRunHost = Pick<ExternalAgentHost, "drain" | "isTurnUiIdle">;
+
+/**
+ * True while a Face turn is live and Stop has not marked it UI-idle.
+ * `sessionCancel` publishes `host/session-status running:false` and marks the
+ * turn UI-idle before the drain joins; every "is it running" surface reads
+ * this same predicate so the mirror cannot disagree with `activity`.
+ */
+export function isTurnRunning(runtime: TurnRunHost, sessionId: string): boolean {
+  return (
+    runtime.drain.isActive(sessionId) &&
+    !(runtime.isTurnUiIdle?.(sessionId) ?? false)
+  );
+}
+
+/**
+ * True when Face drain or an external live session is mid-turn. A turn Stop
+ * already marked UI-idle is not active even while its drain unwinds — that
+ * keeps `activity` aligned with the `host/session-status` running mirror.
+ */
 export function isChildSessionActive(
   runtime: ExternalAgentHost,
   sessionId: string,
 ): boolean {
   return (
-    runtime.drain.isActive(sessionId) ||
+    isTurnRunning(runtime, sessionId) ||
     runtime.externalAgents.isBusy(sessionId)
   );
 }

@@ -16,6 +16,21 @@ import { costMeterLedgerRevision } from "./cost-meter-store.js";
 import type { SessionStatusSnapshot } from "./session-status.js";
 import { readSessionOpener } from "./session-opener.js";
 
+/**
+ * Route pin / cached selection fingerprint (rate-limit + `/model` switch busts
+ * Status). Memory-only on purpose: this runs on every soft-poll tick (1–3s);
+ * calling the full resolver here reads the session log for unpinned sessions
+ * and defeats the snapshot cache. A fresh `request/header` already moves the
+ * event count in {@link statusSnapshotRevision}.
+ */
+function selectionFingerprint(runtime: FaceRuntime, sessionId: string): string {
+  const sel =
+    runtime.sessionModels.get(sessionId) ??
+    runtime.sessionRouteFromLog.get(sessionId);
+  if (sel === undefined) return "";
+  return `${sel.provider}/${sel.model}${sel.reasoningEffort ? `#${sel.reasoningEffort}` : ""}`;
+}
+
 type CacheEntry = {
   readonly revision: string;
   readonly snapshot: SessionStatusSnapshot;
@@ -59,9 +74,13 @@ export function statusSnapshotRevision(
   const tips = presence?.tips ?? bind?.sideline ?? "";
   const emotion = presence?.emotionId ?? bind?.emotionId ?? "";
   const team = runtime.agentTeams.view(sessionId);
-  const teamFp = `${team.nodes.length}:${team.edges.length}:${team.nodes
-    .map((n) => n.id)
-    .join(",")}`;
+  const teamFp = [
+    team.nodes.length,
+    team.nodes.map((n) => n.id).join(","),
+    team.edges
+      .map((edge) => `${edge.kind}:${edge.from}>${edge.to}:${edge.label ?? ""}`)
+      .join(","),
+  ].join("|");
   const tasks = runtime.agentTeamTasks
     .list(sessionId)
     .map((t) => `${t.id}:${t.status}:${t.revision}`)
@@ -78,7 +97,21 @@ export function statusSnapshotRevision(
       if (seen.has(child)) continue;
       seen.add(child);
       queue.push(child);
-      childLive += `${child}:${runtime.drain.isActive(child) ? "1" : "0"};`;
+      // Child events / external runtime busy / link label-mode / route pin all
+      // feed Status rows (`outcome`, `activity`, `label`, `model`) but none of
+      // them touch the parent log. Fingerprint the whole row, not just drain.
+      childLive += [
+        child,
+        runtime.drain.isActive(child) ? "1" : "0",
+        runtime.isTurnUiIdle(child) ? "1" : "0",
+        runtime.externalAgents.isBusy(child) ? "1" : "0",
+        runtime.externalAgents.kind(child) ?? "",
+        runtime.externalAgents.resumeState(child) ?? "",
+        String(Number(sessionEventCount(runtime.store, child))),
+        link.mode,
+        link.label,
+        selectionFingerprint(runtime, child),
+      ].join(":") + ";";
     }
   }
   // 委派方 balls sync from real source sessionIds (subagent parent · opener ·
@@ -207,6 +240,9 @@ export function statusSnapshotRevision(
   const humanSpokeFp = runtime.sessionHumanSpoke.has(sessionId) ? "1" : "0";
   // Billing strip on Status — mtime only (ledger mem-cache keeps soft-poll cheap).
   const billingFp = costMeterLedgerRevision();
+  // Route pin (`/model` / switch) changes Status model/context/quota rows without
+  // touching the log or drain latch — fingerprint the effective selection.
+  const modelFp = selectionFingerprint(runtime, sessionId);
   // eventCount covers projection cells that fold from the durable log.
   return [
     eventCount,
@@ -225,6 +261,7 @@ export function statusSnapshotRevision(
     bossPresenceFp,
     openerFp,
     humanSpokeFp,
+    modelFp,
     billingFp,
   ].join("|");
 }

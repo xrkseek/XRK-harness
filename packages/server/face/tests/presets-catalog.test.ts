@@ -5,8 +5,6 @@ import {
   isPeerCollabBadge,
   resolveAgentPresetProfile,
   resolveToolPreset,
-  DEFAULT_MAX_ACTIVE_CHILDREN,
-  DEFAULT_MAX_DEPTH,
   SHALLOW_MAX_CONCURRENT_MODEL_SESSIONS,
 } from "../src/presets-catalog.js";
 
@@ -109,8 +107,5 @@ describe("agentPreset catalog", () => {
     expect(isPeerCollabBadge("harness")).toBe(true);
 
     expect(SHALLOW_MAX_CONCURRENT_MODEL_SESSIONS).toBe(2);
-    // Legacy exports kept for importers; live ceiling is per-model sessions.
-    expect(DEFAULT_MAX_DEPTH).toBe(0);
-    expect(DEFAULT_MAX_ACTIVE_CHILDREN).toBe(0);
   });
 });

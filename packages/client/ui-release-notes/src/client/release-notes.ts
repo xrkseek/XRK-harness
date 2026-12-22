@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.5',
+    date: '2026-12-22',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '手机多选连点：ids / points 一次点完；dsh-compat 不再假「待重启」；概况子代理计数与图对齐。',
+        en: 'Phone multi-tap via ids / points; dsh-compat no sticky restart; Overview subagent counts match the graph.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.5.md。',
+        en: 'Full list: docs/releases/v0.9.5.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.4',
     date: '2026-12-21',
     title: {

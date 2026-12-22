@@ -139,6 +139,24 @@ describe("managed-state soft-disable", () => {
     expect(isPluginSoftDisabledAt("other", disabled, index)).toBe(false);
   });
 
+  it("maps dsh-compat-host fiber id to durable @xrkseek/dsh-compat inventory name", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "xrk-loader-dsh-alias-"));
+    temps.push(root);
+    writeInventory(root, {
+      "@xrkseek/dsh-compat": {
+        name: "@xrkseek/dsh-compat",
+        version: "0.9.0",
+        kind: "process",
+      },
+    });
+    const index = readManagedPackageIndexAt(root);
+    expect(index.resolve("dsh-compat-host")).toBe("@xrkseek/dsh-compat");
+    const disabled = new Set(["@xrkseek/dsh-compat"]);
+    expect(isPluginSoftDisabledAt("dsh-compat-host", disabled, index)).toBe(
+      true,
+    );
+  });
+
   it("reconcileManagedProcessPlugins matches soft-disable via inventory alias", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "xrk-loader-unload-"));
     temps.push(root);

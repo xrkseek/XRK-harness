@@ -93,12 +93,9 @@ export function isPeerCollabBadge(id: string): boolean {
   return badge === "shallow" || badge === "harness";
 }
 
-/** @deprecated Prefer {@link DEFAULT_MAX_CONCURRENT_MODEL_SESSIONS} in model-session-cap. */
-export const DEFAULT_MAX_DEPTH = 0;
-/** @deprecated Prefer per-model concurrent session cap. */
-export const DEFAULT_MAX_ACTIVE_CHILDREN = 0;
-
-/** Shallow badge hard ceiling for live sessions on one model route. */
+/**
+ * Shallow badge hard ceiling for live sessions on one model route.
+ */
 export const SHALLOW_MAX_CONCURRENT_MODEL_SESSIONS = 2;
 
 const PI_TOOLS: AgentToolFlags = {

@@ -73,7 +73,7 @@ import {
   costMeterLedgerRevision,
 } from "./cost-meter-store.js";
 import { resolveSubagentQuota } from "./subagent-tools.js";
-import { isChildSessionActive } from "./external-agent-runtime.js";
+import { isChildSessionActive, isTurnRunning } from "./external-agent-runtime.js";
 import { effectiveSessionAgentPreset } from "./session-agent-preset.js";
 import {
   describeChildOutcome,
@@ -1825,7 +1825,7 @@ export function buildSessionStatusSnapshotUncached(
   // the Overview graph must not paint an idle parent as running).
   const team = runtime.agentTeams.view(sessionId);
   const latchHeld = runtime.drain.isActive(sessionId);
-  const turnActive = latchHeld && !runtime.isTurnUiIdle(sessionId);
+  const turnActive = isTurnRunning(runtime, sessionId);
   interface DelegatedNode {
     readonly id: string;
     readonly mode: string;
@@ -2487,8 +2487,7 @@ export function buildSessionStatusSnapshotUncached(
 
   const deliveryOf = (id: string) => {
     if (!id || id.endsWith(":boss") || !runtime.store.has(id)) return undefined;
-    const parentLatch = runtime.drain.isActive(id);
-    const parentTurn = parentLatch && !runtime.isTurnUiIdle(id);
+    const parentTurn = isTurnRunning(runtime, id);
     const parentEvents = readSessionEvents(runtime.store, id);
     const parentPending = listPendingAdmits(parentEvents, id);
     let parentQueued = 0;
@@ -2613,8 +2612,10 @@ export function formatSessionStatusText(snap: SessionStatusSnapshot): string {
   lines.push(
     `subagents: ${snap.subagents.live.length} delegated` +
       (runningSubs.length > 0 ? `, ${runningSubs.length} live` : "") +
-      ` · quota ${q.provider || "?"}/${q.model || "?"} sessions ${q.active}/${q.maxActive}` +
-      ` · slots_free ${q.slotsFree}` +
+      (q.maxActive > 0
+        ? ` · quota ${q.provider || "?"}/${q.model || "?"} sessions ${q.active}/${q.maxActive}` +
+          ` · slots_free ${q.slotsFree}`
+        : " · quota off (subagents disabled)") +
       (queuedSubs > 0 ? ` · child_inbox ${queuedSubs}` : "") +
       `; graph ${snap.subagents.graph.nodes.length} nodes / ${snap.subagents.graph.edges.length} edges`,
   );

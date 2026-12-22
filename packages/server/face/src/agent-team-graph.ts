@@ -94,7 +94,7 @@ export class AgentTeamGraph {
     });
     // Same-parent siblings get a peer edge so announce / peer-path
     // thread_message work without an explicit team_graph link.
-    this.meshSiblingPeers(link.parentSessionId);
+    this.meshSiblingPeers(link.parentSessionId, link.childSessionId);
     this.save();
   }
 
@@ -163,17 +163,19 @@ export class AgentTeamGraph {
   /**
    * Ensure every pair of direct children under `parentId` has a peer edge.
    * Does not overwrite an existing peer edge (keeps custom labels).
+   * With `onlyChildId` only the pairs involving that child are considered —
+   * a new child arrival is O(k) instead of re-scanning every pair.
    */
-  private meshSiblingPeers(parentId: string): void {
+  private meshSiblingPeers(parentId: string, onlyChildId?: string): void {
     const children: string[] = [];
     for (const edge of this.edges.values()) {
       if (edge.kind !== "delegates" || edge.from !== parentId) continue;
       children.push(edge.to);
     }
-    for (let i = 0; i < children.length; i++) {
-      for (let j = i + 1; j < children.length; j++) {
-        const from = children[i]!;
-        const to = children[j]!;
+    const mine = onlyChildId === undefined ? children : [onlyChildId];
+    for (const from of mine) {
+      for (const to of children) {
+        if (from === to) continue;
         const key = edgeKey({
           from: from < to ? from : to,
           to: from < to ? to : from,

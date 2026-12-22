@@ -1875,8 +1875,10 @@ function createListAgentsTool(
         else parentQueued += 1;
       }
       const header =
-        `quota ${quota.provider}/${quota.model} sessions ${quota.active}/${quota.maxActive}` +
-        ` · slots_free ${quota.slotsFree}` +
+        (quota.maxActive > 0
+          ? `quota ${quota.provider}/${quota.model} sessions ${quota.active}/${quota.maxActive}` +
+            ` · slots_free ${quota.slotsFree}`
+          : "quota off (subagents disabled by this session's badge)") +
         ` · delegated ${quota.delegated}` +
         (quota.depth > 0 ? ` · lineage_depth ${quota.depth}` : "") +
         ` · parent_inbox queue=${parentQueued} steer=${parentSteer}`;

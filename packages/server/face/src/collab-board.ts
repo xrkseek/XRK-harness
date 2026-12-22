@@ -5,6 +5,7 @@
  * Identity matrix: docs/session-identity.md.
  */
 import type { FaceRuntime } from "./context.js";
+import { isTurnRunning } from "./external-agent-runtime.js";
 import { canvasWorkspaceIdForSession } from "./canvas-tools.js";
 import { formatRosterCatalog } from "./agent-roster-store.js";
 import { listWorkspaceThreadCatalog } from "./session-thread-tools.js";
@@ -259,7 +260,7 @@ export function listUnboundParentPeers(
       ...(sideline ? { sideline } : {}),
       ...(mainline?.trim() ? { mainline: mainline.trim() } : {}),
       ...(id === selfId ? { self: true } : {}),
-      ...(runtime.drain.isActive(id) ? { running: true } : {}),
+      ...(isTurnRunning(runtime, id) ? { running: true } : {}),
       sortAt,
     });
   }
@@ -390,7 +391,7 @@ function linkToMateRow(
     ...(todoOpen !== undefined ? { todoOpen } : {}),
     ...(sideline ? { sideline } : {}),
     ...(mainline ? { mainline } : {}),
-    ...(runtime.drain.isActive(link.childSessionId) ? { running: true } : {}),
+    ...(isTurnRunning(runtime, link.childSessionId) ? { running: true } : {}),
   };
 }
 

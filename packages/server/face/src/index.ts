@@ -680,8 +680,6 @@ export {
   isCodingAgentPresetSettingsId,
   resolveToolPreset,
   resolveAgentPresetProfile,
-  DEFAULT_MAX_ACTIVE_CHILDREN,
-  DEFAULT_MAX_DEPTH,
   SHALLOW_MAX_CONCURRENT_MODEL_SESSIONS,
   type AgentPresetInfo,
   type AgentPresetProfile,

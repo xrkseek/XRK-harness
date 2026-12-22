@@ -24,11 +24,11 @@ App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 �
 | `phone_intent` | 系统意图：闹钟 / 计时 / 日程 / 拨号 / 短信草稿 / 分享 / 导航 / **设置页** |
 | `phone_screen` | 读屏；编号仅本屏；可 `detail` / `image` / `background` |
 | `phone_collect` | 只读滚列表收集条目 |
-| `phone_tap` | 点元素（可 `long`） |
+| `phone_tap` | 点元素（可 `long`）；多选题用 `ids` 一次连点 |
 | `phone_type` | 输入（密码 / OTP / 支付框默认拒 → handoff） |
 | `phone_scroll` | 滚动 |
 | `phone_key` | `back` / `home` / `recents` / `notifications` |
-| `phone_tap_xy` | 截图像素坐标；找不到元素时才用 |
+| `phone_tap_xy` | 截图像素坐标；找不到元素时才用；多选一次传 `points` |
 | `phone_clipboard` | 读写剪贴板 |
 | `phone_notify` | 发通知 |
 | `phone_handoff` | 交给用户（登录 / OTP / 支付 / 没把握） |
@@ -38,7 +38,8 @@ App 壳（设置 → 手机操控 → 无障碍）→ **`xrk-guide`**；排障 �
 1. **先看屏** — `phone_screen`。编号 / 屏号（`s*` 主屏 · `b*` 后台）只对那一次有效；开应用 / 滚动 / 输入后再读。
 2. **能意图就别点** — `phone_intent`；开应用 / 链接 → `phone_open`（包名来自 `phone_apps`）。
 3. **再动手** — `phone_tap` / `phone_type` / `phone_scroll` / `phone_key` / `phone_collect`；坐标兜底才 `phone_tap_xy`。
-4. **敏感** — `phone_handoff`，等用户「继续」或「停止」。
+4. **多选 / 同屏连点** — 同一屏要点多处（如选择题 A+B+C）：`phone_tap` 用 `ids:[…]`，或 `phone_tap_xy` 用 `points:[{x,y},…]`（最多 8）。**一次工具调用**；不要对同一 `screen` / `observation` 连发多次（截图坐标每张图只消费一次）。
+5. **敏感** — `phone_handoff`，等用户「继续」或「停止」。
 
 启动回话 ≠ 业务完成。结果未知先读屏，不盲目重试。
 

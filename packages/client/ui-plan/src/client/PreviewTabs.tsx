@@ -932,6 +932,13 @@ function StatusPanel({
 }) {
   const runningJobs = status.jobs.filter((j) => j.status === 'running')
   const liveSubs = status.subagents.live.filter((s) => s.activity === 'running')
+  // 子代理卡片与图同口径：`live` 只列本会话 own descendants，board 打开在
+  // 子代理 / peer 节点时 live 为空、但图里仍有 running 节点（旧「0/0 运行中」
+  // 与图自相矛盾）。计数统一按 graph 节点（排除本会话自身）来。
+  const graphSubs = status.subagents.graph.nodes.filter(
+    (node) => node.id !== status.sessionId,
+  )
+  const graphLiveSubs = graphSubs.filter((node) => node.activity === 'running')
   // Face inventory always lists IM discover stubs (bridge/stub/discover).
   // Overview only surfaces connectors that are actually wired.
   const wiredIm = status.channels.im.filter((c) => (
@@ -993,14 +1000,14 @@ function StatusPanel({
   const summaryBusy =
     turnActive
     || runningJobs.length > 0
-    || liveSubs.length > 0
+    || graphLiveSubs.length > 0
     || queued > 0
     || steering > 0
     || status.compaction.phase === 'busy'
   // Live children beat the home turn latch: a parked parent waiting on
   // xrkh发版员 must read as「子代理活跃」, not「回合中」.
   const summaryBeat = summaryBusy
-    ? (liveSubs.length > 0
+    ? (graphLiveSubs.length > 0
       ? t('preview.summary.beat.subs')
       : turnActive
         ? t('preview.summary.beat.turn')
@@ -1066,17 +1073,17 @@ function StatusPanel({
       label: t('preview.summary.jobs'),
     })
   }
-  if (showSubagentSurface && liveSubs.length > 0) {
+  if (showSubagentSurface && graphLiveSubs.length > 0) {
     summaryActivity.push({
       key: 'subs',
       hot: true,
-      value: String(liveSubs.length),
+      value: String(graphLiveSubs.length),
       label: t('preview.summary.subs'),
     })
   }
   // Skip the「回合进行中」cell while live children already explain the busy
   // state (same parked-parent / wait_agent case as summaryBeat).
-  if (liveSubs.length === 0 && (turnActive || queued > 0 || steering > 0)) {
+  if (graphLiveSubs.length === 0 && (turnActive || queued > 0 || steering > 0)) {
     summaryActivity.push({
       key: 'queue',
       hot: true,
@@ -1183,19 +1190,21 @@ function StatusPanel({
         label={t('preview.status.subagents')}
         title={t('preview.status.subagents')}
         signal={collapseSignal}
-        defaultOpen={liveSubs.length > 0}
+        defaultOpen={graphLiveSubs.length > 0}
         meta={(
           <>
             {t('preview.status.subagentLiveMeta', {
-              live: liveSubs.length,
-              total: status.subagents.live.length,
+              live: graphLiveSubs.length,
+              total: graphSubs.length,
             })}
             {' · '}
             <span title={t('preview.status.subagentQuotaHint')}>
-              {t('preview.status.subagentQuotaMeta', {
-                active: status.subagents.quota.active,
-                max: status.subagents.quota.maxActive,
-              })}
+              {status.subagents.quota.maxActive > 0
+                ? t('preview.status.subagentQuotaMeta', {
+                  active: status.subagents.quota.active,
+                  max: status.subagents.quota.maxActive,
+                })
+                : t('preview.status.subagentQuotaOff')}
             </span>
           </>
         )}
@@ -2454,7 +2463,7 @@ export function PreviewTabs({
     || homeSubsRunning > 0
     || stackParentsBusy
     || jobsBusy
-    || (status?.subagents.live.some((row) => row.activity === 'running') ?? false)
+    || (status?.subagents.graph.nodes.some((node) => node.activity === 'running') ?? false)
     || (status?.jobs.some((job) => (
       job.status === 'running'
       || job.status === 'stopping'

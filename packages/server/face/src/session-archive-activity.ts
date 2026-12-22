@@ -11,6 +11,10 @@
  */
 import { createSessionScopedShell } from "@xrkseek/exec-shell";
 import type { FaceRuntime } from "./context.js";
+import {
+  isChildSessionActive,
+  isTurnRunning,
+} from "./external-agent-runtime.js";
 
 export type ArchiveActivityKind = "turn" | "job" | "subagent";
 
@@ -30,10 +34,7 @@ export function collectArchiveActivity(
   // while the drain latch is still joining. Treating latch-alone as "busy"
   // opened the force-archive modal on every quiet archive, then it vanished
   // once the latch dropped — a flash dialog with no real work left.
-  if (
-    runtime.drain.isActive(sessionId) &&
-    !runtime.isTurnUiIdle(sessionId)
-  ) {
+  if (isTurnRunning(runtime, sessionId)) {
     items.push({
       kind: "turn",
       id: sessionId,
@@ -56,12 +57,7 @@ export function collectArchiveActivity(
   }
 
   for (const link of runtime.subagents.list(sessionId)) {
-    if (
-      !runtime.drain.isActive(link.childSessionId) ||
-      runtime.isTurnUiIdle(link.childSessionId)
-    ) {
-      continue;
-    }
+    if (!isChildSessionActive(runtime, link.childSessionId)) continue;
     items.push({
       kind: "subagent",
       id: link.childSessionId,

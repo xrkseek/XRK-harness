@@ -8,6 +8,7 @@
  */
 
 import type { FaceRuntime } from "./context.js";
+import { isTurnRunning } from "./external-agent-runtime.js";
 import { bossStatusBroadcastSource } from "./message-source.js";
 import {
   DEFAULT_SEAT_TITLE_SCHEME,
@@ -97,13 +98,6 @@ export function isBossStatusAudienceSession(
   return true;
 }
 
-function isSessionTurnRunning(
-  runtime: FaceRuntime,
-  sessionId: string,
-): boolean {
-  return runtime.drain.isActive(sessionId) && !runtime.isTurnUiIdle(sessionId);
-}
-
 /** Debounce keyed by Host so rapid field-by-field Settings writes coalesce. */
 let pendingTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingFingerprint = "";
@@ -152,7 +146,7 @@ export async function broadcastBossStatusToRunningEmployees(
     .list()
     .filter(
       (id) =>
-        isBossStatusAudienceSession(runtime, id) && isSessionTurnRunning(runtime, id),
+        isBossStatusAudienceSession(runtime, id) && isTurnRunning(runtime, id),
     );
   let sent = 0;
   await Promise.all(

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, renameSync } from "node:fs";
 import { tryWriteJsonSidecar } from "./json-sidecar.js";
 import { isAgentTeamSpawnRole, type AgentTeamSpawnRole } from "./agent-team-roles.js";
 import type { MemberInject, MemberToolPolicy } from "./agent-roster-store.js";
@@ -147,6 +147,12 @@ export class FaceSubagentRegistry {
   private readonly byParent = new Map<string, FaceSubagentLink[]>();
   private readonly byChild = new Map<string, FaceSubagentLink>();
   private readonly persistPath: string | undefined;
+  /**
+   * True when a persisted sidecar existed but could not be parsed (corrupt /
+   * wrong shape). Callers must not treat the empty map as authoritative — the
+   * Host keeps the durable team-graph delegations until the registry recovers.
+   */
+  loadFailed = false;
 
   constructor(
     persistPath?: string,
@@ -335,9 +341,18 @@ export class FaceSubagentRegistry {
   private load(): void {
     const file = this.persistPath;
     if (!file) return;
+    let text: string;
     try {
-      const raw = JSON.parse(readFileSync(file, "utf8")) as PersistShape;
-      if (!Array.isArray(raw.links)) return;
+      text = readFileSync(file, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") this.loadFailed = true;
+      return;
+    }
+    try {
+      const raw = JSON.parse(text) as PersistShape;
+      if (!Array.isArray(raw.links)) {
+        throw new Error("subagents sidecar missing links array");
+      }
       for (const row of raw.links) {
         if (!row || typeof row !== "object") continue;
         const parentSessionId = String(row.parentSessionId ?? "").trim();
@@ -380,8 +395,16 @@ export class FaceSubagentRegistry {
         this.byParent.set(parentSessionId, bucket);
         this.byChild.set(childSessionId, frozen);
       }
-    } catch {
-      /* missing / corrupt sidecar → empty registry */
+    } catch (err) {
+      this.loadFailed = true;
+      console.warn(
+        `[face] subagents sidecar unreadable (${err instanceof Error ? err.message : String(err)}); keeping durable team graph: ${file}`,
+      );
+      try {
+        renameSync(file, `${file}.corrupt-${Date.now()}`);
+      } catch {
+        /* best effort: leave the corrupt file in place */
+      }
     }
   }
 

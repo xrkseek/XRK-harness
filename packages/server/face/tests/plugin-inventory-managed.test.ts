@@ -284,6 +284,45 @@ describe("managed plugin inventory paths", () => {
     });
   });
 
+  it("does not sticky-needsRestart when live fiber is dsh-compat-host for @xrkseek/dsh-compat", () => {
+    const productDir = mkdtempSync(path.join(tmpdir(), "xrk-dsh-live-"));
+    temps.push(productDir);
+    const plugins = path.join(productDir, "plugins");
+    mkdirSync(plugins, { recursive: true });
+    writeFileSync(
+      path.join(plugins, ".xrk-plugins.json"),
+      JSON.stringify({
+        rev: 1,
+        packages: {
+          "@xrkseek/dsh-compat": {
+            name: "@xrkseek/dsh-compat",
+            version: "0.9.0",
+            kind: "process",
+            source: "@xrkseek/dsh-compat",
+            installedAt: new Date().toISOString(),
+          },
+        },
+      }),
+    );
+    const listed = listFacePluginInventory(
+      runtimeAt(productDir, {
+        plugins: [{ id: "dsh-compat-host", kind: "host" }],
+        hostPublic: { pluginsDir: plugins },
+      }),
+    );
+    const row = listed.find((e) => e.entryId === "@xrkseek/dsh-compat");
+    expect(row).toMatchObject({
+      enabled: true,
+      managed: true,
+      version: "0.9.0",
+      kind: "process",
+      source: "@xrkseek/dsh-compat",
+      fiberPhase: "active",
+    });
+    expect(row?.needsRestart).toBeUndefined();
+    expect(listed.some((e) => e.entryId === "dsh-compat-host")).toBe(false);
+  });
+
   it("re-enable restores web/boot.json so the next Host start can load the client", () => {
     const productDir = mkdtempSync(path.join(tmpdir(), "xrk-reenable-"));
     temps.push(productDir);

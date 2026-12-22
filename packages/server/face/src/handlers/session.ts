@@ -101,7 +101,7 @@ import {
   resolvePaintSeatMemberId,
   resolveSpawnInheritMemberId,
 } from "../agent-home-boundary.js";
-import { contentPartsToText } from "../external-agent-runtime.js";
+import { contentPartsToText, isTurnRunning } from "../external-agent-runtime.js";
 import { asRecord, type FaceHandler } from "./types.js";
 import { killLiveSessionJobs } from "./job.js";
 import { publishSessionAdded } from "./session-added.js";
@@ -414,6 +414,32 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
   }
 
   if (parentSessionId) {
+    // Never re-parent an existing child: attach() throws on a parent mismatch
+    // and the create catch would wipe the existing session. Refuse up front.
+    const existingLink = runtime.subagents.getByChild(sessionId);
+    if (existingLink && existingLink.parentSessionId !== parentSessionId) {
+      if (!reuseExisting) {
+        await wipeDurableSession(runtime, sessionId, {
+          persistWorkspace: true,
+          reclaim: false,
+          publishSets: true,
+        }).catch(() => undefined);
+      }
+      slot.release();
+      return {
+        ok: false,
+        error: {
+          code: "subagent-parent-conflict",
+          message:
+            `Session ${sessionId} already belongs to subagent parent ${existingLink.parentSessionId}; cannot re-parent under ${parentSessionId}.`,
+          details: {
+            sessionId,
+            parentSessionId,
+            existingParentSessionId: existingLink.parentSessionId,
+          },
+        },
+      };
+    }
     // Freeze the parent's effective route. Resolution is total, so a parent
     // that never picked still pins what it was actually on.
     pinInheritedSessionModel(runtime, parentSessionId, sessionId);
@@ -709,7 +735,7 @@ export const sessionList: FaceHandler = async (runtime) => {
       items.push({
         sessionId,
         updatedAt,
-        running: runtime.drain.isActive(sessionId),
+        running: isTurnRunning(runtime, sessionId),
         blank,
         cwd,
         ...(wsId ? { workspaceId: wsId } : {}),
