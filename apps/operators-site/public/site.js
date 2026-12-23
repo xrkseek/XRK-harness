@@ -209,22 +209,29 @@ function applyTheme(pref) {
   void mountBalls();
 }
 
+/** Bump when `public/presence/emotion-ball/*` changes (cache bust). */
+const BALL_SDK_REV = "1";
+const BALL_SCRIPT_BASE = "/presence/emotion-ball";
+// engine.js needs rings → emotions → ball first (same as apps/site / Host SVG stack).
+const BALL_SCRIPT_FILES = ["rings.js", "emotions.js", "ball.js", "engine.js"];
+
 let ballScriptsPromise = null;
+let ballMountGen = 0;
 
 function loadBallScripts() {
-  if (window.XrkBall && window.XrkBall.create) return Promise.resolve();
+  if (window.EmotionBall && window.EmotionBall.create) return Promise.resolve();
   if (ballScriptsPromise) return ballScriptsPromise;
-  const files = [
-    "/presence/xrk-ball/engine.js",
-  ];
-  ballScriptsPromise = files.reduce(
-    (chain, src) =>
+  ballScriptsPromise = BALL_SCRIPT_FILES.reduce(
+    (chain, name) =>
       chain.then(
         () =>
           new Promise((resolve, reject) => {
+            const src = `${BALL_SCRIPT_BASE}/${name}?v=${BALL_SDK_REV}`;
+            document.querySelector(`script[data-xrk-ops-ball="${name}"]`)?.remove();
             const s = document.createElement("script");
             s.src = src;
             s.async = false;
+            s.dataset.xrkOpsBall = name;
             s.onload = () => resolve();
             s.onerror = () => reject(new Error(src));
             document.head.appendChild(s);
@@ -232,16 +239,19 @@ function loadBallScripts() {
       ),
     Promise.resolve(),
   );
-  return ballScriptsPromise.catch(() => {
+  return ballScriptsPromise.catch((err) => {
     ballScriptsPromise = null;
+    console.warn("[operators-site] EmotionBall scripts failed", err);
   });
 }
 
 async function mountBalls() {
+  const gen = ++ballMountGen;
   const nodes = document.querySelectorAll("[data-ball]");
   if (!nodes.length) return;
   await loadBallScripts();
-  const create = window.XrkBall && window.XrkBall.create;
+  if (gen !== ballMountGen) return;
+  const create = window.EmotionBall && window.EmotionBall.create;
   if (!create) return;
   nodes.forEach((el) => {
     if (el._ball && el._ball.destroy) el._ball.destroy();
