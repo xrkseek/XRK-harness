@@ -2,6 +2,7 @@
   "id": "/",
   "name": "XRK Harness",
   "short_name": "XRK",
+  "description": "本地优先的智能体工作台",
   "start_url": "/",
   "scope": "/",
   "display": "fullscreen",

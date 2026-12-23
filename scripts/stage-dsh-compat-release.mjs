@@ -141,7 +141,7 @@ staged.files = [
 ];
 staged.description =
   staged.description ||
-  "Optional XRK Host community adapter — install via plugin add.";
+  "Community Host adapter (plugin add @xrkseek/dsh-compat)";
 // Ensure publishable (pnpm deploy may keep private from workspace).
 delete staged.private;
 if (staged.peerDependencies && typeof staged.peerDependencies === "object") {

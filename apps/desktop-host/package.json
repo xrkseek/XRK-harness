@@ -2,7 +2,7 @@
   "name": "@xrkseek/harness-desktop-host",
   "version": "0.0.0",
   "private": true,
-  "description": "Private upstream-Node Desktop Host entry for Electron (XRK compose/Face; no Cordis boot). Not published to public npm. See ADR-0008.",
+  "description": "Desktop Host child process for the Electron shell",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {

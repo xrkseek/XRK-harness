@@ -1,6 +1,7 @@
 /**
  * Stage a process plugin into a discoverable directory under pluginsDir.
- * Copies the unpacked package tree (skips nested node_modules).
+ * Copies the unpacked package tree (skips nested node_modules — callers that
+ * need vendored runtime deps, e.g. `@xrkseek/dsh-compat`, stage them after).
  */
 import {
   cpSync,

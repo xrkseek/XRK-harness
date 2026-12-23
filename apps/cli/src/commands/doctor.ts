@@ -43,6 +43,7 @@ import {
   establishProductHomeSeeds,
   formatHomeSeedDoctorDetail,
 } from "../user-skill-seeds.js";
+import { isDshCompatStageComplete } from "../plugin/stage-dsh-compat.js";
 
 export interface DoctorResult {
   readonly ok: boolean;
@@ -194,28 +195,33 @@ export async function runDoctor(workspace: string): Promise<DoctorResult> {
     }
     // Process install lives under {XRK_HOME}/plugins/@xrkseek/dsh-compat
     // (not web/plugins — that tree is community client.js only).
-    const staged = path.join(
-      xrkHome,
-      "plugins",
-      "@xrkseek",
-      "dsh-compat",
-      "xrk.plugin.json",
-    );
-    const stagedPresent = existsSync(staged);
-    if (!resolved && stagedPresent) {
+    const stageDir = path.join(xrkHome, "plugins", "@xrkseek", "dsh-compat");
+    const stagedPresent = existsSync(path.join(stageDir, "xrk.plugin.json"));
+    const stageComplete = stagedPresent && isDshCompatStageComplete(stageDir);
+    if (!resolved && stageComplete) {
       // Host path-imports staged process install; doctor treats that as ready.
       resolved = true;
     }
-    // Optional like better-sidebar — missing is not a Host failure.
-    checks.push({
-      name: "dsh-compat-host",
-      ok: true,
-      detail: resolved
-        ? stagedPresent
-          ? "@xrkseek/dsh-compat ready (staged under plugins)"
-          : "@xrkseek/dsh-compat resolved (optional community bridge)"
-        : "optional — not installed (Settings → Plugins recommend, or xrkh plugin add @xrkseek/dsh-compat)",
-    });
+    // Staged but missing vendored deps → sticky Settings「待重启」; fail doctor.
+    if (stagedPresent && !stageComplete) {
+      checks.push({
+        name: "dsh-compat-host",
+        ok: false,
+        detail:
+          "@xrkseek/dsh-compat staged but incomplete (missing node_modules/@xrkseek/xrk-home-paths) — re-run: xrkh plugin add @xrkseek/dsh-compat",
+      });
+    } else {
+      // Optional like better-sidebar — missing is not a Host failure.
+      checks.push({
+        name: "dsh-compat-host",
+        ok: true,
+        detail: resolved
+          ? stageComplete
+            ? "@xrkseek/dsh-compat ready (staged under plugins)"
+            : "@xrkseek/dsh-compat resolved (optional community bridge)"
+          : "optional — not installed (Settings → Plugins recommend, or xrkh plugin add @xrkseek/dsh-compat)",
+      });
+    }
   }
 
   checks.push({

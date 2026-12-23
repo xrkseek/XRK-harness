@@ -1,6 +1,6 @@
 {
   "name": "@xrkseek/web-frontend",
-  "description": "Web application entry: vite build over the @xrkseek/client-web shell library; dist/ served by apps/cli `xrk-harness web`",
+  "description": "XRK Harness web shell",
   "version": "0.1.0",
   "repository": {
     "type": "git",

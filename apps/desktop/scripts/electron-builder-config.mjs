@@ -173,6 +173,7 @@ export function createElectronBuilderConfig(
     // Must match DESKTOP_BUILDER_CONFIG.appId (package-targets.ts).
     appId: "com.xrkseek.XRKHarness",
     productName: "XRK Harness",
+    // FileDescription / shortcut hover ← package.json description (product voice only).
     // Unsigned builds carry a suffix so a shared file can never pass for a release artifact.
     artifactName: `xrk-harness-\${version}-\${os}-\${arch}${unsigned ? "-unsigned" : ""}.\${ext}`,
     directories: { output: artifacts, buildResources },

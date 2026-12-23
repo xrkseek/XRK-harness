@@ -27,8 +27,17 @@ import {
   type InventoryEntry,
 } from "./inventory.js";
 import { remapInjectList } from "./remap-inject.js";
-import { stagePluginRuntimeDeps } from "./stage-community-host.js";
+import {
+  isDshCompatPackageName,
+  stageDshCompatRuntimeDeps,
+} from "./stage-dsh-compat.js";
 import { reconcileClientStaging } from "./staging-reconcile.js";
+
+export {
+  isDshCompatPackageName,
+  isDshCompatStageComplete,
+  stageDshCompatRuntimeDeps,
+} from "./stage-dsh-compat.js";
 
 export {
   anchorPathSpec,
@@ -118,19 +127,15 @@ export function addPlugin(
       installProcessPlugin(pluginsDir, classified);
       // Community adapter needs its own node_modules so Host can path-import
       // `@xrkseek/dsh-compat` from pluginsDir without a product hard dep.
-      if (
-        classified.name === "@xrkseek/dsh-compat" ||
-        classified.name === "dsh-compat"
-      ) {
+      if (isDshCompatPackageName(classified.name)) {
         const dest = processInstallDir(pluginsDir, classified.name);
         try {
-          stagePluginRuntimeDeps(dest);
+          stageDshCompatRuntimeDeps(classified.root, dest);
         } catch (error) {
-          io.warn(
-            `xrkh: warning: dsh-compat runtime deps incomplete: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
+          // Do not leave a half-staged tree that inventory never records —
+          // doctor would later call it "ready" from xrk.plugin.json alone.
+          removeProcessPlugin(pluginsDir, classified.name);
+          throw error;
         }
       }
     }

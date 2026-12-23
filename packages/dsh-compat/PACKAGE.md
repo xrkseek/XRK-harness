@@ -46,7 +46,7 @@ Stage 落点：`.release/dsh-compat` · `.release/xrkseek-dsh-compat-<ver>.tgz`�
 - Mid-session install / uninstall：`syncManagedProcessPlugins` 在 ensure **前**采样是否已装，再 `rewire` / `detach`（PIN · upgrades · IM · wallet ports）；listen-first 表面 post-listen 也会全量 rewire。  
 - Desktop **未装**本包：Host `desktop-access-fallback` **fail-closed**（仅本机 / shell mark；header 真源 `@xrkseek/server-http`）；装上并 rewire 后才有临时分享 / LAN·WAN PIN。CLI/web 无本包时不武装 PIN 面（历史开放面）。  
 - `extensions/dsh-compat`：本仓维护者入口，**不**自动挂载。  
-- 缺失 → 跳过；`xrkh doctor` 查裸解析或 staged 清单（optional-ok）。进程 teardown **不得**再 `tryLoad`（避免半截模块回填进程缓存）。
+- 缺失 → 跳过；`xrkh doctor` 查裸解析或 staged 完整性（缺 deps 则失败）。进程 teardown **不得**再 `tryLoad`（避免半截模块回填进程缓存）。
 
 - After `plugin add`, Host path-imports the staged tree and registers one module instance (no `extensions/` auto-scan, no second `host.mjs` graph).  
 - Mid-session install/uninstall samples “had compat” **before** ensure, then rewires or detaches (PIN · upgrades · IM · wallet). Listen-first surfaces also full-rewire after listen.  

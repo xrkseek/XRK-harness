@@ -2,7 +2,7 @@
   "name": "@xrkseek/harness-desktop",
   "version": "0.9.5",
   "private": true,
-  "description": "XRK Harness Electron desktop shell (private package; not published to public npm). See ADR-0008.",
+  "description": "本地优先的智能体工作台",
   "author": "xrkseek",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",

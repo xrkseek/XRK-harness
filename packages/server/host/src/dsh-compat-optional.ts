@@ -63,10 +63,39 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/**
+ * Staged `{pluginsDir}/@xrkseek/dsh-compat` with `xrk.plugin.json` but no
+ * vendored `@xrkseek/xrk-home-paths` — Host cannot path-import. Returns a
+ * repair hint; `undefined` when the tree is absent or looks complete enough
+ * to attempt ESM load.
+ */
+export function stagedDshCompatIncompleteHint(
+  pkgRoot: string,
+): string | undefined {
+  const stagedManifest = path.join(pkgRoot, "xrk.plugin.json");
+  if (!existsSync(stagedManifest)) return undefined;
+  const marker = path.join(
+    pkgRoot,
+    "node_modules",
+    "@xrkseek",
+    "xrk-home-paths",
+    "package.json",
+  );
+  if (existsSync(marker)) return undefined;
+  return `dsh-compat staged incomplete (${pkgRoot}): missing node_modules/@xrkseek/xrk-home-paths — re-run xrkh plugin add @xrkseek/dsh-compat`;
+}
+
 async function importFromPackageRoot(
   pkgRoot: string,
   onWarn?: (message: string) => void,
 ): Promise<DshCompatApi | null> {
+  // Staged install without vendored deps fails the same way every boot —
+  // warn once with a repair hint before attempting ESM resolve.
+  const blocked = stagedDshCompatIncompleteHint(pkgRoot);
+  if (blocked) {
+    onWarn?.(blocked);
+    return null;
+  }
   let sawEntry = false;
   for (const entry of candidateEntries(pkgRoot)) {
     if (!existsSync(entry)) continue;
