@@ -19,12 +19,12 @@ describe("desktop update mirrors (phone-aligned)", () => {
 
   it("orders accelerators first in CN, GitHub first elsewhere", () => {
     const cn = orderedDesktopUpdateMirrors({ timezoneOffsetMinutes: 8 * 60 });
-    expect(cn[0]?.id).toBe("ghfast");
+    expect(cn[0]?.id).toBe("gh-proxy");
     expect(cn.at(-1)?.id).toBe("github");
 
     const us = orderedDesktopUpdateMirrors({ timezoneOffsetMinutes: -5 * 60 });
     expect(us[0]?.id).toBe("github");
-    expect(us.some((m) => m.id === "ghfast")).toBe(true);
+    expect(us.some((m) => m.id === "gh-proxy")).toBe(true);
   });
 
   it("moves preferred mirror to the front", () => {

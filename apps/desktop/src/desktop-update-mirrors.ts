@@ -2,7 +2,7 @@
  * Desktop update mirror ladder — same idea as mobile
  * `XRK-harness-mobile/app/lib/update/update_config.dart`:
  * GitHub Release is the source of truth; CN/SEA prefer prefix accelerators
- * (ghfast / gh-proxy) before raw github.com.
+ * (gh-proxy / ghfast) before raw github.com.
  */
 
 export const DESKTOP_UPDATE_GITHUB_OWNER = "xrkseek" as const;
@@ -24,10 +24,10 @@ export interface DesktopUpdateMirror {
   readonly prefix: string | null;
 }
 
-/** Public accelerators — same hosts as the phone App. */
+/** Public accelerators — same hosts as the phone App / marketing Worker. */
 export const DESKTOP_PUBLIC_UPDATE_MIRRORS: readonly DesktopUpdateMirror[] = [
-  { id: "ghfast", label: "ghfast.top", prefix: "https://ghfast.top/" },
   { id: "gh-proxy", label: "gh-proxy.com", prefix: "https://gh-proxy.com/" },
+  { id: "ghfast", label: "ghfast.top", prefix: "https://ghfast.top/" },
 ];
 
 export const DESKTOP_GITHUB_UPDATE_MIRROR: DesktopUpdateMirror = {
@@ -57,7 +57,7 @@ export function desktopGithubLatestDownloadBase(
   return `https://github.com/${owner}/${repo}/releases/latest/download`;
 }
 
-/** Prefix rewrite: `https://ghfast.top/` + full github URL. */
+/** Prefix rewrite: `https://gh-proxy.com/` + full github URL. */
 export function rewriteDesktopGithubUrl(
   githubUrl: string,
   prefix: string,

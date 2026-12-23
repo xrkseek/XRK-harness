@@ -246,7 +246,7 @@ CLI tarball 约 120 MB，`npm publish` 的 PUT 远超默认时间预算。用 `b
   staged `package.json` 的 dependencies/bundleDependencies）。**只删目录不改 package.json
   会 pack 失败**。
 - **`gh release upload` 的 exe / yml 这一步最容易漏**（0.7.11 又漏了一次）：站点 `worker.js` 与桌面 updater 都认
-  `releases/download/<tag>/<filename>`（CN 走 `ghfast.top` 等梯子）。验收必须看
+  `releases/download/<tag>/<filename>`（CN 走 `gh-proxy.com` 等梯子）。验收必须看
   `gh api repos/.../releases/tags/v<ver> --jq '.assets[] | .name + " " + (.size|tostring)'`
   里**同时有 exe + blockmap + nightly.yml + 两个 tgz**，且 exe 字节 == 本地。
 - **`pnpm package:desktop` 前必须先装回根 devDeps**（0.7.11 连踩两次）：它内部会跑

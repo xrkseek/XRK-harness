@@ -128,7 +128,7 @@ gh release upload vN `
 ```text
 1. gh release view vN --json assets → 含 exe · blockmap · nightly.yml
 2. GET https://github.com/…/releases/latest/download/nightly.yml → version = N
-3. （CN）GET https://ghfast.top/https://github.com/…/releases/latest/download/nightly.yml → 200
+3. （CN）GET https://gh-proxy.com/https://github.com/…/releases/latest/download/nightly.yml → 200
 4. 改 apps/site/releases.json win-x64 version/filename → push main
 ```
 

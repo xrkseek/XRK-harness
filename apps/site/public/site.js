@@ -76,22 +76,32 @@ function isPhoneLayout() {
   return window.matchMedia("(max-width: 860px)").matches;
 }
 
+/** Bump when `public/presence/emotion-ball/*` changes (cache bust). */
+const BALL_SDK_REV = "1";
+const BALL_SCRIPT_BASE = "/presence/emotion-ball";
+// engine.js needs rings → emotions → ball first (same order as Host SVG stack).
+const BALL_SCRIPT_FILES = ["rings.js", "emotions.js", "ball.js", "engine.js"];
+
 let ballScriptsPromise = null;
+let ballMountGen = 0;
 
 function loadBallScripts() {
-  if (window.XrkBall && window.XrkBall.create) return Promise.resolve();
+  if (window.EmotionBall && window.EmotionBall.create) return Promise.resolve();
   if (ballScriptsPromise) return ballScriptsPromise;
-  const files = [
-    "/presence/xrk-ball/engine.js",
-  ];
-  ballScriptsPromise = files.reduce(
-    (chain, src) =>
+  ballScriptsPromise = BALL_SCRIPT_FILES.reduce(
+    (chain, name) =>
       chain.then(
         () =>
           new Promise((resolve, reject) => {
+            const src = `${BALL_SCRIPT_BASE}/${name}?v=${BALL_SDK_REV}`;
+            const existing = document.querySelector(`script[data-xrk-site-ball="${name}"]`);
+            if (existing) {
+              existing.remove();
+            }
             const s = document.createElement("script");
             s.src = src;
             s.async = false;
+            s.dataset.xrkSiteBall = name;
             s.onload = () => resolve();
             s.onerror = () => reject(new Error(src));
             document.head.appendChild(s);
@@ -99,22 +109,36 @@ function loadBallScripts() {
       ),
     Promise.resolve(),
   );
-  return ballScriptsPromise.catch(() => {
+  return ballScriptsPromise.catch((err) => {
     ballScriptsPromise = null;
+    console.warn("[site] EmotionBall scripts failed", err);
   });
 }
 
-async function mountBalls() {
-  // Phone: chrome seat ball + download presence (hero/rail/orbit stay CSS-hidden).
-  // Desktop: mount every data-ball.
-  const phone = isPhoneLayout();
-  const nodes = phone
+function ballMountNodes() {
+  // Phone: chrome seat + download presence (hero/rail/orbit stay CSS-hidden).
+  // Desktop: every data-ball.
+  return isPhoneLayout()
     ? document.querySelectorAll("#play .chrome [data-ball], #download [data-ball]")
     : document.querySelectorAll("[data-ball]");
+}
+
+async function mountBalls() {
+  const gen = ++ballMountGen;
+  const nodes = ballMountNodes();
   if (!nodes.length) return;
   await loadBallScripts();
-  const create = window.XrkBall && window.XrkBall.create;
+  if (gen !== ballMountGen) return;
+  const create = window.EmotionBall && window.EmotionBall.create;
   if (!create) return;
+  // Tear down mounts that leave the active set (phone ↔ desktop swap).
+  document.querySelectorAll("[data-ball]").forEach((el) => {
+    if ([...nodes].includes(el)) return;
+    if (el._ball && el._ball.destroy) el._ball.destroy();
+    el._ball = null;
+    delete el.dataset.ready;
+    el.replaceChildren();
+  });
   nodes.forEach((el) => {
     if (el._ball && el._ball.destroy) el._ball.destroy();
     el.replaceChildren();
@@ -416,6 +440,14 @@ function startUi() {
   // Phone still needs click/bounce on #download presence balls.
   bindPlayBalls();
   runDesk();
+  // Remount when hero vs download presence seats swap (860px breakpoint).
+  const layoutMq = window.matchMedia("(max-width: 860px)");
+  const onLayout = () => { void mountBalls(); };
+  if (typeof layoutMq.addEventListener === "function") {
+    layoutMq.addEventListener("change", onLayout);
+  } else if (typeof layoutMq.addListener === "function") {
+    layoutMq.addListener(onLayout);
+  }
 }
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", startUi);

@@ -3,7 +3,7 @@
  * Desktop + Android installers are GitHub Release assets (desktop: XRK-harness;
  * Android: XRK-harness-mobile). In-app Desktop updates also read GitHub Releases
  * (phone-aligned mirrors). Visitors in China-ish timezones (or CF country
- * CN/HK/MO/TW) get a ghfast mirror link; others get GitHub direct.
+ * CN/HK/MO/TW) get a gh-proxy.com mirror link; others get GitHub direct.
  * Legacy `/api/harness/*` (AGT harness-download) is retired → 410.
  */
 import fallbackCatalog from "../releases.json" with { type: "json" };
@@ -13,7 +13,7 @@ const MOBILE_GITHUB = "https://github.com/xrkseek/XRK-harness-mobile";
 const NPM = "https://www.npmjs.com/package/@xrkseek/harness-cli";
 const DOCS = `${GITHUB}/blob/main/docs/getting-started.md`;
 /** Prefix that accepts a full https://github.com/... URL after it. */
-const DEFAULT_GITHUB_PROXY = "https://ghfast.top/";
+const DEFAULT_GITHUB_PROXY = "https://gh-proxy.com/";
 const CN_TIMEZONES = new Set([
   "Asia/Shanghai",
   "Asia/Chongqing",

@@ -12,8 +12,8 @@ const win = catalog.products.find((row) => row.target === "win-x64");
 const android = catalog.products.find((row) => row.target === "android-arm64");
 const GH_EXE = `https://github.com/xrkseek/XRK-harness/releases/download/v${win.version}/${win.filename}`;
 const GH_APK = `https://github.com/xrkseek/XRK-harness-mobile/releases/download/v${android.version}/${android.filename}`;
-const PROXY_EXE = `https://ghfast.top/${GH_EXE}`;
-const PROXY_APK = `https://ghfast.top/${GH_APK}`;
+const PROXY_EXE = `https://gh-proxy.com/${GH_EXE}`;
+const PROXY_APK = `https://gh-proxy.com/${GH_APK}`;
 const WIN_FILE_RE = new RegExp(
   String(win.filename).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
 );
@@ -34,9 +34,10 @@ test("non-China default is English with native GitHub download", async () => {
   assert.match(html, new RegExp(`href="${GH_EXE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
   assert.match(html, new RegExp(`href="${GH_APK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"`));
   // Proxy URL is present for client TZ override, but secondary stays hidden.
-  assert.match(html, /ghfast\.top/);
+  assert.match(html, /gh-proxy\.com/);
   assert.match(html, /data-dl-secondary[^>]* hidden/);
   assert.doesNotMatch(html, /xrk\.siphot\.com/);
+  assert.doesNotMatch(html, /ghfast\.top/);
 });
 
 test("China timezone is Chinese with mirror primary and GitHub second", async () => {
@@ -66,7 +67,7 @@ test("explicit lang=en overrides China edge locale copy", async () => {
   assert.match(html, /lang="en"/);
   assert.match(html, /Researcher/);
   // CF still China → mirror primary; client TZ may still flip.
-  assert.match(html, /ghfast\.top/);
+  assert.match(html, /gh-proxy\.com/);
 });
 
 test("english query lists desktop and phone groups; mac stays unavailable", async () => {
@@ -124,4 +125,30 @@ test("operators AGT proxy is retired (410)", async () => {
   assert.equal(res.status, 410);
   const json = await res.json();
   assert.equal(json.error, "retired");
+});
+
+test("site.js mounts EmotionBall from emotion-ball (not missing xrk-ball)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const siteJs = await readFile(
+    fileURLToPath(new URL("../public/site.js", import.meta.url)),
+    "utf8",
+  );
+  assert.match(siteJs, /BALL_SCRIPT_BASE = "\/presence\/emotion-ball"/);
+  assert.match(siteJs, /"rings\.js"/);
+  assert.match(siteJs, /"engine\.js"/);
+  assert.match(siteJs, /window\.EmotionBall/);
+  assert.doesNotMatch(siteJs, /\/presence\/xrk-ball\//);
+  assert.doesNotMatch(siteJs, /window\.XrkBall/);
+});
+
+test("Worker default GitHub proxy is gh-proxy.com", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { fileURLToPath } = await import("node:url");
+  const workerSrc = await readFile(
+    fileURLToPath(new URL("../src/worker.js", import.meta.url)),
+    "utf8",
+  );
+  assert.match(workerSrc, /DEFAULT_GITHUB_PROXY = "https:\/\/gh-proxy\.com\/"/);
+  assert.doesNotMatch(workerSrc, /DEFAULT_GITHUB_PROXY = "https:\/\/ghfast\.top\/"/);
 });

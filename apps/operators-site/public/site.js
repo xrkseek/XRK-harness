@@ -82,7 +82,7 @@ const I18N = {
 };
 
 /** Same default as apps/site Worker (`GITHUB_PROXY_PREFIX`). */
-const DEFAULT_GITHUB_PROXY = "https://ghfast.top/";
+const DEFAULT_GITHUB_PROXY = "https://gh-proxy.com/";
 
 /** Layout slots for the constellation (percent of constellation box). */
 const SKY_SLOTS = [
