@@ -14,19 +14,19 @@
  */
 import {
   peekClipboardMirror,
+  readShellClipboardText,
   rememberClipboardWrite,
+  writeShellClipboardText,
 } from "./clipboard.ts";
 import {
   restoreContextMenuSelection,
 } from "./context-menu.ts";
-import type { ContextMenuActions, ContextMenuHit } from "./context-menu.ts";
+import type {
+  ContextMenuActions,
+  ContextMenuClipboardSnapshot,
+  ContextMenuHit,
+} from "./context-menu.ts";
 import { translateSelectionText } from "./selection-translate.ts";
-
-/** Clipboard payload pulled for one paste gesture. */
-interface ClipboardContent {
-  readonly text: string;
-  readonly files: readonly File[];
-}
 
 /** Newest translate wins; older in-flight work is aborted. */
 let translateAbort: AbortController | null = null;
@@ -132,45 +132,25 @@ function deleteSelection(hit: ContextMenuHit): void {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/** True when a snapshot already carries something Paste can deliver. */
+function snapshotHasPayload(snapshot: ContextMenuClipboardSnapshot | undefined): boolean {
+  return snapshot !== undefined
+    && (snapshot.text !== "" || snapshot.files.length > 0);
+}
+
 /**
- * Read the clipboard into text + files.
- *
- * Text and files are pulled separately on purpose: a picture on the clipboard
- * still pastes as a picture when `readText` is refused.
+ * Resolve paste payload: Desktop shell (fresh) → open-time snapshot → mirror.
+ * Chromium `navigator.clipboard.read*` is not re-tried on click — that path
+ * already failed or was captured at open; a second denied read is noise.
  */
-async function readClipboardContent(): Promise<ClipboardContent> {
-  const clipboard = navigator.clipboard;
-  let text = "";
-  const files: File[] = [];
-  if (clipboard !== undefined) {
-    try {
-      text =
-        typeof clipboard.readText === "function" ? await clipboard.readText() : "";
-    } catch {
-      // Permission refused: files may still be readable, and vice versa.
-    }
-    try {
-      if (typeof clipboard.read === "function") {
-        for (const item of await clipboard.read()) {
-          for (const type of item.types) {
-            if (type === "text/plain") continue;
-            files.push(
-              new File([await item.getType(type)], "clipboard", { type }),
-            );
-          }
-        }
-      }
-    } catch {
-      // Same tolerance: whatever landed still pastes.
-    }
-  }
-  // Embedded browsers often block read* while Ctrl+V still works; fall back to
-  // the last in-app Copy so the menu Paste row is not a no-op.
-  if (text === "" && files.length === 0) {
-    const mirror = peekClipboardMirror();
-    if (mirror !== "") return { text: mirror, files: [] };
-  }
-  return { text, files };
+function resolvePastePayload(
+  snapshot: ContextMenuClipboardSnapshot | undefined,
+): ContextMenuClipboardSnapshot {
+  const shellText = readShellClipboardText();
+  if (shellText !== "") return { text: shellText, files: [] };
+  if (snapshotHasPayload(snapshot)) return snapshot!;
+  const mirror = peekClipboardMirror();
+  return { text: mirror, files: [] };
 }
 
 /**
@@ -178,7 +158,10 @@ async function readClipboardContent(): Promise<ClipboardContent> {
  * Only `text/plain` rides along for the plain-text row, so a composer with
  * both file and text intake takes its plain-text branch.
  */
-function dispatchPasteEvent(el: HTMLElement, content: ClipboardContent): void {
+function dispatchPasteEvent(
+  el: HTMLElement,
+  content: ContextMenuClipboardSnapshot,
+): void {
   /* v8 ignore next -- jsdom without DataTransfer cannot carry a paste payload. */
   if (typeof DataTransfer !== "function") return;
   const data = new DataTransfer();
@@ -189,21 +172,25 @@ function dispatchPasteEvent(el: HTMLElement, content: ClipboardContent): void {
 
 /**
  * Paste at the right-click caret.
- * Synthetic paste events never run the browser's default insertion, so a plain
- * input / textarea takes the same `insertText` command the engine issues for
- * its own Ctrl+V.
+ * Synthetic paste never runs the browser default — native controls use
+ * `insertText`; contenteditable gets a clipboard event Lexical already handles.
  */
-async function pasteAt(hit: ContextMenuHit, plainText: boolean): Promise<void> {
+function pasteAt(
+  hit: ContextMenuHit,
+  plainText: boolean,
+  snapshot?: ContextMenuClipboardSnapshot,
+): void {
   focusEditable(hit);
   const el = hit.editable;
   if (el === null) return;
-  const content = await readClipboardContent();
+  const content = resolvePastePayload(snapshot);
+  const payload = plainText ? { text: content.text, files: [] as const } : content;
+  if (payload.text === "" && payload.files.length === 0) return;
   if (isNativeTextControl(el)) {
-    if (content.text !== "") document.execCommand("insertText", false, content.text);
+    if (payload.text !== "") document.execCommand("insertText", false, payload.text);
     return;
   }
-  if (content.text === "" && content.files.length === 0) return;
-  dispatchPasteEvent(el, plainText ? { text: content.text, files: [] } : content);
+  dispatchPasteEvent(el, payload);
 }
 
 /**
@@ -214,6 +201,8 @@ async function pasteAt(hit: ContextMenuHit, plainText: boolean): Promise<void> {
 function writeClipboardText(text: string): void {
   if (text === "") return;
   rememberClipboardWrite(text);
+  // Desktop shell first — does not need Chromium clipboard-sanitized-write.
+  if (writeShellClipboardText(text)) return;
   const clipboard = navigator.clipboard;
   if (clipboard?.writeText) {
     void clipboard.writeText(text).catch(() => {
@@ -272,8 +261,10 @@ export const domContextMenuActions: ContextMenuActions = {
         return;
       }
     }
-    if (document.execCommand("copy")) return;
-    writeClipboardText(hit.selectionText);
+    // Never trust execCommand('copy') alone — it can report success with an
+    // empty OS clipboard (same hole as prose). Always flush the hit text.
+    document.execCommand("copy");
+    if (hit.selectionText !== "") writeClipboardText(hit.selectionText);
   },
   cut(hit) {
     focusEditable(hit);
@@ -282,10 +273,16 @@ export const domContextMenuActions: ContextMenuActions = {
       const event = dispatchEditorClipboard(el, "cut");
       if (event.defaultPrevented) {
         flushClipboardData(event, hit.selectionText);
+        // Some hosts preventDefault without deleting; mirror a native cut.
+        if (hasLiveSelection(hit)) deleteSelection(hit);
         return;
       }
     }
-    if (document.execCommand("cut")) return;
+    if (document.execCommand("cut")) {
+      // Same empty-success hole as copy: ensure OS clipboard has the text.
+      if (hit.selectionText !== "") writeClipboardText(hit.selectionText);
+      return;
+    }
     // Mirror a native cut when neither path ran: copy then delete.
     if (hit.selectionText !== "") writeClipboardText(hit.selectionText);
     if (hasLiveSelection(hit) || hit.selection !== null) deleteSelection(hit);
@@ -332,8 +329,8 @@ export const domContextMenuActions: ContextMenuActions = {
   copyText(text) {
     writeClipboardText(text);
   },
-  paste(hit, plainText) {
-    void pasteAt(hit, plainText);
+  paste(hit, plainText, snapshot) {
+    pasteAt(hit, plainText, snapshot);
   },
   translate(hit) {
     const source = hit.selectionText.trim();

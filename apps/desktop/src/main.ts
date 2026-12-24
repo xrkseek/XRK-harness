@@ -593,7 +593,8 @@ const ownsDesktopInstance = startDesktopMain(app, {
     const xrkHome = desktopHarnessHome();
     const overlayRoot = path.join(xrkHome, "plugins", "web");
     // Host ASR (composer mic + Settings 「试一句」) needs media capture on
-    // `xrk-app://` / loopback. Without handlers Chromium denies silently.
+    // `xrk-app://` / loopback. Context-menu Paste uses `xrkDesktop.clipboard`
+    // (Electron module), not Chromium clipboard-read.
     session.defaultSession.setPermissionRequestHandler(
       (webContents, permission, callback, details) => {
         desktopMediaPermissionRequestHandler(

@@ -64,7 +64,10 @@ export type { InspectActionProps } from './InspectAction.tsx'
 export { Input } from './Input.tsx'
 export { Menu } from './Menu.tsx'
 export type { MenuEntry, MenuItem, MenuSeparator, MenuLabel } from './Menu.tsx'
-export { ContextMenuHost } from './ContextMenu.tsx'
+export {
+  ContextMenuHost,
+  prefersBrowserNativeContextMenu,
+} from './ContextMenu.tsx'
 export type { ContextMenuHostProps } from './ContextMenu.tsx'
 export {
   buildContextMenuEntries,
@@ -78,6 +81,7 @@ export {
 export type {
   ClipboardProbe,
   ContextMenuActions,
+  ContextMenuClipboardSnapshot,
   ContextMenuEntry,
   ContextMenuHit,
   ContextMenuLabels,
@@ -139,7 +143,14 @@ export { Tooltip, TOOLTIP_HOVER_DELAY_MS } from './Tooltip.tsx'
 export type { TooltipSide } from './Tooltip.tsx'
 export { Toast } from './Toast.tsx'
 export { fileSizeText } from './file-size.ts'
-export { writeClipboard } from './clipboard.ts'
+export {
+  peekClipboardMirror,
+  readShellClipboardText,
+  rememberClipboardWrite,
+  resetClipboardMirrorForTests,
+  writeClipboard,
+  writeShellClipboardText,
+} from './clipboard.ts'
 export { abbreviateHomePath } from './path.ts'
 export { JsonTree } from './JsonTree.tsx'
 export type { JsonTreeProps, JsonTreeLabels } from './JsonTree.tsx'

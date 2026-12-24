@@ -234,6 +234,12 @@ export function selectionNestedScrollTarget(
  * `dragDy` (negative = finger moved up) suppresses the opposite band so a
  * bottom→top extend near the floor cannot edge-scroll *down* and fight the
  * gesture (empty / wrong Copy payload).
+ *
+ * Coarse (phone): require a live finger Δy. Selection handles sit on the
+ * selection edge — extending near the viewport floor parks that line inside
+ * the edge band continuously. Mouse may hold still at the rim to keep
+ * scrolling; touch must not, or we free-run under a parked handle and stack
+ * on the engine's own selection auto-scroll → runaway speed.
  */
 export function selectionEdgeScrollDelta(options: {
   readonly portTop: number
@@ -247,6 +253,11 @@ export function selectionEdgeScrollDelta(options: {
 }): number {
   const edge = options.coarse ? EDGE_COARSE_PX : EDGE_FINE_PX
   const maxStep = options.coarse ? STEP_MAX_COARSE_PX : STEP_MAX_FINE_PX
+  const dragDy = options.dragDy ?? 0
+  // Touch: no motion → idle. Nested overflow still uses custom steps while the
+  // finger moves; the transcript scroller is skipped in the hook (native owns it).
+  if (options.coarse && dragDy === 0) return 0
+
   const bounds = selectionEdgeBandBounds({
     portTop: options.portTop,
     portBottom: options.portBottom,
@@ -256,7 +267,6 @@ export function selectionEdgeScrollDelta(options: {
   })
   const topDepth = options.portTop + edge - bounds.top
   const bottomDepth = bounds.bottom - (options.portBottom - edge)
-  const dragDy = options.dragDy ?? 0
 
   if (dragDy < -DRAG_BIAS_PX) {
     if (topDepth > 0) return -selectionEdgeStep(topDepth, edge, maxStep)
@@ -267,6 +277,8 @@ export function selectionEdgeScrollDelta(options: {
     return 0
   }
 
+  // Fine pointer only reaches here (coarse already returned on dragDy === 0).
+  // Tiny fine motion (|dragDy| ≤ bias) still uses depth bands like a rim hold.
   if (topDepth > 0 && bottomDepth > 0) {
     return topDepth >= bottomDepth
       ? -selectionEdgeStep(topDepth, edge, maxStep)
@@ -360,6 +372,13 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
         return
       }
       holdLatch()
+      // Phone: one pointermove → one step. Chaining RAF free-runs under a
+      // parked handle (line stays in the edge band) and stacks on native
+      // selection auto-scroll → the transcript races while the finger barely moves.
+      if (isCoarsePointer()) {
+        pauseScroll()
+        return
+      }
       raf = requestAnimationFrame(frame)
     }
 
@@ -401,10 +420,26 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
       }
 
       const nested = selectionNestedScrollTarget(scroller, selection, pointer)
+      // Phone + transcript: native selection auto-scroll already moves the
+      // port. Custom steps stack on top → runaway speed. Keep the latch so
+      // stick-to-bottom cannot yank mid-handle-drag; only nesteds get steps.
+      if (isCoarsePointer() && nested === null) {
+        scrollTarget = null
+        holdLatch()
+        pauseScroll()
+        return
+      }
       let target: HTMLElement = nested ?? scroller
       let next = deltaForPort(target.getBoundingClientRect(), bounds, recentDy)
-      // Nested exhausted in this direction → transcript bands (same selection).
+      // Nested exhausted in this direction → transcript bands (fine only;
+      // coarse never falls through — native owns the conversation port).
       if (next !== 0 && nested !== null && !selectionOverflowCanScroll(nested, next)) {
+        if (isCoarsePointer()) {
+          scrollTarget = null
+          holdLatch()
+          pauseScroll()
+          return
+        }
         target = scroller
         next = deltaForPort(scroller.getBoundingClientRect(), bounds, recentDy)
       }
@@ -469,7 +504,11 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
       const live = window.getSelection()?.toString() ?? ''
       if (live !== selectionAtDown) selectionMutated = true
       tryArm()
-      if (armed) evaluate()
+      // Coarse: selectionchange fires as the handle extends with recentDy=0.
+      // Driving scroll from that path parks continuous edge-scroll under the
+      // handle. Motion (`pointermove`) owns phone edge-scroll; fine still
+      // re-evaluates so rim-hold keeps pace as the selection grows.
+      if (armed && !isCoarsePointer()) evaluate()
     }
 
     // Tab blur / backgrounding can drop the up without pointercancel; a stuck

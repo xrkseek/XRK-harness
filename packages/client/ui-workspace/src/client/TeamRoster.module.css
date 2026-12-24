@@ -842,10 +842,10 @@
 }
 
 .sheet {
-  /* Prefer content height; cap scroll so the modal does not become a tall empty well. */
+  /* Height cap on Modal `.content` only — Modal `.body` is the scrollport.
+     overflow here nested a second scroller (same hole as release-notes). */
   min-height: 0;
   max-height: min(72vh, 680px);
-  overflow: auto;
 }
 
 .section {
@@ -1034,9 +1034,6 @@
     flex: 1 1 auto;
     min-height: 0;
     max-height: min(70dvh, 100%);
-    overflow: auto;
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
   }
 }
 

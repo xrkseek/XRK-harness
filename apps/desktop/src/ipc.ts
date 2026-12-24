@@ -130,6 +130,18 @@ export interface XrkDesktopApi {
     pathForFile(file: File): string | undefined;
   };
   /**
+   * OS clipboard via Electron's `clipboard` module (preload only).
+   * Bypasses Chromium `navigator.clipboard` permission — required for
+   * product context-menu Paste when Ctrl+V still works.
+   * Missing on older bridges / browser.
+   */
+  readonly clipboard?: {
+    /** Sync read of the OS text clipboard (may be `""`). */
+    readText(): string;
+    /** Sync write; returns false when the shell refused the write. */
+    writeText(text: string): boolean;
+  };
+  /**
    * Desktop-owned `xrkh` on the user PATH. Missing on older bridges.
    * Default is linked; turning it off removes only this app's shim.
    */

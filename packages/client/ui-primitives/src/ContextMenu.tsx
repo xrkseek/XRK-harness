@@ -84,6 +84,32 @@ function resolveLabels(t: ContextMenuHostProps["t"]): ContextMenuLabels {
   return resolved;
 }
 
+/**
+ * Whether this surface still gets Chromium's built-in edit context menu.
+ *
+ * Ordinary browsers do. Electron (`window.xrkDesktop`) and the Flutter phone
+ * thin shell (`XrkShell.postMessage`) do not — yielding to "native" there
+ * leaves a dead right-click while Ctrl+C / Ctrl+V keep working.
+ */
+export function prefersBrowserNativeContextMenu(): boolean {
+  const g = globalThis as {
+    xrkDesktop?: unknown;
+    XrkShell?: { postMessage?: unknown };
+  };
+  if (g.xrkDesktop !== undefined) return false;
+  try {
+    if (typeof g.XrkShell?.postMessage === "function") return false;
+  } catch {
+    // Bridge access can throw in locked-down embeds; treat as no native menu.
+    return false;
+  }
+  return true;
+}
+
+/** Native text fields + modal dialogs that keep the browser menu when present. */
+const NATIVE_CONTEXT_MENU_SELECTOR =
+  'textarea, input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), [role="dialog"][aria-modal="true"]';
+
 /** An open menu: where it was asked for, and what it offers. */
 interface OpenRequest {
   readonly hit: ContextMenuHit;
@@ -184,16 +210,17 @@ export function ContextMenuHost({
       if (event.defaultPrevented) return;
       const target =
         event.target instanceof Element ? event.target : null;
-      // Native text fields + modal dialogs keep the browser menu. A portaled
-      // Menu steals focus (and can scroll the page behind a dialog), which
-      // broke Ctrl+A / Select All on textarea edit surfaces such as the
-      // pasted-text modal. (Shell squeeze from an in-flow portal host is
-      // handled separately by Menu's `.detachedRoot`.)
+      // Native text fields + modal dialogs keep the browser menu when the
+      // engine actually paints one. A portaled Menu steals focus (and can
+      // scroll the page behind a dialog), which broke Ctrl+A / Select All on
+      // textarea edit surfaces such as the pasted-text modal. Electron and
+      // the Flutter thin shell ship no Chromium edit menu — keep the product
+      // card there or the gesture is a no-op. (Shell squeeze from an in-flow
+      // portal host is handled separately by Menu's `.detachedRoot`.)
       if (
         target !== null
-        && target.closest(
-          'textarea, input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]), [role="dialog"][aria-modal="true"]',
-        )
+        && prefersBrowserNativeContextMenu()
+        && target.closest(NATIVE_CONTEXT_MENU_SELECTOR)
       ) {
         return;
       }
@@ -236,17 +263,13 @@ export function ContextMenuHost({
       // Paste enablement only matters on editables; selection-only cards
       // (Copy + Translate) must not wait on a clipboard round-trip.
       if (!hit.isEditable) {
-        openWith({ hasText: false, hasFiles: false });
+        openWith({ text: "", files: [] });
         return;
       }
-      // Scroll while probing: cancel — a late open would sit on stale coords.
-      const cancelOnScroll = (): void => {
-        probeRef.current++;
-        window.removeEventListener("scroll", cancelOnScroll, true);
-      };
-      window.addEventListener("scroll", cancelOnScroll, true);
+      // Placement was snapshotted above — do NOT cancel the open on scroll.
+      // Stick-to-bottom / keyboard re-pin fire scroll during the clipboard
+      // probe and used to swallow the whole menu (shortcuts still worked).
       void probeContextMenuClipboard().then((clipboard) => {
-        window.removeEventListener("scroll", cancelOnScroll, true);
         openWith(clipboard);
       });
     };

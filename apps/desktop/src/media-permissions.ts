@@ -35,6 +35,10 @@ export function isDesktopMediaPermission(permission: string): boolean {
 /**
  * Allow media capture from the product shell (`xrk-app://` or loopback Host).
  * Other origins stay denied.
+ *
+ * Clipboard is not granted here: the product context menu reads/writes OS
+ * text via `xrkDesktop.clipboard` (Electron module), not Chromium's
+ * permissioned `navigator.clipboard`.
  */
 export function shouldGrantDesktopMedia(
   permission: string,

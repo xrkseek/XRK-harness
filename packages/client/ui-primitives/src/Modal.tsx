@@ -220,6 +220,32 @@ export function Modal({
     }
   }, [open])
 
+  // Narrow CSS *or* Flutter `data-xrk-layout-phone` (WebView often >767px).
+  // One attribute drives phone chrome — do not duplicate the CSS under both gates.
+  const readPhoneChrome = (): boolean => {
+    if (typeof document === 'undefined') return false
+    if (document.documentElement.hasAttribute('data-xrk-layout-phone')) return true
+    return typeof window.matchMedia === 'function'
+      && window.matchMedia('(max-width: 767px)').matches
+  }
+  const [phoneChrome, setPhoneChrome] = useState(readPhoneChrome)
+  useEffect(() => {
+    if (phase === 'closed') return
+    const sync = (): void => {
+      setPhoneChrome(readPhoneChrome())
+    }
+    sync()
+    const mq = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)')
+      : null
+    mq?.addEventListener('change', sync)
+    window.addEventListener('resize', sync)
+    return () => {
+      mq?.removeEventListener('change', sync)
+      window.removeEventListener('resize', sync)
+    }
+  }, [phase])
+
   if (phase === 'closed') return null
 
   return createPortal((
@@ -229,6 +255,7 @@ export function Modal({
       role="presentation"
       data-state={phase}
       data-layout={layout === 'inset' ? 'inset' : undefined}
+      data-phone={phoneChrome ? '' : undefined}
     >
       <div className={css.mask} aria-hidden="true" onClick={onClose} />
       <div

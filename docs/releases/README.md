@@ -4,11 +4,12 @@
 
 版本约定：`MAJOR.MINOR.PATCH` 里 **MINOR（第二位）奇偶**——**奇数正式**（如 `0.3.x` · `0.5.x`）、**偶数预览**（如 `0.2.x` · `0.4.x`）。**不是** PATCH（第三位）。
 
-**本版**：[v0.9.6](./v0.9.6.md)。上一补丁 [v0.9.5](./v0.9.5.md)；[v0.9.4](./v0.9.4.md)；[v0.9.3](./v0.9.3.md)；[v0.9.2](./v0.9.2.md)；[v0.9.1](./v0.9.1.md)；[v0.9.0](./v0.9.0.md)；上一线终点 [v0.8.29](./v0.8.29.md)；[v0.8.28](./v0.8.28.md)；[v0.8.27](./v0.8.27.md)；[v0.8.26](./v0.8.26.md)；[v0.8.25](./v0.8.25.md)；[v0.8.24](./v0.8.24.md)（仅 Desktop）；[v0.8.23](./v0.8.23.md)；[v0.8.22](./v0.8.22.md)；[v0.8.21](./v0.8.21.md)；[v0.8.20](./v0.8.20.md)；[v0.8.19](./v0.8.19.md)；[v0.8.18](./v0.8.18.md)；[v0.8.17](./v0.8.17.md)；[v0.8.16](./v0.8.16.md)；[v0.8.15](./v0.8.15.md)；[v0.8.14](./v0.8.14.md)；[v0.8.13](./v0.8.13.md)；[v0.8.12](./v0.8.12.md)；[v0.8.11](./v0.8.11.md)；[v0.8.10](./v0.8.10.md)；[v0.8.9](./v0.8.9.md)；[v0.8.8](./v0.8.8.md)；[v0.8.7](./v0.8.7.md)；[v0.8.6](./v0.8.6.md)；[v0.8.5](./v0.8.5.md)；[v0.8.4](./v0.8.4.md)；[v0.8.3](./v0.8.3.md)（仅 Desktop / 手机未发 npm）；[v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md)；过程号留档 [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md)；上一正式线收官 [v0.7.22](./v0.7.22.md)；首发 [v0.7.0](./v0.7.0.md)。上一预览线收官 [v0.6.23](./v0.6.23.md)；收口号 [v0.6.0](./v0.6.0.md) 与过程号留档。上一正式线 **v0.5.31** 退为更早档。`0.4.x` 预览线已于 **v0.4.12** 收口。
+**本版**：[v0.9.7](./v0.9.7.md)。上一补丁 [v0.9.6](./v0.9.6.md)；[v0.9.5](./v0.9.5.md)；[v0.9.4](./v0.9.4.md)；[v0.9.3](./v0.9.3.md)；[v0.9.2](./v0.9.2.md)；[v0.9.1](./v0.9.1.md)；[v0.9.0](./v0.9.0.md)；上一线终点 [v0.8.29](./v0.8.29.md)；[v0.8.28](./v0.8.28.md)；[v0.8.27](./v0.8.27.md)；[v0.8.26](./v0.8.26.md)；[v0.8.25](./v0.8.25.md)；[v0.8.24](./v0.8.24.md)（仅 Desktop）；[v0.8.23](./v0.8.23.md)；[v0.8.22](./v0.8.22.md)；[v0.8.21](./v0.8.21.md)；[v0.8.20](./v0.8.20.md)；[v0.8.19](./v0.8.19.md)；[v0.8.18](./v0.8.18.md)；[v0.8.17](./v0.8.17.md)；[v0.8.16](./v0.8.16.md)；[v0.8.15](./v0.8.15.md)；[v0.8.14](./v0.8.14.md)；[v0.8.13](./v0.8.13.md)；[v0.8.12](./v0.8.12.md)；[v0.8.11](./v0.8.11.md)；[v0.8.10](./v0.8.10.md)；[v0.8.9](./v0.8.9.md)；[v0.8.8](./v0.8.8.md)；[v0.8.7](./v0.8.7.md)；[v0.8.6](./v0.8.6.md)；[v0.8.5](./v0.8.5.md)；[v0.8.4](./v0.8.4.md)；[v0.8.3](./v0.8.3.md)（仅 Desktop / 手机未发 npm）；[v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md)；过程号留档 [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md)；上一正式线收官 [v0.7.22](./v0.7.22.md)；首发 [v0.7.0](./v0.7.0.md)。上一预览线收官 [v0.6.23](./v0.6.23.md)；收口号 [v0.6.0](./v0.6.0.md) 与过程号留档。上一正式线 **v0.5.31** 退为更早档。`0.4.x` 预览线已于 **v0.4.12** 收口。
 
 | 档                  | 版本                                    | 说明                                                                 |
 | ------------------- | --------------------------------------- | -------------------------------------------------------------------- |
-| **当前** | [v0.9.6](./v0.9.6.md)              | **等待 soft-detach** · 侧栏真标题 · effort/model 前缀 · bash isError · 团队图清幽灵 · CLI/Desktop/安卓同号 |
+| **当前** | [v0.9.7](./v0.9.7.md)              | **壳剪贴板 / 选区滚动 / 侧栏乐观** · 公告雪花合口 · CLI/Desktop/安卓同号 |
+| **上一补丁** | [v0.9.6](./v0.9.6.md)              | **等待 soft-detach** · 侧栏真标题 · effort/model 前缀 · bash isError · 团队图清幽灵 · CLI/Desktop/安卓同号 |
 | **上一补丁** | [v0.9.5](./v0.9.5.md)              | **手机多选连点** · dsh-compat 待重启 · 概况子代理计数 · CLI/Desktop/安卓同号 |
 | **上一补丁** | [v0.9.4](./v0.9.4.md)              | **矮屏 Modal 可滚**：添加干员工作区不再裁底 · CLI/Desktop/安卓同号 |
 | **上一补丁** | [v0.9.2](./v0.9.2.md)              | **插队徽章收口**：durable 插话落正文后清「插队中」 · CLI/Desktop/安卓同号 |
@@ -74,7 +75,7 @@
 | **过程号（文稿）**  | [rc.1](./v0.4.0-rc.1.md)…[rc.4](./v0.4.0-rc.4.md) | 已并入；npm 已撤                                           |
 | **上一轮预览（文稿）** | [v0.2.7](./v0.2.7.md)                | npm 已撤；GitHub 对照留档                                            |
 
-对照：预览终态 [v0.4.12](./v0.4.12.md) → [v0.5.0](./v0.5.0.md) → … → [v0.5.31](./v0.5.31.md) → [v0.6.0](./v0.6.0.md) → … → [v0.6.23](./v0.6.23.md) → [v0.7.0](./v0.7.0.md) → … → [v0.7.22](./v0.7.22.md) → 过程号 [v0.8.0-rc.1](./v0.8.0-rc.1.md) → [v0.8.0-rc.2](./v0.8.0-rc.2.md) → [v0.8.0](./v0.8.0.md) → … → [v0.8.29](./v0.8.29.md) → [v0.9.0](./v0.9.0.md) → [v0.9.1](./v0.9.1.md) → [v0.9.2](./v0.9.2.md) → [v0.9.3](./v0.9.3.md) → [v0.9.4](./v0.9.4.md) → [v0.9.5](./v0.9.5.md) → **[v0.9.6](./v0.9.6.md)**（`@latest`）；回退钉 **0.3.11**。仓库 `docs/releases/v*` 仍可查阅。
+对照：预览终态 [v0.4.12](./v0.4.12.md) → [v0.5.0](./v0.5.0.md) → … → [v0.5.31](./v0.5.31.md) → [v0.6.0](./v0.6.0.md) → … → [v0.6.23](./v0.6.23.md) → [v0.7.0](./v0.7.0.md) → … → [v0.7.22](./v0.7.22.md) → 过程号 [v0.8.0-rc.1](./v0.8.0-rc.1.md) → [v0.8.0-rc.2](./v0.8.0-rc.2.md) → [v0.8.0](./v0.8.0.md) → … → [v0.8.29](./v0.8.29.md) → [v0.9.0](./v0.9.0.md) → [v0.9.1](./v0.9.1.md) → [v0.9.2](./v0.9.2.md) → [v0.9.3](./v0.9.3.md) → [v0.9.4](./v0.9.4.md) → [v0.9.5](./v0.9.5.md) → [v0.9.6](./v0.9.6.md) → **[v0.9.7](./v0.9.7.md)**（`@latest`）；回退钉 **0.3.11**。仓库 `docs/releases/v*` 仍可查阅。
 
 安装与发包见 [publishing.md](../publishing.md)。
 
@@ -82,8 +83,8 @@
 
 | 用途           | 命令                                                            |
 | -------------- | --------------------------------------------------------------- |
-| 当前（推荐）   | `npm i -g @xrkseek/harness-cli@latest`（= v0.9.6）后 `xrkh web` |
-| 精确锁版本     | `npm i -g @xrkseek/harness-cli@0.9.6` 后 `xrkh web`              |
+| 当前（推荐）   | `npm i -g @xrkseek/harness-cli@latest`（= v0.9.7）后 `xrkh web` |
+| 精确锁版本     | `npm i -g @xrkseek/harness-cli@0.9.7` 后 `xrkh web`              |
 | 上一线收官     | `npm i -g @xrkseek/harness-cli@0.8.29` 后 `xrkh web`              |
 | 再上一补丁     | `npm i -g @xrkseek/harness-cli@0.8.28` 后 `xrkh web`              |
 | 更早正式线     | `npm i -g @xrkseek/harness-cli@0.7.22` 后 `xrkh web`              |
@@ -103,11 +104,12 @@
 
 Version rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **odd = formal** (e.g. `0.3.x` · `0.5.x`), **even = preview** (e.g. `0.2.x` · `0.4.x`). **Not** the PATCH digit.
 
-**Current**: [v0.9.6](./v0.9.6.md). Prior patch [v0.9.5](./v0.9.5.md); [v0.9.4](./v0.9.4.md); [v0.9.3](./v0.9.3.md); [v0.9.2](./v0.9.2.md); [v0.9.1](./v0.9.1.md); [v0.9.0](./v0.9.0.md). Prior line closed at [v0.8.29](./v0.8.29.md); [v0.8.28](./v0.8.28.md); [v0.8.27](./v0.8.27.md); [v0.8.26](./v0.8.26.md); [v0.8.25](./v0.8.25.md); [v0.8.24](./v0.8.24.md) (Desktop only); [v0.8.23](./v0.8.23.md); [v0.8.22](./v0.8.22.md); [v0.8.21](./v0.8.21.md); [v0.8.20](./v0.8.20.md); [v0.8.19](./v0.8.19.md); [v0.8.18](./v0.8.18.md); [v0.8.17](./v0.8.17.md); [v0.8.16](./v0.8.16.md); [v0.8.15](./v0.8.15.md); [v0.8.14](./v0.8.14.md); [v0.8.13](./v0.8.13.md); [v0.8.12](./v0.8.12.md); [v0.8.11](./v0.8.11.md); [v0.8.10](./v0.8.10.md); [v0.8.9](./v0.8.9.md); [v0.8.8](./v0.8.8.md); [v0.8.7](./v0.8.7.md); [v0.8.6](./v0.8.6.md); [v0.8.5](./v0.8.5.md); [v0.8.4](./v0.8.4.md); [v0.8.3](./v0.8.3.md) (Desktop / phone only, no npm); [v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md). Process numbers archived: [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md). Prior formal line closed at [v0.7.22](./v0.7.22.md); line open [v0.7.0](./v0.7.0.md). Prior preview closed at [v0.6.23](./v0.6.23.md); closing number [v0.6.0](./v0.6.0.md). Prior formal **v0.5.31** is older. The `0.4.x` preview closed at **v0.4.12**.
+**Current**: [v0.9.7](./v0.9.7.md). Prior patch [v0.9.6](./v0.9.6.md); [v0.9.5](./v0.9.5.md); [v0.9.4](./v0.9.4.md); [v0.9.3](./v0.9.3.md); [v0.9.2](./v0.9.2.md); [v0.9.1](./v0.9.1.md); [v0.9.0](./v0.9.0.md). Prior line closed at [v0.8.29](./v0.8.29.md); [v0.8.28](./v0.8.28.md); [v0.8.27](./v0.8.27.md); [v0.8.26](./v0.8.26.md); [v0.8.25](./v0.8.25.md); [v0.8.24](./v0.8.24.md) (Desktop only); [v0.8.23](./v0.8.23.md); [v0.8.22](./v0.8.22.md); [v0.8.21](./v0.8.21.md); [v0.8.20](./v0.8.20.md); [v0.8.19](./v0.8.19.md); [v0.8.18](./v0.8.18.md); [v0.8.17](./v0.8.17.md); [v0.8.16](./v0.8.16.md); [v0.8.15](./v0.8.15.md); [v0.8.14](./v0.8.14.md); [v0.8.13](./v0.8.13.md); [v0.8.12](./v0.8.12.md); [v0.8.11](./v0.8.11.md); [v0.8.10](./v0.8.10.md); [v0.8.9](./v0.8.9.md); [v0.8.8](./v0.8.8.md); [v0.8.7](./v0.8.7.md); [v0.8.6](./v0.8.6.md); [v0.8.5](./v0.8.5.md); [v0.8.4](./v0.8.4.md); [v0.8.3](./v0.8.3.md) (Desktop / phone only, no npm); [v0.8.2](./v0.8.2.md) · [v0.8.1](./v0.8.1.md) · [v0.8.0](./v0.8.0.md). Process numbers archived: [v0.8.0-rc.2](./v0.8.0-rc.2.md) · [v0.8.0-rc.1](./v0.8.0-rc.1.md). Prior formal line closed at [v0.7.22](./v0.7.22.md); line open [v0.7.0](./v0.7.0.md). Prior preview closed at [v0.6.23](./v0.6.23.md); closing number [v0.6.0](./v0.6.0.md). Prior formal **v0.5.31** is older. The `0.4.x` preview closed at **v0.4.12**.
 
 | Slot | Version | Notes |
 | ---- | ------- | ----- |
-| **Current** | [v0.9.6](./v0.9.6.md) | **Wait soft-detach** · real sidebar titles · effort/model prefix · bash isError · team-graph prune · CLI/Desktop/Android same build |
+| **Current** | [v0.9.7](./v0.9.7.md) | **Shell clipboard / selection scroll / sidebar optimism** · notes snow closed · CLI/Desktop/Android same build |
+| **Prior patch** | [v0.9.6](./v0.9.6.md) | **Wait soft-detach** · real sidebar titles · effort/model prefix · bash isError · team-graph prune · CLI/Desktop/Android same build |
 | **Prior patch** | [v0.9.5](./v0.9.5.md) | **Phone multi-tap** · dsh-compat restart · Overview subagent counts · CLI/Desktop/Android same build |
 | **Previous patch** | [v0.9.4](./v0.9.4.md) | **Short Modal scroll**: Add agent workspace no longer clips · CLI/Desktop/Android same build |
 | **Previous patch** | [v0.9.2](./v0.9.2.md) | **Steer badge close-out**: clear 「插队中」 after durable cut-in lands · CLI/Desktop/Android same build |
@@ -164,7 +166,7 @@ Version rule: in `MAJOR.MINOR.PATCH`, **MINOR (second component) parity** — **
 | **Prior preview close** | [v0.4.12](./v0.4.12.md) | `0.4.x` close: Mux drop-over-budget without kill · 5-miss heartbeat |
 | **Rollback pin** | [v0.3.11](./v0.3.11.md) | `MINOR=3`; npm rollback pin (`@0.3.11`) |
 
-Trail: preview close [v0.4.12](./v0.4.12.md) → [v0.5.0](./v0.5.0.md) → … → [v0.5.31](./v0.5.31.md) → [v0.6.0](./v0.6.0.md) → … → [v0.6.23](./v0.6.23.md) → [v0.7.0](./v0.7.0.md) → … → [v0.7.22](./v0.7.22.md) → process [v0.8.0-rc.1](./v0.8.0-rc.1.md) → [v0.8.0-rc.2](./v0.8.0-rc.2.md) → [v0.8.0](./v0.8.0.md) → … → [v0.8.29](./v0.8.29.md) → [v0.9.0](./v0.9.0.md) → [v0.9.1](./v0.9.1.md) → [v0.9.2](./v0.9.2.md) → [v0.9.3](./v0.9.3.md) → [v0.9.4](./v0.9.4.md) → [v0.9.5](./v0.9.5.md) → **[v0.9.6](./v0.9.6.md)** (`@latest`); rollback pin **0.3.11**. Older `docs/releases/v*` stay readable.
+Trail: preview close [v0.4.12](./v0.4.12.md) → [v0.5.0](./v0.5.0.md) → … → [v0.5.31](./v0.5.31.md) → [v0.6.0](./v0.6.0.md) → … → [v0.6.23](./v0.6.23.md) → [v0.7.0](./v0.7.0.md) → … → [v0.7.22](./v0.7.22.md) → process [v0.8.0-rc.1](./v0.8.0-rc.1.md) → [v0.8.0-rc.2](./v0.8.0-rc.2.md) → [v0.8.0](./v0.8.0.md) → … → [v0.8.29](./v0.8.29.md) → [v0.9.0](./v0.9.0.md) → [v0.9.1](./v0.9.1.md) → [v0.9.2](./v0.9.2.md) → [v0.9.3](./v0.9.3.md) → [v0.9.4](./v0.9.4.md) → [v0.9.5](./v0.9.5.md) → [v0.9.6](./v0.9.6.md) → **[v0.9.7](./v0.9.7.md)** (`@latest`); rollback pin **0.3.11**. Older `docs/releases/v*` stay readable.
 
 Install and publish: [publishing.md](../publishing.md).
 
@@ -172,8 +174,8 @@ Install and publish: [publishing.md](../publishing.md).
 
 | Use | Command |
 | --- | ------- |
-| Current (recommended) | `npm i -g @xrkseek/harness-cli@latest` (= v0.9.6) then `xrkh web` |
-| Exact pin | `npm i -g @xrkseek/harness-cli@0.9.6` then `xrkh web` |
+| Current (recommended) | `npm i -g @xrkseek/harness-cli@latest` (= v0.9.7) then `xrkh web` |
+| Exact pin | `npm i -g @xrkseek/harness-cli@0.9.7` then `xrkh web` |
 | Prior line end | `npm i -g @xrkseek/harness-cli@0.8.29` then `xrkh web` |
 | Previous patch | `npm i -g @xrkseek/harness-cli@0.8.28` then `xrkh web` |
 | Earlier formal line | `npm i -g @xrkseek/harness-cli@0.7.22` then `xrkh web` |

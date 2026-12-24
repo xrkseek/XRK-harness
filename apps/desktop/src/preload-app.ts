@@ -6,7 +6,7 @@
  * `scripts/emit-preload.mjs` — keep that generator in sync with this file.
  */
 
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { clipboard, contextBridge, ipcRenderer, webUtils } from "electron";
 import { createXrkDesktopBridgeApi } from "./bridge.js";
 import { waitForHostReady } from "./host-ready-wait.js";
 import { DESKTOP_IPC, type XrkDesktopApi } from "./ipc.js";
@@ -30,6 +30,27 @@ const api: XrkDesktopApi = {
         return typeof path === "string" && path.trim() !== "" ? path : undefined;
       } catch {
         return undefined;
+      }
+    },
+  },
+  // Electron clipboard module — not Chromium's permissioned Clipboard API.
+  clipboard: {
+    readText: (): string => {
+      try {
+        const text = clipboard.readText();
+        return typeof text === "string" ? text : "";
+      } catch {
+        return "";
+      }
+    },
+    writeText: (text: string): boolean => {
+      try {
+        // Electron typings may mark writeText as Promise-like; the module
+        // write is synchronous — ignore any floating thenable for ESLint.
+        void clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
       }
     },
   },

@@ -56,7 +56,12 @@ function textareaWithSelection(start: number, end: number): HTMLTextAreaElement 
   return el
 }
 
-function rowsOf(hit: ContextMenuHit, clipboard = { hasText: false, hasFiles: false }): string[] {
+const EMPTY_CLIPBOARD = { text: '', files: [] as const }
+
+function rowsOf(
+  hit: ContextMenuHit,
+  clipboard: { text: string; files: readonly File[] } = EMPTY_CLIPBOARD,
+): string[] {
   return buildContextMenuEntries({ hit, labels, clipboard, actions })
     .filter(entry => entry.kind === 'row')
     .map(entry => (entry.kind === 'row' ? entry.id : ''))
@@ -108,7 +113,7 @@ describe('context menu rows', () => {
     editor.setAttribute('contenteditable', 'true')
     document.body.append(editor)
     const entries = buildContextMenuEntries({
-      hit: hitOn(editor), labels, clipboard: { hasText: false, hasFiles: false }, actions,
+      hit: hitOn(editor), labels, clipboard: EMPTY_CLIPBOARD, actions,
     })
     expect(rowsOf(hitOn(editor))).toEqual(['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'select-all'])
     const paste = entries.find(entry => entry.kind === 'row' && entry.id === 'paste')
@@ -124,7 +129,7 @@ describe('context menu rows', () => {
     expect(contextMenuHistoryEnabled(hit, 'undo')).toBe(true)
     expect(contextMenuHistoryEnabled(hit, 'redo')).toBe(true)
     const entries = buildContextMenuEntries({
-      hit, labels, clipboard: { hasText: false, hasFiles: false }, actions,
+      hit, labels, clipboard: EMPTY_CLIPBOARD, actions,
     })
     for (const id of ['undo', 'redo']) {
       const row = entries.find(entry => entry.kind === 'row' && entry.id === id)
@@ -136,8 +141,10 @@ describe('context menu rows', () => {
     const editor = document.createElement('div')
     editor.setAttribute('contenteditable', 'true')
     document.body.append(editor)
-    expect(rowsOf(hitOn(editor), { hasText: false, hasFiles: true }))
-      .toContain('paste-plain')
+    expect(rowsOf(hitOn(editor), {
+      text: '',
+      files: [new File([new Uint8Array([1])], 'clip.png', { type: 'image/png' })],
+    })).toContain('paste-plain')
   })
 
   it('coarse pointer + editable selection: Copy only (no Delete / edit block)', () => {
@@ -152,7 +159,7 @@ describe('context menu rows', () => {
       onchange: null,
     }))
     const selected = textareaWithSelection(0, 5)
-    expect(rowsOf(hitOn(selected), { hasText: true, hasFiles: false })).toEqual(['copy'])
+    expect(rowsOf(hitOn(selected), { text: 'x', files: [] })).toEqual(['copy'])
     vi.unstubAllGlobals()
   })
 
@@ -175,7 +182,7 @@ describe('context menu rows', () => {
     const entries = buildContextMenuEntries({
       hit,
       labels,
-      clipboard: { hasText: false, hasFiles: false },
+      clipboard: EMPTY_CLIPBOARD,
       actions: { ...actions, translate },
     })
     // Short selection toolbar: Copy + Translate with no hairline between them.
@@ -205,30 +212,42 @@ describe('context menu rows', () => {
 })
 
 describe('context menu clipboard probe', () => {
-  it('stays optimistic when the engine exposes no clipboard', async () => {
-    // jsdom ships no navigator.clipboard — unknown ≠ empty (Ctrl+V still works).
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
+  it('greys Paste when nothing readable is held', async () => {
+    // No shell, no Clipboard API, no mirror — do not fake-enable the row.
+    expect(await probeContextMenuClipboard()).toEqual({
+      text: '',
+      files: [],
+    })
   })
 
-  it('separates text from other payload types', async () => {
+  it('captures text for Paste while probing enablement', async () => {
     vi.stubGlobal('navigator', {
       ...navigator,
       clipboard: {
-        read: async () => [{ types: ['text/plain'] }],
+        read: async () => [{
+          types: ['text/plain'],
+          getType: async () => new Blob(['copied'], { type: 'text/plain' }),
+        }],
         readText: async () => 'copied',
       },
     })
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
+    expect(await probeContextMenuClipboard()).toEqual({
+      text: 'copied',
+      files: [],
+    })
     vi.unstubAllGlobals()
   })
 
-  it('keeps paste enabled when the clipboard read is refused', async () => {
-    // Permission denied is not proof of an empty OS clipboard.
+  it('does not fake-enable Paste when the clipboard read is refused', async () => {
+    // Ctrl+V still works; a grey menu row is honest. Desktop uses shell clipboard.
     vi.stubGlobal('navigator', {
       ...navigator,
       clipboard: { read: async () => { throw new Error('denied') } },
     })
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
+    expect(await probeContextMenuClipboard()).toEqual({
+      text: '',
+      files: [],
+    })
     vi.unstubAllGlobals()
   })
 
@@ -242,8 +261,34 @@ describe('context menu clipboard probe', () => {
       ...navigator,
       clipboard: { read: async () => { throw new Error('denied') } },
     })
-    expect(await probeContextMenuClipboard()).toEqual({ hasText: true, hasFiles: false })
+    expect(await probeContextMenuClipboard()).toEqual({
+      text: 'from-copy',
+      files: [],
+    })
     vi.unstubAllGlobals()
     resetClipboardMirrorForTests()
+  })
+
+  it('prefers the Desktop shell clipboard over Chromium clipboard-read', async () => {
+    ;(globalThis as { xrkDesktop?: { clipboard: { readText: () => string } } }).xrkDesktop = {
+      clipboard: { readText: () => 'from-electron' },
+    }
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: {
+        read: async () => {
+          throw new Error('denied')
+        },
+      },
+    })
+    try {
+      expect(await probeContextMenuClipboard()).toEqual({
+        text: 'from-electron',
+        files: [],
+      })
+    } finally {
+      delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop
+      vi.unstubAllGlobals()
+    }
   })
 })

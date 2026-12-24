@@ -2,6 +2,10 @@
  * Quiet yuletide dust for the release-notes dialog.
  * Soft dots only — no cartoon flakes, no sound, no full-screen takeover.
  * Honors prefers-reduced-motion; season window is Dec 1 … Jan 6 (local).
+ *
+ * Paint box is CSS sticky with a real height + negative margin (see
+ * `.snow` in ReleaseNotesButton.module.css). Never pair sticky with
+ * height:0 — mobile WebView clips overflow and the flakes vanish.
  */
 import type { ReactNode } from 'react'
 import css from './ReleaseNotesButton.module.css'

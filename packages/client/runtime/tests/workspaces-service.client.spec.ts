@@ -89,7 +89,7 @@ describe('WorkspaceManager', () => {
     })
   })
 
-  it('reorders optimistically while newer Host frames outrank unary echoes and failures roll back', async () => {
+  it('reorders optimistically; Host order frames mid-RPC do not flash; failures roll back', async () => {
     const api = new FakeApiClient()
     api.onWorkspaceList = () => Promise.resolve(ok({
       items: [workspace('one'), workspace('two'), workspace('three')] as never[],
@@ -101,15 +101,30 @@ describe('WorkspaceManager', () => {
     api.onWorkspaceInsertBefore = () => gate.promise
     const pending = manager.insertBefore(wid('three'), wid('one'))
     expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
+    // Stale / racing Host order must not reshuffle the sidebar mid-RPC.
     manager.handleHostEnvelope({
-      rpcId: 'newer-order' as never,
+      rpcId: 'stale-order' as never,
+      payload: {
+        type: 'host/workspace-order-changed',
+        workspaceIds: [wid('one'), wid('two'), wid('three')],
+      },
+    })
+    expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
+    gate.resolve(ok({
+      workspaceIds: [wid('three'), wid('one'), wid('two')],
+      pinnedWorkspaceIds: [],
+    }))
+    await pending
+    expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
+
+    // After settle, Host order frames apply normally.
+    manager.handleHostEnvelope({
+      rpcId: 'post-settle-order' as never,
       payload: {
         type: 'host/workspace-order-changed',
         workspaceIds: [wid('one'), wid('three'), wid('two')],
       },
     })
-    gate.resolve(ok({ workspaceIds: [wid('three'), wid('one'), wid('two')] }))
-    await pending
     expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['one', 'three', 'two'])
 
     api.onWorkspaceInsertBefore = () => Promise.resolve(err({
@@ -125,6 +140,36 @@ describe('WorkspaceManager', () => {
     expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
     await expect(disconnected).rejects.toThrow('transport down')
     expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['one', 'three', 'two'])
+  })
+
+  it('keeps optimistic workspace order through a stale refresh mid-RPC', async () => {
+    const api = new FakeApiClient()
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [workspace('one'), workspace('two'), workspace('three')] as never[],
+      pinnedWorkspaceIds: [],
+    }))
+    const manager = new WorkspaceManager(api)
+    await manager.refresh()
+
+    const gate = deferred<Awaited<ReturnType<FakeApiClient['onWorkspaceInsertBefore']>>>()
+    api.onWorkspaceInsertBefore = () => gate.promise
+    const pending = manager.insertBefore(wid('three'), wid('one'))
+    expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
+
+    // Stale list baseline (pre-reorder) must not flash the old order back.
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [workspace('one'), workspace('two'), workspace('three')] as never[],
+      pinnedWorkspaceIds: [],
+    }))
+    await manager.refresh()
+    expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
+
+    gate.resolve(ok({
+      workspaceIds: [wid('three'), wid('one'), wid('two')],
+      pinnedWorkspaceIds: [],
+    }))
+    await pending
+    expect(manager.getSnapshot().items.map(item => item.workspaceId)).toEqual(['three', 'one', 'two'])
   })
 
   it('rolls overlapping rejected reorders back to the last Host-confirmed order', async () => {
@@ -801,6 +846,105 @@ describe('WorkspaceRuntime', () => {
     }))
     await expect(pendingC).resolves.toBeUndefined()
     expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['a', 'c'])
+  })
+
+  it('keeps optimistic archive through a stale refresh and Host frame mid-RPC', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onList = () => Promise.resolve(ok({
+      items: [
+        { sessionId: sid('s-live'), updatedAt: 2, running: false, blank: false },
+        { sessionId: sid('s-arch'), updatedAt: 1, running: false, blank: false },
+      ],
+    }) as never)
+    await sessions.refresh()
+
+    let resolveArchive!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspaceArchiveSession = () => new Promise((resolve) => {
+      resolveArchive = resolve
+    })
+    const pending = workspaces.archiveSession(sid('s-arch'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-arch'])
+
+    // Stale Host frame (pre-commit) must not flash the row back.
+    workspaces.handleHostEnvelope({
+      rpcId: 'frame' as never,
+      payload: { type: 'host/archived-sessions-changed', archivedSessionIds: [] },
+    } as never)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-arch'])
+
+    // Stale workspace.list baseline (started after optimism) same shield.
+    api.onWorkspaceList = () => Promise.resolve(ok({
+      items: [], archivedSessionIds: [], pinnedSessionIds: [], pinnedWorkspaceIds: [],
+    }) as never)
+    await workspaces.refresh()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-arch'])
+
+    resolveArchive!(ok({
+      archivedSessionIds: [sid('s-arch')],
+      pinnedSessionIds: [] as SessionId[],
+    }))
+    await expect(pending).resolves.toBeUndefined()
+    expect(workspaces.list.getSnapshot().archivedSessionIds).toEqual(['s-arch'])
+  })
+
+  it('keeps optimistic pin / unpin through a stale Host frame mid-RPC', async () => {
+    const ctx = new Context()
+    const api = new FakeApiClient()
+    const sessions = new SessionRuntime(ctx, api, fakeRemote())
+    const workspaces = new WorkspaceRuntime(ctx, api, sessions)
+    api.onList = () => Promise.resolve(ok({
+      items: [
+        { sessionId: sid('s-a'), updatedAt: 2, running: false, blank: false },
+        { sessionId: sid('s-b'), updatedAt: 1, running: false, blank: false },
+      ],
+    }) as never)
+    await sessions.refresh()
+
+    let resolvePin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspacePinSession = () => new Promise((resolve) => {
+      resolvePin = resolve
+    })
+    const pendingPin = workspaces.pinSession(sid('s-a'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
+
+    workspaces.handleHostEnvelope({
+      rpcId: 'frame' as never,
+      payload: { type: 'host/pinned-sessions-changed', pinnedSessionIds: [] },
+    } as never)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual(['s-a'])
+
+    resolvePin!(ok({
+      archivedSessionIds: [] as SessionId[],
+      pinnedSessionIds: [sid('s-a')],
+    }))
+    await expect(pendingPin).resolves.toBeUndefined()
+
+    let resolveUnpin!: (value: ReturnType<typeof ok>) => void
+    api.onWorkspaceUnpinSession = () => new Promise((resolve) => {
+      resolveUnpin = resolve
+    })
+    const pendingUnpin = workspaces.unpinSession(sid('s-a'))
+    await Promise.resolve()
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual([])
+
+    // Stale frame still listing the pin must not flash it back.
+    workspaces.handleHostEnvelope({
+      rpcId: 'frame' as never,
+      payload: { type: 'host/pinned-sessions-changed', pinnedSessionIds: [sid('s-a')] },
+    } as never)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual([])
+
+    resolveUnpin!(ok({ pinnedSessionIds: [] as SessionId[] }))
+    await expect(pendingUnpin).resolves.toBeUndefined()
+    expect(workspaces.list.getSnapshot().pinnedSessionIds).toEqual([])
   })
 
   it('clears a current archived by a remote frame and shields the set from a stale in-flight baseline', async () => {

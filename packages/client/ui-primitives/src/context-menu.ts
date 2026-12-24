@@ -9,7 +9,7 @@
  * floating over a dark product UI.)
  */
 
-import { peekClipboardMirror } from "./clipboard.ts";
+import { peekClipboardMirror, readShellClipboardText } from "./clipboard.ts";
 
 /** Locale-resolved row copy, resolved per right-click (not per render). */
 export interface ContextMenuLabels {
@@ -84,7 +84,15 @@ export interface ContextMenuActions {
   undo(hit: ContextMenuHit): void;
   redo(hit: ContextMenuHit): void;
   copyText(text: string): void;
-  paste(hit: ContextMenuHit, plainText: boolean): void;
+  /**
+   * Paste at the hit caret. `snapshot` is the open-time probe payload (Web)
+   * or empty when Desktop will re-read via `xrkDesktop.clipboard`.
+   */
+  paste(
+    hit: ContextMenuHit,
+    plainText: boolean,
+    snapshot?: ContextMenuClipboardSnapshot,
+  ): void;
   /**
    * Translate the hit's selection and surface the result (typically copy +
    * optional toast). Async work is owned by the host.
@@ -92,10 +100,19 @@ export interface ContextMenuActions {
   translate?(hit: ContextMenuHit): void;
 }
 
-/** Clipboard shape as far as the menu cares: enough to grey out paste rows. */
+/** Clipboard payload for Paste enablement and delivery. */
+export interface ContextMenuClipboardSnapshot {
+  readonly text: string;
+  readonly files: readonly File[];
+}
+
+/**
+ * Open-time clipboard probe — the payload Paste can deliver.
+ * Empty text + empty files → grey Paste (never optimistic).
+ */
 export interface ClipboardProbe {
-  readonly hasText: boolean;
-  readonly hasFiles: boolean;
+  readonly text: string;
+  readonly files: readonly File[];
 }
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -317,7 +334,7 @@ export function buildContextMenuEntries(options: {
 
   if (hit.isEditable) {
     const selected = hasContextMenuSelection(hit);
-    const canPaste = clipboard.hasText || clipboard.hasFiles;
+    const canPaste = clipboard.text !== "" || clipboard.files.length > 0;
     // Phone long-press with a live selection: Copy (+ Translate below) only.
     // Full edit rows (incl. Delete) belong on fine pointers / caret menus —
     // Delete-over-selection on coarse felt like a stray「选中删除」over prose.
@@ -349,7 +366,10 @@ export function buildContextMenuEntries(options: {
           actions.copy(hit);
         }),
         row("paste", labels.paste, !canPaste, () => {
-          actions.paste(hit, false);
+          actions.paste(hit, false, {
+            text: clipboard.text,
+            files: clipboard.files,
+          });
         }),
         row("delete", labels.delete, !selected, () => {
           actions.remove(hit);
@@ -364,7 +384,10 @@ export function buildContextMenuEntries(options: {
       if (canPaste) {
         entries.push(
           row("paste-plain", labels.pastePlainText, false, () => {
-            actions.paste(hit, true);
+            actions.paste(hit, true, {
+              text: clipboard.text,
+              files: clipboard.files,
+            });
           }),
         );
       }
@@ -404,42 +427,72 @@ export function buildContextMenuEntries(options: {
   return entries;
 }
 
+/** Build a probe from a payload we can actually paste. */
+function clipboardProbeOf(
+  text: string,
+  files: readonly File[],
+): ClipboardProbe {
+  return { text, files };
+}
+
 /**
- * Ask the clipboard what is on it, for row enablement.
+ * Read what Paste can deliver.
  *
- * `read()` is one round trip and its `types` answer both halves. When the
- * engine refuses `read()` (no clipboard-read permission / embedded browser),
- * that is **not** proof the OS clipboard is empty — Ctrl+V still works — so
- * Paste must stay enabled. Prefer the same-origin write mirror when present.
+ * Order: Desktop shell (Electron `clipboard`, sync) → Chromium Clipboard API
+ * (Web, needs a live user gesture) → in-app write mirror. No optimistic
+ * "enable Paste with empty payload" — that made the row look live while
+ * Ctrl+V still worked and the menu did nothing.
  */
 export async function probeContextMenuClipboard(): Promise<ClipboardProbe> {
+  const shellText = readShellClipboardText();
+  if (shellText !== "") return clipboardProbeOf(shellText, []);
+
   const mirror = peekClipboardMirror();
-  const mirrorProbe: ClipboardProbe = {
-    hasText: mirror !== "",
-    hasFiles: false,
-  };
-  // Optimistic enable: permission-denied / missing API ≠ empty clipboard.
-  const optimistic: ClipboardProbe = { hasText: true, hasFiles: false };
   const clipboard = navigator.clipboard;
   if (clipboard === undefined) {
-    return mirror !== "" ? mirrorProbe : optimistic;
+    return clipboardProbeOf(mirror, []);
   }
   try {
     if (typeof clipboard.read === "function") {
       const items = await clipboard.read();
-      const hasText =
-        items.some((item) => item.types.includes("text/plain")) || mirror !== "";
-      const hasFiles = items.some((item) =>
-        item.types.some((type) => type !== "text/plain"),
-      );
-      return { hasText, hasFiles };
+      let text = "";
+      const files: File[] = [];
+      for (const item of items) {
+        if (item.types.includes("text/plain")) {
+          try {
+            text = await (await item.getType("text/plain")).text();
+          } catch {
+            // Fall through to readText below.
+          }
+        }
+        for (const type of item.types) {
+          if (type === "text/plain") continue;
+          try {
+            files.push(
+              new File([await item.getType(type)], "clipboard", { type }),
+            );
+          } catch {
+            // Skip unreadable types.
+          }
+        }
+      }
+      if (text === "" && typeof clipboard.readText === "function") {
+        try {
+          text = await clipboard.readText();
+        } catch {
+          // Keep mirror.
+        }
+      }
+      if (text === "" && mirror !== "") text = mirror;
+      return clipboardProbeOf(text, files);
     }
     if (typeof clipboard.readText === "function") {
-      const text = await clipboard.readText();
-      return { hasText: text !== "" || mirror !== "", hasFiles: false };
+      let text = await clipboard.readText();
+      if (text === "" && mirror !== "") text = mirror;
+      return clipboardProbeOf(text, []);
     }
   } catch {
-    return mirror !== "" ? mirrorProbe : optimistic;
+    return clipboardProbeOf(mirror, []);
   }
-  return mirror !== "" ? mirrorProbe : optimistic;
+  return clipboardProbeOf(mirror, []);
 }

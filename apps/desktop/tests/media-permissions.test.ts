@@ -19,6 +19,7 @@ describe("desktop media permissions", () => {
       true,
     );
     expect(shouldGrantDesktopMedia("media", "https://example.com")).toBe(false);
+    // Context-menu Paste uses xrkDesktop.clipboard — not Chromium clipboard-read.
     expect(shouldGrantDesktopMedia("clipboard-read", "xrk-app://")).toBe(false);
   });
 

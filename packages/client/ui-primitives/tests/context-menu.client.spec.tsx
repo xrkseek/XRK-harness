@@ -76,6 +76,8 @@ afterEach(() => {
   cleanup();
   window.getSelection()?.removeAllRanges();
   Reflect.deleteProperty(navigator, "clipboard");
+  delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop;
+  delete (globalThis as { XrkShell?: unknown }).XrkShell;
 });
 
 /** Right-click a surface and wait out the clipboard probe round-trip. */
@@ -241,16 +243,15 @@ describe("ContextMenuHost", () => {
     const el = screen.getByTestId("composer");
     selectContents(el);
     await rightClick(el);
-    // Contenteditable keeps undo/redo enabled (Lexical history). Paste stays
-    // enabled when the probe cannot prove emptiness (no clipboard stub).
+    // Contenteditable keeps undo/redo enabled (Lexical history). With no
+    // clipboard payload, Paste is greyed and paste-plain is absent.
     await waitFor(() => {
       expect(document.activeElement?.textContent).toBe("Undo");
     });
     fireEvent.keyDown(document, { key: "ArrowDown" });
     expect(document.activeElement?.textContent).toBe("Redo");
     fireEvent.keyDown(document, { key: "End" });
-    // Last enabled row is Paste as Plain Text once Paste is optimistic-on.
-    expect(document.activeElement?.textContent).toBe("Paste as Plain Text");
+    expect(document.activeElement?.textContent).toBe("Select All");
   });
 
   it("one ArrowDown dispatched from a focused row advances exactly one row", async () => {
@@ -389,6 +390,31 @@ describe("ContextMenuHost row copy", () => {
       await Promise.resolve();
     });
     expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("opens the product menu on textarea when Electron has no native edit menu", async () => {
+    // Desktop preload injects xrkDesktop; Chromium's edit menu is absent there.
+    (globalThis as { xrkDesktop?: unknown }).xrkDesktop = {};
+    try {
+      renderHost(<textarea data-testid="settings-field" defaultValue="body" />);
+      await rightClick(screen.getByTestId("settings-field"));
+      expect(screen.getByRole("menuitem", { name: "Select All" })).toBeDefined();
+    } finally {
+      delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop;
+    }
+  });
+
+  it("opens the product menu on textarea inside the Flutter thin shell", async () => {
+    (globalThis as { XrkShell?: { postMessage: (raw: string) => void } }).XrkShell = {
+      postMessage: () => {},
+    };
+    try {
+      renderHost(<textarea data-testid="apk-field" defaultValue="body" />);
+      await rightClick(screen.getByTestId("apk-field"));
+      expect(screen.getByRole("menuitem", { name: "Paste" })).toBeDefined();
+    } finally {
+      delete (globalThis as { XrkShell?: unknown }).XrkShell;
+    }
   });
 
   it("leaves Lexical composer to the native menu on coarse pointers only", async () => {

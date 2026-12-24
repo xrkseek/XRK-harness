@@ -119,6 +119,43 @@ describe('selectionEdgeScrollDelta', () => {
       pointerY: 400,
     })).toBe(0)
   })
+
+  it('coarse without finger motion stays idle even in the edge band', () => {
+    // Handle drag parks the selection line in the floor band; no Δy → no scroll.
+    expect(selectionEdgeScrollDelta({
+      portTop: 100,
+      portBottom: 700,
+      coarse: true,
+      bounds: bottomBandLine,
+      dragDy: 0,
+    })).toBe(0)
+    expect(selectionEdgeScrollDelta({
+      portTop: 100,
+      portBottom: 700,
+      coarse: true,
+      bounds: { top: -4000, bottom: -3980 },
+      pointerY: 700,
+      dragDy: 0,
+    })).toBe(0)
+  })
+
+  it('coarse scrolls only while the finger moves into that edge', () => {
+    const coarse = { portTop: 100, portBottom: 700, coarse: true as const }
+    // bottomBandLine depth vs coarse edge 56: 680 − (700 − 56) = 36
+    const bottomDepth = 36 / 56
+    const topDepth = 36 / 56 // topBandLine 120 → (100+56) − 120 = 36
+    const expected = 3 + 11 * (bottomDepth ** 2)
+    expect(selectionEdgeScrollDelta({
+      ...coarse,
+      bounds: bottomBandLine,
+      dragDy: 6,
+    })).toBeCloseTo(expected)
+    expect(selectionEdgeScrollDelta({
+      ...coarse,
+      bounds: topBandLine,
+      dragDy: -6,
+    })).toBeCloseTo(-(3 + 11 * (topDepth ** 2)))
+  })
 })
 
 describe('selectionEdgeBandBounds', () => {

@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.7',
+    date: '2026-12-24',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: 'Desktop 右键粘贴走壳剪贴板；手机选区边缘滚动不再狂滚；公告雪花 / Modal 合口；侧栏归档·置顶·拖拽乐观不闪回。',
+        en: 'Desktop Paste via shell clipboard; phone selection edge-scroll calmed; notes snow / Modal closed; sidebar archive·pin·drag optimism holds.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.7.md。',
+        en: 'Full list: docs/releases/v0.9.7.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.6',
     date: '2026-12-24',
     title: {

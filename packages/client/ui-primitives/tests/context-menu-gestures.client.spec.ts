@@ -209,4 +209,76 @@ describe('domContextMenuActions selection restore', () => {
     })
     vi.unstubAllGlobals()
   })
+
+  it('paste uses the open-time snapshot when Desktop shell clipboard is absent', () => {
+    const area = document.createElement('textarea')
+    area.value = 'before'
+    document.body.append(area)
+    area.focus()
+    area.setSelectionRange(6, 6)
+    const hit = hitFor(area)
+    const inserted: string[] = []
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string, _show?: boolean, value?: string) => {
+        if (command === 'insertText' && typeof value === 'string') {
+          inserted.push(value)
+          area.setRangeText(value, area.selectionStart ?? 0, area.selectionEnd ?? 0, 'end')
+          return true
+        }
+        return false
+      },
+    })
+    domContextMenuActions.paste(hit, false, { text: 'from-probe', files: [] })
+    expect(inserted).toEqual(['from-probe'])
+    expect(area.value).toBe('beforefrom-probe')
+  })
+
+  it('paste reads Desktop shell clipboard ahead of the open-time snapshot', () => {
+    ;(globalThis as { xrkDesktop?: { clipboard: { readText: () => string } } }).xrkDesktop = {
+      clipboard: { readText: () => 'from-shell' },
+    }
+    try {
+      const area = document.createElement('textarea')
+      area.value = ''
+      document.body.append(area)
+      area.focus()
+      const hit = hitFor(area)
+      Object.defineProperty(document, 'execCommand', {
+        configurable: true,
+        value: (command: string, _show?: boolean, value?: string) => {
+          if (command === 'insertText' && typeof value === 'string') {
+            area.value += value
+            return true
+          }
+          return false
+        },
+      })
+      // Stale snapshot must lose to a live shell read.
+      domContextMenuActions.paste(hit, false, { text: 'stale', files: [] })
+      expect(area.value).toBe('from-shell')
+    } finally {
+      delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop
+    }
+  })
+
+  it('copy still writes hit text when execCommand copy reports success emptily', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: vi.fn(() => true), // "success" without filling the OS clipboard
+    })
+    const editor = document.createElement('div')
+    editor.setAttribute('contenteditable', 'true')
+    editor.textContent = 'keep me'
+    document.body.append(editor)
+    selectAll(editor)
+    const hit = hitFor(editor)
+    domContextMenuActions.copy(hit)
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('keep me')
+    })
+    vi.unstubAllGlobals()
+  })
 })

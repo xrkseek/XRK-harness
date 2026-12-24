@@ -40,6 +40,29 @@ type WorkspaceDelta =
   | { type: 'upsert'; workspace: WorkspaceView }
   | { type: 'remove'; workspaceId: WorkspaceId }
   | { type: 'order'; workspaceIds: readonly WorkspaceId[] }
+  | { type: 'archived'; archivedSessionIds: readonly SessionId[] }
+  | { type: 'pinned'; pinnedSessionIds: readonly SessionId[] }
+  | { type: 'pinnedWorkspaces'; pinnedWorkspaceIds: readonly WorkspaceId[] }
+
+/**
+ * Overlay in-flight optimistic adds/removes onto a Host-authored id list.
+ * Removals win over Host membership; adds append when still missing.
+ */
+function mergeMembershipPending<T extends string>(
+  ids: readonly T[],
+  add: ReadonlySet<T>,
+  remove: ReadonlySet<T>,
+): T[] {
+  if (add.size === 0 && remove.size === 0) return [...ids]
+  const next: T[] = []
+  for (const id of ids) {
+    if (!remove.has(id)) next.push(id)
+  }
+  for (const id of add) {
+    if (!next.includes(id)) next.push(id)
+  }
+  return next
+}
 
 /** Workspace object cluster driven by one list baseline and changed-frame upserts. */
 export class WorkspaceManager {
@@ -55,18 +78,12 @@ export class WorkspaceManager {
   private phase: WorkspaceListPhase = 'pending'
   private error: RpcError | null = null
   private inflight: Promise<void> | null = null
-  private refreshFrames: WorkspaceDelta[] | null = null
   /**
-   * True once a frame or unary echo installed the archive set while a list
-   * request was in flight: that install is newer than the pending baseline,
-   * so the baseline's (older) set must not roll it back — the archive
-   * mirror of replaying refreshFrames over the item baseline.
+   * Deltas recorded while {@link refresh} is in flight (items + membership).
+   * Replayed over the list baseline so a stale list cannot wipe a newer
+   * Host frame — same role as item upsert/remove/order, one path.
    */
-  private archivedSupersedesRefresh = false
-  /** Mirror of archivedSupersedesRefresh for the session pin set. */
-  private pinnedSupersedesRefresh = false
-  /** Mirror of archivedSupersedesRefresh for the workspace pin set. */
-  private pinnedWorkspacesSupersedesRefresh = false
+  private refreshFrames: WorkspaceDelta[] | null = null
   /** Latest local reorder request; only its unary echo may install order. */
   private orderRequestGeneration = 0
   /** Increments on order frames so a later remote commit outranks an older unary echo. */
@@ -75,6 +92,17 @@ export class WorkspaceManager {
   private archiveRequestGeneration = 0
   /** Increments on archived-sessions-changed frames (outranks older unary echoes). */
   private archiveFrameGeneration = 0
+  /**
+   * In-flight optimistic membership. Every install* (refresh, Host frame,
+   * unary echo) re-applies these so a stale baseline / older frame cannot
+   * flash the sidebar mid-RPC.
+   */
+  private readonly pendingArchiveAdds = new Set<SessionId>()
+  private readonly pendingArchiveRemoves = new Set<SessionId>()
+  private readonly pendingPinAdds = new Set<SessionId>()
+  private readonly pendingPinRemoves = new Set<SessionId>()
+  private readonly pendingWorkspacePinAdds = new Set<WorkspaceId>()
+  private readonly pendingWorkspacePinRemoves = new Set<WorkspaceId>()
   /** Latest local pin/unpin mutation; only its echo may install after optimism. */
   private pinRequestGeneration = 0
   /** Increments on pinned-sessions-changed frames (outranks older unary echoes). */
@@ -83,6 +111,12 @@ export class WorkspaceManager {
   private workspacePinRequestGeneration = 0
   /** Increments on pinned-workspaces-changed frames. */
   private workspacePinFrameGeneration = 0
+  /**
+   * In-flight workspace reorder paint. While set, Host order frames / list
+   * baselines must not reshuffle the sidebar (same flash class as archive).
+   * {@link committedOrder} stays the pre-mutation rollback baseline.
+   */
+  private pendingOrder: WorkspaceId[] | null = null
   /** Last complete order accepted from a Host baseline, frame, or current unary echo. */
   private committedOrder: WorkspaceId[] = []
   /**
@@ -124,13 +158,26 @@ export class WorkspaceManager {
         if (result.ok) {
           let items = result.value.items
           items = items.filter(workspace => !this.removedIds.has(workspace.workspaceId))
-          for (const delta of frames) items = applyWorkspaceDelta(items, delta)
-          this.installViews(items)
-          if (!this.archivedSupersedesRefresh) this.installArchived(result.value.archivedSessionIds)
-          if (!this.pinnedSupersedesRefresh) this.installPinned(result.value.pinnedSessionIds)
-          if (!this.pinnedWorkspacesSupersedesRefresh) {
-            this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
+          let archivedSessionIds = result.value.archivedSessionIds
+          let pinnedSessionIds = result.value.pinnedSessionIds
+          let pinnedWorkspaceIds = result.value.pinnedWorkspaceIds
+          for (const delta of frames) {
+            if (delta.type === 'archived') archivedSessionIds = delta.archivedSessionIds
+            else if (delta.type === 'pinned') pinnedSessionIds = delta.pinnedSessionIds
+            else if (delta.type === 'pinnedWorkspaces') {
+              pinnedWorkspaceIds = delta.pinnedWorkspaceIds
+            } else {
+              items = applyWorkspaceDelta(items, delta)
+            }
           }
+          // Stop recording before install* so settle does not re-queue itself.
+          this.refreshFrames = null
+          this.installViews(items)
+          // installViews rebuilds item identity; re-apply in-flight drag paint.
+          if (this.pendingOrder !== null) this.applyOrderRanks(this.pendingOrder)
+          this.installArchived(archivedSessionIds)
+          this.installPinned(pinnedSessionIds)
+          this.installPinnedWorkspaces(pinnedWorkspaceIds)
           this.state = 'idle'
           this.phase = 'ready'
         } else {
@@ -144,9 +191,6 @@ export class WorkspaceManager {
         this.error = folded.ok ? null : folded.error
       } finally {
         this.refreshFrames = null
-        this.archivedSupersedesRefresh = false
-        this.pinnedSupersedesRefresh = false
-        this.pinnedWorkspacesSupersedesRefresh = false
         this.inflight = null
         this.notifier.markDirty()
       }
@@ -288,7 +332,9 @@ export class WorkspaceManager {
     const requestGeneration = ++this.orderRequestGeneration
     const frameGeneration = this.orderFrameGeneration
     const localOrder = this.itemViews().map(workspace => workspace.workspaceId)
-    this.installOrder(insertIdBefore(localOrder, workspaceId, beforeWorkspaceId))
+    const painted = insertIdBefore(localOrder, workspaceId, beforeWorkspaceId)
+    this.pendingOrder = painted
+    this.applyOrderRanks(painted)
     let result: RpcResult<{ workspaceIds: WorkspaceId[]; pinnedWorkspaceIds: WorkspaceId[] }>
     try {
       ;({ result } = await this.api.workspace.insertBefore({
@@ -298,16 +344,21 @@ export class WorkspaceManager {
     } catch (error) {
       if (requestGeneration === this.orderRequestGeneration
         && frameGeneration === this.orderFrameGeneration) {
+        this.pendingOrder = null
         this.installOrder(this.committedOrder)
       }
       throw error
     }
-    if (result.ok && requestGeneration === this.orderRequestGeneration
-      && frameGeneration === this.orderFrameGeneration) {
+    // A newer local insertBefore owns pendingOrder / paint — leave it alone.
+    if (requestGeneration !== this.orderRequestGeneration
+      || frameGeneration !== this.orderFrameGeneration) {
+      return result
+    }
+    this.pendingOrder = null
+    if (result.ok) {
       this.installOrder(result.value.workspaceIds, true)
       this.installPinnedWorkspaces(result.value.pinnedWorkspaceIds)
-    } else if (!result.ok && requestGeneration === this.orderRequestGeneration
-      && frameGeneration === this.orderFrameGeneration) {
+    } else {
       this.installOrder(this.committedOrder)
     }
     return result
@@ -363,11 +414,18 @@ export class WorkspaceManager {
     const frameGeneration = this.archiveFrameGeneration
     const wasPinned = this.pinnedSessionIds.includes(sessionId)
     const paintEarly = options?.optimistic !== false
-    if (paintEarly && !this.archivedSessionIds.includes(sessionId)) {
-      this.installArchived([...this.archivedSessionIds, sessionId])
-    }
-    if (paintEarly && wasPinned) {
-      this.installPinned(this.pinnedSessionIds.filter((id) => id !== sessionId))
+    if (paintEarly) {
+      this.pendingArchiveRemoves.delete(sessionId)
+      this.pendingArchiveAdds.add(sessionId)
+      if (!this.archivedSessionIds.includes(sessionId)) {
+        this.installArchived([...this.archivedSessionIds, sessionId])
+      }
+      if (wasPinned) {
+        // Archive drops pin — shield pin frames that still list this id.
+        this.pendingPinAdds.delete(sessionId)
+        this.pendingPinRemoves.add(sessionId)
+        this.installPinned(this.pinnedSessionIds.filter((id) => id !== sessionId))
+      }
     }
     let result: RpcResult<{
       archivedSessionIds: SessionId[]
@@ -380,10 +438,12 @@ export class WorkspaceManager {
         ...(options?.force === true ? { force: true } : {}),
       }))
     } catch (error) {
+      this.clearArchiveOptimism(sessionId, wasPinned)
       this.rollbackArchiveId(sessionId, wasPinned)
       throw error
     }
     if (result.ok) {
+      this.clearArchiveOptimism(sessionId, wasPinned)
       if (requestGeneration === this.archiveRequestGeneration
         && frameGeneration === this.archiveFrameGeneration) {
         this.installArchived(result.value.archivedSessionIds)
@@ -393,6 +453,7 @@ export class WorkspaceManager {
         this.installArchived([...this.archivedSessionIds, sessionId])
       }
     } else {
+      this.clearArchiveOptimism(sessionId, wasPinned)
       this.rollbackArchiveId(sessionId, wasPinned)
     }
     return result
@@ -407,27 +468,34 @@ export class WorkspaceManager {
     const requestGeneration = ++this.archiveRequestGeneration
     const frameGeneration = this.archiveFrameGeneration
     const wasArchived = this.archivedSessionIds.includes(sessionId)
+    this.pendingArchiveAdds.delete(sessionId)
+    this.pendingArchiveRemoves.add(sessionId)
     if (wasArchived) {
       this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
+    }
+    const restoreOptimism = (): void => {
+      this.pendingArchiveRemoves.delete(sessionId)
+      if (wasArchived && !this.archivedSessionIds.includes(sessionId)) {
+        this.installArchived([...this.archivedSessionIds, sessionId])
+      }
     }
     let result: RpcResult<{ archivedSessionIds: SessionId[] }>
     try {
       ;({ result } = await this.api.workspace.unarchiveSession({ sessionId }))
     } catch (error) {
-      if (wasArchived && !this.archivedSessionIds.includes(sessionId)) {
-        this.installArchived([...this.archivedSessionIds, sessionId])
-      }
+      restoreOptimism()
       throw error
     }
     if (result.ok) {
+      this.pendingArchiveRemoves.delete(sessionId)
       if (requestGeneration === this.archiveRequestGeneration
         && frameGeneration === this.archiveFrameGeneration) {
         this.installArchived(result.value.archivedSessionIds)
       } else if (this.archivedSessionIds.includes(sessionId)) {
         this.installArchived(this.archivedSessionIds.filter((id) => id !== sessionId))
       }
-    } else if (wasArchived && !this.archivedSessionIds.includes(sessionId)) {
-      this.installArchived([...this.archivedSessionIds, sessionId])
+    } else {
+      restoreOptimism()
     }
     return result
   }
@@ -447,17 +515,20 @@ export class WorkspaceManager {
     const archiveFrameGeneration = this.archiveFrameGeneration
     const prevPinned = this.pinnedSessionIds
     const prevArchived = this.archivedSessionIds
+    const clearedArchive = prevArchived.includes(sessionId)
+    this.pendingPinRemoves.delete(sessionId)
+    this.pendingPinAdds.add(sessionId)
     this.installPinned([...prevPinned.filter((id) => id !== sessionId), sessionId])
-    if (prevArchived.includes(sessionId)) {
+    if (clearedArchive) {
+      this.pendingArchiveAdds.delete(sessionId)
+      this.pendingArchiveRemoves.add(sessionId)
       this.installArchived(prevArchived.filter((id) => id !== sessionId))
     }
-    let result: RpcResult<{
-      archivedSessionIds: SessionId[]
-      pinnedSessionIds: SessionId[]
-    }>
-    try {
-      ;({ result } = await this.api.workspace.pinSession({ sessionId }))
-    } catch (error) {
+    const dropPinOptimism = (): void => {
+      this.pendingPinAdds.delete(sessionId)
+      if (clearedArchive) this.pendingArchiveRemoves.delete(sessionId)
+    }
+    const rollbackPin = (): void => {
       if (requestGeneration === this.pinRequestGeneration
         && frameGeneration === this.pinFrameGeneration) {
         this.installPinned(prevPinned)
@@ -466,8 +537,19 @@ export class WorkspaceManager {
         && archiveFrameGeneration === this.archiveFrameGeneration) {
         this.installArchived(prevArchived)
       }
+    }
+    let result: RpcResult<{
+      archivedSessionIds: SessionId[]
+      pinnedSessionIds: SessionId[]
+    }>
+    try {
+      ;({ result } = await this.api.workspace.pinSession({ sessionId }))
+    } catch (error) {
+      dropPinOptimism()
+      rollbackPin()
       throw error
     }
+    dropPinOptimism()
     if (result.ok) {
       if (requestGeneration === this.pinRequestGeneration
         && frameGeneration === this.pinFrameGeneration) {
@@ -477,13 +559,8 @@ export class WorkspaceManager {
         && archiveFrameGeneration === this.archiveFrameGeneration) {
         this.installArchived(result.value.archivedSessionIds)
       }
-    } else if (requestGeneration === this.pinRequestGeneration
-      && frameGeneration === this.pinFrameGeneration) {
-      this.installPinned(prevPinned)
-      if (archiveRequestGeneration === this.archiveRequestGeneration
-        && archiveFrameGeneration === this.archiveFrameGeneration) {
-        this.installArchived(prevArchived)
-      }
+    } else {
+      rollbackPin()
     }
     return result
   }
@@ -496,6 +573,8 @@ export class WorkspaceManager {
     const requestGeneration = ++this.pinRequestGeneration
     const frameGeneration = this.pinFrameGeneration
     const prevPinned = this.pinnedSessionIds
+    this.pendingPinAdds.delete(sessionId)
+    this.pendingPinRemoves.add(sessionId)
     if (prevPinned.includes(sessionId)) {
       this.installPinned(prevPinned.filter((id) => id !== sessionId))
     }
@@ -503,12 +582,14 @@ export class WorkspaceManager {
     try {
       ;({ result } = await this.api.workspace.unpinSession({ sessionId }))
     } catch (error) {
+      this.pendingPinRemoves.delete(sessionId)
       if (requestGeneration === this.pinRequestGeneration
         && frameGeneration === this.pinFrameGeneration) {
         this.installPinned(prevPinned)
       }
       throw error
     }
+    this.pendingPinRemoves.delete(sessionId)
     if (result.ok) {
       if (requestGeneration === this.pinRequestGeneration
         && frameGeneration === this.pinFrameGeneration) {
@@ -537,6 +618,8 @@ export class WorkspaceManager {
     const orderFrameGeneration = this.orderFrameGeneration
     const prevPinned = this.pinnedWorkspaceIds
     const prevOrder = this.committedOrder
+    this.pendingWorkspacePinRemoves.delete(workspaceId)
+    this.pendingWorkspacePinAdds.add(workspaceId)
     this.installPinnedWorkspaces([
       ...prevPinned.filter((id) => id !== workspaceId),
       workspaceId,
@@ -548,12 +631,14 @@ export class WorkspaceManager {
     try {
       ;({ result } = await this.api.workspace.pinWorkspace({ workspaceId }))
     } catch (error) {
+      this.pendingWorkspacePinAdds.delete(workspaceId)
       if (requestGeneration === this.workspacePinRequestGeneration
         && frameGeneration === this.workspacePinFrameGeneration) {
         this.installPinnedWorkspaces(prevPinned)
       }
       throw error
     }
+    this.pendingWorkspacePinAdds.delete(workspaceId)
     if (result.ok) {
       if (requestGeneration === this.workspacePinRequestGeneration
         && frameGeneration === this.workspacePinFrameGeneration) {
@@ -561,7 +646,7 @@ export class WorkspaceManager {
       }
       if (orderRequestGeneration === this.orderRequestGeneration
         && orderFrameGeneration === this.orderFrameGeneration) {
-        this.installOrder(result.value.workspaceIds, true)
+        this.applyHostOrderDuringPendingOrCommit(result.value.workspaceIds)
       }
     } else if (requestGeneration === this.workspacePinRequestGeneration
       && frameGeneration === this.workspacePinFrameGeneration) {
@@ -569,7 +654,7 @@ export class WorkspaceManager {
       if (orderRequestGeneration === this.orderRequestGeneration
         && orderFrameGeneration === this.orderFrameGeneration
         && prevOrder.length > 0) {
-        this.installOrder(prevOrder, true)
+        this.applyHostOrderDuringPendingOrCommit(prevOrder)
       }
     }
     return result
@@ -588,6 +673,8 @@ export class WorkspaceManager {
     const orderRequestGeneration = this.orderRequestGeneration
     const orderFrameGeneration = this.orderFrameGeneration
     const prevPinned = this.pinnedWorkspaceIds
+    this.pendingWorkspacePinAdds.delete(workspaceId)
+    this.pendingWorkspacePinRemoves.add(workspaceId)
     if (prevPinned.includes(workspaceId)) {
       this.installPinnedWorkspaces(prevPinned.filter((id) => id !== workspaceId))
     }
@@ -598,12 +685,14 @@ export class WorkspaceManager {
     try {
       ;({ result } = await this.api.workspace.unpinWorkspace({ workspaceId }))
     } catch (error) {
+      this.pendingWorkspacePinRemoves.delete(workspaceId)
       if (requestGeneration === this.workspacePinRequestGeneration
         && frameGeneration === this.workspacePinFrameGeneration) {
         this.installPinnedWorkspaces(prevPinned)
       }
       throw error
     }
+    this.pendingWorkspacePinRemoves.delete(workspaceId)
     if (result.ok) {
       if (requestGeneration === this.workspacePinRequestGeneration
         && frameGeneration === this.workspacePinFrameGeneration) {
@@ -611,7 +700,7 @@ export class WorkspaceManager {
       }
       if (orderRequestGeneration === this.orderRequestGeneration
         && orderFrameGeneration === this.orderFrameGeneration) {
-        this.installOrder(result.value.workspaceIds, true)
+        this.applyHostOrderDuringPendingOrCommit(result.value.workspaceIds)
       }
     } else if (requestGeneration === this.workspacePinRequestGeneration
       && frameGeneration === this.workspacePinFrameGeneration) {
@@ -629,6 +718,12 @@ export class WorkspaceManager {
     if (envelope.payload.type === 'host/workspace-changed') this.upsert(envelope.payload.workspace)
     else if (envelope.payload.type === 'host/workspace-removed') this.remove(envelope.payload.workspaceId)
     else if (envelope.payload.type === 'host/workspace-order-changed') {
+      if (this.pendingOrder !== null) {
+        // Local drag owns the paint. Ignoring the frame (and its generation
+        // bump) avoids a stale order flash and keeps the unary fence honest;
+        // a frame after settle still applies normally.
+        return
+      }
       this.orderFrameGeneration++
       this.installOrder(envelope.payload.workspaceIds, true)
     }
@@ -716,6 +811,12 @@ export class WorkspaceManager {
     }
   }
 
+  /** Drop in-flight archive (+ pin-drop) markers after the RPC settles. */
+  private clearArchiveOptimism(sessionId: SessionId, wasPinned: boolean): void {
+    this.pendingArchiveAdds.delete(sessionId)
+    if (wasPinned) this.pendingPinRemoves.delete(sessionId)
+  }
+
   /**
    * Drop one optimistic archive id (and restore its pin) without wiping peers
    * that painted while this RPC was in flight.
@@ -733,40 +834,83 @@ export class WorkspaceManager {
    * Replace the archive set when membership actually changed (array identity
    * backs Object.is short-circuits). Host snapshots are append-ordered, so
    * positional comparison is exact, not merely heuristic.
+   *
+   * Pending local optimism is merged in — a refresh or Host frame that still
+   * omits an in-flight archive (or still lists an in-flight unarchive) must
+   * not flash the sidebar.
    */
   private installArchived(archivedSessionIds: readonly SessionId[]): void {
-    if (this.refreshFrames !== null) this.archivedSupersedesRefresh = true
-    if (archivedSessionIds.length === this.archivedSessionIds.length
-      && archivedSessionIds.every((id, index) => id === this.archivedSessionIds[index])) return
-    this.archivedSessionIds = [...archivedSessionIds]
+    this.refreshFrames?.push({ type: 'archived', archivedSessionIds })
+    const next = mergeMembershipPending(
+      archivedSessionIds,
+      this.pendingArchiveAdds,
+      this.pendingArchiveRemoves,
+    )
+    if (next.length === this.archivedSessionIds.length
+      && next.every((id, index) => id === this.archivedSessionIds[index])) return
+    this.archivedSessionIds = next
     this.notifier.markDirty()
   }
 
   /** Replace the session pin order when membership actually changed. */
   private installPinned(pinnedSessionIds: readonly SessionId[]): void {
-    if (this.refreshFrames !== null) this.pinnedSupersedesRefresh = true
-    if (pinnedSessionIds.length === this.pinnedSessionIds.length
-      && pinnedSessionIds.every((id, index) => id === this.pinnedSessionIds[index])) return
-    this.pinnedSessionIds = [...pinnedSessionIds]
+    this.refreshFrames?.push({ type: 'pinned', pinnedSessionIds })
+    const next = mergeMembershipPending(
+      pinnedSessionIds,
+      this.pendingPinAdds,
+      this.pendingPinRemoves,
+    )
+    if (next.length === this.pinnedSessionIds.length
+      && next.every((id, index) => id === this.pinnedSessionIds[index])) return
+    this.pinnedSessionIds = next
     this.notifier.markDirty()
   }
 
   /** Replace the workspace pin order when membership actually changed. */
   private installPinnedWorkspaces(pinnedWorkspaceIds: readonly WorkspaceId[] | undefined): void {
-    const next = pinnedWorkspaceIds ?? []
-    if (this.refreshFrames !== null) this.pinnedWorkspacesSupersedesRefresh = true
+    const raw = pinnedWorkspaceIds ?? []
+    this.refreshFrames?.push({ type: 'pinnedWorkspaces', pinnedWorkspaceIds: raw })
+    const next = mergeMembershipPending(
+      raw,
+      this.pendingWorkspacePinAdds,
+      this.pendingWorkspacePinRemoves,
+    )
     if (next.length === this.pinnedWorkspaceIds.length
       && next.every((id, index) => id === this.pinnedWorkspaceIds[index])) return
-    this.pinnedWorkspaceIds = [...next]
+    this.pinnedWorkspaceIds = next
     this.notifier.markDirty()
+  }
+
+  /**
+   * Pin/unpin unary may return a reordered id list. While a local drag owns
+   * paint, fold Host order into {@link pendingOrder} instead of committing
+   * (avoids a dead installOrder no-op that drops pin-to-top).
+   */
+  private applyHostOrderDuringPendingOrCommit(workspaceIds: readonly WorkspaceId[]): void {
+    if (this.pendingOrder !== null) {
+      this.pendingOrder = [...workspaceIds]
+      this.applyOrderRanks(workspaceIds)
+      return
+    }
+    this.installOrder(workspaceIds, true)
   }
 
   /** Reorder known Workspace objects, optionally recording a Host-committed sequence. */
   private installOrder(workspaceIds: readonly WorkspaceId[], committed = false): void {
     if (committed) {
+      if (this.pendingOrder !== null) {
+        // Local drag owns the paint — keep committedOrder as the rollback
+        // baseline; do not adopt Host order mid-RPC (sidebar flash).
+        return
+      }
       this.refreshFrames?.push({ type: 'order', workspaceIds })
       this.committedOrder = [...workspaceIds]
     }
+    this.applyOrderRanks(workspaceIds)
+  }
+
+  /** Sort {@link items} by the given id sequence without touching committedOrder. */
+  private applyOrderRanks(workspaceIds: readonly WorkspaceId[]): void {
     const rank = new Map(workspaceIds.map((id, index) => [id, index]))
     const items = [...this.items].sort((left, right) => {
       const leftId = left.getSnapshot().view?.workspaceId
@@ -812,8 +956,16 @@ export class WorkspaceManager {
     this.refreshFrames?.push({ type: 'remove', workspaceId })
     this.removedIds.add(workspaceId)
     this.committedOrder = this.committedOrder.filter(id => id !== workspaceId)
+    if (this.pendingOrder !== null) {
+      this.pendingOrder = this.pendingOrder.filter(id => id !== workspaceId)
+    }
+    this.pendingWorkspacePinAdds.delete(workspaceId)
+    this.pendingWorkspacePinRemoves.delete(workspaceId)
     if (this.pinnedWorkspaceIds.includes(workspaceId)) {
-      this.pinnedWorkspaceIds = this.pinnedWorkspaceIds.filter(id => id !== workspaceId)
+      // Go through installPinnedWorkspaces so pending merge stays coherent.
+      this.installPinnedWorkspaces(
+        this.pinnedWorkspaceIds.filter(id => id !== workspaceId),
+      )
     }
     const items = this.items.filter(item =>
       item.getSnapshot().view?.workspaceId !== workspaceId)
@@ -848,7 +1000,11 @@ export class WorkspaceManager {
       installed.set(view.workspaceId, workspace)
     }
     this.items = [...installed.values()]
-    this.committedOrder = views.map(view => view.workspaceId)
+    if (this.pendingOrder === null) {
+      this.committedOrder = views.map(view => view.workspaceId)
+    }
+    // else: keep pre-mutation committedOrder for insertBefore rollback; caller
+    // re-applies pendingOrder ranks after installViews.
   }
 
   private itemViews(): readonly WorkspaceView[] {
