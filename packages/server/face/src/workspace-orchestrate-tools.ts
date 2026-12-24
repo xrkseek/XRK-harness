@@ -607,6 +607,8 @@ export function bindWorkspaceOrchestrateTools(
         };
       }
       if ("yielded" in waited) {
+        // Soft-detach: UI 「停止等待」/ steer, or wait budget while peer still
+        // runs — never isError; courier keeps the eventual reply.
         promoteFailedSyncPeerWait({
           runtime,
           peerSessionId: targetId,

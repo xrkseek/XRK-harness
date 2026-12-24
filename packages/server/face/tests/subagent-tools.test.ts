@@ -281,6 +281,48 @@ describe("subagent tools", () => {
     expect(def.dynamicSchema?.()?.description).not.toContain("mem_seed_researcher");
   });
 
+  it("wait_agent soft-detaches when the wait budget ends while children still run", async () => {
+    const store = createMemorySessionStore();
+    const runtime = createFaceRuntime({
+      store,
+      workspaceRoot: process.cwd(),
+      productDir: mkdtempSync(path.join(tmpdir(), "xrk-sa-budget-")),
+      drain: {
+        wake() {},
+        async cancel() {},
+        isActive() {
+          return true;
+        },
+        async run() {
+          await new Promise(() => {});
+        },
+      },
+      resolveAgent: async () => stubAgent(),
+      defaultAgentPreset: "harness",
+    });
+    const parent = runtime.ensureSession("parent");
+    runtime.sessionAgentPresets.set(parent, "harness");
+    const child = runtime.ensureSession("child");
+    runtime.subagents.attach({
+      parentSessionId: parent,
+      childSessionId: child,
+      mode: "one-shot",
+      label: "c",
+    });
+
+    const tools = createToolRegistry();
+    bindSubagentTools(tools, { runtime, parentSessionId: parent });
+    const out = await tools.get("wait_agent")!.execute({
+      agent_id: child,
+      timeout_ms: 40,
+    });
+    const text = String(out.content);
+    expect(out.isError).toBeFalsy();
+    expect(text).toMatch(/wait budget ended|detached/i);
+    expect(text).toContain("steer handoff");
+    expect(runtime.subagents.getByChild(child)?.mode).toBe("continuable");
+  });
+
   it("wait_agent soft-detaches on session.yieldWait (children keep running)", async () => {
     const store = createMemorySessionStore();
     const runtime = createFaceRuntime({
@@ -649,7 +691,8 @@ describe("subagent tools", () => {
       prompt: "write a long answer",
       run_in_background: false,
     });
-    expect(out.isError).toBe(true);
+    // Soft-detach: still-running timeout is not isError (avoids list_agents polls).
+    expect(out.isError).toBeFalsy();
     const text = String(out.content);
     expect(text).toMatch(/timed out waiting/i);
     expect(text).toContain("child still running");

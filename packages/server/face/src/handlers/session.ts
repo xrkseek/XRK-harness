@@ -132,6 +132,7 @@ import {
   buildFaceModelCatalog,
   pinInheritedSessionModel,
   resolveSessionModelSelection,
+  stripUnsupportedEffort,
   selectionRoutable,
 } from "../model-catalog.js";
 import { reserveModelSessionSlot } from "../model-session-cap.js";
@@ -464,12 +465,13 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
     const channelTitle = channelWorkspaceId
       ? runtime.workspaces.get(channelWorkspaceId)?.title?.trim()
       : undefined;
+    const childLabel = label || member?.name || channelTitle || "subagent";
     runtime.subagents.attach({
       parentSessionId,
       childSessionId: sessionId,
       mode: p.mode === "one-shot" ? "one-shot" : "continuable",
       // Task label for bubble/sidebar; memberId / channelWorkspaceId carry identity.
-      label: label || member?.name || channelTitle || "subagent",
+      label: childLabel,
       ...(isAgentTeamSpawnRole(p.role)
         ? { role: p.role }
         : member?.role && member.role !== "default"
@@ -508,6 +510,11 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
           }
         : {}),
     });
+    // Delegated children skip human-message fallback (avoid spawn chrome
+    // titles). Seed from the create label so the sidebar is not `sess_*`.
+    if (childLabel && childLabel !== "subagent") {
+      runtime.titles.seedFallbackTitle(sessionId, childLabel);
+    }
     runtime.sessionThreads.unbind(
       canvasWorkspaceIdForSession(runtime, parentSessionId),
       sessionId,
@@ -590,15 +597,24 @@ export const sessionCreate: FaceHandler = async (runtime, _rpcId, payload) => {
     };
   }
   // Pin the reserved route when callers named it (or nothing inherited yet)
-  // so Status / occupancy match the slot we held.
+  // so Status / occupancy match the slot we held. Inherited routes strip
+  // unsupported effort; an explicit create pin keeps effort so a later
+  // selectSessionModel / applySubagentModelOverride can hard-refuse typos.
   if (pinProvider && pinModel) {
-    runtime.sessionModels.set(sessionId, {
+    const pinned = {
       provider: pinProvider,
       model: pinModel,
       ...(pinEffort ? { reasoningEffort: pinEffort } : {}),
-    });
+    };
+    runtime.sessionModels.set(
+      sessionId,
+      pinEffort ? pinned : stripUnsupportedEffort(runtime, pinned),
+    );
   } else if (!runtime.sessionModels.has(sessionId)) {
-    runtime.sessionModels.set(sessionId, { ...predictedRoute });
+    runtime.sessionModels.set(
+      sessionId,
+      stripUnsupportedEffort(runtime, predictedRoute),
+    );
   }
   // planModeDefault / auto-commit removed — product plan mode retired.
   publishSessionAdded(runtime, sessionId);

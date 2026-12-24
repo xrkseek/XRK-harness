@@ -45,6 +45,9 @@ export function classifyContentType(
   contentType: string | null,
 ): FetchableKind | undefined {
   const mime = (contentType ?? "").replace(/;.*$/s, "").trim().toLowerCase();
+  // Missing Content-Type is common on academic / CDN origins. Treat as text so
+  // web_fetch does not hard-fail with `unsupported content type "unknown"`.
+  if (!mime) return "text";
   if (mime === "text/html" || mime === "application/xhtml+xml") return "html";
   if (mime.startsWith("text/")) return "text";
   if (

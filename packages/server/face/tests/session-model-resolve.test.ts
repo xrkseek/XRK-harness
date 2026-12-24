@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createBareFaceRuntime } from "./helpers/bare-runtime.js";
-import { resolveSessionModelSelection } from "../src/model-catalog.js";
+import {
+  pinInheritedSessionModel,
+  resolveSessionModelSelection,
+  stripUnsupportedEffort,
+} from "../src/model-catalog.js";
 import { selectSessionModel } from "../src/select-session-model.js";
+import {
+  predictChildModelSelection,
+  stripRedundantProviderModelPrefix,
+} from "../src/subagent-tools.js";
 
 describe("resolveSessionModelSelection", () => {
   it("prefers the last request/header over Settings default and catalog", () => {
@@ -138,5 +146,114 @@ describe("selectSessionModel reasoning effort", () => {
     if (!result.ok) {
       expect(result.error.code).not.toBe("effort-unsupported");
     }
+  });
+});
+
+describe("stripUnsupportedEffort / inherit", () => {
+  it("drops an effort the model does not advertise", () => {
+    const runtime = createBareFaceRuntime();
+    expect(
+      stripUnsupportedEffort(runtime, {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        reasoningEffort: "ultra",
+      }),
+    ).toEqual({ provider: "deepseek", model: "deepseek-flash" });
+  });
+
+  it("keeps a declared effort on models that advertise it", () => {
+    const runtime = createBareFaceRuntime();
+    expect(
+      stripUnsupportedEffort(runtime, {
+        provider: "deepseek",
+        model: "deepseek-flash",
+        reasoningEffort: "max",
+      }),
+    ).toEqual({
+      provider: "deepseek",
+      model: "deepseek-flash",
+      reasoningEffort: "max",
+    });
+  });
+
+  it("pinInheritedSessionModel strips unsupported parent effort", () => {
+    const runtime = createBareFaceRuntime();
+    const parent = runtime.store.create().id;
+    const child = runtime.store.create().id;
+    runtime.sessionModels.set(parent, {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      reasoningEffort: "ultra",
+    });
+    pinInheritedSessionModel(runtime, parent, child);
+    expect(runtime.sessionModels.get(child)).toEqual({
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+  });
+
+  it("predictChildModelSelection strips inherited unsupported effort", () => {
+    const runtime = createBareFaceRuntime();
+    const parent = runtime.ensureSession("parent-effort");
+    runtime.sessionModels.set(parent, {
+      provider: "deepseek",
+      model: "deepseek-flash",
+      reasoningEffort: "ultra",
+    });
+    const predicted = predictChildModelSelection(runtime, parent, {});
+    expect(predicted).toEqual({
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+  });
+
+  it("predictChildModelSelection keeps an explicit unsupported effort for the hard gate", () => {
+    const runtime = createBareFaceRuntime();
+    const parent = runtime.ensureSession("parent-effort-explicit");
+    runtime.sessionModels.set(parent, {
+      provider: "deepseek",
+      model: "deepseek-flash",
+    });
+    const predicted = predictChildModelSelection(runtime, parent, {
+      reasoningEffort: "ultra",
+    });
+    expect(predicted.reasoningEffort).toBe("ultra");
+  });
+});
+
+describe("stripRedundantProviderModelPrefix", () => {
+  it("strips provider/ when the model field repeats the resolved provider", () => {
+    // Live miss: model="commandcode/stealth/glyph-cluster:free" under provider commandcode.
+    expect(
+      stripRedundantProviderModelPrefix(
+        "commandcode",
+        "commandcode/stealth/glyph-cluster:free",
+      ),
+    ).toBe("stealth/glyph-cluster:free");
+  });
+
+  it("keeps slashful model ids that are not a provider prefix", () => {
+    expect(
+      stripRedundantProviderModelPrefix(
+        "commandcode",
+        "deepseek/deepseek-v4.1-flash",
+      ),
+    ).toBe("deepseek/deepseek-v4.1-flash");
+  });
+
+  it("predictChildModelSelection applies the strip against the parent provider", () => {
+    const runtime = createBareFaceRuntime();
+    const parent = runtime.ensureSession("parent-slash-model");
+    runtime.sessionModels.set(parent, {
+      provider: "commandcode",
+      model: "deepseek/deepseek-v4.1-flash",
+    });
+    const predicted = predictChildModelSelection(runtime, parent, {
+      model: "commandcode/stealth/glyph-cluster:free",
+    });
+    expect(predicted).toEqual({
+      provider: "commandcode",
+      model: "stealth/glyph-cluster:free",
+    });
   });
 });

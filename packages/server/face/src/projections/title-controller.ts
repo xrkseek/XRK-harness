@@ -9,9 +9,14 @@ import {
   DEFAULT_TITLE_MAX_BYTES,
   fallbackSessionTitle,
   humanTitleSourceText,
+  looksLikeLeakedSoftTitle,
   looksLikePathTitle,
+  looksLikeSpawnPreambleTitle,
+  looksLikeSpeechDumpTitle,
+  looksLikeWeakTitle,
   normalizeSessionTitle,
   softAttachmentTitleSource,
+  spawnPreambleTitleSource,
 } from "./title-normalize.js";
 
 /** Human opener, or seat speech that can seed a readable sidebar title. */
@@ -108,6 +113,44 @@ export class FaceTitleController {
   }
 
   /**
+   * Soft sidebar title from a spawn / create label when the session has none,
+   * or when the latest title is still leaked Host chrome / weak opener text.
+   * Does not override an explicit user rename.
+   */
+  seedFallbackTitle(sessionId: string, raw: string): boolean {
+    if (!this.canSoftMutate(sessionId)) return false;
+    const title = this.deriveFallbackTitle(raw);
+    if (!title) return false;
+    const events = this.getEvents(sessionId);
+    let lastTitle: Extract<SessionEvent, { type: "session/title" }> | undefined;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const event = events[i]!;
+      if (event.type === "session/title") {
+        lastTitle = event;
+        break;
+      }
+    }
+    if (lastTitle !== undefined) {
+      if (lastTitle.source.kind !== "fallback") return false;
+      if (!this.isLeakedFallbackTitle(lastTitle.title)) return false;
+      if (lastTitle.title.trim() === title) return false;
+    } else {
+      const snap = this.projections.snapshot(sessionId);
+      const projected =
+        typeof snap.values.title === "string" ? snap.values.title.trim() : "";
+      if (projected && !this.isLeakedFallbackTitle(projected)) return false;
+    }
+    this.append(sessionId, {
+      type: "session/title",
+      ts: Date.now(),
+      title,
+      source: { kind: "fallback" },
+      messageSeqs: [],
+    });
+    return true;
+  }
+
+  /**
    * Repair / hydrate titles from the durable log:
    * - no title yet → first human / seat-speech prose, else soft attachment name
    * - leaked handle-caption or absolute-path fallback → rewrite from prose / name
@@ -146,7 +189,7 @@ export class FaceTitleController {
       const event = events[i]!;
       if (event.type !== "user/message") continue;
       if (!isTitleCandidateSource(event.source)) continue;
-      const prose = humanTitleSourceText(event.content);
+      const prose = this.titleCandidateProse(event.content);
       if (prose.trim() !== "") {
         this.maybeFallbackFromUserMessage(sessionId, i + 1, prose);
         return;
@@ -160,19 +203,46 @@ export class FaceTitleController {
   }
 
   private isLeakedFallbackTitle(title: string): boolean {
-    return looksLikeAttachmentHandleCaption(title) || looksLikePathTitle(title);
+    return (
+      looksLikeAttachmentHandleCaption(title) ||
+      looksLikeLeakedSoftTitle(title)
+    );
+  }
+
+  /**
+   * Reader / seat prose for titles. Spawn chrome → Task body only (or empty).
+   */
+  private titleCandidateProse(content: Parameters<typeof humanTitleSourceText>[0]): string {
+    const prose = humanTitleSourceText(content);
+    const fromSpawn = spawnPreambleTitleSource(prose);
+    if (fromSpawn !== null) return fromSpawn;
+    return prose;
   }
 
   /** Normalize + reject handle-caption leftovers after word/byte caps. */
   private deriveFallbackTitle(content: string): string {
     if (looksLikeAttachmentHandleCaption(content)) return "";
     if (looksLikePathTitle(content)) return "";
+    if (looksLikeWeakTitle(content) || looksLikeSpeechDumpTitle(content)) {
+      return "";
+    }
+    const fromSpawn = spawnPreambleTitleSource(content);
+    const source = fromSpawn !== null ? fromSpawn : content;
+    if (!source.trim()) return "";
+    if (looksLikeSpawnPreambleTitle(source)) return "";
+    if (looksLikeWeakTitle(source) || looksLikeSpeechDumpTitle(source)) {
+      return "";
+    }
     const title = fallbackSessionTitle(
-      content,
+      source,
       this.fallbackMaxWords,
       this.fallbackMaxBytes,
     );
-    if (!title || looksLikeAttachmentHandleCaption(title) || looksLikePathTitle(title)) {
+    if (
+      !title ||
+      looksLikeAttachmentHandleCaption(title) ||
+      looksLikeLeakedSoftTitle(title)
+    ) {
       return "";
     }
     return title;
@@ -190,7 +260,7 @@ export class FaceTitleController {
       const event = events[i]!;
       if (event.type !== "user/message") continue;
       if (!isTitleCandidateSource(event.source)) continue;
-      const prose = humanTitleSourceText(event.content);
+      const prose = this.titleCandidateProse(event.content);
       const soft =
         prose.trim() !== "" ? prose : softAttachmentTitleSource(event.content);
       const title = this.deriveFallbackTitle(soft);

@@ -312,6 +312,164 @@ describe("FaceTitleController", () => {
     expect(registry.snapshot(session.id).values.title).toBe("vacation.png");
   });
 
+  it("does not title from [subagent spawn] chrome; uses Task body or repairs leak", () => {
+    const store = createMemorySessionStore();
+    const session = newSession(store);
+    const registry = createFaceProjectionRegistry({
+      getEvents: (id) => store.get(id).events,
+    });
+    installDefaultFaceProjections(registry);
+    const titles = new FaceTitleController({
+      append: (id, ev) => {
+        const frozen = store.append(id, ev);
+        registry.drive(id, frozen, store.get(id).events.length);
+        return frozen;
+      },
+      getEvents: (id) => store.get(id).events,
+      projections: registry,
+    });
+
+    const preamble =
+      "[subagent spawn]\n- mode: continuable (followup_task / send_message)\n" +
+      "- inherit_context: no — do not invent parent state\n" +
+      "Delivery: FINAL assistant text only → parent. Finish in-scope; spawn only if tasked.\n\n" +
+      "Task:\n审计干员工作区 agent-home 设计漏洞";
+    store.append(session.id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t",
+      content: preamble,
+      source: {
+        kind: "seat",
+        form: "speech",
+        channel: "parent",
+        fromSessionId: "sess_parent",
+      },
+    });
+    for (const [i, ev] of store.get(session.id).events.entries()) {
+      registry.drive(session.id, ev, i + 1);
+    }
+
+    titles.ensureFallbackFromLog(session.id);
+    expect(String(registry.snapshot(session.id).values.title)).toMatch(/审计干员/);
+    expect(String(registry.snapshot(session.id).values.title)).not.toMatch(
+      /\[subagent spawn\]/,
+    );
+
+    // Role reminder + inner TASK: (live child prompts) must title from the ask,
+    // not `ROLE: worker. Precise edits…` (sess_mxu4veir week audit).
+    const roleNested = newSession(store);
+    const rolePreamble =
+      "[subagent spawn]\n- mode: continuable (followup_task / send_message)\n\n" +
+      "Task:\n" +
+      "ROLE: worker. Precise edits + evidence; ask only when blocked. Stay in scope.\n\n" +
+      "Scope task + this playbook are mandatory.\n\n" +
+      "TASK:\n" +
+      "你是 XRK-harness 仓库的只读安全审计员。本轮只诊断，不改代码。";
+    store.append(roleNested.id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t",
+      content: rolePreamble,
+      source: {
+        kind: "seat",
+        form: "speech",
+        channel: "parent",
+        fromSessionId: "sess_parent",
+      },
+    });
+    for (const [i, ev] of store.get(roleNested.id).events.entries()) {
+      registry.drive(roleNested.id, ev, i + 1);
+    }
+    titles.ensureFallbackFromLog(roleNested.id);
+    const roleTitle = String(registry.snapshot(roleNested.id).values.title);
+    expect(roleTitle).toMatch(/安全审计|只读|XRK-harness/);
+    expect(roleTitle).not.toMatch(/^ROLE:/i);
+    expect(roleTitle).not.toMatch(/\[subagent spawn\]/);
+
+    // Leaked chrome title from an older Host: repair to Task prose.
+    const leaked = newSession(store);
+    store.append(leaked.id, {
+      type: "user/message",
+      ts: 1,
+      turnId: "t",
+      content: preamble,
+      source: {
+        kind: "seat",
+        form: "speech",
+        channel: "parent",
+        fromSessionId: "sess_parent",
+      },
+    });
+    store.append(leaked.id, {
+      type: "session/title",
+      ts: 2,
+      title: "[subagent spawn] - mode: continuable (followup_task / send_message)",
+      source: { kind: "fallback" },
+      messageSeqs: [1],
+    });
+    for (const [i, ev] of store.get(leaked.id).events.entries()) {
+      registry.drive(leaked.id, ev, i + 1);
+    }
+    expect(String(registry.snapshot(leaked.id).values.title)).toMatch(
+      /\[subagent spawn\]/,
+    );
+    titles.ensureFallbackFromLog(leaked.id);
+    expect(String(registry.snapshot(leaked.id).values.title)).toMatch(/审计干员/);
+    expect(String(registry.snapshot(leaked.id).values.title)).not.toMatch(
+      /\[subagent spawn\]/,
+    );
+
+    const labeled = newSession(store);
+    const labeledTitles = new FaceTitleController({
+      append: (id, ev) => {
+        const frozen = store.append(id, ev);
+        registry.drive(id, frozen, store.get(id).events.length);
+        return frozen;
+      },
+      getEvents: (id) => store.get(id).events,
+      projections: registry,
+    });
+    expect(labeledTitles.seedFallbackTitle(labeled.id, "状态机底层漏洞审计")).toBe(
+      true,
+    );
+    expect(registry.snapshot(labeled.id).values.title).toMatch(/状态机/);
+
+    // Quoted path + Chinese suffix must not stick; label seed repairs it.
+    const pathLeaked = newSession(store);
+    const pathTitles = new FaceTitleController({
+      append: (id, ev) => {
+        const frozen = store.append(id, ev);
+        registry.drive(id, frozen, store.get(id).events.length);
+        return frozen;
+      },
+      getEvents: (id) => store.get(id).events,
+      projections: registry,
+    });
+    store.append(pathLeaked.id, {
+      type: "session/title",
+      ts: 1,
+      title:
+        '"C:\\Users\\xrkseek\\Documents\\xwechat_files\\msg\\file.zip"这是',
+      source: { kind: "fallback" },
+      messageSeqs: [],
+    });
+    for (const [i, ev] of store.get(pathLeaked.id).events.entries()) {
+      registry.drive(pathLeaked.id, ev, i + 1);
+    }
+    expect(
+      pathTitles.seedFallbackTitle(pathLeaked.id, "农病资料合并精编"),
+    ).toBe(true);
+    expect(String(registry.snapshot(pathLeaked.id).values.title)).toMatch(
+      /农病资料/,
+    );
+
+    // Weak "你好" fallback is refused; a real label can still seed.
+    const weak = newSession(store);
+    expect(pathTitles.seedFallbackTitle(weak.id, "你好")).toBe(false);
+    expect(pathTitles.seedFallbackTitle(weak.id, "上下文工程审计")).toBe(true);
+  });
+
   it("ensureFallbackFromLog backfills when hydrate skipped live title", () => {
     const store = createMemorySessionStore();
     const session = newSession(store);

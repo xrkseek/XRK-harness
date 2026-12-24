@@ -599,6 +599,9 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
   // A corrupt sidecar (`loadFailed`) must not wipe durable delegation edges the
   // team graph persisted — keep them until the registry recovers.
   if (!subagents.loadFailed) agentTeams.rebuildDelegations(subagents.entries());
+  // Drop graph ghosts for sessions already gone from the store (older Hosts
+  // left islands after wipe because removeNode kept delegates edges).
+  agentTeams.pruneMissingSessions(new Set(store.list()));
   const externalAgents = new ExternalAgentSessionRegistry(
     externalAgentHandlesPath(options.subagentPersistPath),
   );
@@ -2303,9 +2306,12 @@ export function createFaceRuntime(options: CreateFaceRuntimeOptions): FaceRuntim
   hydrateWorkspaceRegistry(runtime, workspaces);
 
   // Must run *after* hydrate — archived/membership are empty before import.
-  if (workspaces.forgetAbsent(new Set(store.list())) > 0) {
+  const aliveSessionIds = new Set(store.list());
+  if (workspaces.forgetAbsent(aliveSessionIds) > 0) {
     void persistWorkspaceDoc(runtime, workspaces);
   }
+  // Second pass: hydrate may have restored / dropped rows after the early prune.
+  agentTeams.pruneMissingSessions(aliveSessionIds);
   // Product default: 向阳空间 under ~/.xrk (always present; never folder basename).
   // IM (`ws_im`) is created only when a gateway connects / admits — not here.
   // Store repair (orphans → blanks → archive offload) + legacy patches chain

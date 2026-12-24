@@ -92,6 +92,7 @@ import type { ManagedWorktreeLease } from "./managed-worktree.js";
 import {
   buildFaceModelCatalog,
   resolveSessionModelSelection,
+  stripUnsupportedEffort,
   type FaceModelSelection,
 } from "./model-catalog.js";
 import {
@@ -163,6 +164,25 @@ export interface SubagentQuotaCaps {
   readonly model: string;
 }
 
+/**
+ * Models often put OpenRouter-style `provider/model` in the `model` field
+ * alone (sess_mxoc6p8f: `model=commandcode/stealth/glyph-cluster:free` while
+ * the parent provider is already `commandcode` → fake `model-unavailable`).
+ * Strip a redundant `provider/` prefix once the resolved provider is known.
+ * Do **not** split on `/` blindly — gateway model ids may contain slashes
+ * (`commandcode` + `deepseek/deepseek-v4.1-flash`).
+ */
+export function stripRedundantProviderModelPrefix(
+  provider: string,
+  model: string,
+): string {
+  const p = provider.trim();
+  const m = model.trim();
+  if (!p || !m) return m;
+  const prefix = `${p}/`;
+  return m.startsWith(prefix) ? m.slice(prefix.length) : m;
+}
+
 /** Predicted child route before spawn (per-call pin, else parent inherit). */
 export function predictChildModelSelection(
   runtime: FaceRuntime,
@@ -177,14 +197,22 @@ export function predictChildModelSelection(
   const modelRaw = args?.model?.trim() ?? "";
   const effortRaw = args?.reasoningEffort?.trim() ?? "";
   const parent = resolveSessionModelSelection(runtime, parentSessionId);
-  const model = modelRaw || parent.model;
   const provider = providerRaw || parent.provider;
+  const model = stripRedundantProviderModelPrefix(
+    provider,
+    modelRaw || parent.model,
+  );
+  // Explicit call effort stays as-is (selectSessionModel still hard-refuses).
+  // Inherited parent effort is stripped when the child model cannot advertise it.
   const effort = effortRaw || parent.reasoningEffort || "";
-  return {
+  const predicted = {
     provider,
     model,
     ...(effort ? { reasoningEffort: effort } : {}),
   };
+  return effortRaw
+    ? predicted
+    : stripUnsupportedEffort(runtime, predicted);
 }
 
 /**
@@ -535,8 +563,10 @@ export async function pinChildRoute(
     return { ok: true, before, after: before, changed: false };
   }
   const provider = providerRaw || before.provider;
-  const model = modelRaw || before.model;
-  const effort = effortRaw || before.reasoningEffort || "";
+  const model = stripRedundantProviderModelPrefix(
+    provider,
+    modelRaw || before.model,
+  );
   if (!provider || !model) {
     return {
       ok: false,
@@ -545,6 +575,18 @@ export async function pinChildRoute(
         "pass both (list_models shows routable pairs)",
     };
   }
+  // Explicit reasoning_effort stays loud (selectSessionModel hard-refuses).
+  // Inherited before.effort is stripped when the target model cannot advertise
+  // it — otherwise switching onto a free row fails the whole spawn batch.
+  const effort = effortRaw
+    ? effortRaw
+    : (stripUnsupportedEffort(runtime, {
+        provider,
+        model,
+        ...(before.reasoningEffort
+          ? { reasoningEffort: before.reasoningEffort }
+          : {}),
+      }).reasoningEffort ?? "");
   const selected = await selectSessionModel(runtime, {
     sessionId: childSessionId,
     provider,
@@ -1661,6 +1703,8 @@ function createSubagentTool(
         // the background-spawn path (`worktreeLine(true)`).
         const extra = worktreeLine(stillRunning);
         // Answers ship only via parent steer handoff — tool result stays status-only.
+        // Still-running timeout = soft-detach (not isError): same as wait_agent
+        // budget end / yielded — models must not start list_agents poll loops.
         const salvageLead = stillRunning
           ? `${message}; child still running — result will arrive as a steer handoff when it settles.`
           : salvaged
@@ -1675,7 +1719,7 @@ function createSubagentTool(
           ]
             .filter(Boolean)
             .join("\n"),
-          isError: true,
+          ...(stillRunning ? {} : { isError: true }),
         };
       }
       if (waitOutcome === "yielded") {
@@ -2642,6 +2686,14 @@ function createWaitAgentTool(
           ).join("\n"),
         };
       };
+      const softDetachBudget = (budgetMs: number) => {
+        promoteLiveTargets();
+        return {
+          content: statusLines(
+            `wait_agent wait budget ended after ${budgetMs}ms (children kept running — answer via steer handoff)`,
+          ).join("\n"),
+        };
+      };
       const pendingSteer = () =>
         sessionHasPendingSteer(options.runtime.store, options.parentSessionId);
       try {
@@ -2713,15 +2765,11 @@ function createWaitAgentTool(
             }
           }
         }
-        const timedOut = stillRunning();
-        if (timedOut) {
-          promoteLiveTargets();
-          return {
-            content: statusLines(
-              `wait_agent timed out after ${timeoutMs}ms`,
-            ).join("\n"),
-            isError: true,
-          };
+        // Budget exhausted while children are still mid-turn: same posture as
+        // UI 「停止等待」 / peer-wait soft-yield — not isError (models otherwise
+        // poll list_agents / bash sleep). Answer still arrives via steer handoff.
+        if (stillRunning()) {
+          return softDetachBudget(timeoutMs);
         }
         // Idle ≠ completed: dispose / abort / error / never-started must not
         // report success (models otherwise treat a dead child as done).

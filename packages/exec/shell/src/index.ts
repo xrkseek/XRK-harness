@@ -1199,7 +1199,12 @@ export function createBashTools(
               ? fitWithErrorHead(content, "", maxOutputBytes, "\n[truncated]")
               : fitWithSuffix(content, "", maxOutputBytes, "\n[truncated]");
           }
-          return { content };
+          // Non-zero exit / killed / failed → isError so models stop treating
+          // ParserError / missing POSIX tools as a soft success (week audit).
+          return {
+            content,
+            ...(jobFailed(snapshot) ? { isError: true } : {}),
+          };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           return { content: message, isError: true };
@@ -1280,6 +1285,7 @@ export function createBashTools(
           if (!snapshot) throw new Error(`shell job not found: ${id}`);
           return {
             content: formatJobOutput(shell.readJobOutput(id), snapshot),
+            ...(jobFailed(snapshot) ? { isError: true } : {}),
           };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

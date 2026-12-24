@@ -256,4 +256,69 @@ describe("agent team graph", () => {
     expect(view.nodes.find((n) => n.id === "worker-2")?.depth).toBe(2);
     expect(graph.unlinkPeers("root", "missing")).toBe(false);
   });
+
+  it("removeNode strips delegates edges so wiped sessions cannot haunt the graph", () => {
+    const graph = new AgentTeamGraph();
+    const registry = new FaceSubagentRegistry(undefined, {
+      onAttach: (link) => graph.recordDelegation(link),
+    });
+    registry.attach({
+      parentSessionId: "root",
+      childSessionId: "child",
+      mode: "continuable",
+      label: "施工员",
+    });
+    expect(graph.view("root").nodes.map((n) => n.id).sort()).toEqual([
+      "child",
+      "root",
+    ]);
+
+    expect(graph.removeNode("child")).toBe(true);
+    // Parent with no remaining edges is swept as a degree-zero island.
+    expect(graph.view("root").nodes.map((n) => n.id)).toEqual(["root"]);
+    expect(graph.view("root").edges).toEqual([]);
+    expect(graph.labelOf("child")).toBeUndefined();
+  });
+
+  it("pruneMissingSessions drops ghosts and zero-edge islands not in the store", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "xrk-team-prune-"));
+    temps.push(dir);
+    const graphPath = path.join(dir, "agent-team-graph.json");
+    const graph = new AgentTeamGraph(graphPath);
+    const registry = new FaceSubagentRegistry(undefined, {
+      onAttach: (link) => graph.recordDelegation(link),
+    });
+    registry.attach({
+      parentSessionId: "alive-root",
+      childSessionId: "alive-child",
+      mode: "one-shot",
+      label: "调研员",
+    });
+    registry.attach({
+      parentSessionId: "dead-root",
+      childSessionId: "dead-child",
+      mode: "one-shot",
+      label: "ghost",
+    });
+    graph.linkPeers("alive-root", "ghost-watcher", "observe");
+
+    const removed = graph.pruneMissingSessions(
+      new Set(["alive-root", "alive-child"]),
+    );
+    expect(removed).toBeGreaterThan(0);
+    const view = graph.view("alive-root");
+    expect(view.nodes.map((n) => n.id).sort()).toEqual([
+      "alive-child",
+      "alive-root",
+    ]);
+    expect(view.nodes.some((n) => n.id.startsWith("dead"))).toBe(false);
+    expect(view.nodes.some((n) => n.id === "ghost-watcher")).toBe(false);
+    expect(graph.labelOf("alive-child")).toBe("调研员");
+
+    const cold = new AgentTeamGraph(graphPath);
+    expect(cold.view("alive-root").nodes.map((n) => n.id).sort()).toEqual([
+      "alive-child",
+      "alive-root",
+    ]);
+  });
 });

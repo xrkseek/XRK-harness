@@ -25,6 +25,14 @@ export function patchTitleBackfillHot(runtime: FaceRuntime): number {
     if (thread && !isPlaceholderThread(thread)) continue;
     try {
       runtime.titles.ensureFallbackFromLog(sessionId);
+      // Team / subagent labels often outlive a missing session/title — seed
+      // after log repair so Overview and the sidebar share one readable name.
+      const link = runtime.subagents.getByChild(sessionId);
+      const label =
+        (typeof link?.label === "string" && link.label.trim()
+          ? link.label.trim()
+          : undefined) ?? runtime.agentTeams.labelOf(sessionId);
+      if (label) runtime.titles.seedFallbackTitle(sessionId, label);
       fixed += 1;
     } catch {
       /* per-id: never abort boot for one bad log */

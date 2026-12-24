@@ -61,7 +61,7 @@ describe("bash foreground yield semantics", () => {
 
       const failed = await bash.execute({ command: FAIL });
       expect(String(failed.content)).toContain("[exit code: 3]");
-      expect(failed.isError).toBeUndefined();
+      expect(failed.isError).toBe(true);
     } finally {
       await shell.dispose();
     }

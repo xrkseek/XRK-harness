@@ -205,12 +205,16 @@ export async function waitForPeerAssistantReply(
     }
     const { events, reply } = readReply();
     if (reply) return { reply };
+    // Budget exhausted while the peer is still mid-turn: same posture as UI
+    // 「停止等待」— soft-detach so the tool is not isError and the reply can
+    // still land as [会话协作] handoff. Quiet / stopped peers stay hard fails.
+    if (stillRunning()) {
+      return { yielded: true };
+    }
     const slice = events.slice(Math.max(0, seqAtSend));
     const detail = formatDescribedChildOutcome(describeChildOutcome(slice));
     return {
-      error: stillRunning()
-        ? `${targetId} still running after ${timeoutMs}ms (${detail})`
-        : `${targetId} stopped without an assistant reply (${detail})`,
+      error: `${targetId} stopped without an assistant reply (${detail})`,
     };
   } finally {
     attachment?.dispose();

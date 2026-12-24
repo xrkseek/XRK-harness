@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.6',
+    date: '2026-12-24',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '子代理等待预算 soft-detach；侧栏标题取真实任务；effort / model 前缀误杀修复；bash 非零标错；团队图清幽灵。',
+        en: 'Child wait soft-detach; real sidebar titles; effort / model-prefix fixes; bash non-zero isError; team-graph prune.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.6.md。',
+        en: 'Full list: docs/releases/v0.9.6.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.5',
     date: '2026-12-22',
     title: {

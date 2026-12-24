@@ -58,9 +58,14 @@ export {
   DEFAULT_TITLE_MAX_BYTES,
   fallbackSessionTitle,
   humanTitleSourceText,
+  looksLikeLeakedSoftTitle,
   looksLikePathTitle,
+  looksLikeSpeechDumpTitle,
+  looksLikeSpawnPreambleTitle,
+  looksLikeWeakTitle,
   softAttachmentTitleSource,
   normalizeSessionTitle,
+  spawnPreambleTitleSource,
   truncateTitleUtf8,
 } from "./title-normalize.js";
 export {

@@ -495,6 +495,33 @@ export function lookupModelReasoningEfforts(
 }
 
 /**
+ * Drop a reasoning effort the catalog row does not advertise.
+ *
+ * Used on inherit / soft pin paths: a parent on `effort=max` must not fail a
+ * child spawn onto a free / no-effort model (`effort-unsupported`). Explicit
+ * Settings / tool `reasoning_effort` still goes through {@link selectSessionModel}
+ * and stays a hard refuse.
+ */
+export function stripUnsupportedEffort(
+  runtime: FaceRuntime,
+  selection: FaceModelSelection,
+): FaceModelSelection {
+  const effort = selection.reasoningEffort?.trim() ?? "";
+  if (!effort) {
+    return { provider: selection.provider, model: selection.model };
+  }
+  const legal = lookupModelReasoningEfforts(runtime, selection);
+  if (legal === undefined || legal.includes(effort)) {
+    return {
+      provider: selection.provider,
+      model: selection.model,
+      reasoningEffort: effort,
+    };
+  }
+  return { provider: selection.provider, model: selection.model };
+}
+
+/**
  * Catalog rows for one provider id.
  *
  * Single source for "what models does this provider expose": brand rosters
@@ -647,9 +674,13 @@ export function pinInheritedSessionModel(
 ): boolean {
   if (!fromId || fromId === toId) return false;
   if (!runtime.store.has(fromId) || !runtime.store.has(toId)) return false;
-  runtime.sessionModels.set(toId, {
-    ...resolveSessionModelSelection(runtime, fromId),
-  });
+  runtime.sessionModels.set(
+    toId,
+    stripUnsupportedEffort(
+      runtime,
+      resolveSessionModelSelection(runtime, fromId),
+    ),
+  );
   return true;
 }
 

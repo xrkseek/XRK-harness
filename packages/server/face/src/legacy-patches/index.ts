@@ -8,9 +8,11 @@
 
 import type { FaceRuntime } from "../context.js";
 import { runXiangyangCodingSessionMigrate } from "../xiangyang-session-migrate.js";
+import { patchStaleCollabBoardThreadUpsert } from "./collab-board-thread-upsert.js";
 import { patchTitleBackfillHot } from "./title-backfill-hot.js";
 
 export { patchTitleBackfillHot } from "./title-backfill-hot.js";
+export { patchStaleCollabBoardThreadUpsert } from "./collab-board-thread-upsert.js";
 
 export type LegacyBootPatchOptions = {
   readonly launchRoot: string;
@@ -23,11 +25,16 @@ export type LegacyBootPatchOptions = {
 export async function runLegacyPatchesOnBoot(
   runtime: FaceRuntime,
   options: LegacyBootPatchOptions,
-): Promise<{ xiangyangMoved: number; titlesTouched: number }> {
+): Promise<{
+  xiangyangMoved: number;
+  titlesTouched: number;
+  collabBoardsTouched: number;
+}> {
   const xiangyangMoved = await runXiangyangCodingSessionMigrate(
     runtime,
     options.launchRoot,
   );
   const titlesTouched = patchTitleBackfillHot(runtime);
-  return { xiangyangMoved, titlesTouched };
+  const collabBoardsTouched = patchStaleCollabBoardThreadUpsert(runtime);
+  return { xiangyangMoved, titlesTouched, collabBoardsTouched };
 }

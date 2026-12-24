@@ -128,19 +128,42 @@ export class AgentTeamGraph {
       parents.add(link.parentSessionId);
       liveChildIds.add(link.childSessionId);
     }
-    // Closed children: strip peer edges and the node (role override too).
+    // Closed children: strip every edge and the node (role override too).
     for (const id of formerChildren) {
       if (liveChildIds.has(id)) continue;
-      for (const [key, edge] of this.edges) {
-        if (edge.kind !== "peer") continue;
-        if (edge.from !== id && edge.to !== id) continue;
-        this.edges.delete(key);
-      }
-      this.nodes.delete(id);
-      this.roles.delete(id);
+      this.forgetNodeLocal(id);
     }
     for (const parentId of parents) this.meshSiblingPeers(parentId);
+    this.dropDegreeZeroNodes();
     this.save();
+  }
+
+  /**
+   * Drop edges/nodes that reference sessions no longer in the store.
+   * Peer-only watchers that are still alive stay; deleted-session ghosts and
+   * zero-edge islands left by older Hosts are removed. Returns how many nodes
+   * were removed (for boot / doctor telemetry).
+   */
+  pruneMissingSessions(aliveIds: ReadonlySet<string>): number {
+    let changed = false;
+    let removed = 0;
+    for (const [key, edge] of this.edges) {
+      if (aliveIds.has(edge.from) && aliveIds.has(edge.to)) continue;
+      this.edges.delete(key);
+      changed = true;
+    }
+    for (const id of [...this.nodes.keys()]) {
+      if (aliveIds.has(id)) continue;
+      if (this.forgetNodeLocal(id)) {
+        removed += 1;
+        changed = true;
+      }
+    }
+    const islands = this.dropDegreeZeroNodes();
+    removed += islands;
+    if (islands > 0) changed = true;
+    if (changed) this.save();
+    return removed;
   }
 
   linkPeers(from: string, to: string, label?: string): AgentTeamEdge | undefined {
@@ -209,32 +232,57 @@ export class AgentTeamGraph {
   }
 
   /**
-   * Remove peer edges touching `nodeId`, clear its role override, and drop the
-   * node when no `delegates` edge remains. Delegation edges stay owned by
-   * `rebuildDelegations` / the live registry.
+   * Forget a session on the team graph: strip every edge (delegates + peer),
+   * clear its role override, drop the node, then sweep degree-zero islands.
+   * Session wipe / orphan repair call this; `rebuildDelegations` still owns
+   * re-materializing live registry links.
    */
   removeNode(nodeId: string): boolean {
     const id = nodeId.trim();
     if (!id) return false;
+    let changed = this.forgetNodeLocal(id);
+    if (this.dropDegreeZeroNodes() > 0) changed = true;
+    if (changed) this.save();
+    return changed;
+  }
+
+  /** Label for a stored node, if any (boot title seed from team graph). */
+  labelOf(nodeId: string): string | undefined {
+    const id = nodeId.trim();
+    if (!id) return undefined;
+    const label = this.nodes.get(id)?.label?.trim();
+    if (!label || label === id) return undefined;
+    return label;
+  }
+
+  /** Drop edges + role + node for one id without saving. */
+  private forgetNodeLocal(id: string): boolean {
     let changed = false;
     for (const [key, edge] of this.edges) {
-      if (edge.kind !== "peer") continue;
       if (edge.from !== id && edge.to !== id) continue;
       this.edges.delete(key);
       changed = true;
     }
     if (this.roles.delete(id)) changed = true;
-    let hasDelegates = false;
-    for (const edge of this.edges.values()) {
-      if (edge.kind !== "delegates") continue;
-      if (edge.from === id || edge.to === id) {
-        hasDelegates = true;
-        break;
-      }
-    }
-    if (!hasDelegates && this.nodes.delete(id)) changed = true;
-    if (changed) this.save();
+    if (this.nodes.delete(id)) changed = true;
     return changed;
+  }
+
+  /** Remove nodes that no longer touch any edge. Returns count removed. */
+  private dropDegreeZeroNodes(): number {
+    const touched = new Set<string>();
+    for (const edge of this.edges.values()) {
+      touched.add(edge.from);
+      touched.add(edge.to);
+    }
+    let removed = 0;
+    for (const id of [...this.nodes.keys()]) {
+      if (touched.has(id)) continue;
+      this.nodes.delete(id);
+      this.roles.delete(id);
+      removed += 1;
+    }
+    return removed;
   }
 
   /**

@@ -17,7 +17,9 @@ describe("classifyContentType", () => {
     expect(classifyContentType("image/jpeg")).toBe("binary");
     expect(classifyContentType("application/pdf")).toBe("binary");
     expect(classifyContentType("application/wasm")).toBeUndefined();
-    expect(classifyContentType(null)).toBeUndefined();
+    // Missing Content-Type → text (academic/CDN origins omit the header).
+    expect(classifyContentType(null)).toBe("text");
+    expect(classifyContentType("")).toBe("text");
   });
 });
 
@@ -99,6 +101,21 @@ describe("createHttpFetchProvider", () => {
     await expect(
       provider.fetch({ url: "https://example.com/a.wasm" }),
     ).rejects.toMatchObject({ code: "WEB_UNSUPPORTED_CONTENT_TYPE" });
+  });
+
+  it("treats a missing Content-Type as text (not unsupported unknown)", async () => {
+    const provider = createHttpFetchProvider({
+      fetch: async () =>
+        new Response("plain body without ct", {
+          status: 200,
+          headers: {},
+        }),
+    });
+    const out = await provider.fetch({ url: "https://example.com/no-ct" });
+    expect(out.statusCode).toBe(200);
+    expect(out.body.kind).toBe("text");
+    if (out.body.kind !== "text") throw new Error("expected text");
+    expect(out.body.content).toContain("plain body without ct");
   });
 
   it("sends the product user-agent", async () => {

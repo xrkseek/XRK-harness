@@ -57,7 +57,7 @@ describe("bash presenters (DSH tool-bash)", () => {
     });
   });
 
-  it("createBashTools hangs presenters; foreground keeps DSH markers, not isError", async () => {
+  it("createBashTools hangs presenters; foreground keeps DSH markers and sets isError on fail", async () => {
     const shell: ShellService = {
       async startJob() {
         return { id: "job_1" };
@@ -103,7 +103,7 @@ describe("bash presenters (DSH tool-bash)", () => {
     const bash = createBashTools(shell).find((t) => t.name === "bash")!;
     const out = await bash.execute({ command: "false" });
     expect(out.content).toBe("hi\n[exit code: 2]");
-    expect(out.isError).toBeUndefined();
+    expect(out.isError).toBe(true);
     expect(bash.presentCall?.({ command: "ls" })).toMatchObject({
       card: "terminal",
       title: "ls",

@@ -345,7 +345,7 @@ export function bindSessionThreadTools(
         return { content: formatMutualPeerWaitAsyncNotice(targetId) };
       }
       if ("yielded" in waited) {
-        // Soft-detach (停止等待 / steer): async courier keeps the peer reply.
+        // Soft-detach (停止等待 / steer / wait budget while peer still runs).
         promoteFailedSyncPeerWait({
           runtime,
           peerSessionId: targetId,

@@ -881,6 +881,7 @@ export {
   resolveSessionModelSelection,
   selectionRoutable,
   routeServed,
+  stripUnsupportedEffort,
   type FaceModelSelection,
 } from "./model-catalog.js";
 export {
