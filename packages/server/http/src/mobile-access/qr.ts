@@ -1,5 +1,5 @@
 /**
- * QR data URLs for dsh-pocket / dsh-mobile pairing surfaces.
+ * QR helpers for mobile-access pairing / Desktop share surfaces.
  *
  * Static default import (not createRequire) so Desktop Host cold-start
  * esbuild can inline the CJS package into one file.

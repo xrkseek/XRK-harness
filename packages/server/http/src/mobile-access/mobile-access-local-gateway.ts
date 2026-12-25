@@ -13,7 +13,7 @@ import { URL } from "node:url";
 import {
   DESKTOP_SHARE_PROXY_HEADER,
   DESKTOP_SHELL_MARK_HEADER,
-} from "./underlying/mobile-gate-kit.js";
+} from "./gate-kit.js";
 
 export interface LocalMobileGateway {
   readonly address: () => { host: string; port: number; origin?: string };

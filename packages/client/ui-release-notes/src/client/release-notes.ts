@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.8',
+    date: '2026-12-25',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '手机 APP 选区贴边对齐 dsh-Go；PIN / 临时分享 / 同网门收归 Host（不依赖 dsh-compat）；长按菜单抬手再开。',
+        en: 'Phone APP selection edge-follow; PIN / temporary share / same-LAN gate on Host (no dsh-compat); long-press menu waits for pointer-up.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.8.md。',
+        en: 'Full list: docs/releases/v0.9.8.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.7',
     date: '2026-12-24',
     title: {

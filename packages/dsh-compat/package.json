@@ -1,6 +1,6 @@
 {
   "name": "@xrkseek/dsh-compat",
-  "version": "0.9.7",
+  "version": "0.9.9",
   "description": "Community Host adapter (plugin add @xrkseek/dsh-compat)",
   "type": "module",
   "exports": {

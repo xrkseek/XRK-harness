@@ -103,14 +103,10 @@ describe("dsh-compat compile-time boundary", () => {
     expect(rootText).not.toMatch(/@xrkseek\/dsh-compat/);
   });
 
-  it("Desktop shell-mark header literals stay in sync (http ↔ dsh ↔ desktop)", () => {
-    // underlying / desktop must not import each other; keep string copies aligned.
+  it("Desktop shell-mark header literals stay in sync (http ↔ desktop)", () => {
+    // Platform mobile-access + Desktop host-process share one header source.
     const httpMark = readFileSync(
       join(REPO_ROOT, "packages/server/http/src/desktop-shell-mark.ts"),
-      "utf8",
-    );
-    const dshMark = readFileSync(
-      join(REPO_ROOT, "packages/dsh-compat/src/underlying/mobile-gate-kit.ts"),
       "utf8",
     );
     const desktopFetch = readFileSync(
@@ -125,9 +121,9 @@ describe("dsh-compat compile-time boundary", () => {
       return m![1]!;
     };
     const shellHdr = extract(httpMark, "DESKTOP_SHELL_MARK_HEADER");
-    expect(shellHdr).toBe(extract(dshMark, "DESKTOP_SHELL_MARK_HEADER"));
+    expect(shellHdr).toBe("x-xrk-desktop-shell");
     expect(extract(httpMark, "DESKTOP_SHARE_PROXY_HEADER")).toBe(
-      extract(dshMark, "DESKTOP_SHARE_PROXY_HEADER"),
+      "x-xrk-desktop-share",
     );
     expect(desktopFetch).toContain(`headers.set("${shellHdr}", "1")`);
   });

@@ -17,6 +17,7 @@ import {
   buildContextMenuEntries,
   probeContextMenuClipboard,
   readContextMenuHit,
+  refreshContextMenuHitSelection,
 } from "./context-menu.ts";
 import type {
   ContextMenuActions,
@@ -159,6 +160,18 @@ export function ContextMenuHost({
   const probeRef = useRef(0);
   /** Abort the previous translate when a newer one starts (or the host unmounts). */
   const translateAbortRef = useRef<AbortController | null>(null);
+  /**
+   * Coarse long-press: stash until every pointer is up. Opening the card mid
+   * select parks Copy/Translate under the handles and lets the highlight climb
+   * into the menu; desktop right-click still opens immediately.
+   */
+  const pendingCoarseRef = useRef<{
+    hit: ContextMenuHit;
+    labels: ContextMenuLabels;
+    ticket: number;
+  } | null>(null);
+  /** Active pointer ids — touch contextmenu often reports `buttons === 0`. */
+  const activePointersRef = useRef<Set<number>>(new Set());
 
   const showToast = useCallback((text: string): void => {
     toastSeq.current += 1;
@@ -204,6 +217,58 @@ export function ContextMenuHost({
   }, [actions, showToast]);
 
   useEffect(() => {
+    const openHit = (
+      hit: ContextMenuHit,
+      labels: ContextMenuLabels,
+      ticket: number,
+      clipboard: Awaited<ReturnType<typeof probeContextMenuClipboard>>,
+    ): void => {
+      if (ticket !== probeRef.current) return;
+      const placement = resolveContextMenuPlacement(hit);
+      setRequest({
+        hit,
+        entries: buildContextMenuEntries({
+          hit,
+          labels,
+          clipboard,
+          actions: wiredActions,
+        }),
+        side: placement.side,
+        anchor: placement.rect,
+      });
+    };
+
+    /** Coarse long-press fallback when the engine omits pointerup after contextmenu. */
+    let coarseFallbackTimer = 0;
+
+    const clearCoarseFallback = (): void => {
+      if (coarseFallbackTimer !== 0) {
+        window.clearTimeout(coarseFallbackTimer);
+        coarseFallbackTimer = 0;
+      }
+    };
+
+    const flushPendingCoarse = (): void => {
+      const pending = pendingCoarseRef.current;
+      if (pending === null) return;
+      // Finger still down — never open mid long-press (selection + handles).
+      if (activePointersRef.current.size > 0) return;
+      clearCoarseFallback();
+      pendingCoarseRef.current = null;
+      if (pending.ticket !== probeRef.current) return;
+      const hit = refreshContextMenuHitSelection(pending.hit);
+      if (!hit.isEditable && hit.selectionText === "" && hit.linkUrl === "") return;
+      restoreRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      if (!hit.isEditable) {
+        openHit(hit, pending.labels, pending.ticket, { text: "", files: [] });
+        return;
+      }
+      void probeContextMenuClipboard().then((clipboard) => {
+        openHit(hit, pending.labels, pending.ticket, clipboard);
+      });
+    };
+
     const onContextMenu = (event: MouseEvent): void => {
       // Something that already answered this gesture keeps it (JsonTree's copy
       // button, a nested menu, a plugin).
@@ -239,43 +304,75 @@ export function ContextMenuHost({
       // Nothing to offer: leave the event alone so blank panels stay quiet.
       if (!hit.isEditable && hit.selectionText === "" && hit.linkUrl === "") return;
       event.preventDefault();
+      // Phone long-press: kill the browser callout, but wait for pointerup so
+      // handle-drag is not blocked by the card (and selection cannot climb in).
+      // Never flush here — some WebViews fire contextmenu with an empty
+      // pointer set and opening mid-press collapses the highlight.
+      if (isCoarsePointer()) {
+        clearCoarseFallback();
+        const ticket = ++probeRef.current;
+        pendingCoarseRef.current = {
+          hit,
+          labels: resolveLabels(t),
+          ticket,
+        };
+        // Engines that omit pointerup after long-press contextmenu: open only
+        // after a beat, and only if no finger is tracked as still down.
+        coarseFallbackTimer = window.setTimeout(() => {
+          coarseFallbackTimer = 0;
+          flushPendingCoarse();
+        }, 480);
+        return;
+      }
       restoreRef.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
       // Snapshot placement at the gesture — not after an async clipboard probe
       // (scroll / selection drift would park the card far from the handles).
-      const placement = resolveContextMenuPlacement(hit);
       const labels = resolveLabels(t);
       const ticket = ++probeRef.current;
-      const openWith = (clipboard: Awaited<ReturnType<typeof probeContextMenuClipboard>>): void => {
-        if (ticket !== probeRef.current) return;
-        setRequest({
-          hit,
-          entries: buildContextMenuEntries({
-            hit,
-            labels,
-            clipboard,
-            actions: wiredActions,
-          }),
-          side: placement.side,
-          anchor: placement.rect,
-        });
-      };
       // Paste enablement only matters on editables; selection-only cards
       // (Copy + Translate) must not wait on a clipboard round-trip.
       if (!hit.isEditable) {
-        openWith({ text: "", files: [] });
+        openHit(hit, labels, ticket, { text: "", files: [] });
         return;
       }
       // Placement was snapshotted above — do NOT cancel the open on scroll.
       // Stick-to-bottom / keyboard re-pin fire scroll during the clipboard
       // probe and used to swallow the whole menu (shortcuts still worked).
       void probeContextMenuClipboard().then((clipboard) => {
-        openWith(clipboard);
+        openHit(hit, labels, ticket, clipboard);
       });
     };
+
+    const onPointerDown = (event: PointerEvent): void => {
+      activePointersRef.current.add(event.pointerId);
+      // New press cancels a stale deferred open from a prior long-press.
+      clearCoarseFallback();
+    };
+    const onPointerEnd = (event: PointerEvent): void => {
+      activePointersRef.current.delete(event.pointerId);
+      flushPendingCoarse();
+    };
+    const onBlur = (): void => {
+      activePointersRef.current.clear();
+      pendingCoarseRef.current = null;
+      clearCoarseFallback();
+    };
+
     document.addEventListener("contextmenu", onContextMenu);
+    document.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    document.addEventListener("pointerup", onPointerEnd, { capture: true, passive: true });
+    document.addEventListener("pointercancel", onPointerEnd, { capture: true, passive: true });
+    window.addEventListener("blur", onBlur);
     return () => {
       document.removeEventListener("contextmenu", onContextMenu);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("pointerup", onPointerEnd, true);
+      document.removeEventListener("pointercancel", onPointerEnd, true);
+      window.removeEventListener("blur", onBlur);
+      pendingCoarseRef.current = null;
+      activePointersRef.current.clear();
+      clearCoarseFallback();
     };
   }, [wiredActions, t]);
 
@@ -290,6 +387,15 @@ export function ContextMenuHost({
       restore.focus({ preventScroll: true });
     }
   }, []);
+
+  // While open: transcript cannot start a new selection into Copy/Translate.
+  useEffect(() => {
+    if (request === null) return;
+    document.documentElement.setAttribute("data-xrk-context-menu-open", "");
+    return () => {
+      document.documentElement.removeAttribute("data-xrk-context-menu-open");
+    };
+  }, [request]);
 
   // Dismiss on *reader* scroll only. Stick-to-bottom / edge-scroll /
   // keyboard re-pin also fire `scroll` — closing on those yanked the menu

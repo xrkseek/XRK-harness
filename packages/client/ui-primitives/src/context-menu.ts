@@ -261,6 +261,27 @@ export function readContextMenuHit(event: MouseEvent): ContextMenuHit {
   };
 }
 
+/**
+ * Re-read live selection onto an existing hit (phone: menu opens on pointerup
+ * after long-press, so the bookmark must match the extended range).
+ */
+export function refreshContextMenuHitSelection(hit: ContextMenuHit): ContextMenuHit {
+  const editable = hit.editable;
+  const selection = snapshotContextMenuSelection(editable);
+  let selectionText = "";
+  if (
+    editable instanceof HTMLInputElement
+    || editable instanceof HTMLTextAreaElement
+  ) {
+    const start = editable.selectionStart ?? 0;
+    const end = editable.selectionEnd ?? 0;
+    selectionText = editable.value.slice(start, end);
+  } else {
+    selectionText = window.getSelection()?.toString() ?? "";
+  }
+  return { ...hit, selectionText, selection };
+}
+
 /** Whether the right-click captured a non-collapsed selection. */
 export function hasContextMenuSelection(hit: ContextMenuHit): boolean {
   const bookmark = hit.selection;

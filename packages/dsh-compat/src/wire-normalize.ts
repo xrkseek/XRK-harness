@@ -67,9 +67,6 @@ export function normalizeDshCompatWireCtx(
     ...(ctx.resolveLoopbackOrigin
       ? { resolveLoopbackOrigin: ctx.resolveLoopbackOrigin }
       : {}),
-    ...(ctx.ownLanHosts && ctx.ownLanHosts.length > 0
-      ? { ownLanHosts: ctx.ownLanHosts }
-      : {}),
     ...(ctx.getThemePreference
       ? { getThemePreference: ctx.getThemePreference }
       : {}),

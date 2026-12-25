@@ -9,8 +9,6 @@ import {
   bootDshCompatServices,
   shutdownDshCompatServices,
 } from "./dsh-compat-boot.js";
-import { tryHandleMobileAccessGate } from "./mobile-access-gate.js";
-
 export type DshCompatOptions = DshCompatWireOptions;
 
 // —— underlying (extractable primitives) ——
@@ -28,20 +26,9 @@ export {
   rpcOk,
   sendJson,
   writeJsonFile,
-  applyMobileGateDecision,
-  classifyRequestHost,
-  effectiveRequestHost,
-  evaluateMobileGate,
-  hostOnly,
-  isMobileGateExemptPath,
   type DshUnderlyingModule,
   type Json,
-  type MobileGateCredentials,
-  type MobileGateDecision,
-  type MobileGateMode,
-  type MobileGateSnapshot,
   type PublicRouteHandlerFn,
-  type RequestHostClass,
   type XrkDocStore,
 } from "./underlying/index.js";
 
@@ -386,28 +373,6 @@ export {
   type ImAttachmentKind,
 } from "./im-messaging-bridge.js";
 
-// —— mobile-access Host contract ——
-export {
-  createMobileAccessGateChecker,
-  createMobileAccessGateHandler,
-  createOperatorPinFetchElevator,
-  requestHasOperatorPin,
-  tryHandleMobileAccessGate,
-} from "./mobile-access-gate.js";
-export {
-  armAccessGateForListen,
-  disposeDesktopLanShare,
-  injectMobileAccessShellIntoHtml,
-  resetDesktopLanShareOnBoot,
-  XRK_MOBILE_SHELL_CSS,
-} from "./mobile-access.js";
-export {
-  listLanIPv4Addresses,
-  pickPreferredLanIPv4,
-  startLanShareGateway,
-  stopLanShareGateway,
-} from "./mobile-access-lan-share.js";
-
 /** Host startup: compose adapters once so upgrade routes exist before first HTTP. */
 export async function prewarmDshCompatAdapters(
   options: DshCompatOptions = {},
@@ -425,9 +390,6 @@ export function createDshCompatPublicHandler(
 ): PublicRouteHandlerFn {
   return async (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (await tryHandleMobileAccessGate(req, res, url.pathname, options)) {
-      return true;
-    }
     const registry = await ensureDshCompatRegistry(options);
     return registry.handle(req, res, url.pathname);
   };

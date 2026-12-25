@@ -1,5 +1,5 @@
 /**
- * Unit tests for DSH mobile-access Host gate primitives (network class + PIN).
+ * Unit tests for platform mobile-access gate primitives (network class + PIN).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -10,7 +10,7 @@ import {
   isLoopbackPeer,
   isMobileGateExemptPath,
   isTrustedLocalPeer,
-} from "../src/underlying/mobile-gate-kit.js";
+} from "../src/mobile-access/gate-kit.js";
 
 describe("mobile-gate-kit", () => {
   it("classifies loopback / lan / wan hosts", () => {
@@ -126,14 +126,13 @@ describe("mobile-gate-kit", () => {
     expect(ok.mode).toBe("wan");
   });
 
-  it("leaves bind LAN (ownLanHosts) free only with trusted peer", () => {
+  it("leaves any LAN Host free when the TCP peer is private (0.0.0.0 / WLAN IP)", () => {
     const snap = {
       running: true,
       lanAuthEnabled: true,
       lanToken: "11111111",
       wanToken: "22222222",
       instanceId: "abc",
-      ownLanHosts: ["10.79.1.2"],
       peerTrustedLocal: true,
     };
     expect(
@@ -143,59 +142,17 @@ describe("mobile-gate-kit", () => {
         hasWanPin: false,
       }),
     ).toEqual({ mode: "none", allowed: true });
-    // Spoofed Host=ownLan from a WAN TCP peer must still need PIN.
     expect(
-      evaluateMobileGate("/", "10.79.1.2", {
-        ...snap,
-        peerTrustedLocal: false,
-      }, {
+      evaluateMobileGate("/", "10.0.0.1", snap, {
         hasDeviceSession: false,
         hasLanPin: false,
         hasWanPin: false,
-      }).allowed,
-    ).toBe(false);
-  });
-
-  it("requires wan pin for non-own private LAN Host", () => {
-    const snap = {
-      running: true,
-      lanAuthEnabled: true,
-      lanToken: "11111111",
-      wanToken: "22222222",
-      instanceId: "abc",
-      ownLanHosts: ["10.79.1.2"],
-      peerTrustedLocal: true,
-    };
-    const denied = evaluateMobileGate("/plugins/a.js", "10.0.0.1", snap, {
-      hasDeviceSession: false,
-      hasLanPin: true,
-      hasWanPin: false,
-    });
-    expect(denied.mode).toBe("wan");
-    expect(denied.allowed).toBe(false);
-
-    const ok = evaluateMobileGate("/", "10.0.0.1", snap, {
-      hasDeviceSession: false,
-      hasLanPin: false,
-      hasWanPin: true,
-    });
-    expect(ok.allowed).toBe(true);
-
-    const openLan = evaluateMobileGate("/", "10.0.0.1", {
-      ...snap,
-      lanAuthEnabled: false,
-    }, {
-      hasDeviceSession: false,
-      hasLanPin: false,
-      hasWanPin: false,
-    });
-    expect(openLan).toEqual({ mode: "none", allowed: true });
-
-    // lanAuthEnabled false from WAN peer still needs PIN.
+      }),
+    ).toEqual({ mode: "none", allowed: true });
+    // Spoofed Host=LAN from a WAN TCP peer must still need PIN.
     expect(
-      evaluateMobileGate("/", "10.0.0.1", {
+      evaluateMobileGate("/", "10.79.1.2", {
         ...snap,
-        lanAuthEnabled: false,
         peerTrustedLocal: false,
       }, {
         hasDeviceSession: false,
@@ -257,7 +214,7 @@ describe("mobile-gate-kit", () => {
     );
     expect(evaluateMobileGate("/", "127.0.0.1", off, creds).allowed).toBe(true);
 
-    const on = { ...off, running: true, ownLanHosts: ["192.168.1.8"] };
+    const on = { ...off, running: true };
     expect(evaluateMobileGate("/", "192.168.1.8", on, creds).allowed).toBe(
       false,
     );

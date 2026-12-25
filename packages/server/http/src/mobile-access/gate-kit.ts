@@ -3,24 +3,14 @@
  * Shared by any client using LAN or public origins.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { sendJson } from "./http-json.js";
+import { sendJson } from "../http-json.js";
+export {
+  DESKTOP_SHELL_MARK_HEADER,
+  DESKTOP_SHARE_PROXY_HEADER,
+} from "../desktop-shell-mark.js";
 
 export type RequestHostClass = "loopback" | "lan" | "wan";
 export type MobileGateMode = "none" | "lan" | "wan";
-
-/**
- * Electron Host Fetch stamps this so Desktop shell stays PIN-free while
- * temporary share is on. The LAN share proxy must strip it from clients.
- * Literal must match `@xrkseek/server-http` `DESKTOP_SHELL_MARK_HEADER`
- * (underlying stays free of server-http imports — keep strings in sync).
- */
-export const DESKTOP_SHELL_MARK_HEADER = "x-xrk-desktop-shell";
-
-/**
- * Set by the Desktop LAN share reverse proxy on every upstream hop.
- * Literal must match `@xrkseek/server-http` `DESKTOP_SHARE_PROXY_HEADER`.
- */
-export const DESKTOP_SHARE_PROXY_HEADER = "x-xrk-desktop-share";
 
 export interface MobileGateSnapshot {
   readonly running: boolean;
@@ -28,8 +18,6 @@ export interface MobileGateSnapshot {
   readonly lanToken: string;
   readonly wanToken: string;
   readonly instanceId: string;
-  /** Bind / listen private IPv4 literals that stay PIN-free (同源 IP). */
-  readonly ownLanHosts?: readonly string[];
   /**
    * Desktop temporary share: Host stays on loopback; when share is off,
    * non-loopback callers are closed (not open). When on, they need PIN
@@ -45,8 +33,8 @@ export interface MobileGateSnapshot {
   readonly desktopShellTrusted?: boolean;
   /**
    * TCP peer is loopback or RFC1918 / link-local (not forgeable via Host header).
-   * Required for own-LAN free pass, `lanAuthEnabled: false`, and CLI `!running`
-   * remote free pass. Mirror of Host `desktop-access-fallback` peer trust.
+   * Required for same-LAN free pass and CLI `!running` remote free pass.
+   * Same-LAN free pass uses private TCP peer trust.
    */
   readonly peerTrustedLocal?: boolean;
 }
@@ -128,14 +116,10 @@ export function effectiveRequestHost(
 ): string {
   const host = hostOnly(req.headers.host);
   const remote = req.socket?.remoteAddress;
-  const remoteIsLoopback =
-    remote === "127.0.0.1" ||
-    remote === "::1" ||
-    remote === "::ffff:127.0.0.1";
   // Spoofed Host:127 from a remote peer must not unlock the loopback free pass.
   if (
-    !remoteIsLoopback &&
     remote !== undefined &&
+    !isLoopbackPeer(remote) &&
     classifyRequestHost(host) === "loopback"
   ) {
     return "0.0.0.0";
@@ -171,15 +155,6 @@ export function isMobileGateExemptPath(pathname: string): boolean {
   return pathname === "/health" || pathname.startsWith("/mobile-access/");
 }
 
-function ownLanSet(snapshot: MobileGateSnapshot): Set<string> {
-  const out = new Set<string>();
-  for (const raw of snapshot.ownLanHosts ?? []) {
-    const h = hostOnly(raw);
-    if (h) out.add(h);
-  }
-  return out;
-}
-
 function pinAllowed(
   credentials: MobileGateCredentials,
   snapshot: MobileGateSnapshot,
@@ -193,9 +168,9 @@ function pinAllowed(
 }
 
 /**
- * CLI / ordinary web: loopback free; own LAN free **with trusted peer**;
- * other LAN/WAN → PIN. Desktop (`desktopShareGate`): share off closes remote;
- * share on requires PIN for every hop except Electron shell mark (loopback peer).
+ * CLI / ordinary web: loopback free; LAN Host + trusted private peer free;
+ * WAN → PIN. Desktop (`desktopShareGate`): share off closes remote; share on
+ * requires PIN for every hop except Electron shell mark (loopback peer).
  */
 export function evaluateMobileGate(
   pathname: string,
@@ -248,12 +223,9 @@ export function evaluateMobileGate(
     return { mode: "none", allowed: false, closed: true };
   }
 
-  const own = ownLanSet(snapshot);
-  // ownLan Host free only when the TCP peer is also private/loopback.
-  if (hostClass === "lan" && own.has(hostOnly(host)) && peerLocal) {
-    return { mode: "none", allowed: true };
-  }
-  if (hostClass === "lan" && snapshot.lanAuthEnabled === false && peerLocal) {
+  // Same-LAN free pass = trusted private TCP peer + LAN Host.
+  // Spoofed Host=10.x from a WAN peer still fails `peerLocal`.
+  if (hostClass === "lan" && peerLocal) {
     return { mode: "none", allowed: true };
   }
   const allowed = pinAllowed(credentials, snapshot, true);

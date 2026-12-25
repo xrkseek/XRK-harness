@@ -211,10 +211,9 @@ export const DSH_COMPAT_GENERIC_CAPABILITIES: readonly DshCompatCapabilityRow[] 
   },
   {
     id: "mobile-access",
-    coverage: "full",
-    genericModule:
-      "underlying/mobile-gate-kit · mobile-access-gate · mobile-access · mobile-access-local-gateway · pocket",
-    note: "Mobile access: pairing · LAN/WAN PIN · remote tunnel HTTP+WS proxy",
+    coverage: "bridge",
+    genericModule: "pocket (→ @xrkseek/server-http mobile-access)",
+    note: "PIN / share / gate owned by platform Host; compat only bridges Cordis pocket RPC",
   },
   {
     id: "dynamic-cordis-runner",

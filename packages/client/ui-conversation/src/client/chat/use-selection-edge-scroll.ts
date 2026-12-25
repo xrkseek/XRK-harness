@@ -1,16 +1,19 @@
 /**
- * Edge-scroll the conversation scrollport while the user is *dragging* a
- * text selection into its top/bottom band. Nested overflow (terminal output,
- * tall code) is preferred when the finger sits inside it; the transcript is
- * the fallback once that box is exhausted.
+ * Selection scroll for the conversation port.
  *
- * Idle selections must not drive the port — a multi-line highlight whose
- * union box crosses both edges used to whip the transcript on a light flick.
+ * **Mouse / pen** — proximity edge-scroll while dragging into the top/bottom
+ * band (nested overflow first, then the transcript).
  *
- * Direction: recent finger Δy wins (bottom→top must not scroll down), then
- * the line nearest the pointer, with finger-Y substituted when that line
- * cannot speak for the finger's edge band. Conversation writes go through
- * ChatView's observed-top ledger so stick-to-bottom does not snap the floor.
+ * **Browser touch** — no product path. Native selection scroll only.
+ *
+ * **Phone APP** (`html[data-xrk-app-layout]`, Flutter WebView only) — mirror
+ * dsh-Go `_MessageEdgeSelection`: lock the transcript with `overflow-y: hidden`
+ * (not `clip` — clip drops the scroll container and blocks our `scrollTop`
+ * steps → 不动) so Chromium cannot whip, then step while the finger moves a
+ * selection in the edge band (`band = min(64, h/3)`, step `clamp(4, 24)`,
+ * stop at the message bubble). Long-press without motion does not arm steps.
+ * Narrow browser chrome stamps `data-xrk-layout-phone` too — do **not** use
+ * that as the gate (browser stays native).
  */
 import { useEffect } from 'react'
 import {
@@ -19,25 +22,86 @@ import {
   writeConversationScroll,
 } from '@xrkseek/client-ui-primitives'
 
-/** Band inside the port that arms scroll (fine / coarse). */
+/**
+ * Flutter APK WebView only (`data-xrk-app-layout` from mobile shell).
+ * Not `data-xrk-layout-phone` — that also covers narrow browser tabs.
+ */
+export function isPhoneAppSurface(): boolean {
+  return typeof document !== 'undefined'
+    && document.documentElement.hasAttribute('data-xrk-app-layout')
+}
+
 const EDGE_FINE_PX = 40
-const EDGE_COARSE_PX = 56
-/** Per-frame step range (px). Caps ≈ 600–840 px/s at 60fps — readable, not a whip. */
-const STEP_MIN_PX = 3
-const STEP_MAX_FINE_PX = 10
-const STEP_MAX_COARSE_PX = 14
-/** Ignore tiny moves so a pan past an idle highlight does not arm edge-scroll. */
+const EDGE_COARSE_PX = 48
+const STEP_MIN_FINE_PX = 1
+const STEP_MAX_FINE_PX = 4
+const MOUSE_RAF_EVERY = 2
 const ARM_SLOP_PX = 10
-/** Hit padding around the selection for "started on the highlight". */
 const HIT_PAD_PX = 28
-/** |dragDy| above this biases edge-scroll to that direction (px since last sample). */
 const DRAG_BIAS_PX = 2
+
+/** dsh-Go `_MessageEdgeSelection`: band + step clamp. */
+const TOUCH_BAND_CAP_PX = 64
+const TOUCH_STEP_MIN_PX = 4
+const TOUCH_STEP_MAX_PX = 24
+
+const CLIP_ATTR = 'data-xrk-select-scroll-clip'
+const STALE_LOCK_ATTR = 'data-xrk-select-scroll-lock'
+
+export function conversationEdgePort(scroller: HTMLElement): {
+  readonly top: number
+  readonly bottom: number
+} {
+  const rect = scroller.getBoundingClientRect()
+  const seat = scroller.querySelector<HTMLElement>('[data-composer-seat]')
+  const seatTop = seat?.getBoundingClientRect().top
+  if (seatTop !== undefined && Number.isFinite(seatTop) && seatTop > rect.top) {
+    return {
+      top: rect.top,
+      bottom: Math.max(rect.top + 1, seatTop),
+    }
+  }
+  const style = getComputedStyle(scroller)
+  const composer = Number.parseFloat(style.getPropertyValue('--dsh-composer-height')) || 0
+  const keyboard = Number.parseFloat(style.getPropertyValue('--xrk-keyboard-inset')) || 0
+  const inset = Math.max(0, composer) + Math.max(0, keyboard)
+  return {
+    top: rect.top,
+    bottom: Math.max(rect.top + 1, rect.bottom - inset),
+  }
+}
+
+/** Clear leftover clip / lock attrs from older builds. */
+export function clearStaleConversationScrollLock(root: ParentNode = document): void {
+  for (const attr of [CLIP_ATTR, STALE_LOCK_ATTR]) {
+    for (const el of root.querySelectorAll<HTMLElement>(`[${attr}]`)) {
+      const prev = el.getAttribute(attr)
+      el.style.overflowY = prev === 'auto' ? '' : (prev ?? '')
+      el.removeAttribute(attr)
+    }
+  }
+}
+
+export function clipConversationScrollForSelection(el: HTMLElement): void {
+  if (el.hasAttribute(CLIP_ATTR)) return
+  const prev = el.style.overflowY
+  el.setAttribute(CLIP_ATTR, prev === '' ? 'auto' : prev)
+  // `hidden` (not `clip`): still a scrollport we can step; Chromium selection
+  // autoscroll only targets overflow:auto|scroll.
+  el.style.overflowY = 'hidden'
+}
+
+export function unclipConversationScrollForSelection(el: HTMLElement): void {
+  if (!el.hasAttribute(CLIP_ATTR)) return
+  const prev = el.getAttribute(CLIP_ATTR)
+  el.style.overflowY = prev === 'auto' ? '' : (prev ?? '')
+  el.removeAttribute(CLIP_ATTR)
+}
 
 function setGestureActive(next: boolean): void {
   setSelectionScrollGestureActive(next)
 }
 
-/** Element that hosts the live selection range (or null). */
 function selectionHostElement(selection: Selection): Element | null {
   if (selection.rangeCount === 0) return null
   const node = selection.getRangeAt(0).commonAncestorContainer
@@ -46,13 +110,11 @@ function selectionHostElement(selection: Selection): Element | null {
     : node.parentElement
 }
 
-/** Selection's common ancestor is under the conversation scrollport. */
 function selectionInside(scroller: HTMLElement, selection: Selection): boolean {
   const el = selectionHostElement(selection)
   return el !== null && scroller.contains(el)
 }
 
-/** Non-empty per-line boxes for the live selection. */
 function selectionLineRects(selection: Selection): DOMRect[] {
   if (selection.rangeCount === 0) return []
   try {
@@ -64,10 +126,6 @@ function selectionLineRects(selection: Selection): DOMRect[] {
   }
 }
 
-/**
- * Line box nearest the pointer (or the only line). Falls back to the union
- * when the engine exposes no client rects.
- */
 export function selectionAnchorBounds(
   selection: Selection,
   pointer: { readonly x: number; readonly y: number } | null,
@@ -75,8 +133,6 @@ export function selectionAnchorBounds(
   const lines = selectionLineRects(selection)
   if (lines.length > 0) {
     if (pointer === null) {
-      // WebKit can reverse getClientRects() for backward (bottom→top)
-      // selections — never trust array order for visual top/bottom.
       let top = lines[0]!.top
       let bottom = lines[0]!.bottom
       for (const box of lines) {
@@ -109,7 +165,24 @@ export function selectionAnchorBounds(
   }
 }
 
-/** Whether `(x,y)` sits on/near any live selection line (handle / highlight). */
+/**
+ * Bubble that owns the selection — dsh-Go stops edge-scroll at this rect,
+ * not at the conversation end.
+ */
+export function selectionMessageBounds(
+  selection: Selection,
+): { top: number; bottom: number } | null {
+  let el: Element | null = selectionHostElement(selection)
+  while (el !== null) {
+    if (el instanceof HTMLElement && el.hasAttribute('data-message-bubble')) {
+      const box = el.getBoundingClientRect()
+      return { top: box.top, bottom: box.bottom }
+    }
+    el = el.parentElement
+  }
+  return selectionAnchorBounds(selection, null)
+}
+
 export function pointerNearSelection(
   selection: Selection,
   x: number,
@@ -140,32 +213,21 @@ export function pointerNearSelection(
   }
 }
 
-/**
- * Ease-in step from band depth: 0 at the inner edge, max at the rim.
- * @param depth - how far past the inner edge (0…edge).
- * @param edge - band thickness.
- * @param maxStep - platform max px/frame.
- */
-export function selectionEdgeStep(depth: number, edge: number, maxStep: number): number {
+export function selectionEdgeStep(
+  depth: number,
+  edge: number,
+  maxStep: number,
+  minStep = STEP_MIN_FINE_PX,
+): number {
   const t = Math.min(1, Math.max(0, depth / edge))
-  return STEP_MIN_PX + (maxStep - STEP_MIN_PX) * (t * t)
+  return minStep + (maxStep - minStep) * (t * t)
 }
 
-/**
- * When the nearest selection line cannot represent the finger's edge band,
- * band-test the finger instead.
- *
- * Long top→bottom selects leave early lines far above (or barely peeking into)
- * the port; using those boxes while the handle sits on the floor edge-scrolls
- * *up*. Off-port lines with a mid-port finger also substitute so ghost boxes
- * cannot yank the transcript.
- */
 export function selectionEdgeBandBounds(options: {
   readonly portTop: number
   readonly portBottom: number
   readonly bounds: { readonly top: number; readonly bottom: number }
   readonly pointerY?: number | null
-  /** Port edge-band thickness; defaults to coarse so callers may omit. */
   readonly edge?: number
 }): { top: number; bottom: number } {
   const y = options.pointerY
@@ -186,17 +248,12 @@ export function selectionEdgeBandBounds(options: {
   return bounds
 }
 
-/** True when `el` can absorb a signed scroll step. */
 export function selectionOverflowCanScroll(el: HTMLElement, delta: number): boolean {
   if (delta > 0) return el.scrollTop + el.clientHeight < el.scrollHeight - 0.5
   if (delta < 0) return el.scrollTop > 0.5
   return false
 }
 
-/**
- * Nested overflow (terminal output, tall code) that contains the selection
- * under the finger — scroll that box first, not the transcript.
- */
 export function selectionNestedScrollTarget(
   conversationScroller: HTMLElement,
   selection: Selection,
@@ -227,36 +284,17 @@ export function selectionNestedScrollTarget(
   return null
 }
 
-/**
- * Signed scroll step for one evaluate pass, or 0 when idle / out of band.
- * Exported for unit tests (direction + idle gating without RAF).
- *
- * `dragDy` (negative = finger moved up) suppresses the opposite band so a
- * bottom→top extend near the floor cannot edge-scroll *down* and fight the
- * gesture (empty / wrong Copy payload).
- *
- * Coarse (phone): require a live finger Δy. Selection handles sit on the
- * selection edge — extending near the viewport floor parks that line inside
- * the edge band continuously. Mouse may hold still at the rim to keep
- * scrolling; touch must not, or we free-run under a parked handle and stack
- * on the engine's own selection auto-scroll → runaway speed.
- */
+/** Mouse / pen signed step. */
 export function selectionEdgeScrollDelta(options: {
   readonly portTop: number
   readonly portBottom: number
   readonly bounds: { readonly top: number; readonly bottom: number }
   readonly coarse: boolean
-  /** Recent finger Δy; negative = moving up. */
   readonly dragDy?: number
-  /** Finger Y — used when the nearest line cannot speak for the finger band. */
   readonly pointerY?: number | null
 }): number {
   const edge = options.coarse ? EDGE_COARSE_PX : EDGE_FINE_PX
-  const maxStep = options.coarse ? STEP_MAX_COARSE_PX : STEP_MAX_FINE_PX
   const dragDy = options.dragDy ?? 0
-  // Touch: no motion → idle. Nested overflow still uses custom steps while the
-  // finger moves; the transcript scroller is skipped in the hook (native owns it).
-  if (options.coarse && dragDy === 0) return 0
 
   const bounds = selectionEdgeBandBounds({
     portTop: options.portTop,
@@ -267,38 +305,67 @@ export function selectionEdgeScrollDelta(options: {
   })
   const topDepth = options.portTop + edge - bounds.top
   const bottomDepth = bounds.bottom - (options.portBottom - edge)
+  const step = (depth: number): number =>
+    selectionEdgeStep(depth, edge, STEP_MAX_FINE_PX, STEP_MIN_FINE_PX)
 
   if (dragDy < -DRAG_BIAS_PX) {
-    if (topDepth > 0) return -selectionEdgeStep(topDepth, edge, maxStep)
+    if (topDepth > 0) return -step(topDepth)
     return 0
   }
   if (dragDy > DRAG_BIAS_PX) {
-    if (bottomDepth > 0) return selectionEdgeStep(bottomDepth, edge, maxStep)
+    if (bottomDepth > 0) return step(bottomDepth)
     return 0
   }
-
-  // Fine pointer only reaches here (coarse already returned on dragDy === 0).
-  // Tiny fine motion (|dragDy| ≤ bias) still uses depth bands like a rim hold.
   if (topDepth > 0 && bottomDepth > 0) {
-    return topDepth >= bottomDepth
-      ? -selectionEdgeStep(topDepth, edge, maxStep)
-      : selectionEdgeStep(bottomDepth, edge, maxStep)
+    return topDepth >= bottomDepth ? -step(topDepth) : step(bottomDepth)
   }
-  if (topDepth > 0) return -selectionEdgeStep(topDepth, edge, maxStep)
-  if (bottomDepth > 0) return selectionEdgeStep(bottomDepth, edge, maxStep)
+  if (topDepth > 0) return -step(topDepth)
+  if (bottomDepth > 0) return step(bottomDepth)
   return 0
 }
 
+/** dsh-Go `band = min(64, height / 3)`. */
+export function touchEdgeBandPx(portHeight: number): number {
+  return Math.min(TOUCH_BAND_CAP_PX, Math.max(1, portHeight / 3))
+}
+
 /**
- * Drive proximity edge-scroll on `getScroller` only while a pointer is dragging
- * a selection (not while panning past an idle leftover highlight).
+ * dsh-Go `_MessageEdgeSelection` signed step for phone APP.
+ * Finger Y in the edge band → step toward that rim, clamped to the bubble.
  */
+export function touchEdgeScrollStep(options: {
+  readonly portTop: number
+  readonly portBottom: number
+  readonly pointerY: number | null
+  readonly messageBounds: { readonly top: number; readonly bottom: number }
+}): number {
+  const y = options.pointerY
+  if (y === null || !Number.isFinite(y)) return 0
+  const height = options.portBottom - options.portTop
+  if (height <= 1) return 0
+  const band = touchEdgeBandPx(height)
+  const localY = y - options.portTop
+  const over = localY < band
+    ? localY - band
+    : Math.max(0, localY - (height - band))
+  if (over === 0) return 0
+
+  // Viewport-local bubble: stop at message edge, not conversation end.
+  const msgTop = options.messageBounds.top - options.portTop
+  const msgBottom = options.messageBounds.bottom - options.portTop
+  const room = over < 0 ? -msgTop : msgBottom - height
+  if (room < 1) return 0
+  const magnitude = Math.min(room, Math.min(TOUCH_STEP_MAX_PX, Math.max(TOUCH_STEP_MIN_PX, Math.abs(over))))
+  return over < 0 ? -magnitude : magnitude
+}
+
 export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): void {
   useEffect(() => {
     let raf = 0
     let step = 0
-    /** First finger of the gesture — extras are ignored (no Set bookkeeping). */
+    let mouseRafTick = 0
     let primaryPointerId = -1
+    let phoneAppTouch = false
     let pointer: { x: number; y: number } | null = null
     let downX = 0
     let downY = 0
@@ -307,18 +374,54 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
     let selectionMutated = false
     let armed = false
     let selectionAtDown = ''
-    /** Conversation scroller or nested overflow for the active step loop. */
     let scrollTarget: HTMLElement | null = null
+    let clippedScroller: HTMLElement | null = null
 
     const pauseScroll = (): void => {
       step = 0
+      mouseRafTick = 0
       if (raf !== 0) {
         cancelAnimationFrame(raf)
         raf = 0
       }
     }
 
-    /** Drop the step loop + floor-follow latch; keep the finger state. */
+    const releaseClip = (): void => {
+      if (clippedScroller !== null) {
+        unclipConversationScrollForSelection(clippedScroller)
+        clippedScroller = null
+      }
+      clearStaleConversationScrollLock()
+    }
+
+    /** Phone APP only: clip while finger holds a live selection. */
+    const syncPhoneClip = (): void => {
+      if (!phoneAppTouch || primaryPointerId < 0) {
+        releaseClip()
+        return
+      }
+      const scroller = getScroller()
+      if (scroller === null) {
+        releaseClip()
+        return
+      }
+      const selection = window.getSelection()
+      const live = selection !== null
+        && !selection.isCollapsed
+        && selectionInside(scroller, selection)
+      const selecting = live && (startedOnSelection || selectionMutated)
+      if (!selecting) {
+        releaseClip()
+        return
+      }
+      if (clippedScroller !== null && clippedScroller !== scroller) {
+        unclipConversationScrollForSelection(clippedScroller)
+        clippedScroller = null
+      }
+      clipConversationScrollForSelection(scroller)
+      clippedScroller = scroller
+    }
+
     const disarmScroll = (): void => {
       pauseScroll()
       armed = false
@@ -327,12 +430,16 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
 
     const clearGesture = (): void => {
       primaryPointerId = -1
+      phoneAppTouch = false
       startedOnSelection = false
       selectionMutated = false
       selectionAtDown = ''
       pointer = null
       scrollTarget = null
-      disarmScroll()
+      pauseScroll()
+      armed = false
+      setGestureActive(false)
+      releaseClip()
     }
 
     const holdLatch = (): void => {
@@ -365,39 +472,34 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
         disarmScroll()
         return
       }
+      // Mouse keeps a slower cadence; phone APP steps every frame like dsh-Go's
+      // 32ms animateTo retry loop under a moving handle.
+      if (!phoneAppTouch) {
+        mouseRafTick += 1
+        if (mouseRafTick % MOUSE_RAF_EVERY !== 0) {
+          holdLatch()
+          raf = requestAnimationFrame(frame)
+          return
+        }
+      }
       if (!writeStep(target, step)) {
-        // Limit hit — keep latch until pointerup so stick-to-bottom cannot yank.
         pauseScroll()
         holdLatch()
         return
       }
       holdLatch()
-      // Phone: one pointermove → one step. Chaining RAF free-runs under a
-      // parked handle (line stays in the edge band) and stacks on native
-      // selection auto-scroll → the transcript races while the finger barely moves.
-      if (isCoarsePointer()) {
-        pauseScroll()
-        return
-      }
       raf = requestAnimationFrame(frame)
     }
 
-    const deltaForPort = (
-      port: DOMRect,
-      bounds: { top: number; bottom: number },
-      recentDy: number,
-    ): number => selectionEdgeScrollDelta({
-      portTop: port.top,
-      portBottom: port.bottom,
-      bounds,
-      coarse: isCoarsePointer(),
-      dragDy: recentDy,
-      pointerY: pointer?.y ?? null,
-    })
+    const portFor = (target: HTMLElement, conversation: HTMLElement): {
+      top: number
+      bottom: number
+    } => {
+      if (target === conversation) return conversationEdgePort(conversation)
+      const rect = target.getBoundingClientRect()
+      return { top: rect.top, bottom: rect.bottom }
+    }
 
-    // `recentDy` is the current pointermove's direction only. It must not
-    // survive into selectionchange re-evaluations: a stale up-drag suppressed
-    // the bottom band (returned 0) even after the finger stopped on the floor.
     const evaluate = (recentDy = 0): void => {
       if (primaryPointerId < 0 || !armed) {
         if (primaryPointerId < 0) disarmScroll()
@@ -413,39 +515,52 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
         disarmScroll()
         return
       }
-      const bounds = selectionAnchorBounds(selection, pointer)
-      if (bounds === null) {
-        disarmScroll()
-        return
-      }
 
       const nested = selectionNestedScrollTarget(scroller, selection, pointer)
-      // Phone + transcript: native selection auto-scroll already moves the
-      // port. Custom steps stack on top → runaway speed. Keep the latch so
-      // stick-to-bottom cannot yank mid-handle-drag; only nesteds get steps.
-      if (isCoarsePointer() && nested === null) {
-        scrollTarget = null
-        holdLatch()
-        pauseScroll()
-        return
-      }
       let target: HTMLElement = nested ?? scroller
-      let next = deltaForPort(target.getBoundingClientRect(), bounds, recentDy)
-      // Nested exhausted in this direction → transcript bands (fine only;
-      // coarse never falls through — native owns the conversation port).
-      if (next !== 0 && nested !== null && !selectionOverflowCanScroll(nested, next)) {
-        if (isCoarsePointer()) {
-          scrollTarget = null
-          holdLatch()
-          pauseScroll()
+      let next = 0
+
+      if (phoneAppTouch) {
+        const messageBounds = selectionMessageBounds(selection)
+        if (messageBounds === null) {
+          disarmScroll()
           return
         }
-        target = scroller
-        next = deltaForPort(scroller.getBoundingClientRect(), bounds, recentDy)
+        const delta = (port: { top: number; bottom: number }): number =>
+          touchEdgeScrollStep({
+            portTop: port.top,
+            portBottom: port.bottom,
+            pointerY: pointer?.y ?? null,
+            messageBounds,
+          })
+        next = delta(portFor(target, scroller))
+        if (next !== 0 && nested !== null && !selectionOverflowCanScroll(nested, next)) {
+          target = scroller
+          next = delta(conversationEdgePort(scroller))
+        }
+      } else {
+        const bounds = selectionAnchorBounds(selection, pointer)
+        if (bounds === null) {
+          disarmScroll()
+          return
+        }
+        const delta = (port: { top: number; bottom: number }): number =>
+          selectionEdgeScrollDelta({
+            portTop: port.top,
+            portBottom: port.bottom,
+            bounds,
+            coarse: isCoarsePointer(),
+            dragDy: recentDy,
+            pointerY: pointer?.y ?? null,
+          })
+        next = delta(portFor(target, scroller))
+        if (next !== 0 && nested !== null && !selectionOverflowCanScroll(nested, next)) {
+          target = scroller
+          next = delta(conversationEdgePort(scroller))
+        }
       }
 
       scrollTarget = target
-      // Latch while armed+held — pause alone must not drop it (growth yank).
       holdLatch()
       if (next === 0) {
         pauseScroll()
@@ -457,6 +572,8 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
 
     const tryArm = (recentDy = 0): void => {
       if (armed || pointer === null) return
+      // Phone APP: same slop as mouse — long-press creates the range under the
+      // finger without arming edge steps (dsh-Go skips scroll while finalized).
       const dx = pointer.x - downX
       const dy = pointer.y - downY
       if (dx * dx + dy * dy < ARM_SLOP_PX * ARM_SLOP_PX) return
@@ -468,9 +585,11 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
 
     const onPointerDown = (event: PointerEvent): void => {
       if (event.button !== 0 && event.pointerType !== 'touch') return
-      // Extra fingers must not reset an in-flight handle drag.
+      // Browser touch: leave native selection scroll alone — do not claim.
+      if (event.pointerType === 'touch' && !isPhoneAppSurface()) return
       if (primaryPointerId >= 0) return
       primaryPointerId = event.pointerId
+      phoneAppTouch = event.pointerType === 'touch'
       downX = event.clientX
       downY = event.clientY
       lastY = event.clientY
@@ -478,11 +597,14 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
       armed = false
       selectionMutated = false
       scrollTarget = null
+      setGestureActive(false)
       const selection = window.getSelection()
       selectionAtDown = selection?.toString() ?? ''
       startedOnSelection = selection !== null
         && !selection.isCollapsed
         && pointerNearSelection(selection, event.clientX, event.clientY)
+      if (phoneAppTouch) syncPhoneClip()
+      else releaseClip()
     }
 
     const onPointerMove = (event: PointerEvent): void => {
@@ -490,6 +612,12 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
       const recentDy = event.clientY - lastY
       lastY = event.clientY
       pointer = { x: event.clientX, y: event.clientY }
+      if (phoneAppTouch) {
+        syncPhoneClip()
+        tryArm(recentDy)
+        if (armed) evaluate(recentDy)
+        return
+      }
       tryArm(recentDy)
       if (armed) evaluate(recentDy)
     }
@@ -503,24 +631,24 @@ export function useSelectionEdgeScroll(getScroller: () => HTMLElement | null): v
       if (primaryPointerId < 0) return
       const live = window.getSelection()?.toString() ?? ''
       if (live !== selectionAtDown) selectionMutated = true
+      if (phoneAppTouch) {
+        syncPhoneClip()
+        tryArm()
+        if (armed) evaluate()
+        return
+      }
       tryArm()
-      // Coarse: selectionchange fires as the handle extends with recentDy=0.
-      // Driving scroll from that path parks continuous edge-scroll under the
-      // handle. Motion (`pointermove`) owns phone edge-scroll; fine still
-      // re-evaluates so rim-hold keeps pace as the selection grows.
-      if (armed && !isCoarsePointer()) evaluate()
+      if (armed) evaluate()
     }
 
-    // Tab blur / backgrounding can drop the up without pointercancel; a stuck
-    // latch would suppress ChatView floor-follow for the rest of the session.
     const onLostPointer = (): void => {
-      if (primaryPointerId < 0) return
       clearGesture()
     }
     const onVisibility = (): void => {
       if (document.hidden) onLostPointer()
     }
 
+    clearStaleConversationScrollLock()
     document.addEventListener('pointerdown', onPointerDown, { passive: true })
     document.addEventListener('pointermove', onPointerMove, { passive: true })
     document.addEventListener('pointerup', onPointerUp, { passive: true })

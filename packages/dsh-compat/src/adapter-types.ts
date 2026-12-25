@@ -94,10 +94,6 @@ export type DshCompatWireOptions = XrkPluginServicesOptions &
      */
     readonly resolveLoopbackOrigin?: () => string;
     /**
-     * Bind / own LAN hosts treated as local by the mobile PIN gate.
-     */
-    readonly ownLanHosts?: readonly string[];
-    /**
      * Face `ui-theme.preference` for PIN gate first-paint (Host wires live).
      * Absent → peek `settings.yaml` under `xrkHome`, else `system`.
      */

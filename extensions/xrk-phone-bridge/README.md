@@ -8,7 +8,7 @@
 - `$XRK_HOME/skills/xrk-phone`（与 guest 同一份 playbook）
 - `web/plugins/xrk-phone-bridge/client.js` → Settings 侧栏 **远程手机桥**
 
-不改 Host 源码。设备 Cookie 的 Path 仅 `/mobile-access/auth/renew`，Settings SPA 通常看不到 deviceKey——以待批准 / 在线列表为准；App 出站请求自行转发 Cookie。
+不改 Host 源码。PIN / `mobile-access` 状态由**平台 Host**常驻提供（**不**依赖 `@xrkseek/dsh-compat`）。设备 Cookie 的 Path 仅 `/mobile-access/auth/renew`，Settings SPA 通常看不到 deviceKey——以待批准 / 在线列表为准；App 出站请求自行转发 Cookie。
 
 ## 浏览器 Face vs 手机 App
 
@@ -62,7 +62,7 @@ pnpm exec vitest run extensions/xrk-phone-bridge/tests/runtime.test.mjs
 - `$XRK_HOME/skills/xrk-phone` (same playbook as guest)
 - `web/plugins/xrk-phone-bridge/client.js` → Settings **Remote phone bridge**
 
-No Host source edits. Device cookie Path is only `/mobile-access/auth/renew`; Settings SPA usually cannot see `deviceKey` — trust pending / online lists; the App forwards cookies on outbound calls.
+No Host source edits. PIN / `mobile-access` state is always on the **platform Host** (does **not** require `@xrkseek/dsh-compat`). Device cookie Path is only `/mobile-access/auth/renew`; Settings SPA usually cannot see `deviceKey` — trust pending / online lists; the App forwards cookies on outbound calls.
 
 ## Browser Face vs phone App
 

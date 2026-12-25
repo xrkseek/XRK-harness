@@ -5,6 +5,10 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createDshCompatPublicHandler } from "@xrkseek/dsh-compat";
 import {
+  createMobileAccessPublicHandler,
+  type PublicRouteHandlerFn,
+} from "@xrkseek/server-http";
+import {
   honestReady,
   imHostActionUnavailable,
   mnemonEngineUnavailable,
@@ -67,7 +71,7 @@ describe("stub-rpc generic writes persist", () => {
 });
 
 async function withPublicHandler(
-  handler: ReturnType<typeof createDshCompatPublicHandler>,
+  handler: PublicRouteHandlerFn,
   run: (base: string) => Promise<void>,
 ): Promise<void> {
   const server = createServer((req, res) => {
@@ -368,11 +372,11 @@ describe("harness connector store", () => {
   });
 });
 
-describe("mobile-access underlying", () => {
+describe("mobile-access platform (Host)", () => {
   it("persists custom css/js via settings API", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "xrk-mobile-"));
     temps.push(root);
-    const handler = createDshCompatPublicHandler({
+    const handler = createMobileAccessPublicHandler({
       xrkHome: path.join(root, "home"),
     });
     await withPublicHandler(handler, async (base) => {

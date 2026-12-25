@@ -70,8 +70,15 @@ import {
   createLiveHostPluginsPublicHandler,
   createHttpServer,
   createImBridgePublicHandler,
+  createMobileAccessGateChecker,
+  createMobileAccessGateHandler,
+  createMobileAccessPublicHandler,
   createXrkPluginPublicHandler,
   createSidebarPublicHandler,
+  armAccessGateForListen,
+  disposeDesktopLanShare,
+  injectMobileAccessShellIntoHtml,
+  resetDesktopLanShareOnBoot,
   setImFaceAdmitHook,
   runPluginMutate,
   type HarnessHttpServer,
@@ -93,10 +100,6 @@ import {
   type DshCompatApi,
   type DshCompatOptions,
 } from "./dsh-compat-optional.js";
-import {
-  createDesktopFailClosedGateChecker,
-  createDesktopFailClosedGateHandler,
-} from "./desktop-access-fallback.js";
 import {
   attachFaceUpgrades,
   bindSubagentTools,
@@ -3312,21 +3315,6 @@ export function createHostManager(): HostManager {
             createCommunityLiveMeterFromFace(runtime),
         });
       };
-      // PIN / LAN gate handlers are rebound when dsh appears mid-session
-      // (created after mobileAccessOptions — see pinAccessBox.rebind).
-      const pinAccessBox: {
-        gate: (req: IncomingMessage) => boolean;
-        handler: (
-          req: IncomingMessage,
-          res: ServerResponse,
-        ) => Promise<boolean>;
-        rebind: () => void;
-      } = {
-        // Fail closed until rebind (all surfaces — no open WAN window pre-listen).
-        gate: (_req) => false,
-        handler: async () => false,
-        rebind: () => {},
-      };
       const dshStagedOnDisk = (): boolean => {
         const roots = [
           path.join(resolvedPluginsDir, "@xrkseek", "dsh-compat"),
@@ -3339,10 +3327,8 @@ export function createHostManager(): HostManager {
       const detachDshCompatRuntime = async (
         reason: string,
       ): Promise<void> => {
-        const dsh = getDshCompat();
-        // Native IM admit stays armed across compat detach — product ws_im
-        // must not depend on optional @xrkseek/dsh-compat.
-        void dsh?.disposeDesktopLanShare();
+        // PIN / Desktop share stay on the platform plane — do not dispose them
+        // when the optional community adapter unloads.
         dshUpgradeBox.closer.close();
         dshUpgradeBox.closer = { close() {} };
         if (
@@ -3351,7 +3337,6 @@ export function createHostManager(): HostManager {
           await loader.unregister(DSH_COMPAT_HOST_PLUGIN_ID);
         }
         resetDshCompatCache();
-        pinAccessBox.rebind();
         syncCordisHostApplied();
         refreshFacePlugins();
         log?.info(`dsh-compat runtime detached (${reason})`);
@@ -3368,9 +3353,7 @@ export function createHostManager(): HostManager {
           assignCommunityHostWirePorts(ctx, rt, dsh);
         }
         if (rt) seedDshSettingsNamespaces(rt);
-        // Product IM admit stays native (armed when Face is ready) — compat
-        // rewire must not re-own setImFaceAdmitHook.
-        pinAccessBox.rebind();
+        // Product IM + PIN stay native — compat rewire must not re-own them.
         await dsh.ensureDshCompatHostPlugin(loader);
         reattachDshCompatUpgrades();
         if (ctx) {
@@ -3384,7 +3367,7 @@ export function createHostManager(): HostManager {
        * After plugin sync: discover staged package, or detach zombie host fiber.
        * `hadDshBefore` must be sampled **before** any ensure/tryLoad in the
        * caller — otherwise a pre-reconcile ensure flips the flag and skips
-       * rewire (Desktop PIN stay fail-closed; upgrades/IM never attach).
+       * rewire (community upgrades / ports never attach).
        */
       const syncDshCompatAfterPluginReconcile = async (
         touchesDshCompat: boolean,
@@ -3402,7 +3385,6 @@ export function createHostManager(): HostManager {
           ) {
             await detachDshCompatRuntime("plugin-sync-uninstalled");
           } else {
-            pinAccessBox.rebind();
             refreshFacePlugins();
           }
           return;
@@ -4486,29 +4468,17 @@ export function createHostManager(): HostManager {
         ]);
       };
 
-      const bindHost = String(config.runtime.host ?? "127.0.0.1").trim();
-      const ownLanHosts = (() => {
-        const h = bindHost.toLowerCase();
-        const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
-        if (!m) return [] as string[];
-        const a = Number(m[1]);
-        const b = Number(m[2]);
-        if (
-          a === 10 ||
-          (a === 192 && b === 168) ||
-          (a === 172 && b >= 16 && b <= 31) ||
-          (a === 169 && b === 254)
-        ) {
-          return [h];
-        }
-        return [] as string[];
-      })();
       // Desktop: Settings may start a LAN share gateway in front of loopback.
       // CLI / ordinary web / phone leave lanShareEnabled unset.
       const loopbackOriginBox = { current: "" };
       const mobileAccessOptions = {
         xrkHome: resolveXrkHome(),
-        ...(ownLanHosts.length > 0 ? { ownLanHosts } : {}),
+        getThemePreference: (): "light" | "dark" | "system" => {
+          const theme = faceRuntime.uiSettings.theme;
+          return theme === "light" || theme === "dark" || theme === "system"
+            ? theme
+            : "system";
+        },
         ...(desktopShell
           ? {
               lanShareEnabled: true as const,
@@ -4520,34 +4490,13 @@ export function createHostManager(): HostManager {
             }
           : {}),
       };
-      {
-        const dshGate = getDshCompat();
-        if (desktopShell) {
-          dshGate?.resetDesktopLanShareOnBoot(mobileAccessOptions);
-        }
+      if (desktopShell) {
+        resetDesktopLanShareOnBoot(mobileAccessOptions);
       }
-          pinAccessBox.rebind = () => {
-        const dsh = getDshCompat();
-        if (dsh) {
-          pinAccessBox.gate =
-            dsh.createMobileAccessGateChecker(mobileAccessOptions);
-          pinAccessBox.handler =
-            dsh.createMobileAccessGateHandler(mobileAccessOptions);
-          return;
-        }
-        // No dsh: fail-closed remote; loopback / trusted LAN peer free.
-        pinAccessBox.gate = createDesktopFailClosedGateChecker(ownLanHosts);
-        pinAccessBox.handler =
-          createDesktopFailClosedGateHandler(ownLanHosts);
-      };
-      pinAccessBox.rebind();
-      if (!getDshCompat()) {
-        log?.info(
-          desktopShell
-            ? "desktop PIN fail-closed (dsh-compat not installed — remote denied until plugin add)"
-            : "access gate fail-closed without dsh-compat (remote needs API key or plugin add)",
-        );
-      }
+      const pinGate = createMobileAccessGateChecker(mobileAccessOptions);
+      const pinGateHandler = createMobileAccessGateHandler(mobileAccessOptions);
+      const mobileAccessApiPublicHandler =
+        createMobileAccessPublicHandler(mobileAccessOptions);
 
       /** Bearer / x-api-key for automation; elevates past PIN on WAN/LAN. */
       const requestHostApiKey = (r: IncomingMessage): string | undefined => {
@@ -4566,15 +4515,14 @@ export function createHostManager(): HostManager {
         if (!expected) return false;
         return timingSafeStringEqual(requestHostApiKey(r), expected);
       };
-      // PIN / local peer gate · API key elevates. pinAccessBox rebinds with dsh.
       const faceCheckAuth = (r: IncomingMessage) =>
-        pinAccessBox.gate(r) || apiKeyElevates(r);
-      const mobileAccessPublicHandler = async (
+        pinGate(r) || apiKeyElevates(r);
+      const mobileAccessGatePublicHandler = async (
         req: IncomingMessage,
         res: ServerResponse,
       ) => {
         if (apiKeyElevates(req)) return false;
-        return pinAccessBox.handler(req, res);
+        return Boolean(await pinGateHandler(req, res));
       };
 
       // Product shells: load dsh-compat after listen (same class as deferred
@@ -4624,28 +4572,12 @@ export function createHostManager(): HostManager {
 
       const hostWireCtx = {
         pluginsDir: resolvedPluginsDir,
-        xrkHome: resolveXrkHome(),
         workspaceRoot: faceRuntime.workspaceRoot,
         defaultCwd: faceRuntime.workspaceRoot,
         resolveSessionCwd: (sessionId: string) =>
           resolveSessionCwd(faceRuntime, sessionId),
-        // Desktop share + PIN gate options must survive dsh-compat wire normalize
-        // so `/api/mobile-access/control` starts the 0.0.0.0 gateway (not a fake URL).
-        ...(ownLanHosts.length > 0 ? { ownLanHosts } : {}),
-        ...(desktopShell
-          ? {
-              lanShareEnabled: true as const,
-              trustProxy: true as const,
-              resolveLoopbackOrigin: () => loopbackOriginBox.current,
-            }
-          : {}),
-        // PIN gate HTML follows Settings Appearance (Face live → yaml fallback).
-        getThemePreference: (): "light" | "dark" | "system" => {
-          const theme = faceRuntime.uiSettings.theme;
-          return theme === "light" || theme === "dark" || theme === "system"
-            ? theme
-            : "system";
-        },
+        // Pocket Cordis bridge: same Desktop share / theme options as Host gate.
+        ...mobileAccessOptions,
         resolveAutoReviewClassifierProduct: () => {
           const ns = faceRuntime.settingsNamespaces.view("auto-review")
             .value as Record<string, unknown>;
@@ -4966,7 +4898,8 @@ export function createHostManager(): HostManager {
               }
             },
           }),
-          mobileAccessPublicHandler,
+          mobileAccessGatePublicHandler,
+          mobileAccessApiPublicHandler,
           createImBridgePublicHandler({
             xrkHome: () => resolveXrkHome(),
           }),
@@ -5040,10 +4973,7 @@ export function createHostManager(): HostManager {
                     faceRuntime.uiSettings.theme,
                     fontSize,
                   );
-                  return (
-                    getDshCompat()?.injectMobileAccessShellIntoHtml(withBoot) ??
-                    withBoot
-                  );
+                  return injectMobileAccessShellIntoHtml(withBoot);
                 },
               },
             }
@@ -5102,10 +5032,11 @@ export function createHostManager(): HostManager {
               setImToolPorts(undefined);
               face.close();
               unregisterPermissionAuto();
+              // Platform share gateway — always dispose on Host stop.
+              void disposeDesktopLanShare();
               // Do not tryLoad on stop — that can re-import after detach and
               // leave a process-wide cache pointing at a half-torn module.
               const dshStop = getDshCompat();
-              void dshStop?.disposeDesktopLanShare();
               try {
                 dshStop?.shutdownDshCompatServices();
               } catch (err: unknown) {
@@ -5128,7 +5059,7 @@ export function createHostManager(): HostManager {
       loopbackOriginBox.current = `http://127.0.0.1:${String(addr.port)}`;
       if (shouldListen) {
         log?.info(`listening ${config.runtime.host}:${addr.port}`);
-        const armed = getDshCompat()?.armAccessGateForListen(
+        const armed = armAccessGateForListen(
           mobileAccessOptions,
           String(addr.host),
           addr.port,
@@ -5143,9 +5074,8 @@ export function createHostManager(): HostManager {
       }
       const runOptionalWarmupAfterListen = async (): Promise<void> => {
         if (!hostLive) return;
-        // Product shells: post-listen ensure + full rewire (PIN / upgrades /
-        // IM / ports). Early boot may have loaded the module before Face wire
-        // existed — rewire is idempotent and closes the first-paint gap.
+        // Product shells: post-listen ensure + full rewire (community
+        // upgrades / ports). PIN / share stay on the platform plane.
         if (deferManagedPlugins) {
           const hadDshBefore = Boolean(getDshCompat());
           const dsh = await loadDshCompat({
@@ -5156,18 +5086,6 @@ export function createHostManager(): HostManager {
               hadDshBefore ? "post-listen-ensure" : "post-listen-first-load",
             );
             if (!hostLive) return;
-            if (shouldListen && !hadDshBefore) {
-              const armed = dsh.armAccessGateForListen(
-                mobileAccessOptions,
-                String(addr.host),
-                addr.port,
-              );
-              if (armed?.armed) {
-                log?.info(
-                  `access gate armed · open ${armed.origin} (post-listen dsh; PIN in Settings / gate UI — not logged)`,
-                );
-              }
-            }
           } else {
             log?.info(
               "dsh-compat not installed — skipping community host plugin",

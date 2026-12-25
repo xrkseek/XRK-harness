@@ -76,6 +76,7 @@ export {
   hasContextMenuSelection,
   probeContextMenuClipboard,
   readContextMenuHit,
+  refreshContextMenuHitSelection,
   restoreContextMenuSelection,
 } from './context-menu.ts'
 export type {

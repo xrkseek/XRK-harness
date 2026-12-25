@@ -3,17 +3,17 @@
  */
 import { createServer, request as httpRequest } from "node:http";
 import { describe, expect, it } from "vitest";
-import { startLocalProxyGateway } from "../src/mobile-access-local-gateway.js";
+import { startLocalProxyGateway } from "../src/mobile-access/mobile-access-local-gateway.js";
 import {
   accessPinCookieDigest,
   buildPinPageHtml,
   gateThemeBootScript,
   WAN_PIN_COOKIE,
-} from "../src/mobile-access-auth.js";
+} from "../src/mobile-access/mobile-access-auth.js";
 import {
   createMobileAccessGateHandler,
   createOperatorPinFetchElevator,
-} from "../src/mobile-access-gate.js";
+} from "../src/mobile-access/mobile-access-gate.js";
 import {
   armAccessGateForListen,
   disposeDesktopLanShare,
@@ -23,15 +23,15 @@ import {
   readMobileAccessState,
   resetDesktopLanShareOnBoot,
   resolveGateThemePreference,
-} from "../src/mobile-access.js";
+} from "../src/mobile-access/mobile-access.js";
 import {
   isHostOnlyLanIPv4,
   pickPreferredLanIPv4,
   startLanShareGateway,
   stopLanShareGateway,
-} from "../src/mobile-access-lan-share.js";
-import { DESKTOP_SHELL_MARK_HEADER } from "../src/underlying/mobile-gate-kit.js";
-import { createDshCompatPublicHandler } from "@xrkseek/dsh-compat";
+} from "../src/mobile-access/mobile-access-lan-share.js";
+import { DESKTOP_SHELL_MARK_HEADER } from "../src/mobile-access/gate-kit.js";
+import { createMobileAccessPublicHandler } from "../src/mobile-access/public-handler.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -174,15 +174,18 @@ describe("mobile-access wan pin cookie", () => {
       JSON.stringify({ rev: 1, packages: {} }),
     );
 
-    const handler = createDshCompatPublicHandler({
+    const options = {
       pluginsDir,
       xrkHome: home,
       // Tests simulate a reverse-proxy WAN hop via X-Forwarded-Host.
-      trustProxy: true,
-    });
+      trustProxy: true as const,
+    };
+    const pinGate = createMobileAccessGateHandler(options);
+    const api = createMobileAccessPublicHandler(options);
     const server = createServer(async (req, res) => {
-      const claimed = await handler(req, res);
-      if (!claimed && !res.writableEnded) {
+      if (await pinGate(req, res)) return;
+      if (await api(req, res)) return;
+      if (!res.writableEnded) {
         res.writeHead(404);
         res.end("nf");
       }

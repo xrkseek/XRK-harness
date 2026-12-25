@@ -4,7 +4,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { dataPath } from "./underlying/json-store.js";
+import { dataPath } from "../xrk-doc/index.js";
 import {
   CpolarComponentManager,
 } from "./mobile-access-cpolar-component.js";

@@ -9,7 +9,7 @@ import {
   armAccessGateForListen,
   patchMobileAccessState,
   readMobileAccessState,
-} from "../src/mobile-access.js";
+} from "../src/mobile-access/mobile-access.js";
 
 describe("armAccessGateForListen", () => {
   const homes: string[] = [];

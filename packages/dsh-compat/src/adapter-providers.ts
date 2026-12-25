@@ -34,7 +34,6 @@ import { handleDshSkinsHttp, isDshSkinsHttpPath } from "./dsh-skins.js";
 import { handleSkinCenterHttp, isSkinCenterPath } from "./skin-center.js";
 import { handleUndoHttp } from "./undo.js";
 import { handleTokenLedgerHttp } from "./tokenledger.js";
-import { handleMobileAccessHttp, isMobileAccessPath } from "./mobile-access.js";
 import {
   handleTongflowCanvasHttp,
   handleTongflowMiscHttp,
@@ -300,16 +299,6 @@ export const XRK_HOST_PROVIDERS: Record<string, HostProviderFn> = {
         match: prefixMatcher((route as PluginHostHttpRoute).prefix),
         handle: (req, res, pathname) =>
           handleTokenLedgerHttp(req, res, pathname, ctx),
-      },
-    ],
-  }),
-
-  "xrk-mobile-access": (ctx) => ({
-    http: [
-      {
-        match: isMobileAccessPath,
-        handle: (req, res, pathname) =>
-          handleMobileAccessHttp(req, res, pathname, ctx),
       },
     ],
   }),

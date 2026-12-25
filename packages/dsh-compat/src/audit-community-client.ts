@@ -13,6 +13,7 @@ export type CommunityHttpCoverage =
   | "capability"
   | "community-root"
   | "host-sidebar"
+  | "host-mobile-access"
   | "npm-registry"
   | "dsh-generic"
   | "settings-rpc"
@@ -115,6 +116,15 @@ export function classifyCommunityHttpPath(pathname: string): CommunityHttpCovera
   if (matchesBaselineRpcChannel(p)) return "rpc-channel";
   // Host-native `/sidebar/*` (createSidebarPublicHandler) — not dsh-compat gaps.
   if (p === "/sidebar" || p.startsWith("/sidebar/")) return "host-sidebar";
+  // Host-native PIN / Desktop share (server-http mobile-access) — not compat.
+  if (
+    p === "/api/mobile-access" ||
+    p.startsWith("/api/mobile-access/") ||
+    p === "/mobile-access" ||
+    p.startsWith("/mobile-access/")
+  ) {
+    return "host-mobile-access";
+  }
   // Community clients probe npm registries with `/{pkg}/latest` (e.g. dsh-context).
   if (isNpmRegistryLatestPath(p)) return "npm-registry";
   // Explicit capability prefixes beat community-root short-slug claims.

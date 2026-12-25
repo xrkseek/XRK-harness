@@ -107,7 +107,7 @@ Web 与 Desktop 共用 `xrkh plugin add` 装包 + Host `prewarm` / dsh-compat；
 | `dsh-niulai-pet` | full | `/niulai-kws/*` · Settings `niulai-pet` |
 | `dsh-genui` | full | `/api/dsh-genui` · `/dsh-genui` · runtime |
 | `dsh-tongflow` | full | `/tongflow` · `/api/task` · `/api/plugins` … |
-| `dsh-mobile` | full | `/api/mobile-access` · `/mobile-access` |
+| `dsh-mobile` | bridge | 路径由平台 Host 提供（`/api/mobile-access` · `/mobile-access`）；compat 仅 pocket 等 Cordis 桥 |
 | `dsh-undo-savepoint` | full | `/api/undo` |
 | `dsh-tokenledger` | full | `/api/tokenledger` · `/tokenledger` |
 | `dsh-cost-meter` | full | settings RPC · Face cost |
@@ -402,7 +402,7 @@ Web and Desktop share `xrkh plugin add` staging + Host `prewarm` / dsh-compat; S
 | `dsh-niulai-pet` | full | `/niulai-kws/*` · Settings `niulai-pet` |
 | `dsh-genui` | full | `/api/dsh-genui` · `/dsh-genui` · runtime |
 | `dsh-tongflow` | full | `/tongflow` · `/api/task` · `/api/plugins` … |
-| `dsh-mobile` | full | `/api/mobile-access` · `/mobile-access` |
+| `dsh-mobile` | bridge | Paths served by platform Host (`/api/mobile-access` · `/mobile-access`); compat only bridges Cordis pocket RPC |
 | `dsh-undo-savepoint` | full | `/api/undo` |
 | `dsh-tokenledger` | full | `/api/tokenledger` · `/tokenledger` |
 | `dsh-cost-meter` | full | settings RPC · Face cost |

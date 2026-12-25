@@ -1,9 +1,9 @@
 /**
  * Mobile-access Host gate — LAN/WAN PIN for every public surface.
- * Thin adapter over `underlying/mobile-gate-kit`.
+ * Thin adapter over `./gate-kit`.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { PublicRouteHandlerFn } from "./underlying/public-handler.js";
+import type { PublicRouteHandlerFn } from "../public-routes.js";
 import {
   LAN_PIN_COOKIE,
   parseCookieHeader,
@@ -24,7 +24,7 @@ import {
   isLoopbackPeer,
   isTrustedLocalPeer,
   type MobileGateDecision,
-} from "./underlying/mobile-gate-kit.js";
+} from "./gate-kit.js";
 
 function requestHasDesktopShellMark(req: IncomingMessage): boolean {
   const raw = req.headers[DESKTOP_SHELL_MARK_HEADER];
@@ -119,9 +119,6 @@ export function evaluateMobileAccessGate(
       wanToken: snapshot.wanToken,
       instanceId: snapshot.instanceId,
       peerTrustedLocal,
-      ...(options.ownLanHosts && options.ownLanHosts.length > 0
-        ? { ownLanHosts: options.ownLanHosts }
-        : {}),
       ...(desktopShare ? { desktopShareGate: true as const } : {}),
       ...(shellTrusted ? { desktopShellTrusted: true as const } : {}),
     },

@@ -391,7 +391,24 @@
   min-width: 148px;
   padding: 2px;
   border-radius: 10px;
+  /* Phone handle-drag must not extend the highlight into Copy/Translate rows. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
+
+.contextMenu,
+.contextMenu * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none;
+}
+
+/*
+ * Do NOT set user-select:none on the transcript while the menu is open —
+ * mobile WebViews clear the highlight when the selection host becomes
+ * unselectable. Menu rows already reject selection; that is enough.
+ */
 
 .contextMenu .item {
   min-height: 32px;

@@ -461,6 +461,84 @@ describe("ContextMenuHost row copy", () => {
     }
   });
 
+  it("defers the product menu on coarse until pointerup (long-press select)", async () => {
+    // Phone: opening mid-gesture parks the card under handles and lets the
+    // highlight climb into Copy/Translate. Wait for every pointer to lift.
+    const matchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("pointer: coarse"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderHost(<p data-testid="prose">long press select</p>);
+      const prose = screen.getByTestId("prose");
+      selectContents(prose);
+      fireEvent.pointerDown(prose, { pointerId: 7, pointerType: "touch", clientX: 24, clientY: 24 });
+      fireEvent.contextMenu(prose, { clientX: 24, clientY: 24 });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+      // Fallback timer must not open while the finger is still down.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 520));
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+      fireEvent.pointerUp(prose, { pointerId: 7, pointerType: "touch", clientX: 24, clientY: 40 });
+      await waitFor(() => {
+        expect(screen.getByRole("menuitem", { name: "Copy" })).toBeDefined();
+      });
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: matchMedia,
+      });
+    }
+  });
+
+  it("does not open coarse menu synchronously when contextmenu has no tracked pointer", async () => {
+    // Some WebViews fire contextmenu with an empty active-pointer set; opening
+    // then used to clear the highlight before the user lifted.
+    const matchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes("pointer: coarse"),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      renderHost(<p data-testid="prose2">orphan contextmenu</p>);
+      const prose = screen.getByTestId("prose2");
+      selectContents(prose);
+      fireEvent.contextMenu(prose, { clientX: 24, clientY: 24 });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.queryByRole("menu")).toBeNull();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: matchMedia,
+      });
+    }
+  });
+
   it("opens the product menu on Lexical composer under a fine pointer", async () => {
     const matchMedia = window.matchMedia;
     Object.defineProperty(window, "matchMedia", {

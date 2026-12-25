@@ -15,16 +15,16 @@
 
 | 模块 / Module | 说明 / Notes |
 |------|------|
-| `underlying/` | http-json · http-kit · json-store · doc-store · mobile-gate-kit · public-handler — **must not** import `server-http` root |
+| `underlying/` | http-json · http-kit · json-store · doc-store · public-handler — **must not** import `server-http` root |
 | `xrk-json-store` · `honest-envelope` · `meta` | Persistence and honest responses |
 | `adapter-*` · registry · capability table · matrix | Composition |
-| `mobile-access*` · `pocket*` | Mobile-access Host contract (generic) |
+| `pocket*` | Cordis bridge → platform `@xrkseek/server-http` mobile-access（PIN / 分享由 Host 拥有） |
 
 ## Peer / 注入 / Peers
 
 | 依赖 / Dep | 策略 / Strategy |
 |------|------|
-| `@xrkseek/server-http`（sidebar · xrk plugin surface · `HostPolicyError`） | dependency |
+| `@xrkseek/server-http`（sidebar · mobile-access · xrk plugin surface · `HostPolicyError`） | dependency |
 | `@xrkseek/server-loader` | `peerDependency` |
 | Face bridges（wallet · tokenledger · sidebar） | Host-side injection |
 | Face 面板 `dynamicCordisRunner/*` | Stays in `@xrkseek/server-face` |
@@ -43,14 +43,14 @@ Stage 落点：`.release/dsh-compat` · `.release/xrkseek-dsh-compat-<ver>.tgz`�
 
 - `xrkh plugin add @xrkseek/dsh-compat` 落盘 `{XRK_HOME}/plugins/@xrkseek/dsh-compat`（process · `xrk.plugin.json`），并 stage runtime deps，供 Host **path-import**（产品图无硬依赖）。  
 - Host：`tryLoadDshCompat`（裸 import → staged pluginsDir；可选 `XRK_DSH_COMPAT_MONOREPO=1`）→ `ensureDshCompatHostPlugin` **只** `loader.register` 同一模块实例（不扫 `extensions/`、不二次 `load(host.mjs)`）。  
-- Mid-session install / uninstall：`syncManagedProcessPlugins` 在 ensure **前**采样是否已装，再 `rewire` / `detach`（PIN · upgrades · IM · wallet ports）；listen-first 表面 post-listen 也会全量 rewire。  
-- Desktop **未装**本包：Host `desktop-access-fallback` **fail-closed**（仅本机 / shell mark；header 真源 `@xrkseek/server-http`）；装上并 rewire 后才有临时分享 / LAN·WAN PIN。CLI/web 无本包时不武装 PIN 面（历史开放面）。  
+- Mid-session install / uninstall：`syncManagedProcessPlugins` 在 ensure **前**采样是否已装，再 `rewire` / `detach`（community upgrades · wallet ports · pocket）；**不**接管 PIN / Desktop 临时分享。  
+- **PIN / 同网门 / Desktop 临时分享**由平台 Host（`@xrkseek/server-http` mobile-access）常驻挂载；**未装**本包也有同能力。本包 `pocket` 仅桥接 Cordis RPC → 平台 API。  
 - `extensions/dsh-compat`：本仓维护者入口，**不**自动挂载。  
 - 缺失 → 跳过；`xrkh doctor` 查裸解析或 staged 完整性（缺 deps 则失败）。进程 teardown **不得**再 `tryLoad`（避免半截模块回填进程缓存）。
 
 - After `plugin add`, Host path-imports the staged tree and registers one module instance (no `extensions/` auto-scan, no second `host.mjs` graph).  
-- Mid-session install/uninstall samples “had compat” **before** ensure, then rewires or detaches (PIN · upgrades · IM · wallet). Listen-first surfaces also full-rewire after listen.  
-- Desktop **without** this package: PIN plane **fail-closed** (local / shell mark only). CLI/web without it keep the historical open surface.  
+- Mid-session install/uninstall samples “had compat” **before** ensure, then rewires or detaches community surfaces only.  
+- PIN / temporary share always live on the platform Host — optional compat is not required.  
 - Teardown must not `tryLoad` again (would repopulate a process-wide cache after detach).
 
 ## 红线 / Hard Rules
@@ -58,5 +58,6 @@ Stage 落点：`.release/dsh-compat` · `.release/xrkseek-dsh-compat-<ver>.tgz`�
 - Do not import `apps/`, Face runtime, or per-package forks into `underlying/`.  
 - Panel Face (`dynamicCordisRunner/*`) stays in `server-face`.  
 - New capabilities extend the capability table plus named modules.  
-- Community clients install on the user’s machine; this package only provides the **XRK Host contract**.  
-- Product Host must not hard-depend on this package; optional load only.
+- Community clients install on the user’s machine; this package only provides the **community Host bridge**.  
+- Product Host must not hard-depend on this package; optional load only.  
+- Do not re-own PIN / LAN share / access gate — those are platform Host contracts.

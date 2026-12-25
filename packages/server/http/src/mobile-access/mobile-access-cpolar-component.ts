@@ -18,7 +18,7 @@ import {
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-import { dataPath } from "./underlying/json-store.js";
+import { dataPath } from "../xrk-doc/index.js";
 
 const execFileAsync = promisify(execFile);
 

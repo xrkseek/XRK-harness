@@ -1,5 +1,6 @@
 /**
- * dsh-pocket — bridge Cordis pocket RPC to XRK mobile-access + remote runtime.
+ * dsh-pocket — bridge Cordis pocket RPC to platform mobile-access + remote runtime.
+ * PIN / share implementation lives in `@xrkseek/server-http`; this is the Cordis bridge only.
  */
 import type { IncomingMessage } from "node:http";
 import {
@@ -9,12 +10,14 @@ import {
   buildMobileLanUrl,
   listLanIPv4Candidates,
   mint8DigitPin,
-} from "./mobile-access.js";
-import { getMobileRemoteRuntime, resetMobileRemoteRuntime } from "./mobile-access-remote-runtime.js";
+  getMobileRemoteRuntime,
+  resetMobileRemoteRuntime,
+  qrDataUrlForText,
+  ensureFunnelSidecar,
+  readXrkPluginInventory,
+  runPluginMutate,
+} from "@xrkseek/server-http";
 import { honestReady } from "./honest-envelope.js";
-import { qrDataUrlForText } from "./pocket-qrcode.js";
-import { readXrkPluginInventory } from "@xrkseek/server-http";
-import { runPluginMutate } from "@xrkseek/server-http";
 
 export interface PocketOptions {
   readonly xrkHome?: string;
@@ -203,9 +206,6 @@ export async function handlePocketRpc(
       return { ok: false, error: "disclaimer required" };
     }
     const state = ensureMobileAccessRunning(options, req);
-    const { ensureFunnelSidecar } = await import(
-      "./mobile-access-funnel-sidecar.js"
-    );
     try {
       await ensureFunnelSidecar(options.xrkHome);
       resetMobileRemoteRuntime(options.xrkHome);

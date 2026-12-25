@@ -14,6 +14,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createDshCompatPublicHandler } from "@xrkseek/dsh-compat";
 import {
   chainPublicHandlers,
+  createMobileAccessGateHandler,
+  createMobileAccessPublicHandler,
   createSidebarPublicHandler,
   createXrkPluginPublicHandler,
   readXrkPluginInventory,
@@ -1175,16 +1177,22 @@ process.exit(0);
     });
   });
 
-  it("serves mobile-access control and tongflow canvas APIs", async () => {
+  it("serves mobile-access (Host) and tongflow canvas APIs", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "xrk-mobile-tf-"));
     temps.push(root);
     const pluginsDir = compatPlugins(["dsh-mobile", "dsh-tongflow"]);
-    const handler = createDshCompatPublicHandler({
+    const opts = {
       pluginsDir,
       xrkHome: path.join(root, "home"),
       // Tests simulate a reverse-proxy WAN hop via X-Forwarded-Host.
-      trustProxy: true,
-    });
+      trustProxy: true as const,
+    };
+    // PIN / share are platform Host; compat only serves tongflow / community.
+    const handler = chainPublicHandlers(
+      createMobileAccessGateHandler(opts),
+      createMobileAccessPublicHandler(opts),
+      createDshCompatPublicHandler(opts),
+    );
 
     await withPublicHandler(handler, async (base) => {
       const controlRes = await fetch(`${base}/api/mobile-access/control`);

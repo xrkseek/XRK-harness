@@ -76,7 +76,12 @@ describe("audit-community-client", () => {
     expect(classifyCommunityHttpPath("/api/dsh-context/balance")).toBe(
       "capability",
     );
-    expect(classifyCommunityHttpPath("/api/mobile-access")).toBe("capability");
+    expect(classifyCommunityHttpPath("/api/mobile-access")).toBe(
+      "host-mobile-access",
+    );
+    expect(classifyCommunityHttpPath("/mobile-access/wan-pin")).toBe(
+      "host-mobile-access",
+    );
     expect(
       classifyCommunityHttpPath(
         "/skin-assets/maid-atelier/405917afdb68d725624bbf7e4f1619a35fc4004039b7d553c5528ca5f65308d3.webp",

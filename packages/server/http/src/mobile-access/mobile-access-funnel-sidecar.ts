@@ -6,8 +6,8 @@ import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-import { planNpmViewSpawn } from "@xrkseek/server-http";
-import { dataPath } from "./underlying/json-store.js";
+import { dataPath } from "../xrk-doc/index.js";
+import { planNpmViewSpawn } from "../xrk/npm-view-spawn.js";
 
 const execFileAsync = promisify(execFile);
 

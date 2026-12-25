@@ -6,9 +6,9 @@ import { randomBytes, createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { networkInterfaces } from "node:os";
-import { sendJson } from "./underlying/http-json.js";
-import { createXrkDocStore } from "./underlying/doc-store.js";
-import { httpMethod, isMutatingMethod, parseJsonBody } from "./underlying/http-kit.js";
+import { sendJson } from "../http-json.js";
+import { createXrkDocStore } from "../xrk-doc/index.js";
+import { httpMethod, isMutatingMethod, parseJsonBody } from "./http-kit.js";
 import {
   buildPinPageHtml,
   DEVICE_COOKIE,
@@ -38,7 +38,7 @@ import {
   getMobileRemoteRuntime,
   type RemoteProviderId,
 } from "./mobile-access-remote-runtime.js";
-import { qrSvgForText } from "./pocket-qrcode.js";
+import { qrSvgForText } from "./qr.js";
 import {
   isHostOnlyLanIPv4,
   lanShareGatewayAddress,
@@ -81,8 +81,6 @@ export function injectMobileAccessShellIntoHtml(html: string): string {
 
 export interface MobileAccessOptions {
   readonly xrkHome?: string;
-  /** Bind private IPv4 literals that stay PIN-free (同源 IP). */
-  readonly ownLanHosts?: readonly string[];
   /** When true (or XRK_TRUST_PROXY), honor X-Forwarded-Host for gate class. */
   readonly trustProxy?: boolean;
   /**

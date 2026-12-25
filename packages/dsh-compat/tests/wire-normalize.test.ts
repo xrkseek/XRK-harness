@@ -14,7 +14,7 @@ describe("normalizeDshCompatWireCtx", () => {
     expect(out.xrkHome).toBe("/home");
   });
 
-  it("preserves Desktop LAN share hooks for mobile-access control", () => {
+  it("preserves Desktop LAN share hooks for pocket bridge", () => {
     const resolveLoopbackOrigin = () => "http://127.0.0.1:9";
     const getThemePreference = () => "dark" as const;
     const out = normalizeDshCompatWireCtx({
@@ -22,13 +22,11 @@ describe("normalizeDshCompatWireCtx", () => {
       lanShareEnabled: true,
       trustProxy: true,
       resolveLoopbackOrigin,
-      ownLanHosts: ["10.0.0.2"],
       getThemePreference,
     });
     expect(out.lanShareEnabled).toBe(true);
     expect(out.trustProxy).toBe(true);
     expect(out.resolveLoopbackOrigin).toBe(resolveLoopbackOrigin);
-    expect(out.ownLanHosts).toEqual(["10.0.0.2"]);
     expect(out.getThemePreference).toBe(getThemePreference);
   });
 });
