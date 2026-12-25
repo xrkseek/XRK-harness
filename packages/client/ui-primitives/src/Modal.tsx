@@ -4,7 +4,7 @@
 // `#root` inert without inerting the dialog). This is still an in-page
 // WebUI dialog; it never creates or targets another browser/native window.
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
@@ -67,7 +67,9 @@ function tabbable(root: HTMLElement): HTMLElement[] {
  * @param props.description - optional supporting sentence under the title.
  * @param props.children - body (inputs, etc.).
  * @param props.footer - action row (Cancel / Create).
- * @param props.contentClassName - optional class for a scrollable content region.
+ * @param props.contentClassName - optional class on the header+body shell
+ * (`.content`). Height / flex only — never `overflow` or padding that fights
+ * `.body`. The sole scrollport is `[data-modal-body]`.
  * @param props.headless - render children directly in the card (no default
  * header/close/body chrome) for dialogs whose figma frame owns its own
  * header structure; mask, card, Escape, and aria-label remain.
@@ -88,6 +90,7 @@ export function Modal({
   children?: ReactNode
   footer?: ReactNode
   className?: string
+  /** Shell class on `.content` — not the scrollport. Do not set overflow here. */
   contentClassName?: string
   headless?: boolean
   /**
@@ -101,6 +104,10 @@ export function Modal({
    * Soft keyboard: browser uses root padding-bottom + `--xrk-keyboard-inset`
    * once (do not also subtract the inset from dialog max-height). Flutter APP
    * pins `#root` and zeroes the CSS inset — this overlay mirrors `#root`'s box.
+   *
+   * Scroll: `.body` (`data-modal-body`) is the only overflow-y scroller in both
+   * layouts. Cap height on `.dialog` / `className`, never on `contentClassName`
+   * with a second overflow.
    */
   layout?: 'default' | 'inset'
   /**
@@ -143,6 +150,14 @@ export function Modal({
 
   // APP shell: keep the body-portaled overlay inside the pinned `#root` band.
   useShellFrameOverlay(overlayRef, phase !== 'closed')
+
+  // Open must show the top of the body — never inherit a mid-list scrollTop
+  // from a previous visit while the closing animation kept the node mounted.
+  useLayoutEffect(() => {
+    if (!open) return
+    const body = dialogRef.current?.querySelector<HTMLElement>('[data-modal-body]')
+    if (body) body.scrollTop = 0
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -283,7 +298,11 @@ export function Modal({
                 {description !== undefined && description !== '' && (
                   <p className={css.description}>{description}</p>
                 )}
-                {children !== undefined && <div className={css.body}>{children}</div>}
+                {children !== undefined && (
+                  <div className={css.body} data-modal-body>
+                    {children}
+                  </div>
+                )}
               </div>
               {footer !== undefined && <div className={css.footer}>{footer}</div>}
             </>

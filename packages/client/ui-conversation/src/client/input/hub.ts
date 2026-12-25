@@ -27,6 +27,7 @@ import {
 } from '../chat/resubmit-intent.ts'
 import { confirmAndExecuteResubmit } from '../chat/resubmit-execute.ts'
 import { flushQueueDockEdit } from '../queue/dock-edit-flush.ts'
+import { AttachmentOverflowStrandedError } from '../attachment-wire-pack.ts'
 
 /** Structural command face for per-session popup resolution. */
 interface CommandFace {
@@ -245,7 +246,7 @@ export class InputHub implements SessionInputResolver {
    * Default sink: ordinary prompt. Staged edits are handled by
    * {@link tryStagedEditSubmit} before enter; residual staging is a safety net.
    */
-  private sink(
+  private async sink(
     session: SessionFace,
     text: string,
     imageIds: readonly DraftAttachmentId[],
@@ -254,10 +255,20 @@ export class InputHub implements SessionInputResolver {
   ): Promise<SubmitOutcome> {
     if (text === '' && imageIds.length === 0) return Promise.resolve({ kind: 'success' })
     const staged = takeEditStagingFor(session.sessionId)
-    if (staged === null) {
-      return this.conversation().sendSession(session, text, imageIds, mode, signal)
+    try {
+      if (staged === null) {
+        return await this.conversation().sendSession(session, text, imageIds, mode, signal)
+      }
+      return await this.finishEditResubmit(session.sessionId, staged.seq, text, imageIds)
+    } catch (error) {
+      if (error instanceof AttachmentOverflowStrandedError) {
+        return {
+          kind: 'error',
+          text: this.t('attachment.overflowNeedsPath', { count: error.count }),
+        }
+      }
+      throw error
     }
-    return this.finishEditResubmit(session.sessionId, staged.seq, text, imageIds)
   }
 
   /**

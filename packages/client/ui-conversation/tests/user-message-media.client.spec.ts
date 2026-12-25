@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   clipboardTextForUserMessage,
   durableAttachmentsIn,
+  modelOnlyUserTexts,
   promptPartsFromDurableAttachments,
   userMessageHasMedia,
   userMessageText,
@@ -33,6 +34,16 @@ describe('user-message-media', () => {
     expect(promptPartsFromDurableAttachments(durableAttachmentsIn(content))).toEqual([
       { type: 'file', attachmentId: 'sha256:deadbeef' },
     ])
+  })
+
+  it('exports modelOnly overflow captions for regenerate wire parts', () => {
+    const overflow = '[溢出附件未直传；请用 read_file / read_image 按路径读取：@C:/a.png]'
+    const content = [
+      { type: 'text', text: '看看' },
+      { type: 'text', text: overflow, modelOnly: true },
+    ]
+    expect(userMessageText(content)).toBe('看看')
+    expect(modelOnlyUserTexts(content)).toEqual([overflow])
   })
 
   it('skips modelOnly handle captions in clipboard text', () => {

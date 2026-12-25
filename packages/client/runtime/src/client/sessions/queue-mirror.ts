@@ -14,6 +14,7 @@ function looksLikeAttachmentHandleCaption(text: string): boolean {
     || /^\[图\d+\s+sha256:[a-f0-9]+/u.test(t)
     || /^\[File '.+' \(\d+ bytes, sha256:[a-f0-9]+/u.test(t)
     || /^\[image omitted because this model accepts text only;/u.test(t)
+    || /^\[溢出附件未直传/u.test(t)
   )
 }
 

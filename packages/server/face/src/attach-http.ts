@@ -10,7 +10,12 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { listPendingAdmits, readSessionEvents } from "@xrkseek/core-session";
 import { WebSocketServer, type WebSocket } from "ws";
-import { attachmentContentDisposition } from "@xrkseek/server-http";
+import {
+  attachmentContentDisposition,
+  classifyAttachmentExposure,
+  maxFaceUnaryBodyBytes,
+} from "@xrkseek/server-http";
+import { runWithAttachmentExposure } from "./attachment-exposure-context.js";
 import type { FaceRuntime } from "./context.js";
 import { dispatchFaceMethod } from "./dispatch.js";
 import { approvalRequestedFrame } from "./approvals.js";
@@ -19,6 +24,7 @@ import { toQueueItems } from "./queue.js";
 import {
   FACE_WS_PATHS,
   faceMethodFromPath,
+  HttpBodyTooLargeError,
   isFaceRespondPath,
   isFaceWsPath,
   parseFaceRpcRequest,
@@ -277,17 +283,22 @@ export function tryHandleFaceHttp(
   }
 
   void (async () => {
+    // Classify before buffering so body size tracks upload admit, not vision.
+    const exposure = classifyAttachmentExposure(req);
     try {
-      const raw = await readHttpBody(req);
+      const raw = await readHttpBody(req, {
+        maxBytes: maxFaceUnaryBodyBytes(exposure),
+      });
       const parsed = parseFaceRpcRequest(JSON.parse(raw || "{}") as unknown);
-      const response = await dispatchFaceMethod(
-        runtime,
-        method,
-        parsed.rpcId,
-        parsed.payload,
+      const response = await runWithAttachmentExposure(exposure, () =>
+        dispatchFaceMethod(runtime, method, parsed.rpcId, parsed.payload),
       );
       sendJson(res, 200, response);
     } catch (err) {
+      if (err instanceof HttpBodyTooLargeError) {
+        sendJson(res, 413, { error: err.message, code: err.code });
+        return;
+      }
       sendJson(res, 400, {
         error: err instanceof Error ? err.message : String(err),
       });

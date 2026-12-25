@@ -69,6 +69,7 @@ declare module "electron" {
       ): void;
       send(channel: string, ...args: unknown[]): void;
       reload(): void;
+      paste(): void;
     };
   }
 

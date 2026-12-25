@@ -106,6 +106,9 @@
   box-shadow: var(--dsw-shadow-lv3);
 }
 
+/* Header + description + body shell. Callers may pass contentClassName for
+   flex / min-height only — never overflow-y / padding that nests a second
+   scroller on top of `.body` (release-notes · RiskConfirmation footgun). */
 .content {
   display: flex;
   flex-direction: column;
@@ -164,6 +167,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* Sole scrollport for default and phone inset. Cap height on `.dialog`. */
 .body {
   display: flex;
   flex-direction: column;
@@ -260,15 +264,20 @@
   padding-bottom: 16px;
 }
 
+/* Inset stays a short card, but `.body` remains the only scrollport — do not
+   set overflow:visible here (tall RiskConfirmation text would clip under
+   dialog overflow:hidden, and callers then piled overflow onto contentClassName). */
 .root[data-phone][data-layout='inset'] .content {
-  flex: 0 1 auto;
-  overflow: visible;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .root[data-phone][data-layout='inset'] .body {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
+  min-height: 0;
   margin-top: 8px;
-  overflow: visible;
+  overflow-y: auto;
 }
 
 .root[data-phone][data-layout='inset'] .header {

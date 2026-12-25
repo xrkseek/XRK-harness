@@ -33,7 +33,13 @@ import { randomUuid } from '@xrkseek/xrk-host-apiproxy/api'
 import type { DraftAttachmentId, SessionInputResolver } from './input/contract.ts'
 import type { InputSubmitMode } from './contract/composer-submission.ts'
 import { desktopPathForFile } from './drop-path-intake.ts'
+import {
+  DEFAULT_WIRE_FILE_LIMITS, DEFAULT_WIRE_IMAGE_LIMITS,
+  packComposerAttachmentsForWire,
+} from './attachment-wire-pack.ts'
 import type { DurableMessageAttachment } from './chat/user-message-media.ts'
+
+export { AttachmentOverflowStrandedError } from './attachment-wire-pack.ts'
 
 /**
  * The outward conversation face (`ctx.conversation`): the scope-addressed
@@ -324,9 +330,16 @@ export class ConversationController extends Service implements IConversation {
     if (attachments.length !== imageIds.length) {
       throw new Error('conversation.sendSession: one or more draft attachments are no longer available')
     }
+    // Upload the whole rail; Face keeps only a FIFO vision/file prefix inline
+    // and leaves overflow as modelOnly handles for read_image / read_file.
+    const packed = packComposerAttachmentsForWire(
+      attachments,
+      DEFAULT_WIRE_IMAGE_LIMITS,
+      DEFAULT_WIRE_FILE_LIMITS,
+    )
     const uploads = this.fileUploads.getSnapshot()
     const serializeParts = async (): Promise<Parameters<SessionFace['prompt']>[0]> => {
-      const content = await Promise.all(attachments.map(async (attachment) => {
+      const content = await Promise.all(packed.inline.map(async (attachment) => {
         // Desktop drag/drop: absolute OS path. Clipboard paste has none.
         const sourcePath = desktopPathForFile(attachment.file)
         if (attachment.kind === 'image') {
@@ -348,7 +361,10 @@ export class ConversationController extends Service implements IConversation {
           ...(sourcePath !== undefined ? { sourcePath } : {}),
         }
       }))
-      return [...content, ...(text === '' ? [] : [{ type: 'text' as const, text }])]
+      return [
+        ...content,
+        ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+      ]
     }
     // Echo previews must not share the draft object URL. Admission success
     // revokes the composer draft immediately (so the rail can drop it), but a
@@ -360,6 +376,8 @@ export class ConversationController extends Service implements IConversation {
     // stitch the Face seat prefix onto the echo so `[老板（nick）] 接着` paints
     // on the same keydown as the send (Host still prefixes the durable log).
     const isSubagent = session.getSnapshot().subagent !== null
+    // Echo: user-facing text only + every rail card (optimistic). Overflow
+    // paths stay off the bubble (modelOnly on the wire).
     const echoText = isSubagent ? withSeatChannelEchoPrefix(text) : text
     const echoPreviewUrls: string[] = []
     const pendingAttachments = attachments.map((attachment) => {
@@ -697,8 +715,13 @@ export class ConversationController extends Service implements IConversation {
     if (attachments.length !== imageIds.length) {
       throw new Error('conversation.buildPromptParts: one or more draft attachments are no longer available')
     }
+    const packed = packComposerAttachmentsForWire(
+      attachments,
+      DEFAULT_WIRE_IMAGE_LIMITS,
+      DEFAULT_WIRE_FILE_LIMITS,
+    )
     const uploads = this.fileUploads.getSnapshot()
-    const content = await Promise.all(attachments.map(async (attachment) => {
+    const content = await Promise.all(packed.inline.map(async (attachment) => {
       const reuse = this.draftReuseIds.get(attachment.id)
       if (reuse !== undefined) {
         if (reuse.type === 'file') {
@@ -731,7 +754,10 @@ export class ConversationController extends Service implements IConversation {
         ...(sourcePath !== undefined ? { sourcePath } : {}),
       }
     }))
-    return [...content, ...(text === '' ? [] : [{ type: 'text' as const, text }])]
+    return [
+      ...content,
+      ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+    ]
   }
 
   /**

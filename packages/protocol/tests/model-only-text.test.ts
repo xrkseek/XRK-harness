@@ -88,6 +88,11 @@ describe("modelOnly handle text", () => {
         '[image omitted because this model accepts text only; attachment sha256:abcdef01 name="x.png"; 10x10. Ask the user]',
       ),
     ).toBe(true);
+    expect(
+      looksLikeAttachmentHandleCaption(
+        '[溢出附件未直传；请用 read_file / read_image 按路径读取：@C:/a.png]',
+      ),
+    ).toBe(true);
   });
 
   it("readerText drops handle captions that lost modelOnly", () => {

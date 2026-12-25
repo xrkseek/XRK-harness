@@ -389,7 +389,12 @@ export const imageMediaTypeSchema = z.union([
 
 /** Prompt wire content is intentionally narrower than merge-extensible durable core content. */
 export const promptContentPartSchema = z.union([
-  z.object({ type: z.literal('text'), text: z.string() }),
+  z.object({
+    type: z.literal('text'),
+    text: z.string(),
+    /** Reader-hidden; model still receives the text (overflow paths, handles). */
+    modelOnly: z.literal(true).optional(),
+  }),
   z.object({
     type: z.literal('image'),
     attachmentId: z.string().min(1),

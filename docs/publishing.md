@@ -37,26 +37,26 @@ export NPM_CONFIG_OTP=123456   # PowerShell: $env:NPM_CONFIG_OTP="123456"
 
 ## 流水线顺序
 
-1. bump · 发行说明 · `pnpm check` · **commit · push**
-2. **先** `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
-   - 社区兼容器 **另发**：`pnpm release:stage:compat` · `pnpm release:compat`（`@xrkseek/dsh-compat`，**不**并入本步）
-3. **`pnpm release`**（GitHub + npmjs）→ 再装回根 `devDeps`
-4. **再** `pnpm package:desktop`（`XRK_DESKTOP_PACKAGE=1`；**禁止**与 stage/release 并行）
-5. 桌面包完成后 **把 exe + blockmap + nightly.yml（相对文件名）挂到主仓 GitHub Release**（应用内更新与官网下载同源；细节见 skill `xrk-desktop-update-feed`）。**不要**再上 AGT harness-download。然后改 `apps/site/releases.json`（`win-x64`；若同发手机再改 `android-arm64` 的 `version`/`filename`，指向 `XRK-harness-mobile` Release）并 **push main**（下载页 Worker 跟随本仓 GitHub，连仓自动部署）
-6. `pnpm prune:local -- --junk`（可选 `pnpm clean:test-temp`）
+真源：rule `xrk-release-flow`。本机 tgz **先打 Desktop / APK**；**约一小时内挂上 C 端更新源**；CLI/SDK tgz 上主仓 Release **最后**。
 
-笔记红线：rule `xrk-release-flow` · skill `xrk-release-chain` · `xrk-desktop-update-feed` · `xrk-local-artifacts` · `xrk-github-npm-net`。
+1. bump · 发行说明 · `pnpm check` · **commit · push**
+2. `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
+3. 打 C 端：`XRK_DESKTOP_PACKAGE=1` `pnpm package:desktop`；同号安卓 `ENGINE_TGZ` + `xrk-mobile-apk`（可与 Desktop 并行；禁止与 stage 并行）
+4. 建 / 确认 GitHub Release → **挂 C 端**（exe + blockmap + nightly.yml；安卓 `XRK-harness-mobile`）
+5. `XRK_RELEASE_SKIP_STAGE=1 pnpm release`（npmjs；Release 已在则顺带跳过再建）→ 装回根 `devDeps`
+6. `pnpm release:upload-tgz`
+7. `apps/site/releases.json` → **push main**
+8. `pnpm prune:local -- --junk`
+
+社区兼容器另发：`pnpm release:stage:compat` · `pnpm release:compat`。
 
 ## 命令
 
 ```bash
-pnpm release:stage                              # CLI → .release/
-pnpm release:stage:sdk                          # SDK → .release/harness + tgz
-pnpm release                                    # GitHub Release + npmjs（CLI + SDK）
-XRK_RELEASE_SKIP_SDK=1 pnpm release             # 仅 CLI
-XRK_RELEASE_SKIP_NPM=1 pnpm release             # 仅 GitHub
-XRK_RELEASE_SKIP_GH_RELEASE=1 pnpm release      # 仅 npmjs
-node scripts/npm-prune-withdrawn.mjs            # 撤中间版（保留当前正式 + 预览末号 0.2.7；去掉 preview tag）
+pnpm release:stage
+pnpm release:stage:sdk
+XRK_RELEASE_SKIP_STAGE=1 pnpm release    # npmjs（+ 必要时建 notes Release）
+pnpm release:upload-tgz                  # C 端挂完后再跑
 ```
 
 ## 本机产物（gitignore）
@@ -166,26 +166,26 @@ export NPM_CONFIG_OTP=123456   # PowerShell: $env:NPM_CONFIG_OTP="123456"
 
 ## Pipeline order
 
-1. bump · release notes · `pnpm check` · **commit · push**
-2. **First** `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
-   - Community adapter **separate**: `pnpm release:stage:compat` · `pnpm release:compat` (`@xrkseek/dsh-compat`, **not** folded into this step)
-3. **`pnpm release`** (GitHub + npmjs) → restore root `devDeps`
-4. **Then** `pnpm package:desktop` (`XRK_DESKTOP_PACKAGE=1`; **never** parallel with stage/release)
-5. After the desktop build: **attach exe + blockmap + nightly.yml (relative filenames) to the main-repo GitHub Release** (in-app updates and the download page share that SoT; see skill `xrk-desktop-update-feed`). **Do not** upload to AGT harness-download. Then update `apps/site/releases.json` (`win-x64`; also bump `android-arm64` `version`/`filename` when shipping the phone APK from `XRK-harness-mobile`) and **push main** (the download-page Worker tracks this GitHub repo and deploys from the connected build)
-6. `pnpm prune:local -- --junk` (optional `pnpm clean:test-temp`)
+Source of truth: rule `xrk-release-flow`. Stage tarballs **build Desktop / APK first**; hang the **C-end update feed within about an hour**; CLI/SDK tgz on the main-repo Release come **last**.
 
-Agent notes: rule `xrk-release-flow` · skills `xrk-release-chain` · `xrk-desktop-update-feed` · `xrk-local-artifacts` · `xrk-github-npm-net`.
+1. bump · release notes · `pnpm check` · **commit · push**
+2. `pnpm release:stage` · `pnpm release:stage:sdk` → `CI=true pnpm install --frozen-lockfile`
+3. Package C-end: `XRK_DESKTOP_PACKAGE=1` `pnpm package:desktop`; same-version Android via `ENGINE_TGZ` + `xrk-mobile-apk` (parallel with Desktop OK; never with stage)
+4. Ensure GitHub Release → **attach C-end** (exe + blockmap + nightly.yml; Android on `XRK-harness-mobile`)
+5. `XRK_RELEASE_SKIP_STAGE=1 pnpm release` → restore root `devDeps`
+6. `pnpm release:upload-tgz`
+7. `apps/site/releases.json` → **push main**
+8. `pnpm prune:local -- --junk`
+
+Community adapter separate: `pnpm release:stage:compat` · `pnpm release:compat`.
 
 ## Commands
 
 ```bash
-pnpm release:stage                              # CLI → .release/
-pnpm release:stage:sdk                          # SDK → .release/harness + tgz
-pnpm release                                    # GitHub Release + npmjs (CLI + SDK)
-XRK_RELEASE_SKIP_SDK=1 pnpm release             # CLI only
-XRK_RELEASE_SKIP_NPM=1 pnpm release             # GitHub only
-XRK_RELEASE_SKIP_GH_RELEASE=1 pnpm release      # npmjs only
-node scripts/npm-prune-withdrawn.mjs            # deprecate intermediate versions (keep current formal + last preview 0.2.7; drop preview tag)
+pnpm release:stage
+pnpm release:stage:sdk
+XRK_RELEASE_SKIP_STAGE=1 pnpm release    # npmjs (+ notes Release if missing)
+pnpm release:upload-tgz                  # after C-end is attached
 ```
 
 ## Local artifacts (gitignored)

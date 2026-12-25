@@ -132,9 +132,12 @@ export interface SessionProjectionsBlock {
   values: Partial<SessionProjectionMap>
 }
 
-/** Browser-submitted prompt content; the host promotes image/file bytes to durable references. */
+/** Browser-submitted prompt content; the host promotes image/file bytes to durable references.
+ * Text may set `modelOnly: true` so the reader bubble hides model-facing captions
+ * (overflow @paths, attachment handles) while the model still sees them.
+ */
 export type PromptContentPart =
-  | { type: 'text'; text: string }
+  | { type: 'text'; text: string; modelOnly?: true }
   | { type: 'image'; mediaType: ImageMediaType; data: string; name?: string; sourcePath?: string }
   /**
    * Reuse AttachmentStore bytes by id (edit-resubmit / regenerate after truncate).

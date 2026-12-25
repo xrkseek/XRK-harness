@@ -1118,7 +1118,11 @@ export const sessionPrompt: FaceHandler = async (runtime, rpcId, payload) => {
   for (const raw of content) {
     const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
     if (x.type === "text" && typeof x.text === "string") {
-      parts.push({ type: "text", text: x.text });
+      parts.push({
+        type: "text",
+        text: x.text,
+        ...(x.modelOnly === true ? { modelOnly: true as const } : {}),
+      });
       continue;
     }
     if (x.type === "image") {
@@ -1805,6 +1809,9 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
     const wsKey = canvasWorkspaceIdForSession(runtime, sessionId);
     const parentBind = runtime.sessionThreads.bindOf(wsKey, sessionId);
     if (parentBind) {
+      // Inherit 主线 pin, 支线 caption, and Overview 表情球 (durable emotionId).
+      // Seat look comes from sessionIdentities / resolvePaintSeatMemberId above —
+      // 干员 fork must keep that member, never fall through to 经理 paint.
       runtime.sessionThreads.switchTo(wsKey, child.id, parentBind.threadId);
       if (parentBind.sideline || parentBind.emotionId) {
         runtime.sessionThreads.setSideline(
@@ -1816,6 +1823,15 @@ export const sessionFork: FaceHandler = async (runtime, _rpcId, payload) => {
             : undefined,
         );
       }
+    }
+    // Sticky presence is process-local — copy mood/tips so Overview does not
+    // flash empty until the child first presence_set.
+    const parentPresence = runtime.presence.get(sessionId);
+    if (parentPresence?.emotionId) {
+      runtime.presence.set(child.id, {
+        emotionId: parentPresence.emotionId,
+        ...(parentPresence.tips ? { tips: parentPresence.tips } : {}),
+      });
     }
   } else {
     // Team/spawn fork: inherit roster seat when the parent already wears one.

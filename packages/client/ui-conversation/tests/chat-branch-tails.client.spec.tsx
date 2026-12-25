@@ -388,6 +388,41 @@ describe('MessageItem arms', () => {
     expect(view.container.textContent).not.toContain('源路径')
   })
 
+  it('hides optimistic overflow path captions from the reader bubble', () => {
+    const overflow = '[溢出附件未直传；请用 read_file / read_image 按路径读取：@C:/pics/extra.png]'
+    const view = render(
+      <MessageItem t={t} node={{
+        kind: 'user', seq: 1, time: 1_000,
+        content: [
+          { type: 'text', text: '看看这些图' },
+          { type: 'text', text: overflow, modelOnly: true },
+        ] as never,
+        source: null,
+      }}
+      />,
+    )
+    expect(view.container.textContent).toContain('看看这些图')
+    expect(view.container.textContent).not.toContain('溢出附件')
+    expect(view.container.textContent).not.toContain('C:/pics/extra.png')
+  })
+
+  it('hides overflow path captions even when modelOnly was dropped on the wire', () => {
+    const overflow = '[溢出附件未直传；请用 read_file / read_image 按路径读取：@C:/pics/extra.png]'
+    const view = render(
+      <MessageItem t={t} node={{
+        kind: 'user', seq: 1, time: 1_000,
+        content: [
+          { type: 'text', text: '看看这些图' },
+          { type: 'text', text: overflow },
+        ] as never,
+        source: null,
+      }}
+      />,
+    )
+    expect(view.container.textContent).toContain('看看这些图')
+    expect(view.container.textContent).not.toContain('溢出附件')
+  })
+
   it('user bubbles expose clock / copy and neither branch nor edit; copy writes the text', () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {

@@ -836,16 +836,15 @@
   cursor: pointer;
 }
 
+/* Height cap on the dialog card only — Modal `.body` is the sole scrollport. */
 .dialogWide {
   width: min(820px, 100%);
   max-height: min(88vh, 780px);
 }
 
 .sheet {
-  /* Height cap on Modal `.content` only — Modal `.body` is the scrollport.
-     overflow here nested a second scroller (same hole as release-notes). */
+  /* Flex shell on Modal `.content` — never max-height/overflow (nested scroller). */
   min-height: 0;
-  max-height: min(72vh, 680px);
 }
 
 .section {
@@ -1033,7 +1032,6 @@
   .sheet {
     flex: 1 1 auto;
     min-height: 0;
-    max-height: min(70dvh, 100%);
   }
 }
 

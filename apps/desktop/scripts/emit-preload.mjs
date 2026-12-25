@@ -50,6 +50,7 @@ const DESKTOP_IPC = {
   productHomeGet: "xrk-desktop:product-home-get",
   productHomeSet: "xrk-desktop:product-home-set",
   productHomeRelaunch: "xrk-desktop:product-home-relaunch",
+  clipboardPaste: "xrk-desktop:clipboard-paste",
 };
 const DESKTOP_BRIDGE_PROTOCOL_VERSION = 1;
 
@@ -116,6 +117,12 @@ const api = {
     readText: () => {
       try {
         const text = clipboard.readText();
+        if (typeof text === "string" && text !== "") return text;
+        // WeChat / delayed formats: HTML may be present when unicode text is not.
+        const html = clipboard.readHTML();
+        if (typeof html === "string" && html.trim() !== "") {
+          return plainTextFromClipboardHtml(html);
+        }
         return typeof text === "string" ? text : "";
       } catch {
         return "";
@@ -124,6 +131,15 @@ const api = {
     writeText: (text) => {
       try {
         clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    paste: () => {
+      try {
+        // Main webContents.paste() — sandboxed execCommand('paste') is unreliable.
+        void ipcRenderer.invoke(DESKTOP_IPC.clipboardPaste);
         return true;
       } catch {
         return false;
@@ -147,6 +163,23 @@ const api = {
     relaunch: () => ipcRenderer.invoke(DESKTOP_IPC.productHomeRelaunch),
   },
 };
+
+/** Best-effort plain text from CF_HTML / Electron readHTML(). */
+function plainTextFromClipboardHtml(html) {
+  const frag = /<!--StartFragment-->([\\s\\S]*?)<!--EndFragment-->/iu.exec(html);
+  const body = frag?.[1] ?? html;
+  return body
+    .replace(/<br\\s*\\/?>/giu, "\\n")
+    .replace(/<\\/(?:p|div|li|h[1-6]|tr)>/giu, "\\n")
+    .replace(/<[^>]+>/gu, "")
+    .replace(/&nbsp;/giu, " ")
+    .replace(/&lt;/giu, "<")
+    .replace(/&gt;/giu, ">")
+    .replace(/&amp;/giu, "&")
+    .replace(/&quot;/giu, '"')
+    .replace(/\\n{3,}/gu, "\\n\\n")
+    .trim();
+}
 
 contextBridge.exposeInMainWorld("xrkDesktop", api);
 

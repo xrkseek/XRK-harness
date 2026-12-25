@@ -28,6 +28,10 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  rememberClipboardWrite,
+  resetClipboardMirrorForTests,
+} from "../src/clipboard.ts";
 import { ContextMenuHost } from "../src/ContextMenu.tsx";
 import type { ContextMenuActions } from "../src/context-menu.ts";
 
@@ -78,6 +82,8 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "clipboard");
   delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop;
   delete (globalThis as { XrkShell?: unknown }).XrkShell;
+  resetClipboardMirrorForTests();
+  vi.unstubAllGlobals();
 });
 
 /** Right-click a surface and wait out the clipboard probe round-trip. */
@@ -288,6 +294,64 @@ describe("ContextMenuHost", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Paste as Plain Text" }));
     expect(paste).toHaveBeenCalledTimes(1);
     expect(paste.mock.calls[0]?.[1]).toBe(true);
+  });
+
+  it("Desktop empty shell enables Paste via preferNativePaste, not the stale mirror", async () => {
+    const paste = vi.fn();
+    rememberClipboardWrite("stale-in-app-copy");
+    (globalThis as {
+      xrkDesktop?: { clipboard: { readText: () => string } };
+    }).xrkDesktop = {
+      clipboard: { readText: () => "" },
+    };
+    renderHost(composer(), { ...fakeActions(), paste });
+    await rightClick(screen.getByTestId("composer"));
+    const pasteRow = screen.getByRole("menuitem", {
+      name: "Paste",
+    }) as HTMLButtonElement;
+    expect(pasteRow.disabled).toBe(false);
+    expect(
+      screen.queryByRole("menuitem", { name: "Paste as Plain Text" }),
+    ).toBeNull();
+    fireEvent.click(pasteRow);
+    expect(paste).toHaveBeenCalledTimes(1);
+    expect(paste.mock.calls[0]?.[1]).toBe(false);
+    expect(paste.mock.calls[0]?.[2]).toEqual({
+      text: "",
+      files: [],
+      preferNativePaste: true,
+    });
+  });
+
+  it("phone thin shell enables Paste via preferNativePaste like Desktop", async () => {
+    const paste = vi.fn();
+    rememberClipboardWrite("stale-in-app-copy");
+    (globalThis as { XrkShell?: { postMessage: (raw: string) => void } }).XrkShell =
+      {
+        postMessage: () => {},
+      };
+    renderHost(composer(), { ...fakeActions(), paste });
+    await rightClick(screen.getByTestId("composer"));
+    const pasteRow = screen.getByRole("menuitem", {
+      name: "Paste",
+    }) as HTMLButtonElement;
+    expect(pasteRow.disabled).toBe(false);
+    fireEvent.click(pasteRow);
+    expect(paste.mock.calls[0]?.[2]).toEqual({
+      text: "",
+      files: [],
+      preferNativePaste: true,
+    });
+  });
+
+  it("ordinary browser greys Paste when clipboard-read fails and mirror is empty", async () => {
+    // Web Host tab: no xrkDesktop / XrkShell — stay honest, do not fake-enable.
+    renderHost(composer());
+    await rightClick(screen.getByTestId("composer"));
+    const pasteRow = screen.getByRole("menuitem", {
+      name: "Paste",
+    }) as HTMLButtonElement;
+    expect(pasteRow.disabled).toBe(true);
   });
 
   it("a right-click already answered upstream keeps its own handler", async () => {

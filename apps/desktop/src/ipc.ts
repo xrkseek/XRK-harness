@@ -42,6 +42,13 @@ export const DESKTOP_IPC = {
   productHomeSet: "xrk-desktop:product-home-set",
   /** Quit + relaunch so a saved product-home pref takes effect. */
   productHomeRelaunch: "xrk-desktop:product-home-relaunch",
+  /**
+   * Paste OS clipboard into the focused renderer element (`webContents.paste`).
+   * Used when sync `clipboard.readText` misses delayed formats (e.g. WeChat)
+   * but Ctrl+V still works — `document.execCommand('paste')` is blocked in
+   * sandboxed Chromium.
+   */
+  clipboardPaste: "xrk-desktop:clipboard-paste",
 } as const;
 
 /** Snapshot for Desktop Settings product-home field. */
@@ -140,6 +147,11 @@ export interface XrkDesktopApi {
     readText(): string;
     /** Sync write; returns false when the shell refused the write. */
     writeText(text: string): boolean;
+    /**
+     * Ask main to run `webContents.paste()` (same path as Ctrl+V).
+     * Returns true when the invoke was accepted; missing on older bridges.
+     */
+    paste?(): boolean;
   };
   /**
    * Desktop-owned `xrkh` on the user PATH. Missing on older bridges.

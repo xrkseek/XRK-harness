@@ -13,14 +13,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function looksLikeAttachmentHandleCaption(text: string): boolean {
+/**
+ * Mirror protocol `looksLikeAttachmentHandleCaption` — single reader/edit
+ * heuristic for this package (MessageItem / ChatView import here).
+ * Digest may be followed by `；源路径 …` before the closing paren.
+ */
+export function looksLikeAttachmentHandleCaption(text: string): boolean {
   const t = text.trim()
   return (
-    /^\[图\d+\s+sha256:/i.test(t)
-    || /^\[文件附件\s+/i.test(t)
-    || /^\[image\s+\d+\s+sha256:/i.test(t)
-    || /^\[file attachment\s+/i.test(t)
-    || /^\[image omitted because this model accepts text only;/i.test(t)
+    /^\[文件附件 .+（sha256:[a-f0-9]+/u.test(t)
+    || /^\[图\d+\s+sha256:[a-f0-9]+/u.test(t)
+    || /^\[File '.+' \(\d+ bytes, sha256:[a-f0-9]+/u.test(t)
+    || /^\[image omitted because this model accepts text only;/u.test(t)
+    || /^\[溢出附件未直传/u.test(t)
   )
 }
 
@@ -62,6 +67,22 @@ export function visibleUserTexts(content: readonly unknown[]): string[] {
 export function userMessageText(content: readonly unknown[]): string {
   // Paragraph breaks stay readable when a message has multiple prose blocks.
   return visibleUserTexts(content).join('\n')
+}
+
+/**
+ * Model-only text parts (overflow @paths / handle captions) for regenerate
+ * re-prompt. Reader echo must keep using {@link userMessageText} only.
+ */
+export function modelOnlyUserTexts(content: readonly unknown[]): string[] {
+  const texts: string[] = []
+  for (const block of content) {
+    if (!isRecord(block)) continue
+    if (block.type !== 'text' || typeof block.text !== 'string') continue
+    if (block.modelOnly === true || looksLikeAttachmentHandleCaption(block.text)) {
+      texts.push(block.text)
+    }
+  }
+  return texts
 }
 
 /** Durable image/file refs in prompt order. */

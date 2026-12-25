@@ -6,9 +6,27 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { ISessions } from '@xrkseek/client-runtime/client'
-import { executeResubmitAfterChoice } from '../src/client/chat/resubmit-execute.ts'
+import {
+  echoFromPromptParts,
+  executeResubmitAfterChoice,
+} from '../src/client/chat/resubmit-execute.ts'
 
 const SID = 's1'
+
+describe('echoFromPromptParts', () => {
+  it('skips modelOnly overflow captions so regenerate echo stays clean', () => {
+    const echo = echoFromPromptParts([
+      { type: 'text', text: '看看这些图' },
+      {
+        type: 'text',
+        text: '[溢出附件未直传；请用 read_file / read_image 按路径读取：@C:/a.png]',
+        modelOnly: true,
+      },
+    ])
+    expect(echo.text).toBe('看看这些图')
+    expect(echo.text).not.toContain('溢出')
+  })
+})
 
 function makeSessions(opts: {
   readonly truncateOk?: boolean

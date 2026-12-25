@@ -543,7 +543,11 @@ describe("Face session.fork", () => {
     expect(thread).toBeTruthy();
     if (!thread) return;
     runtime.sessionThreads.switchTo(wsId, parentId, thread.id);
-    runtime.sessionThreads.setSideline(wsId, parentId, "working");
+    // Parent mood ball + 支线: fork must inherit pin, caption, and emotionId.
+    runtime.sessionThreads.setSideline(wsId, parentId, "working", {
+      emotionId: "31",
+    });
+    runtime.presence.set(parentId, { emotionId: "31", tips: "working" });
 
     const forked = await dispatchFaceMethod(runtime, "session.fork", "f", {
       sessionId: parentId,
@@ -552,17 +556,73 @@ describe("Face session.fork", () => {
     expect(forked.result.ok).toBe(true);
     if (!forked.result.ok) return;
 
-    expect(runtime.sessionThreads.bindOf(wsId, parentId)).toEqual({
-      threadId: thread.id,
-      sideline: "working",
-    });
-    expect(runtime.sessionThreads.bindOf(wsId, childId)).toEqual({
-      threadId: thread.id,
-      sideline: "working",
-    });
+    expect(runtime.sessionThreads.bindOf(wsId, parentId)).toEqual(
+      expect.objectContaining({
+        threadId: thread.id,
+        sideline: "working",
+        emotionId: "31",
+      }),
+    );
+    expect(runtime.sessionThreads.bindOf(wsId, childId)).toEqual(
+      expect.objectContaining({
+        threadId: thread.id,
+        sideline: "working",
+        emotionId: "31",
+      }),
+    );
+    expect(runtime.presence.get(childId)).toEqual(
+      expect.objectContaining({ emotionId: "31", tips: "working" }),
+    );
 
-    // UI fork is not on the subagent graph (home Overview / 经理球, not 委派方).
+    // UI fork is not on the subagent graph (home Overview, not 委派方).
     expect(runtime.subagents.getByChild(childId)).toBeUndefined();
+  });
+
+  it("truncates a continuable subagent child in place without touching the parent", async () => {
+    const store = createMemorySessionStore();
+    const runtime = createFaceRuntime({
+      store,
+      workspaceRoot: process.cwd(),
+      drain: drain(),
+      resolveAgent: async () => {
+        throw new Error("unused");
+      },
+    });
+    const parent = await dispatchFaceMethod(runtime, "session.create", "c", {
+      agentPreset: "minimal",
+    });
+    expect(parent.result.ok).toBe(true);
+    if (!parent.result.ok) return;
+    const parentId = (parent.result.value as { sessionId: string }).sessionId;
+    const child = await dispatchFaceMethod(runtime, "session.create", "c2", {
+      agentPreset: "minimal",
+      parentSessionId: parentId,
+      mode: "continuable",
+      label: "worker",
+    });
+    expect(child.result.ok).toBe(true);
+    if (!child.result.ok) return;
+    const childId = (child.result.value as { sessionId: string }).sessionId;
+    appendCompletedTurn(store, childId, 1, "keep");
+    appendCompletedTurn(store, childId, 2, "drop");
+    appendCompletedTurn(store, parentId, 1, "parent stays");
+    const parentBefore = store.get(parentId).events.length;
+
+    const cut = await dispatchFaceMethod(runtime, "session.truncate", "t-sub", {
+      sessionId: childId,
+      beforeSeq: 1,
+    });
+    expect(cut.result.ok).toBe(true);
+    if (!cut.result.ok) return;
+    expect(
+      store.get(childId).events.some(
+        (e) =>
+          e.type === "user/message" &&
+          (e as { content?: string }).content === "drop",
+      ),
+    ).toBe(false);
+    expect(store.get(parentId).events.length).toBe(parentBefore);
+    expect(runtime.subagents.getByChild(childId)?.parentSessionId).toBe(parentId);
   });
 });
 

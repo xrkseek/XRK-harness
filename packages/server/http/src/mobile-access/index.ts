@@ -18,6 +18,13 @@ export {
   type RequestHostClass,
 } from "./gate-kit.js";
 export {
+  ATTACHMENT_EXPOSURE_LIMITS,
+  attachmentLimitsForExposure,
+  classifyAttachmentExposure,
+  maxFaceUnaryBodyBytes,
+  type AttachmentExposureLimits,
+} from "./attachment-exposure.js";
+export {
   createMobileAccessGateChecker,
   createMobileAccessGateHandler,
   createOperatorPinFetchElevator,

@@ -1300,6 +1300,44 @@ describe('applyTruncateCut', () => {
     })
     expect(session.getSnapshot().nodes.some(n => n.seq === 13)).toBe(true)
   })
+
+  it('keeps post-truncate high-mux rows by durable count (not seq <= eventCount)', async () => {
+    // After a prior cut Face mux stays high; a second delete used to compare
+    // mux seq to durable eventCount, wipe the window, and reblank → 「新会话」.
+    const { api, session } = makeSession()
+    api.onHistory = () => histResponse([
+      ...plainTurn(1, 0, 'keep-a', 'keep-b'),
+      ...plainTurn(7, 1, 'drop-c', 'drop-d'),
+    ])
+    await session.open()
+    expect(session.applyTruncateCut(6)).toBe(true)
+    expect(session.getSnapshot().blank).toBe(false)
+
+    session.handleMuxEnvelope('post-1' as never, {
+      type: 'session/event',
+      sessionId: SID,
+      event: ev.user(40, 'second opener'),
+    })
+    session.handleMuxEnvelope('post-2' as never, {
+      type: 'session/event',
+      sessionId: SID,
+      event: ev.assistant(41, 2, 'second reply'),
+    })
+    session.handleMuxEnvelope('post-3' as never, {
+      type: 'session/event',
+      sessionId: SID,
+      event: ev.user(42, 'delete me'),
+    })
+    // Durable length after cutting before the last user row: 6 kept + 2 post = 8.
+    expect(session.applyTruncateCut(8)).toBe(true)
+    const after = session.getSnapshot()
+    expect(after.blank).toBe(false)
+    expect(after.nodes.some(n => n.seq === 40)).toBe(true)
+    expect(after.nodes.some(n => n.seq === 41)).toBe(true)
+    expect(after.nodes.some(n => n.seq === 42)).toBe(false)
+    // Pre-cut turn still present (would be gone if we emptied on mux>eventCount).
+    expect(after.nodes.map(n => n.seq)).toEqual(expect.arrayContaining([2, 4]))
+  })
 })
 
 describe('resync', () => {

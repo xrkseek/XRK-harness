@@ -795,14 +795,6 @@ export class Session implements SessionFace {
   }
 
   /**
-   * Apply an in-place Host truncate to the local window without flipping
-   * `openState` to loading (regenerate / edit-resubmit must not empty-flash).
-   *
-   * Face wire seq is 1-based (`index + 1`); kept length is `eventCount`, so
-   * rows with `seq <= eventCount` stay. Returns false when the kept prefix
-   * is not in the loaded window (caller falls back to {@link resync}).
-   */
-  /**
    * Face truncate `beforeSeq` is a durable log offset; chat nodes carry mux
    * seq. See {@link mapExclusiveBeforeSeq}.
    */
@@ -815,26 +807,58 @@ export class Session implements SessionFace {
     })
   }
 
+  /**
+   * Durable 0-based offset for `this.events[i]` (Face `eventCount` / beforeSeq
+   * clock). Mux seq stays monotonic across truncate — never compare mux to
+   * `eventCount` for the cut itself.
+   */
+  private durableIndexAt(i: number): number {
+    if (!this.hasMore || this.baseSeq <= 1) return i
+    return Math.max(0, (this.baseSeq - 1) + i)
+  }
+
+  /**
+   * Apply an in-place Host truncate to the local window without flipping
+   * `openState` to loading (regenerate / edit-resubmit must not empty-flash).
+   *
+   * `eventCount` is the durable log length after the cut. Keep a contiguous
+   * durable prefix by array / baseSeq offset — not `event.seq <= eventCount`
+   * (mux jumps after a prior truncate; that comparison wiped the chat and
+   * reblanked the row into a fake 「新会话」). Returns false when the kept
+   * prefix is not in the loaded window (caller falls back to {@link resync}).
+   */
   applyTruncateCut(eventCount: number): boolean {
     if (this.openState !== 'open') return false
     const kept = Math.max(0, Math.floor(eventCount))
-    const first = this.events[0]
-    // Arm ghost barrier + clear chrome *before* any early return: resync
-    // fallback must not revive cancelled-tail mux / stale queue dock rows.
-    this.armPostTruncateIdle(kept)
+    const firstDurable = this.events.length === 0 ? 0 : this.durableIndexAt(0)
     // Entire loaded window sits after a *non-empty* kept prefix — need a full
     // rebuild to paint history that lives only outside the window. kept=0
     // (delete the opener / wipe the log) is a valid empty prefix: cutting in
     // place must succeed, or late mux frames resurrect the deleted tail.
-    if (kept > 0 && first !== undefined && first.seq > kept) return false
+    const missWindow = kept > 0 && this.events.length > 0 && firstDurable >= kept
 
     let cutIndex = this.events.length
-    for (let i = 0; i < this.events.length; i++) {
-      if (this.events[i]!.seq > kept) {
-        cutIndex = i
-        break
+    if (missWindow) {
+      // Nothing in this page is kept — barrier must reject the whole window.
+      cutIndex = 0
+    } else {
+      for (let i = 0; i < this.events.length; i++) {
+        if (this.durableIndexAt(i) >= kept) {
+          cutIndex = i
+          break
+        }
       }
     }
+
+    const keptMuxCeiling = cutIndex === 0
+      ? 0
+      : (this.events[cutIndex - 1]?.seq ?? 0)
+
+    // Arm ghost barrier + clear chrome *before* any early return: resync
+    // fallback must not revive cancelled-tail mux / stale queue dock rows.
+    this.armPostTruncateIdle(keptMuxCeiling)
+
+    if (missWindow) return false
 
     if (cutIndex < this.events.length) {
       const keptEvents = this.events.slice(0, cutIndex)
@@ -855,9 +879,12 @@ export class Session implements SessionFace {
   /**
    * After Face truncate: drop cancelled-tail mux, clear Stop/queue/pending
    * chrome, and park the next beginSubmission as transcript.
+   *
+   * @param keptMuxCeiling - max mux seq among rows that stay (0 when wiped).
+   *   Late frames with `seq <= rejectThrough` and above this ceiling are ghosts.
    */
-  private armPostTruncateIdle(kept: number): void {
-    let rejectThrough = kept
+  private armPostTruncateIdle(keptMuxCeiling: number): void {
+    let rejectThrough = keptMuxCeiling
     const bumpReject = (seq: number): void => {
       if (seq > rejectThrough) rejectThrough = seq
     }
@@ -866,12 +893,14 @@ export class Session implements SessionFace {
     if (this.subscribedLastSeq !== null) bumpReject(this.subscribedLastSeq)
     for (const item of this.liveBuffer) bumpReject(item.event.seq)
     for (const item of this.deferredStreamAppends) bumpReject(item.event.seq)
-    this.rejectLiveThroughSeq = rejectThrough > kept ? rejectThrough : null
+    this.rejectLiveThroughSeq = rejectThrough > keptMuxCeiling ? rejectThrough : null
 
-    this.deferredStreamAppends = this.deferredStreamAppends.filter(item => item.event.seq <= kept)
-    this.liveBuffer = this.liveBuffer.filter(item => item.event.seq <= kept)
-    if (this.subscribedLastSeq !== null && this.subscribedLastSeq > kept) {
-      this.subscribedLastSeq = kept
+    this.deferredStreamAppends = this.deferredStreamAppends.filter(
+      item => item.event.seq <= keptMuxCeiling,
+    )
+    this.liveBuffer = this.liveBuffer.filter(item => item.event.seq <= keptMuxCeiling)
+    if (this.subscribedLastSeq !== null && this.subscribedLastSeq > keptMuxCeiling) {
+      this.subscribedLastSeq = keptMuxCeiling
     }
 
     if (this.running) this.handleRunning(false)

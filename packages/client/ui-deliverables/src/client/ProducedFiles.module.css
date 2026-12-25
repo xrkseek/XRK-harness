@@ -1,11 +1,11 @@
-/* Turn-tail produced-files summary: one measured chip lane plus an optional
+/* Turn-tail produced-files summary: wrapping chip lane plus an optional
    native-folder action below it. */
 
 .root {
   position: relative;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   column-gap: 8px;
   row-gap: 6px;
   /* Spacing vs the changes card / sibling lanes is owned by Deliverables.stack. */
@@ -17,6 +17,8 @@
 .label {
   grid-column: 1;
   grid-row: 1;
+  /* Stick to the first chip row when chips wrap. */
+  padding-top: 0;
   color: var(--dsw-alias-label-tertiary);
 }
 
@@ -24,11 +26,10 @@
   grid-column: 2;
   grid-row: 1;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  overflow: hidden;
 }
 
 .chip {
@@ -42,7 +43,7 @@
 }
 
 /* One produced file. A link by behavior (it opens the file), a chip by shape:
-   full paths are long, while the measured lane stays on one row. */
+   long paths ellipsis inside the chip; the row wraps chips onto new lines. */
 .file {
   flex: 1 1 auto;
   min-width: 0;
@@ -88,13 +89,6 @@
   display: inline-flex;
 }
 
-/* Overflow count: the row never silently drops files it did not show. */
-.more {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-}
-
 /* Explicit caption size: stack-level Deliverables mounts this outside
    `.root`, so `font: inherit` picked up the turn-tail body size and the
    link looked oversized next to the 13px chip lane. */
@@ -117,22 +111,4 @@
 .showFolder:hover {
   color: var(--dsw-alias-label-secondary);
   text-decoration: underline;
-}
-
-/* Exact browser-native probes for every candidate shown count. They share the
-   visible styles but never affect layout, accessibility, or scroll width. */
-.measure {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-  contain: strict;
-}
-
-.probe {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: max-content;
 }

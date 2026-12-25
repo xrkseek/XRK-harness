@@ -181,4 +181,40 @@ describe('Modal focus management', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     vi.useRealTimers()
   })
+
+  it('resets data-modal-body scrollTop when reopening during the exit window', () => {
+    // Closing keeps the card mounted for EXIT_MS; without a reset, a mid-list
+    // scrollTop would survive the next open (release-notes clipped-top class).
+    vi.useFakeTimers()
+    const { rerender } = render(
+      <Modal open onClose={() => {}} title="Notes" closeLabel="Close">
+        <p>tall</p>
+      </Modal>,
+    )
+    const body = document.querySelector('[data-modal-body]') as HTMLElement
+    expect(body).not.toBeNull()
+    let scrollTop = 0
+    Object.defineProperty(body, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => { scrollTop = value },
+    })
+    body.scrollTop = 420
+    expect(scrollTop).toBe(420)
+
+    rerender(
+      <Modal open={false} onClose={() => {}} title="Notes" closeLabel="Close">
+        <p>tall</p>
+      </Modal>,
+    )
+    expect(document.querySelector('[data-state="closing"]')).not.toBeNull()
+
+    rerender(
+      <Modal open onClose={() => {}} title="Notes" closeLabel="Close">
+        <p>tall</p>
+      </Modal>,
+    )
+    expect(scrollTop).toBe(0)
+    vi.useRealTimers()
+  })
 })

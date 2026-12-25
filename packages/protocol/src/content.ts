@@ -302,7 +302,9 @@ export function looksLikeAttachmentHandleCaption(text: string): boolean {
     /^\[File '.+' \(\d+ bytes, sha256:[a-f0-9]+/u.test(t) ||
     // Text-only LLM wire stubs ({@link textOnlyImageText}) that leaked into
     // durable history before agent-loop stopped rewriting user/message.
-    /^\[image omitted because this model accepts text only;/u.test(t)
+    /^\[image omitted because this model accepts text only;/u.test(t) ||
+    // Optimistic attach overflow: model-only path caption (reader must hide).
+    /^\[溢出附件未直传/u.test(t)
   );
 }
 

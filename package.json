@@ -46,7 +46,8 @@
     "release:stage:sdk": "node ./scripts/stage-sdk-release.mjs",
     "release:stage:compat": "node ./scripts/stage-dsh-compat-release.mjs",
     "release:compat": "node ./scripts/release-dsh-compat.mjs",
-    "release": "node ./scripts/release.mjs"
+    "release": "node ./scripts/release.mjs",
+    "release:upload-tgz": "node ./scripts/release-upload-tgz.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

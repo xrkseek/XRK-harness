@@ -38,6 +38,7 @@ import {
 } from '@xrkseek/client-ui-primitives'
 import type { ChatViewSlotProps, RenderMessageFiles, RenderMessageImages } from '../contract/slots.ts'
 import { PendingSteeringBubble, previewAttachmentsOf } from './MessageItem.tsx'
+import { looksLikeAttachmentHandleCaption } from './user-message-media.ts'
 import {
   collectUserShapedSeqs, durableSteerPending, groupPendingByChrome,
   earliestAgentWorkId, hasLiveAgentWork, hasOpenTurn, isHistoricClosedTurn,
@@ -452,13 +453,7 @@ function isHiddenBubbleText(block: {
 }): boolean {
   if (block.type !== 'text' || typeof block.text !== 'string') return true
   if (block.modelOnly === true) return true
-  const t = block.text.trim()
-  return (
-    /^\[文件附件 .+（sha256:[a-f0-9]+/u.test(t)
-    || /^\[图\d+\s+sha256:[a-f0-9]+/u.test(t)
-    || /^\[File '.+' \(\d+ bytes, sha256:[a-f0-9]+/u.test(t)
-    || /^\[image omitted because this model accepts text only;/u.test(t)
-  )
+  return looksLikeAttachmentHandleCaption(block.text)
 }
 
 function humanBubbleText(data: { readonly content?: readonly unknown[] }): string {

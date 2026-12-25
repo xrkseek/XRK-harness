@@ -291,4 +291,96 @@ describe('context menu clipboard probe', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('does not use the in-app mirror when Desktop shell read is empty', async () => {
+    // WeChat-shaped: OS has pasteable content Ctrl+V can deliver, sync shell
+    // read returns "", mirror still holds an older in-app Copy — must not paste
+    // that stale mirror from the menu.
+    const { rememberClipboardWrite, resetClipboardMirrorForTests } = await import(
+      '../src/clipboard.ts'
+    )
+    resetClipboardMirrorForTests()
+    rememberClipboardWrite('stale-in-app-copy')
+    ;(globalThis as { xrkDesktop?: { clipboard: { readText: () => string } } }).xrkDesktop = {
+      clipboard: { readText: () => '' },
+    }
+    try {
+      expect(await probeContextMenuClipboard()).toEqual({
+        text: '',
+        files: [],
+        preferNativePaste: true,
+      })
+    } finally {
+      delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop
+      resetClipboardMirrorForTests()
+    }
+  })
+
+  it('phone thin shell prefers OS native paste over a stale mirror', async () => {
+    const { rememberClipboardWrite, resetClipboardMirrorForTests } = await import(
+      '../src/clipboard.ts'
+    )
+    resetClipboardMirrorForTests()
+    rememberClipboardWrite('stale-in-app-copy')
+    ;(globalThis as { XrkShell?: { postMessage: (raw: string) => void } }).XrkShell = {
+      postMessage: () => {},
+    }
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { read: async () => { throw new Error('denied') } },
+    })
+    try {
+      expect(await probeContextMenuClipboard()).toEqual({
+        text: '',
+        files: [],
+        preferNativePaste: true,
+      })
+    } finally {
+      delete (globalThis as { XrkShell?: unknown }).XrkShell
+      vi.unstubAllGlobals()
+      resetClipboardMirrorForTests()
+    }
+  })
+
+  it('ordinary browser keeps the mirror and never sets preferNativePaste', async () => {
+    const { rememberClipboardWrite, resetClipboardMirrorForTests } = await import(
+      '../src/clipboard.ts'
+    )
+    resetClipboardMirrorForTests()
+    rememberClipboardWrite('from-copy')
+    // No xrkDesktop / XrkShell — Web Host in a normal browser tab.
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { read: async () => { throw new Error('denied') } },
+    })
+    try {
+      expect(await probeContextMenuClipboard()).toEqual({
+        text: 'from-copy',
+        files: [],
+      })
+    } finally {
+      vi.unstubAllGlobals()
+      resetClipboardMirrorForTests()
+    }
+  })
+
+  it('enables Paste via preferNativePaste without a plain-text row', () => {
+    const editor = document.createElement('div')
+    editor.setAttribute('contenteditable', 'true')
+    document.body.append(editor)
+    const hit = hitOn(editor)
+    const entries = buildContextMenuEntries({
+      hit,
+      labels,
+      clipboard: { text: '', files: [], preferNativePaste: true },
+      actions,
+    })
+    const ids = entries
+      .filter((entry): entry is Extract<typeof entry, { kind: 'row' }> => entry.kind === 'row')
+      .map((entry) => entry.id)
+    expect(ids).toContain('paste')
+    expect(ids).not.toContain('paste-plain')
+    const paste = entries.find((entry) => entry.kind === 'row' && entry.id === 'paste')
+    expect(paste?.kind === 'row' && paste.disabled).toBe(false)
+  })
 })

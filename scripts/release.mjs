@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 /**
- * Stage, then upload:
- * 1. GitHub Release — xrkseek-harness-cli-<ver>.tgz (+ xrkseek-harness-<ver>.tgz SDK)
- * 2. npmjs.org      — @xrkseek/harness-cli · @xrkseek/harness
+ * Publish staged packages:
+ * 1. GitHub Release — create notes-only (no CLI/SDK tgz)
+ * 2. npmjs.org — @xrkseek/harness-cli · @xrkseek/harness
  *
- * Auth: `gh auth`（Release）；`NPM_TOKEN` 或本机 npm 登录（npmjs）。
- * XRK_RELEASE_SKIP_UPLOAD=1     stage only
+ * Pipeline (rule xrk-release-flow): stage → package C-end → hang C-end on GH →
+ * this script (npm + notes GH) → `pnpm release:upload-tgz` last.
+ *
+ * Auth: `gh auth`；`NPM_TOKEN` 或本机 npm 登录。
+ * XRK_RELEASE_SKIP_STAGE=1      use existing `.release/` (after release:stage)
+ * XRK_RELEASE_SKIP_UPLOAD=1     stage only (when stage not skipped)
  * XRK_RELEASE_SKIP_GH_RELEASE=1 skip GitHub Release
  * XRK_RELEASE_SKIP_NPM=1        skip npmjs
- * XRK_RELEASE_SKIP_PACKAGES=1   旧别名：等同 SKIP_NPM
- * XRK_RELEASE_SKIP_SDK=1        skip SDK stage / npm / Release asset
+ * XRK_RELEASE_SKIP_PACKAGES=1   alias of SKIP_NPM
+ * XRK_RELEASE_SKIP_SDK=1        skip SDK stage / npm
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -66,10 +70,6 @@ function npmOtpArgs() {
   return ["--otp", otp];
 }
 
-/**
- * npm dist-tag for a staged version. Prereleases (`0.4.0-rc.1`) must never
- * land on `latest`; use their leading prerelease identifier as the tag.
- */
 function npmDistTagFor(version) {
   const prerelease = String(version ?? "").split("-")[1];
   if (!prerelease) return undefined;
@@ -134,10 +134,13 @@ function publishStage(stageDir, label) {
 }
 
 const skipSdk = process.env.XRK_RELEASE_SKIP_SDK === "1";
+const skipStage = process.env.XRK_RELEASE_SKIP_STAGE === "1";
 
-run("node", [path.join(ROOT, "scripts", "stage-cli-release.mjs")]);
-if (!skipSdk) {
-  run("node", [path.join(ROOT, "scripts", "stage-sdk-release.mjs")]);
+if (!skipStage) {
+  run("node", [path.join(ROOT, "scripts", "stage-cli-release.mjs")]);
+  if (!skipSdk) {
+    run("node", [path.join(ROOT, "scripts", "stage-sdk-release.mjs")]);
+  }
 }
 
 const pkg = JSON.parse(
@@ -149,11 +152,11 @@ const releaseTgz = path.join(ROOT, ".release", `xrkseek-harness-cli-${ver}.tgz`)
 const sdkTgz = path.join(ROOT, ".release", `xrkseek-harness-${ver}.tgz`);
 
 if (!existsSync(path.join(STAGE, "product-web", "index.html")) || !existsSync(releaseTgz)) {
-  console.error("release: stage incomplete");
+  console.error("release: stage incomplete — run pnpm release:stage first");
   process.exit(1);
 }
 if (!skipSdk && (!existsSync(path.join(SDK_STAGE, "dist", "index.js")) || !existsSync(sdkTgz))) {
-  console.error("release: SDK stage incomplete");
+  console.error("release: SDK stage incomplete — run pnpm release:stage:sdk first");
   process.exit(1);
 }
 
@@ -174,8 +177,6 @@ if (!skipGhRelease) {
     process.exit(1);
   }
   const ghEnv = { GH_TOKEN: token, GITHUB_TOKEN: token };
-  const assets = [releaseTgz];
-  if (!skipSdk && existsSync(sdkTgz)) assets.push(sdkTgz);
   const view = spawnSync("gh", ["release", "view", tag], {
     cwd: ROOT,
     encoding: "utf8",
@@ -183,11 +184,10 @@ if (!skipGhRelease) {
     env: { ...process.env, ...ghEnv },
   });
   if (view.status === 0) {
-    run("gh", ["release", "upload", tag, ...assets, "--clobber"], { env: ghEnv });
+    console.log(`release: GitHub Release ${tag} exists`);
   } else {
     const notesFile = path.join(ROOT, "docs", "releases", `${tag}.md`);
-    const createArgs = ["release", "create", tag, ...assets, "--title", tag];
-    // Keep rc / beta off the repo's "Latest" badge.
+    const createArgs = ["release", "create", tag, "--title", tag];
     if (String(ver).includes("-")) createArgs.push("--prerelease");
     if (existsSync(notesFile)) {
       createArgs.push("--notes-file", notesFile);
@@ -195,8 +195,8 @@ if (!skipGhRelease) {
       createArgs.push("--generate-notes");
     }
     run("gh", createArgs, { env: ghEnv });
+    console.log(`release: GitHub Release ${tag} created`);
   }
-  console.log(`release: GitHub Release ${tag} ok`);
 }
 
 if (!skipNpmjs) {

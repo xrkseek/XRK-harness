@@ -8,6 +8,7 @@
 
 import { clipboard, contextBridge, ipcRenderer, webUtils } from "electron";
 import { createXrkDesktopBridgeApi } from "./bridge.js";
+import { plainTextFromClipboardHtml } from "./clipboard-html.js";
 import { waitForHostReady } from "./host-ready-wait.js";
 import { DESKTOP_IPC, type XrkDesktopApi } from "./ipc.js";
 
@@ -38,6 +39,14 @@ const api: XrkDesktopApi = {
     readText: (): string => {
       try {
         const text = clipboard.readText();
+        if (typeof text === "string" && text !== "") return text;
+        // Some apps (WeChat) expose HTML when sync CF_UNICODETEXT is empty /
+        // delayed; strip tags so context-menu Paste can still synthesize.
+        // Electron's clipboard module exposes readHTML; DOM Clipboard typings do not.
+        const html = (clipboard as { readHTML?: () => string }).readHTML?.() ?? "";
+        if (typeof html === "string" && html.trim() !== "") {
+          return plainTextFromClipboardHtml(html);
+        }
         return typeof text === "string" ? text : "";
       } catch {
         return "";
@@ -48,6 +57,17 @@ const api: XrkDesktopApi = {
         // Electron typings may mark writeText as Promise-like; the module
         // write is synchronous — ignore any floating thenable for ESLint.
         void clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    paste: (): boolean => {
+      try {
+        // Fire-and-forget: focus is already on the editable; main runs
+        // webContents.paste() (Ctrl+V path). Sandboxed execCommand('paste')
+        // is unreliable.
+        void ipcRenderer.invoke(DESKTOP_IPC.clipboardPaste);
         return true;
       } catch {
         return false;

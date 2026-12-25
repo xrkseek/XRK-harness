@@ -28,7 +28,9 @@ import { MessageIconActions } from './MessageIconActions.tsx'
 import { getEditStaging, subscribeEditStaging } from './resubmit-intent.ts'
 import {
   clipboardTextForUserMessage,
+  looksLikeAttachmentHandleCaption,
   userMessageHasMedia,
+  visibleUserTexts,
 } from './user-message-media.ts'
 import css from './MessageItem.module.css'
 
@@ -77,39 +79,11 @@ function isFileAttachment(value: unknown): value is FileAttachmentRef {
     && (o.mediaType === undefined || typeof o.mediaType === 'string')
 }
 
-/**
- * Hide attachment handle captions even when an older wire dropped `modelOnly`.
- * Digest may be followed by `；源路径 …` before the closing paren — match the
- * protocol heuristic, not a tight `digest）` shape that leaks path captions.
- */
-function looksLikeAttachmentHandleCaption(text: string): boolean {
-  const t = text.trim()
-  return (
-    /^\[文件附件 .+（sha256:[a-f0-9]+/u.test(t)
-    || /^\[图\d+\s+sha256:[a-f0-9]+/u.test(t)
-    || /^\[File '.+' \(\d+ bytes, sha256:[a-f0-9]+/u.test(t)
-    || /^\[image omitted because this model accepts text only;/u.test(t)
-  )
-}
-
 /** Model-only / handle captions — not reader-typed prose. */
 function isHiddenUserText(block: { readonly type?: string; readonly text?: string; readonly modelOnly?: boolean }): boolean {
   return block.type === 'text'
     && typeof block.text === 'string'
     && (block.modelOnly === true || looksLikeAttachmentHandleCaption(block.text))
-}
-
-/** Reader-visible text blocks in prompt order (bubble uses `\n\n`, edit uses concat). */
-function visibleUserTexts(content: readonly unknown[]): string[] {
-  const texts: string[] = []
-  for (const block of content) {
-    if (typeof block !== 'object' || block === null) continue
-    const b = block as { type?: string; text?: string; modelOnly?: boolean }
-    if (b.type !== 'text' || typeof b.text !== 'string') continue
-    if (isHiddenUserText(b)) continue
-    texts.push(b.text)
-  }
-  return texts
 }
 
 /** Reader-visible user payload. Model-only attachment captions do not count. */

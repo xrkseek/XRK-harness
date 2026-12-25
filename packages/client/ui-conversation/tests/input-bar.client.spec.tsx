@@ -403,7 +403,7 @@ describe('image draft rail', () => {
     expect(shell.snapshot.draft).toBe('')
   })
 
-  it('pre-checks projected limits at intake: whole-batch refusal with product copy, none added', () => {
+  it('intake is optimistic for count/aggregate bytes; still refuses per-file oversize', () => {
     const limits = {
       maxImageBytes: 1024 * 1024,
       maxImagesPerMessage: 2,
@@ -416,25 +416,27 @@ describe('image draft rail', () => {
     const intake = (result: ReturnType<typeof bench>, files: File[]) => {
       act(() => { attachmentOwner(result.slotCalls).onAddImages(files) })
     }
-    // Count: three at once over a two-image limit → the whole batch refused.
+    // Count overflow: accept the whole batch onto the rail (send-time packs).
     const overCount = bench({ addImages: vi.fn(() => null), imageLimits: limits })
-    intake(overCount, [png(8, 'a.png'), png(8, 'b.png'), png(8, 'c.png')])
-    expect(overCount.view.getByRole('alert').textContent).toContain('一条消息最多添加 2 张图片')
-    expect(overCount.props.addImages).not.toHaveBeenCalled()
+    const batch = [png(8, 'a.png'), png(8, 'b.png'), png(8, 'c.png')]
+    intake(overCount, batch)
+    expect(overCount.view.queryByRole('alert')).toBeNull()
+    expect(overCount.props.addImages).toHaveBeenCalledWith(batch)
     cleanup()
-    // Per-file bytes.
+    // Per-file bytes still refuse.
     const overFile = bench({ addImages: vi.fn(() => null), imageLimits: limits })
     intake(overFile, [png(1024 * 1024 + 1, 'big.png')])
     expect(overFile.view.getByRole('alert').textContent).toContain('单张图片不能超过 1MB')
     expect(overFile.props.addImages).not.toHaveBeenCalled()
     cleanup()
-    // Aggregate bytes across the existing rail plus the new batch.
+    // Aggregate bytes: also optimistic — rail accepts; Host wire packs later.
     const held = new File([new ArrayBuffer(1024 * 1024 * 1.5)], 'held.png', { type: 'image/png' })
     const attachment = { kind: 'image' as const, id: 'draft-1' as DraftAttachmentId, file: held, previewUrl: 'blob:held' }
     const overTotal = bench({ addImages: vi.fn(() => null), imageLimits: limits, attachments: [attachment] })
-    intake(overTotal, [png(1024 * 1024, 'more.png')])
-    expect(overTotal.view.getByRole('alert').textContent).toContain('图片总大小超过 2MB')
-    expect(overTotal.props.addImages).not.toHaveBeenCalled()
+    const more = png(1024 * 1024, 'more.png')
+    intake(overTotal, [more])
+    expect(overTotal.view.queryByRole('alert')).toBeNull()
+    expect(overTotal.props.addImages).toHaveBeenCalledWith([more])
     cleanup()
     // Within every limit: the batch passes through to addImages.
     const within = bench({ addImages: vi.fn(() => null), imageLimits: limits })

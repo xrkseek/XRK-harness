@@ -1,13 +1,8 @@
-/* Width only — phone centering / max-height / keyboard inset live on Modal. */
+/* Width only — phone centering / max-height / keyboard inset live on Modal.
+   Do not put overflow on contentClassName: Modal `.body` is the sole scrollport. */
 .confirmation {
   width: min(440px, 100%);
   overflow: hidden;
-}
-
-.confirmationContent {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .warning {

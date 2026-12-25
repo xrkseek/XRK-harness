@@ -45,6 +45,10 @@ import {
 import { resolveSubmitMode } from '../input/resolve-submit-mode.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import {
+  DEFAULT_WIRE_FILE_LIMITS, DEFAULT_WIRE_IMAGE_LIMITS,
+  fileNeedsEncodeForWire, packComposerAttachmentsForWire,
+} from '../attachment-wire-pack.ts'
+import {
   pathReferenceInsert, resolveDroppedDirectories, resolveDroppedPaths,
 } from '../drop-path-intake.ts'
 import { ContextMeter } from './ContextMeter.tsx'
@@ -157,11 +161,6 @@ export const InputBar = memo(function InputBar({
   // Emptying the draft keeps edit staging (rewrite from scratch). Exit via
   // Escape or the staging cancel control — not by deleting the seeded text.
   const empty = draft.trim() === '' && attachments.length === 0
-  const filesNotReady = attachments.some((attachment) => {
-    if (attachment.kind !== 'file') return false
-    const upload = fileUploads?.[attachment.id]
-    return upload === undefined || upload.status !== 'ready'
-  })
   // Stop follows Host `running` (optimistic cancel). Tool/partial tails stay
   // in the transcript until settle; they must not keep the primary as Stop
   // after the session list has already gone idle.
@@ -181,6 +180,30 @@ export const InputBar = memo(function InputBar({
   // is composed — the pre-check below then defers entirely to the host).
   const imageLimits = useProjection('imageLimits')
   const fileLimits = useProjection('fileLimits')
+  // All rail files encode before send; Face may keep only a prefix as file blocks.
+  const wirePack = useMemo(
+    () => packComposerAttachmentsForWire(
+      attachments,
+      imageLimits === undefined
+        ? DEFAULT_WIRE_IMAGE_LIMITS
+        : {
+          maxImagesPerMessage: imageLimits.maxImagesPerMessage,
+          maxMessageImageBytes: imageLimits.maxMessageImageBytes,
+        },
+      fileLimits === undefined
+        ? DEFAULT_WIRE_FILE_LIMITS
+        : {
+          maxFilesPerMessage: fileLimits.maxFilesPerMessage,
+          maxMessageFileBytes: fileLimits.maxMessageFileBytes,
+        },
+    ),
+    [attachments, fileLimits, imageLimits],
+  )
+  const filesNotReady = attachments.some((attachment) => {
+    if (!fileNeedsEncodeForWire(attachment, wirePack)) return false
+    const upload = fileUploads?.[attachment.id]
+    return upload === undefined || upload.status !== 'ready'
+  })
   // Prompt failures are ordinary failures (no create/attach transaction exists
   // anymore): the toast announces promptError, the draft stays in the machine,
   // and the user resubmits. A remount over a session whose machine still holds
@@ -394,18 +417,11 @@ export const InputBar = memo(function InputBar({
         return t('image.unsupportedType')
       }
 
+      // Count / aggregate-byte overflow is optimistic: accept onto the rail;
+      // send uploads all; Face keeps a FIFO vision/file prefix inline.
       if (imageLimits !== undefined && imageFiles.length > 0) {
-        const existingImages = attachments.filter(attachment => attachment.kind === 'image')
-        if (existingImages.length + imageFiles.length > imageLimits.maxImagesPerMessage) {
-          return t('image.tooMany', { count: imageLimits.maxImagesPerMessage })
-        }
         if (imageFiles.some(file => file.size > imageLimits.maxImageBytes)) {
           return t('image.fileTooLarge', { size: imageSizeText(imageLimits.maxImageBytes) })
-        }
-        const total = existingImages.reduce((sum, attachment) => sum + attachment.file.size, 0)
-          + imageFiles.reduce((sum, file) => sum + file.size, 0)
-        if (total > imageLimits.maxMessageImageBytes) {
-          return t('image.totalTooLarge', { size: imageSizeText(imageLimits.maxMessageImageBytes) })
         }
       }
 
@@ -430,16 +446,8 @@ export const InputBar = memo(function InputBar({
             oversizedPathInserts.push(insert)
           }
         }
+        // Count / aggregate overflow: still put within-size files on the rail.
         uploadFiles = within
-        const existingFiles = attachments.filter(attachment => attachment.kind === 'file')
-        if (existingFiles.length + uploadFiles.length > fileLimits.maxFilesPerMessage) {
-          return t('file.tooMany', { count: fileLimits.maxFilesPerMessage })
-        }
-        const total = existingFiles.reduce((sum, attachment) => sum + attachment.file.size, 0)
-          + uploadFiles.reduce((sum, file) => sum + file.size, 0)
-        if (total > fileLimits.maxMessageFileBytes) {
-          return t('file.totalTooLarge', { size: imageSizeText(fileLimits.maxMessageFileBytes) })
-        }
       }
 
       const toAdd = imageTypes === undefined

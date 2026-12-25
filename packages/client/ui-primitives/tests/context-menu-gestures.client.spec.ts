@@ -5,6 +5,10 @@
  * the Lexical-shaped beforeinput / clipboard events contenteditable hosts use.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  rememberClipboardWrite,
+  resetClipboardMirrorForTests,
+} from '../src/clipboard.ts'
 import { readContextMenuHit } from '../src/context-menu.ts'
 import { domContextMenuActions } from '../src/contextMenuGestures.ts'
 
@@ -13,6 +17,9 @@ afterEach(() => {
   window.getSelection()?.removeAllRanges()
   Reflect.deleteProperty(navigator, 'clipboard')
   Reflect.deleteProperty(document, 'execCommand')
+  delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop
+  delete (globalThis as { XrkShell?: unknown }).XrkShell
+  resetClipboardMirrorForTests()
 })
 
 /** Build a hit against a live node the way the host does on contextmenu. */
@@ -260,6 +267,171 @@ describe('domContextMenuActions selection restore', () => {
     } finally {
       delete (globalThis as { xrkDesktop?: unknown }).xrkDesktop
     }
+  })
+
+  it('paste prefers Desktop webContents.paste when shell read is empty (WeChat-shaped)', () => {
+    rememberClipboardWrite('stale-mirror')
+    const area = document.createElement('textarea')
+    area.value = ''
+    document.body.append(area)
+    area.focus()
+    const shellPaste = vi.fn(() => {
+      area.value += 'from-os-wechat'
+      return true
+    })
+    ;(globalThis as {
+      xrkDesktop?: { clipboard: { readText: () => string; paste: () => boolean } }
+    }).xrkDesktop = {
+      clipboard: { readText: () => '', paste: shellPaste },
+    }
+    const commands: string[] = []
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string, _show?: boolean, value?: string) => {
+        commands.push(command)
+        if (command === 'insertText' && typeof value === 'string') {
+          area.value += value
+          return true
+        }
+        return false
+      },
+    })
+    // Empty shell + preferNativePaste must not insert the stale mirror.
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: '',
+      files: [],
+      preferNativePaste: true,
+    })
+    expect(shellPaste).toHaveBeenCalledTimes(1)
+    expect(area.value).toBe('from-os-wechat')
+    expect(commands).not.toContain('insertText')
+    expect(commands).not.toContain('paste')
+  })
+
+  it('paste falls back to execCommand paste when shell paste bridge is absent', () => {
+    ;(globalThis as { xrkDesktop?: { clipboard: { readText: () => string } } }).xrkDesktop = {
+      clipboard: { readText: () => '' },
+    }
+    const area = document.createElement('textarea')
+    area.value = ''
+    document.body.append(area)
+    area.focus()
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string) => {
+        if (command === 'paste') {
+          area.value += 'from-exec-paste'
+          return true
+        }
+        return false
+      },
+    })
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: '',
+      files: [],
+      preferNativePaste: true,
+    })
+    expect(area.value).toBe('from-exec-paste')
+  })
+
+  it('paste never inserts the stale mirror when Desktop shell is present', () => {
+    rememberClipboardWrite('stale-mirror')
+    ;(globalThis as { xrkDesktop?: { clipboard: { readText: () => string } } }).xrkDesktop = {
+      clipboard: { readText: () => '' },
+    }
+    const area = document.createElement('textarea')
+    area.value = 'keep'
+    document.body.append(area)
+    area.focus()
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: () => false,
+    })
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: '',
+      files: [],
+      preferNativePaste: true,
+    })
+    // Native miss + Desktop shell → leave the field alone (no stale mirror).
+    expect(area.value).toBe('keep')
+  })
+
+  it('phone shell uses execCommand paste ahead of the stale mirror', () => {
+    rememberClipboardWrite('stale-mirror')
+    ;(globalThis as { XrkShell?: { postMessage: (raw: string) => void } }).XrkShell = {
+      postMessage: () => {},
+    }
+    const area = document.createElement('textarea')
+    area.value = ''
+    document.body.append(area)
+    area.focus()
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string) => {
+        if (command === 'paste') {
+          area.value += 'from-wechat'
+          return true
+        }
+        return false
+      },
+    })
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: '',
+      files: [],
+      preferNativePaste: true,
+    })
+    expect(area.value).toBe('from-wechat')
+  })
+
+  it('phone shell falls back to the mirror only when native paste refuses', () => {
+    rememberClipboardWrite('from-in-app-copy')
+    ;(globalThis as { XrkShell?: { postMessage: (raw: string) => void } }).XrkShell = {
+      postMessage: () => {},
+    }
+    const area = document.createElement('textarea')
+    area.value = ''
+    document.body.append(area)
+    area.focus()
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string, _show?: boolean, value?: string) => {
+        if (command === 'paste') return false
+        if (command === 'insertText' && typeof value === 'string') {
+          area.value += value
+          return true
+        }
+        return false
+      },
+    })
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: '',
+      files: [],
+      preferNativePaste: true,
+    })
+    expect(area.value).toBe('from-in-app-copy')
+  })
+
+  it('ordinary browser paste still delivers the open-time mirror snapshot', () => {
+    // No Desktop / phone shell — Web Host tab.
+    const area = document.createElement('textarea')
+    area.value = ''
+    document.body.append(area)
+    area.focus()
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string, _show?: boolean, value?: string) => {
+        if (command === 'insertText' && typeof value === 'string') {
+          area.value += value
+          return true
+        }
+        return false
+      },
+    })
+    domContextMenuActions.paste(hitFor(area), false, {
+      text: 'from-browser-probe',
+      files: [],
+    })
+    expect(area.value).toBe('from-browser-probe')
   })
 
   it('copy still writes hit text when execCommand copy reports success emptily', async () => {

@@ -57,6 +57,7 @@ import {
 } from './chat/resubmit-execute.ts'
 import {
   durableAttachmentsIn,
+  modelOnlyUserTexts,
   promptPartsFromDurableAttachments,
   userMessageText,
 } from './chat/user-message-media.ts'
@@ -113,9 +114,13 @@ async function regenerateFromUserSeq(
   if (target === undefined || !isHumanOwnedUserMessage(target.data.source)) return
   const text = userMessageText(content)
   const media = durableAttachmentsIn(content)
+  // Re-attach modelOnly overflow captions so regenerate keeps Host path
+  // hints; echo still uses `text` only (reader never sees them).
+  const backendTexts = modelOnlyUserTexts(content)
   const parts = [
     ...promptPartsFromDurableAttachments(media),
     ...(text === '' ? [] : [{ type: 'text' as const, text }]),
+    ...backendTexts.map((row) => ({ type: 'text' as const, text: row, modelOnly: true as const })),
   ]
   if (parts.length === 0) return
   const session = sessions.binding(sessionId)?.session

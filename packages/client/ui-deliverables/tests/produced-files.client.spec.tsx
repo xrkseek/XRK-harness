@@ -6,7 +6,7 @@
  * (HMR safety) against the real SlotRegistry.
  */
 import { Context } from '@xrkseek/cordis'
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ConversationEventRegistry, ConversationNodeAssembler, SlotRegistry,
@@ -20,7 +20,7 @@ import { apply as applyLocale, inject as localeInject } from '@xrkseek/client-lo
 import type { ChatFileMentions, TurnTailOwnerProps } from '@xrkseek/client-ui-conversation/client'
 import { makeTranslate, stubSettingsScope } from '@xrkseek/client-test-runtime'
 import {
-  fitProducedFiles, ProducedFiles, type ProducedFilesProps,
+  ProducedFiles, type ProducedFilesProps,
 } from '../src/client/ProducedFiles.tsx'
 import {
   basename, changesForClosing, deliverablesDefinition, fileLanesForClosing, producedFileMentions,
@@ -31,17 +31,10 @@ import { apply, inject } from '../src/client/index.ts'
 import { apply as applyInvariant } from '../src/invariant.ts'
 import { en, zh } from '../src/client/locales.ts'
 
-const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  if (originalClientWidth === undefined) {
-    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
-  } else {
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth)
-  }
 })
 
 class TestTurnDataStore implements ConversationLocationDataStore<ConversationTurnDataMap> {
@@ -451,63 +444,22 @@ describe('ProducedFiles row', () => {
     }
   }
 
-  it('selects the largest prefix using the exact remainder width', () => {
-    expect(fitProducedFiles(230, 8, [70, 60, 60], [55, 55, 55, 55])).toBe(2)
-    expect(fitProducedFiles(145, 8, [70, 60, 60], [55, 55, 55, 55])).toBe(1)
-    expect(fitProducedFiles(300, 8, [70, 60, 60], [55, 55, 55, 55])).toBe(3)
-    // A zero-width lane is a pre-layout test/hidden state, not evidence that
-    // every chip overflowed; keep the bounded initial prefix until measured.
-    expect(fitProducedFiles(0, 8, [70, 60], [60, 50, undefined])).toBe(2)
-    expect(fitProducedFiles(128, 8, [60, 60], [70, 50, undefined])).toBe(2)
-    // Candidate-specific suffix widths matter at the 10 -> 9 digit boundary.
-    expect(fitProducedFiles(126, 8, [60], [70, 50])).toBe(1)
-    expect(fitProducedFiles(20, 8, [60], [70, 50])).toBe(0)
-  })
-
-  it('keeps one measured line, updates on resize, and opens a file or the workspace folder', () => {
+  it('renders every chip (wrap, no +N fold) and opens a file or the workspace folder', () => {
     const paths = ['deep/a.html', 'b.css', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts']
     const openFile = vi.fn<(path: string) => void>()
     const openNativePath = vi.fn(async () => {})
-    let available = 226
-    let resize: ResizeObserverCallback | undefined
-    const disconnect = vi.fn()
-    const observeNode = vi.fn<(target: Element) => void>()
-    vi.stubGlobal('ResizeObserver', class {
-      constructor(callback: ResizeObserverCallback) { resize = callback }
-      observe(target: Element): void {
-        expect(target).toBeInstanceOf(Element)
-        observeNode(target)
-      }
-      disconnect(): void { disconnect() }
-    })
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get(this: HTMLElement) { return this.hasAttribute('data-produced-files-row') ? available : 0 },
-    })
-    const rect = (width: number): DOMRect => ({
-      x: 0, y: 0, width, height: 22, top: 0, right: width, bottom: 22, left: 0,
-      toJSON: () => ({}),
-    })
-    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function getProbeRect(this: HTMLElement) {
-        if (this.closest('[aria-hidden="true"]') === null) return rect(0)
-        if (this.tagName !== 'BUTTON') return rect(60)
-        return rect(this.textContent === 'a.html' || this.textContent === 'b.css' ? 50 : 100)
-      })
-
     const view = render(
       <ProducedFiles matched={paths} openFile={openFile} {...capability(true, true, openNativePath)} t={t} />,
     )
     expect(view.getByText('产出')).toBeTruthy()
     const row = view.container.querySelector('[data-produced-files-row]')
     if (!(row instanceof HTMLElement)) throw new Error('produced row missing')
-    // Two preview chips (+ two action chevrons when canOpenPath).
-    expect(within(row).getAllByRole('button', { name: /预览/ })).toHaveLength(2)
-    expect(within(row).getByText('+ 5 个文件')).toBeTruthy()
+    expect(within(row).getAllByRole('button', { name: /预览/ })).toHaveLength(7)
+    expect(view.queryByText(/\+ \d+ 个文件/)).toBeNull()
     const chip = view.getByRole('button', { name: '预览 deep/a.html' })
     expect(chip.textContent).toBe('a.html')
     expect(chip.getAttribute('title')).toBe('deep/a.html')
-    expect(view.queryByRole('button', { name: '预览 g.ts' })).toBeNull()
+    expect(view.getByRole('button', { name: '预览 g.ts' })).toBeTruthy()
     fireEvent.click(chip)
     expect(openFile).toHaveBeenCalledWith('deep/a.html')
 
@@ -515,46 +467,13 @@ describe('ProducedFiles row', () => {
     fireEvent.click(view.getByRole('menuitem', { name: '用默认应用打开' }))
     expect(openNativePath).toHaveBeenCalledWith('deep/a.html', {})
 
-    // Menu closes; reopen for reveal.
     fireEvent.click(view.getByRole('button', { name: 'deep/a.html 的更多操作' }))
     fireEvent.click(view.getByRole('menuitem', { name: '在资源管理器中显示' }))
     expect(openNativePath).toHaveBeenCalledWith('deep/a.html', { reveal: true })
 
-    // Folder action is always offered when Host can open paths (not only on overflow).
     const showFolder = view.getByRole('button', { name: '在文件夹中显示' })
     fireEvent.click(showFolder)
     expect(openNativePath).toHaveBeenLastCalledWith('.', { reveal: true })
-
-    available = 150
-    act(() => { resize?.([], {} as ResizeObserver) })
-    expect(within(row).getAllByRole('button', { name: /预览/ })).toHaveLength(1)
-    expect(within(row).getByText('+ 6 个文件')).toBeTruthy()
-
-    // A missing/unsupported computed gap falls back to zero rather than NaN.
-    // A computed style the row reads for its gap. It must still answer
-    // `getPropertyValue`, which `dom-accessibility-api` calls while resolving
-    // accessible names for the role queries below.
-    vi.stubGlobal('getComputedStyle', () => ({
-      columnGap: '',
-      gap: '',
-      getPropertyValue: () => '',
-    }) as unknown as CSSStyleDeclaration)
-    available = 165
-    act(() => { resize?.([], {} as ResizeObserver) })
-    expect(within(row).getAllByRole('button', { name: /预览/ })).toHaveLength(2)
-
-    // Ref callbacks leave nulls in the probe arrays when the candidate set
-    // shrinks; the replacement observer must skip those stale slots.
-    observeNode.mockClear()
-    view.rerender(
-      <ProducedFiles matched={paths.slice(0, 1)} openFile={openFile} {...capability(true, true, openNativePath)} t={t} />,
-    )
-    expect(within(row).getAllByRole('button', { name: /预览/ })).toHaveLength(1)
-    expect(observeNode).toHaveBeenCalledTimes(3)
-
-    view.unmount()
-    expect(disconnect).toHaveBeenCalledTimes(2)
-    bounds.mockRestore()
   })
 
   it('shows the folder action whenever a local native opener is available', () => {
@@ -566,14 +485,16 @@ describe('ProducedFiles row', () => {
     expect(view.getByRole('button', { name: '在文件夹中显示' })).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: '在文件夹中显示' }))
     expect(openNativePath).toHaveBeenCalledWith('.', { reveal: true })
-    const overflowing = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md', 'g.md']
+    const many = ['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md', 'g.md']
     for (const unavailable of [capability(false), capability(true, false), capability(undefined)]) {
-      view.rerender(<ProducedFiles matched={overflowing} openFile={openFile} {...unavailable} t={t} />)
+      view.rerender(<ProducedFiles matched={many} openFile={openFile} {...unavailable} t={t} />)
       expect(view.queryByRole('button', { name: '在文件夹中显示' })).toBeNull()
+      expect(view.queryByText(/\+ \d+/)).toBeNull()
+      expect(view.getAllByRole('button', { name: /Preview|预览/ })).toHaveLength(7)
     }
   })
 
-  it('uses singular English copy when exactly one file is hidden', () => {
+  it('keeps English lane labels without a remainder fold chip', () => {
     const view = render(
       <ProducedFiles
         matched={['a.md', 'b.md', 'c.md', 'd.md', 'e.md', 'f.md', 'g.md']}
@@ -584,7 +505,8 @@ describe('ProducedFiles row', () => {
     )
     const row = view.container.querySelector('[data-produced-files-row]')
     if (!(row instanceof HTMLElement)) throw new Error('produced row missing')
-    expect(within(row).getByText('+ 1 file')).toBeTruthy()
+    expect(within(row).getAllByRole('button', { name: /Preview/ })).toHaveLength(7)
+    expect(view.queryByText(/\+ \d+ file/)).toBeNull()
   })
 })
 

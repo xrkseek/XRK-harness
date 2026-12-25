@@ -165,7 +165,7 @@ describe("desktop preload bridge", () => {
       close: vi.fn(),
       isMaximized: () => maximized,
       isDestroyed: () => false,
-      webContents: { reload, send: vi.fn() },
+      webContents: { reload, send: vi.fn(), paste: vi.fn() },
       on: vi.fn(),
     };
     registerDesktopIpcHandlers(
@@ -200,5 +200,58 @@ describe("desktop preload bridge", () => {
     expect(reload).toHaveBeenCalledOnce();
     await api.window.close();
     expect(win.close).toHaveBeenCalledOnce();
+  });
+
+  it("clipboard paste IPC runs webContents.paste on the sender window", async () => {
+    const handlers = new Map<
+      string,
+      (event: unknown, ...args: unknown[]) => unknown | Promise<unknown>
+    >();
+    const paste = vi.fn();
+    const win = {
+      minimize: vi.fn(),
+      maximize: vi.fn(),
+      unmaximize: vi.fn(),
+      close: vi.fn(),
+      isMaximized: () => false,
+      isDestroyed: () => false,
+      webContents: { reload: vi.fn(), send: vi.fn(), paste },
+      on: vi.fn(),
+    };
+    registerDesktopIpcHandlers(
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener);
+        },
+      },
+      {
+        getLocale: () => "en",
+        windowFromEvent: () => win,
+      },
+    );
+    const handler = handlers.get(DESKTOP_IPC.clipboardPaste);
+    expect(handler).toBeDefined();
+    expect(await handler?.({})).toBe(true);
+    expect(paste).toHaveBeenCalledOnce();
+  });
+
+  it("clipboard paste IPC returns false when the window is gone", async () => {
+    const handlers = new Map<
+      string,
+      (event: unknown, ...args: unknown[]) => unknown | Promise<unknown>
+    >();
+    registerDesktopIpcHandlers(
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener);
+        },
+      },
+      {
+        getLocale: () => "en",
+        windowFromEvent: () => undefined,
+      },
+    );
+    const handler = handlers.get(DESKTOP_IPC.clipboardPaste);
+    expect(await handler?.({})).toBe(false);
   });
 });

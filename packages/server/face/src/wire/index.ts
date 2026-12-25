@@ -23,7 +23,7 @@ export {
   isFaceWsPath,
 } from "./paths.js";
 export { isLoopbackAddress, timingSafeStringEqual } from "./loopback.js";
-export { readHttpBody, sendJson } from "./http-io.js";
+export { HttpBodyTooLargeError, readHttpBody, sendJson } from "./http-io.js";
 export {
   parseClientResponse,
   settleFaceRespond,

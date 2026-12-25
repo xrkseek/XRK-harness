@@ -9,7 +9,11 @@
  * floating over a dark product UI.)
  */
 
-import { peekClipboardMirror, readShellClipboardText } from "./clipboard.ts";
+import {
+  peekClipboardMirror,
+  prefersOsNativePaste,
+  readShellClipboardText,
+} from "./clipboard.ts";
 
 /** Locale-resolved row copy, resolved per right-click (not per render). */
 export interface ContextMenuLabels {
@@ -104,15 +108,23 @@ export interface ContextMenuActions {
 export interface ContextMenuClipboardSnapshot {
   readonly text: string;
   readonly files: readonly File[];
+  /**
+   * Desktop: sync shell read was empty, but OS paste may still work (same as
+   * Ctrl+V) — click should use `document.execCommand('paste')` instead of the
+   * in-app write mirror.
+   */
+  readonly preferNativePaste?: boolean;
 }
 
 /**
  * Open-time clipboard probe — the payload Paste can deliver.
- * Empty text + empty files → grey Paste (never optimistic).
+ * Empty text + empty files → grey Paste, except Desktop `preferNativePaste`
+ * (shell present; sync read missed delayed OS content).
  */
 export interface ClipboardProbe {
   readonly text: string;
   readonly files: readonly File[];
+  readonly preferNativePaste?: boolean;
 }
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -355,7 +367,8 @@ export function buildContextMenuEntries(options: {
 
   if (hit.isEditable) {
     const selected = hasContextMenuSelection(hit);
-    const canPaste = clipboard.text !== "" || clipboard.files.length > 0;
+    const hasPayload = clipboard.text !== "" || clipboard.files.length > 0;
+    const canPaste = hasPayload || clipboard.preferNativePaste === true;
     // Phone long-press with a live selection: Copy (+ Translate below) only.
     // Full edit rows (incl. Delete) belong on fine pointers / caret menus —
     // Delete-over-selection on coarse felt like a stray「选中删除」over prose.
@@ -390,6 +403,7 @@ export function buildContextMenuEntries(options: {
           actions.paste(hit, false, {
             text: clipboard.text,
             files: clipboard.files,
+            preferNativePaste: clipboard.preferNativePaste,
           });
         }),
         row("delete", labels.delete, !selected, () => {
@@ -400,9 +414,9 @@ export function buildContextMenuEntries(options: {
           actions.selectAll(hit);
         }),
       );
-      // Plain-text paste has no discoverable shortcut once the browser menu is
-      // gone, and pasted code should not drag formatting into the composer.
-      if (canPaste) {
+      // Plain-text paste needs a readable text/file payload — native OS paste
+      // cannot strip formatting, so preferNativePaste alone omits this row.
+      if (hasPayload) {
         entries.push(
           row("paste-plain", labels.pastePlainText, false, () => {
             actions.paste(hit, true, {
@@ -452,26 +466,36 @@ export function buildContextMenuEntries(options: {
 function clipboardProbeOf(
   text: string,
   files: readonly File[],
+  preferNativePaste = false,
 ): ClipboardProbe {
-  return { text, files };
+  return preferNativePaste
+    ? { text, files, preferNativePaste: true }
+    : { text, files };
 }
 
 /**
  * Read what Paste can deliver.
  *
  * Order: Desktop shell (Electron `clipboard`, sync) → Chromium Clipboard API
- * (Web, needs a live user gesture) → in-app write mirror. No optimistic
- * "enable Paste with empty payload" — that made the row look live while
- * Ctrl+V still worked and the menu did nothing.
+ * (Web, needs a live user gesture) → in-app write mirror.
+ *
+ * Desktop / phone thin shell with an empty sync read still enable Paste via
+ * `preferNativePaste` (matches Ctrl+V for delayed OS formats such as WeChat).
+ * Never substitute the in-app mirror on those surfaces — that pasted stale
+ * text while OS paste correctly delivered the clipboard. Ordinary browsers
+ * keep the mirror path (no optimistic empty Paste).
  */
 export async function probeContextMenuClipboard(): Promise<ClipboardProbe> {
   const shellText = readShellClipboardText();
   if (shellText !== "") return clipboardProbeOf(shellText, []);
 
-  const mirror = peekClipboardMirror();
+  const preferNative = prefersOsNativePaste();
+  const mirror = preferNative ? "" : peekClipboardMirror();
   const clipboard = navigator.clipboard;
   if (clipboard === undefined) {
-    return clipboardProbeOf(mirror, []);
+    return preferNative
+      ? clipboardProbeOf("", [], true)
+      : clipboardProbeOf(mirror, []);
   }
   try {
     if (typeof clipboard.read === "function") {
@@ -501,19 +525,32 @@ export async function probeContextMenuClipboard(): Promise<ClipboardProbe> {
         try {
           text = await clipboard.readText();
         } catch {
-          // Keep mirror.
+          // Keep empty / preferNative below.
         }
+      }
+      if (text === "" && files.length === 0) {
+        return preferNative
+          ? clipboardProbeOf("", [], true)
+          : clipboardProbeOf(mirror, []);
       }
       if (text === "" && mirror !== "") text = mirror;
       return clipboardProbeOf(text, files);
     }
     if (typeof clipboard.readText === "function") {
       let text = await clipboard.readText();
-      if (text === "" && mirror !== "") text = mirror;
+      if (text === "") {
+        return preferNative
+          ? clipboardProbeOf("", [], true)
+          : clipboardProbeOf(mirror, []);
+      }
       return clipboardProbeOf(text, []);
     }
   } catch {
-    return clipboardProbeOf(mirror, []);
+    return preferNative
+      ? clipboardProbeOf("", [], true)
+      : clipboardProbeOf(mirror, []);
   }
-  return clipboardProbeOf(mirror, []);
+  return preferNative
+    ? clipboardProbeOf("", [], true)
+    : clipboardProbeOf(mirror, []);
 }

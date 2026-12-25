@@ -97,30 +97,21 @@
   opacity: 1;
 }
 
+/* Height cap on the dialog card only — Modal `.body` is the sole scrollport.
+   Never put max-height + overflow on contentClassName (nested scroller hole). */
 .dialogWide {
   width: min(560px, 100%);
-}
-
-/* Applied to Modal `.content` — height cap only. Do NOT set padding or
-   overflow-y here: Modal `.body` is the sole scrollport. Padding + overflow on
-   both nodes double-padded the card and nested two scrollers (phone WebView
-   then clipped sticky snow with height:0). */
-.dialogBody {
-  display: flex;
-  flex-direction: column;
   max-height: min(70vh, 560px);
-  min-height: 0;
-  box-sizing: border-box;
 }
 
-/* Scroll stack + viewport-pinned snow. Real sticky height + negative margin —
-   never height:0 (mobile WebView treats sticky overflow as clip → invisible). */
+/* Notes + snow overlay. Snow is absolute over the stack — never sticky with a
+   near-viewport height (that reserved a full-body band and clipped 致谢 / newest
+   rows under the scrollport). */
 .notesShell {
   position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  --xrk-notes-snow-band: min(70vh, 560px);
   --xrk-notes-snow-o-scale: 1;
 }
 
@@ -137,12 +128,10 @@
 }
 
 .snow {
-  position: sticky;
-  top: 0;
+  position: absolute;
+  inset: 0;
   z-index: 2;
   width: 100%;
-  height: var(--xrk-notes-snow-band);
-  margin-bottom: calc(-1 * var(--xrk-notes-snow-band));
   pointer-events: none;
   overflow: hidden;
 }
@@ -347,16 +336,6 @@
   width: 100%;
   max-width: none;
   max-height: min(92dvh, 100%);
-}
-
-:global([data-phone]) .dialogBody {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: min(78dvh, 100%);
-}
-
-:global([data-phone]) .notesShell {
-  --xrk-notes-snow-band: min(78dvh, 100%);
 }
 
 @media (prefers-reduced-motion: no-preference) {

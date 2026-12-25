@@ -43,6 +43,9 @@ export function echoFromPromptParts(
   const attachments: PendingSubmissionAttachment[] = []
   for (const part of parts) {
     if (part.type === 'text') {
+      // Overflow @paths / handle captions are modelOnly — never paint them
+      // into the local echo bubble (reader surface stays clean).
+      if ('modelOnly' in part && part.modelOnly === true) continue
       text += part.text
       continue
     }

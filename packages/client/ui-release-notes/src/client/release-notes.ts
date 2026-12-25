@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.8',
+    date: '2026-12-25',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '删改/重生成不再假「新会话」；多图乐观入库、进模型仍有直传预算；UI fork 保留表情球与席位形象；Desktop 粘贴跟系统剪贴板。',
+        en: 'Delete/regenerate no longer fake a blank session; optimistic multi-image upload with a budgeted model wire; UI forks keep emotion ball and seat look; Desktop paste follows the OS clipboard.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.8.md。',
+        en: 'Full list: docs/releases/v0.9.8.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.7',
     date: '2026-12-25',
     title: {

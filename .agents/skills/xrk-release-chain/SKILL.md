@@ -20,26 +20,21 @@ description: >-
 
 ## Procedure
 
-**标准流水线**（rule `xrk-release-flow`；不得颠倒）：
+**顺序真源**：rule `xrk-release-flow`（stage → 打 C 端 → 约一小时内挂更新源 → npm → `release:upload-tgz` → site）。本 skill 只记副作用与终态，**不**另写第二套顺序。
 
-1. bump + 发行说明 + `pnpm check` → **commit → `git push origin main`**
-2. **先打 tgz**：`pnpm release:stage` · `pnpm release:stage:sdk` → 立刻 `CI=true pnpm install --frozen-lockfile`
-3. **`pnpm release`**（GH + npmjs）→ 再 `CI=true pnpm install --frozen-lockfile`
-4. **立刻打安装包**（`XRK_DESKTOP_PACKAGE=1` `pnpm package:desktop` @ `C:\xrk-h`；APK 走 `ENGINE_TGZ` + `xrk-mobile-apk`，可与 Desktop **并行**）——**禁止与 stage/release 并行**。  
-   **0.7.20 血泪**：CLI `publish` 报 `FETCH_ERROR` / `npm view` 长时间 404 时，Agent 空转等 validate **浪费整段墙钟**；GH Release + 本地 `.release/*.tgz` 已在时，Desktop/APK **必须先开打**。registry 自绿与安装包无关。
-5. 桌面包好后 **挂主仓 GitHub Release 更新资产**（对标手机）：改名去 `unsigned` · yml **相对文件名** · `gh release upload v<ver>` 挂 `exe` + `blockmap` + `nightly.yml`（+ `latest.yml`）。真源 **`xrk-desktop-update-feed`**。  
-   **禁止**再跑 `_upload-desktop-agt.py`（已退役）。站点下载与应用内更新同源 GH asset（CN 走 ghfast 梯子）——漏挂 asset → 官网 / 壳内更新 404（v0.7.7 / 0.7.11 实锤）。
-6. **安卓发行版**（同号发版时与 Desktop **同批必做**；0.7.20 曾漏）：  
-   - 手机仓 bump `app/pubspec.yaml` → 重打 APK（`xrk-mobile-apk`）→ `python tooling/release_assets.py --notes notes-<ver>.md` →  
-     `gh release create v<ver> dist/* --repo xrkseek/XRK-harness-mobile`  
-   - 资产必须有：`xrk-harness-<ver>-arm64.apk` · `SHA256SUMS` · `update.json`  
-   - **本机 `C:\xrk-mobile\out\*.apk` 只是中间产物，不是发行版**
-7. **再**改 `apps/site/releases.json`（**`win-x64` + `android-arm64`** 的 version/filename）→ commit + **`git push origin main`**。官网 Worker **跟随本仓 GitHub**；**禁止**手跑 `wrangler deploy`。
-8. `pnpm prune:local -- --junk`（及 `clean:test-temp`）
+```
+pnpm release:stage && pnpm release:stage:sdk
+CI=true pnpm install --frozen-lockfile
+# → package:desktop + APK（ENGINE_TGZ）→ 挂 exe/yml + mobile Release
+XRK_RELEASE_SKIP_STAGE=1 pnpm release
+CI=true pnpm install --frozen-lockfile
+pnpm release:upload-tgz
+# → releases.json → push → prune
+```
 
-**禁止并行打包**（0.7.5）：与 stage/release 并行会掏空根 `typescript`，且曾把 `electron` 打进 asar → exe ~330MB。Desktop 里 `electron`/`electron-builder` 只许 **devDependencies**；运行时只留 `electron-updater`。细节见 `xrk-desktop-update-feed`。
+**禁止**与 stage 并行打 Desktop/APK（掏空根 `typescript`；曾把 `electron` 打进 asar）。Desktop 里 `electron`/`electron-builder` 只许 **devDependencies**。
 
-**push 必须先于 `pnpm release`**。`gh release create` 在 tag 不存在时拿**远端默认分支 HEAD**建 tag；本地未 push 的 commit 进不了 tag，npm tarball 却来自工作区 →「GitHub 源码 ≠ npm 包」。
+**push 必须先于建 tag / `pnpm release`**。`gh release create` 在 tag 不存在时拿远端默认分支 HEAD；未 push →「GitHub 源码 ≠ npm 包」。
 
 收尾必查：
 
@@ -181,8 +176,7 @@ CLI tarball 约 120 MB，`npm publish` 的 PUT 远超默认时间预算。用 `b
   没用 `--fix`，以免顺手改动别人的代码。
 - `check` 是**失败即退**的，所以它一红就看不到后面的段。v0.6.5 因此单独补跑了
   kernel coverage（exit 0，Statements 99.04% / Lines 99.04% / Functions 100%）才算把这一环验完。
-- **`release.mjs` 的真实顺序**：stage-cli → stage-sdk → **建 GitHub Release（挂两个 tgz）** →
-  `publishStage(CLI)` → `publishStage(SDK)`。所以 GH Release 存在 ≠ npm 已发。
+- **`release.mjs`**：默认可 stage；流水线里用 **`XRK_RELEASE_SKIP_STAGE=1`** 复用已 stage 的 `.release/`，再建/确认 notes Release → `publishStage(CLI/SDK)`。大 tgz 只走 **`pnpm release:upload-tgz`**（C 端挂完之后）。
 - **`FETCH_ERROR` 必须先分清落在哪一步，两种结论相反**：CLI tarball 约 138 MB，npm 客户端在
   **PUT 之后**还要回拉 packument 做确认，这一步超时报 `code FETCH_ERROR` 而**上传往往已成功**；
   但 **PUT 本身**超时（v0.6.5 的 CLI 连报 3 次，debug 日志

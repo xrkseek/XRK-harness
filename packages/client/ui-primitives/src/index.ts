@@ -145,7 +145,10 @@ export type { TooltipSide } from './Tooltip.tsx'
 export { Toast } from './Toast.tsx'
 export { fileSizeText } from './file-size.ts'
 export {
+  hasShellClipboard,
+  pasteShellClipboard,
   peekClipboardMirror,
+  prefersOsNativePaste,
   readShellClipboardText,
   rememberClipboardWrite,
   resetClipboardMirrorForTests,

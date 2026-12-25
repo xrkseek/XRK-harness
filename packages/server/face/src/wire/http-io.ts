@@ -4,12 +4,62 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-export function readHttpBody(req: IncomingMessage): Promise<string> {
+export class HttpBodyTooLargeError extends Error {
+  readonly code = "BODY_TOO_LARGE" as const;
+
+  constructor(maxBytes: number) {
+    super(`request body exceeds ${maxBytes} bytes`);
+    this.name = "HttpBodyTooLargeError";
+  }
+}
+
+/**
+ * Buffer the request body as UTF-8 text.
+ * When {@link maxBytes} is set, reject early on Content-Length or streaming size.
+ */
+export function readHttpBody(
+  req: IncomingMessage,
+  options?: { readonly maxBytes?: number },
+): Promise<string> {
+  const maxBytes = options?.maxBytes;
   return new Promise((resolve, reject) => {
+    if (maxBytes !== undefined) {
+      const cl = req.headers["content-length"];
+      if (typeof cl === "string" && cl.trim() !== "") {
+        const n = Number(cl);
+        if (Number.isFinite(n) && n > maxBytes) {
+          req.resume();
+          reject(new HttpBodyTooLargeError(maxBytes));
+          return;
+        }
+      }
+    }
     const chunks: Buffer[] = [];
-    req.on("data", (c) => chunks.push(Buffer.from(c)));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
+    let size = 0;
+    let settled = false;
+    const fail = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      req.removeAllListeners("data");
+      req.removeAllListeners("end");
+      req.resume();
+      reject(err);
+    };
+    req.on("data", (c: Buffer | string) => {
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      size += buf.byteLength;
+      if (maxBytes !== undefined && size > maxBytes) {
+        fail(new HttpBodyTooLargeError(maxBytes));
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks).toString("utf8"));
+    });
+    req.on("error", (err) => fail(err instanceof Error ? err : new Error(String(err))));
   });
 }
 

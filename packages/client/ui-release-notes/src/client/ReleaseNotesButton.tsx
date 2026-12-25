@@ -97,7 +97,6 @@ export function ReleaseNotesButton({
         title={t('dialogTitle')}
         closeLabel={t('close')}
         className={css.dialogWide ?? ''}
-        contentClassName={css.dialogBody ?? ''}
         footer={<Button variant="outline" autoFocus onClick={() => { setOpen(false); setExpanded(null) }}>{t('close')}</Button>}
       >
         <div className={css.notesShell}>

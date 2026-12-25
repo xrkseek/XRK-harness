@@ -29,7 +29,12 @@ export interface DesktopIpcWindow {
   close(): void;
   isMaximized(): boolean;
   isDestroyed(): boolean;
-  webContents: { reload(): void; send(channel: string, ...args: unknown[]): void };
+  webContents: {
+    reload(): void;
+    send(channel: string, ...args: unknown[]): void;
+    /** Electron editing command — same OS clipboard path as Ctrl+V. */
+    paste(): void;
+  };
   on(event: "maximize" | "unmaximize", listener: () => void): unknown;
 }
 
@@ -152,6 +157,17 @@ export function registerDesktopIpcHandlers(
   });
   ipcMain.handle(DESKTOP_IPC.windowReload, (event) => {
     winOf(event)?.webContents.reload();
+  });
+
+  ipcMain.handle(DESKTOP_IPC.clipboardPaste, (event): boolean => {
+    const win = winOf(event);
+    if (!win || win.isDestroyed()) return false;
+    try {
+      win.webContents.paste();
+      return true;
+    } catch {
+      return false;
+    }
   });
 
   ipcMain.handle(DESKTOP_IPC.hostReadyGet, (): boolean => {

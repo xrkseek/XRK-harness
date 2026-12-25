@@ -13,7 +13,10 @@
  * highlight.
  */
 import {
+  hasShellClipboard,
+  pasteShellClipboard,
   peekClipboardMirror,
+  prefersOsNativePaste,
   readShellClipboardText,
   rememberClipboardWrite,
   writeShellClipboardText,
@@ -140,14 +143,19 @@ function snapshotHasPayload(snapshot: ContextMenuClipboardSnapshot | undefined):
 
 /**
  * Resolve paste payload: Desktop shell (fresh) → open-time snapshot → mirror.
- * Chromium `navigator.clipboard.read*` is not re-tried on click — that path
- * already failed or was captured at open; a second denied read is noise.
+ * On Desktop / phone thin shell, never prefer the in-app write mirror over OS
+ * paste (stale vs WeChat). Chromium `navigator.clipboard.read*` is not
+ * re-tried on click — that path already failed or was captured at open.
  */
 function resolvePastePayload(
   snapshot: ContextMenuClipboardSnapshot | undefined,
 ): ContextMenuClipboardSnapshot {
   const shellText = readShellClipboardText();
   if (shellText !== "") return { text: shellText, files: [] };
+  if (prefersOsNativePaste()) {
+    if (snapshotHasPayload(snapshot)) return snapshot!;
+    return { text: "", files: [], preferNativePaste: true };
+  }
   if (snapshotHasPayload(snapshot)) return snapshot!;
   const mirror = peekClipboardMirror();
   return { text: mirror, files: [] };
@@ -171,9 +179,26 @@ function dispatchPasteEvent(
 }
 
 /**
+ * Same path as Ctrl+V for delayed OS formats (WeChat etc.).
+ * Prefer Desktop `webContents.paste` — sandboxed `execCommand('paste')` is
+ * often a no-op; fall back to execCommand for non-Electron hosts that allow it.
+ */
+function tryNativePaste(el: HTMLElement): boolean {
+  el.focus({ preventScroll: true });
+  if (pasteShellClipboard()) return true;
+  try {
+    return document.execCommand("paste");
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Paste at the right-click caret.
  * Synthetic paste never runs the browser default — native controls use
  * `insertText`; contenteditable gets a clipboard event Lexical already handles.
+ * Desktop / phone with an empty sync read use OS native paste so WeChat /
+ * delayed content matches Ctrl+V instead of the stale in-app mirror.
  */
 function pasteAt(
   hit: ContextMenuHit,
@@ -185,7 +210,30 @@ function pasteAt(
   if (el === null) return;
   const content = resolvePastePayload(snapshot);
   const payload = plainText ? { text: content.text, files: [] as const } : content;
-  if (payload.text === "" && payload.files.length === 0) return;
+  if (payload.text === "" && payload.files.length === 0) {
+    if (
+      !plainText
+      && (
+        content.preferNativePaste === true
+        || hasShellClipboard()
+        || prefersOsNativePaste()
+      )
+    ) {
+      if (tryNativePaste(el)) return;
+      // Desktop shell: never resurrect the in-app mirror (WeChat-shaped bug).
+      if (hasShellClipboard()) return;
+      // Phone WebView: execCommand may refuse while in-app Copy still lives
+      // only in the mirror — last resort so we do not strand that path.
+      const mirror = peekClipboardMirror();
+      if (mirror === "") return;
+      if (isNativeTextControl(el)) {
+        document.execCommand("insertText", false, mirror);
+        return;
+      }
+      dispatchPasteEvent(el, { text: mirror, files: [] });
+    }
+    return;
+  }
   if (isNativeTextControl(el)) {
     if (payload.text !== "") document.execCommand("insertText", false, payload.text);
     return;

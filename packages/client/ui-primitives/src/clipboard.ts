@@ -13,6 +13,8 @@ let lastWrittenText = "";
 type ShellClipboard = {
   readonly readText?: () => string;
   readonly writeText?: (text: string) => boolean;
+  /** Main-process `webContents.paste()` — same OS path as Ctrl+V. */
+  readonly paste?: () => boolean;
 };
 
 function shellClipboard(): ShellClipboard | undefined {
@@ -21,6 +23,40 @@ function shellClipboard(): ShellClipboard | undefined {
       .xrkDesktop?.clipboard;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * True when Desktop preload exposed `xrkDesktop.clipboard.readText`.
+ * Callers must not fall back to the in-app write mirror on this path — the
+ * mirror is often stale vs WeChat / other apps while Ctrl+V still pastes OS
+ * content the sync shell read missed (delayed clipboard render).
+ */
+export function hasShellClipboard(): boolean {
+  try {
+    return typeof shellClipboard()?.readText === "function";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Surfaces where OS paste (Ctrl+V / soft-keyboard paste) works but
+ * `navigator.clipboard.read*` may miss external apps (WeChat etc.).
+ *
+ * - Desktop Electron: `xrkDesktop.clipboard`
+ * - Mobile Flutter thin shell: `XrkShell.postMessage`
+ *
+ * Ordinary browsers stay false — optimistic Paste there was a fake enable.
+ */
+export function prefersOsNativePaste(): boolean {
+  if (hasShellClipboard()) return true;
+  try {
+    const shell = (globalThis as { XrkShell?: { postMessage?: unknown } })
+      .XrkShell;
+    return typeof shell?.postMessage === "function";
+  } catch {
+    return false;
   }
 }
 
@@ -42,6 +78,18 @@ export function writeShellClipboardText(text: string): boolean {
   if (text === "") return false;
   try {
     return shellClipboard()?.writeText?.(text) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ask Desktop main to paste the OS clipboard into the focused element
+ * (`webContents.paste`). False when the bridge is absent / refused.
+ */
+export function pasteShellClipboard(): boolean {
+  try {
+    return shellClipboard()?.paste?.() === true;
   } catch {
     return false;
   }
