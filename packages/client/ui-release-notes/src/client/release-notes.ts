@@ -73,7 +73,7 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
-    version: '0.9.8',
+    version: '0.9.7',
     date: '2026-12-25',
     title: {
       zh: '版本变更公告',
@@ -81,26 +81,8 @@ export const RELEASE_NOTES: readonly ReleaseNote[] = [
     },
     changes: [
       {
-        zh: '手机 APP 选区贴边对齐 dsh-Go；PIN / 临时分享 / 同网门收归 Host（不依赖 dsh-compat）；长按菜单抬手再开。',
-        en: 'Phone APP selection edge-follow; PIN / temporary share / same-LAN gate on Host (no dsh-compat); long-press menu waits for pointer-up.',
-      },
-      {
-        zh: '完整清单见 docs/releases/v0.9.8.md。',
-        en: 'Full list: docs/releases/v0.9.8.md.',
-      },
-    ],
-  },
-  {
-    version: '0.9.7',
-    date: '2026-12-24',
-    title: {
-      zh: '版本变更公告',
-      en: 'What’s new',
-    },
-    changes: [
-      {
-        zh: 'Desktop 右键粘贴走壳剪贴板；手机选区边缘滚动不再狂滚；公告雪花 / Modal 合口；侧栏归档·置顶·拖拽乐观不闪回。',
-        en: 'Desktop Paste via shell clipboard; phone selection edge-scroll calmed; notes snow / Modal closed; sidebar archive·pin·drag optimism holds.',
+        zh: '手机 APP 选区贴边对齐 dsh-Go；PIN / 临时分享 / 同网门收归 Host（不依赖 dsh-compat）；Desktop 壳剪贴板；侧栏乐观不闪回。',
+        en: 'Phone APP selection edge-follow; PIN / temporary share / same-LAN gate on Host (no dsh-compat); Desktop shell clipboard; sidebar optimism holds.',
       },
       {
         zh: '完整清单见 docs/releases/v0.9.7.md。',
