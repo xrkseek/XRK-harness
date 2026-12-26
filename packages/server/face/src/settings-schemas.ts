@@ -292,6 +292,16 @@ const AgentLoopConfig = Schema.object({
    */
   toolResultMaxInlineBytes: Schema.number().step(1_000).min(0).default(64_000),
   /**
+   * Soft count cap for retained request images (high-water). Crossing this
+   * drains oldest images down to `maxRequestImageLowWater`. Default 50.
+   */
+  maxRequestImages: Schema.number().step(1).min(1).max(500).default(50),
+  /**
+   * Count low-water after a high-water trip: how many newest images stay on
+   * the wire. Clamped to `maxRequestImages`. Default 15.
+   */
+  maxRequestImageLowWater: Schema.number().step(1).min(1).max(500).default(15),
+  /**
    * Default max live sessions per provider/model route (parent + subagent
    * count equally). Per-model `maxConcurrentSessions` in the Models catalog
    * overrides this. Routes are independent (A/x ≠ B/x).
@@ -989,6 +999,8 @@ export const FACE_PRODUCT_SETTINGS_NAMESPACES: readonly FaceSettingsNamespaceSpe
         compactRecentMaxTokens: 20_000,
         softBudgetPeelAttempts: 3,
         toolResultMaxInlineBytes: 64_000,
+        maxRequestImages: 50,
+        maxRequestImageLowWater: 15,
         maxConcurrentModelSessions: 5,
       },
       applies: "live",

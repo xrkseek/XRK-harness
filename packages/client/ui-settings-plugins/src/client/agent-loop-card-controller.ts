@@ -100,6 +100,10 @@ export interface AgentLoopSettings {
   softBudgetPeelAttempts?: number
   /** Spill plain-text tool results over this UTF-8 ceiling; `0` disables. */
   toolResultMaxInlineBytes?: number
+  /** Soft count cap for retained request images (high-water). */
+  maxRequestImages?: number
+  /** Count low-water after a high-water image trip. */
+  maxRequestImageLowWater?: number
   /**
    * Default max live sessions per provider/model (parent + subagent).
    * Per-model catalog `maxConcurrentSessions` overrides this.
@@ -133,6 +137,10 @@ export interface AgentLoopCardState extends CardShell {
   softBudgetPeelAttempts: CardFieldState
   /** Tool-result spill ceiling. */
   toolResultMaxInlineBytes: CardFieldState
+  /** Retained request-image high-water. */
+  maxRequestImages: CardFieldState
+  /** Count low-water after an image high-water trip. */
+  maxRequestImageLowWater: CardFieldState
   /** Default max live sessions per provider/model. */
   maxConcurrentModelSessions: CardFieldState
 }
@@ -166,6 +174,8 @@ export class AgentLoopCardController {
       numberField('compactRecentMaxTokens'),
       numberField('softBudgetPeelAttempts'),
       numberField('toolResultMaxInlineBytes'),
+      numberField('maxRequestImages'),
+      numberField('maxRequestImageLowWater'),
       numberField('maxConcurrentModelSessions'),
     ])
     this.store = this.form.bind(() => this.projection())
@@ -186,6 +196,8 @@ export class AgentLoopCardController {
       compactRecentMaxTokens: this.form.field('compactRecentMaxTokens'),
       softBudgetPeelAttempts: this.form.field('softBudgetPeelAttempts'),
       toolResultMaxInlineBytes: this.form.field('toolResultMaxInlineBytes'),
+      maxRequestImages: this.form.field('maxRequestImages'),
+      maxRequestImageLowWater: this.form.field('maxRequestImageLowWater'),
       maxConcurrentModelSessions: this.form.field('maxConcurrentModelSessions'),
     }
   }

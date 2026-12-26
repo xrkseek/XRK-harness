@@ -294,6 +294,7 @@ Plugins 里会动到运行时的命名空间：
 | `agent-loop` | `compactionStrategy` | 超限策略（软压 **与** overflow）：`prune-summary`（默认）· `prune-only` · `summary-only` · `off`；软上限见下方 Models |
 | Models（`llm-deepseek` / `llm-pi-ai` 模型行） | `softBudgetMaxTokens`（可选 keep/buffer） | 按模型的主动压缩软预算；与 `contextWindow` 正交；**留空 = `floor(窗 × 90%)` 仍主动压**（Codex，窗 &lt;8k 不推导）。从「获取模型」采纳且列表带了窗：同样按 90% 填空白软预算；再拉取只补空白，手填不覆盖。有提供方圆环时有效软上限再与窗的 90% 取更紧 |
 | `agent-loop` | `toolResultMaxInlineBytes` | 工具正文 spill 上限（默认 **64_000**；`0` 同时关闭 pipeline bound 与 loop spill；全文只写 `~/.xrk/spill/tool-outputs/`） |
+| `agent-loop` | `maxRequestImages` · `maxRequestImageLowWater` | 请求级图片软顶（默认 **50**）与张数越顶后保留的最新张数（默认 **15**；不超过高水位）；最老优先卸到低水位 |
 | `agent-loop` | `maxConcurrentModelSessions` | 同一供应商/模型路由上**进行中**会话上限（默认 **5**；主会话与子代理同等计数；blank / 闲置历史不计） |
 | Models（`llm-deepseek` / `llm-pi-ai` 模型行） | `maxConcurrentSessions`（可选） | 覆盖该模型的进行中会话上限；省略 → `agent-loop.maxConcurrentModelSessions` |
 | `agent-loop` | （已删除 `subagentModel`） | 子代理默认继承父会话模型；换模型在 `subagent` 的 `provider`/`model` 上指定 |
@@ -650,6 +651,7 @@ Plugins mutates these runtime namespaces:
 | `agent-loop` | `compactionStrategy` | Over-budget strategy (soft budget **and** overflow): `prune-summary` (default) · `prune-only` · `summary-only` · `off`; soft ceiling is per model (below) |
 | Models (`llm-deepseek` / `llm-pi-ai` model rows) | `softBudgetMaxTokens` (optional keep/buffer) | Per-model proactive soft compact budget; orthogonal to `contextWindow`; **blank = `floor(window × 90%)` and still proactive** (Codex; window &lt;8k does not derive). **Fetch models** fills blank soft the same 90% way; later fetch only fills blanks; hand-tuned values stay. With a provider ring, effective soft is also `min`’d to 90% of the window |
 | `agent-loop` | `toolResultMaxInlineBytes` | Tool-result spill ceiling (default **64_000**; `0` disables both pipeline bound and loop spill; one full body under `~/.xrk/spill/tool-outputs/`) |
+| `agent-loop` | `maxRequestImages` · `maxRequestImageLowWater` | Request-level image soft cap (default **50**) and newest count kept after a trip (default **15**; clamped to high-water); oldest-first drain to low-water |
 | `agent-loop` | `maxConcurrentModelSessions` | Running sessions on one provider/model route (default **5**; parent + subagent count equally; blank / idle history do not count) |
 | Models (`llm-deepseek` / `llm-pi-ai` model rows) | `maxConcurrentSessions` (optional) | Override the live-session ceiling for that model; omit → `agent-loop.maxConcurrentModelSessions` |
 | `agent-loop` | (`subagentModel` removed) | Children inherit the parent model; pin a different route on the `subagent` call's `provider`/`model` |

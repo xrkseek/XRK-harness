@@ -676,6 +676,10 @@ export type AgentFactory = (input: {
   };
   /** Face `agent-loop.toolResultMaxInlineBytes` — spill ceiling (`0` disables). */
   toolResultMaxInlineBytes?: number;
+  /** Face `agent-loop.maxRequestImages` — retained image high-water. */
+  maxRequestImages?: number;
+  /** Face `agent-loop.maxRequestImageLowWater` — count drain floor. */
+  maxRequestImageLowWater?: number;
   /** Merged Face web-search + vault keys for `createDefaultWebAccess({ search })`. */
   webSearch?: import("@xrkseek/exec-web").SearchAccessConfig;
   /** Face `workspace-inject` — rules/skills inject budget + vendor allowlists. */
@@ -1707,6 +1711,8 @@ export function createHostManager(): HostManager {
               | "off";
           };
           toolResultMaxInlineBytes?: number;
+          maxRequestImages?: number;
+          maxRequestImageLowWater?: number;
           webSearch?: import("@xrkseek/exec-web").SearchAccessConfig;
           workspaceInject?: {
             readonly maxChars?: number;
@@ -2338,6 +2344,15 @@ export function createHostManager(): HostManager {
                 ? {
                     toolResultMaxInlineBytes:
                       pluginSettings.toolResultMaxInlineBytes,
+                  }
+                : {}),
+              ...(pluginSettings.maxRequestImages !== undefined
+                ? { maxRequestImages: pluginSettings.maxRequestImages }
+                : {}),
+              ...(pluginSettings.maxRequestImageLowWater !== undefined
+                ? {
+                    maxRequestImageLowWater:
+                      pluginSettings.maxRequestImageLowWater,
                   }
                 : {}),
               ...(pluginSettings.locale
@@ -3853,6 +3868,18 @@ export function createHostManager(): HostManager {
           loop.toolResultMaxInlineBytes >= 0
             ? Math.floor(loop.toolResultMaxInlineBytes)
             : undefined;
+        const maxRequestImages =
+          typeof loop.maxRequestImages === "number" &&
+          Number.isFinite(loop.maxRequestImages) &&
+          loop.maxRequestImages >= 1
+            ? Math.floor(loop.maxRequestImages)
+            : undefined;
+        const maxRequestImageLowWater =
+          typeof loop.maxRequestImageLowWater === "number" &&
+          Number.isFinite(loop.maxRequestImageLowWater) &&
+          loop.maxRequestImageLowWater >= 1
+            ? Math.floor(loop.maxRequestImageLowWater)
+            : undefined;
         const timeoutMs =
           typeof bash.timeoutMs === "number" &&
           Number.isFinite(bash.timeoutMs) &&
@@ -4337,6 +4364,10 @@ export function createHostManager(): HostManager {
             : {}),
           ...(toolResultMaxInlineBytes !== undefined
             ? { toolResultMaxInlineBytes }
+            : {}),
+          ...(maxRequestImages !== undefined ? { maxRequestImages } : {}),
+          ...(maxRequestImageLowWater !== undefined
+            ? { maxRequestImageLowWater }
             : {}),
           bashLimits: {
             ...(timeoutMs !== undefined ? { timeoutMs } : {}),

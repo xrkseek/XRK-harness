@@ -69,6 +69,8 @@ export function createServerAgentFactory(
     bashLimits,
     compaction,
     toolResultMaxInlineBytes,
+    maxRequestImages,
+    maxRequestImageLowWater,
     webSearch,
     workspaceInject,
     fs,
@@ -165,6 +167,10 @@ export function createServerAgentFactory(
       ...(compaction ? { compaction } : {}),
       ...(toolResultMaxInlineBytes !== undefined
         ? { toolResultMaxInlineBytes }
+        : {}),
+      ...(maxRequestImages !== undefined ? { maxRequestImages } : {}),
+      ...(maxRequestImageLowWater !== undefined
+        ? { maxRequestImageLowWater }
         : {}),
       ...(webSearch ? { webSearch } : {}),
       ...(workspaceInject !== undefined ? { workspaceInject } : {}),

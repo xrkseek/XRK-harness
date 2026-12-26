@@ -200,6 +200,34 @@ export function AgentLoopCard(props: AgentLoopCardProps) {
         onReset={() => { props.resetField('toolResultMaxInlineBytes') }}
       />
       <ValueField
+        id="plugin-config-agent-loop-max-request-images"
+        label={t('agentLoopMaxRequestImages')}
+        hint={t('agentLoopMaxRequestImagesHint')}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        invalidLabel={t('invalidNumber')}
+        numeric
+        placeholder="50"
+        disabled={!state.writable}
+        {...state.maxRequestImages}
+        onEdit={(text) => { props.edit('maxRequestImages', text) }}
+        onReset={() => { props.resetField('maxRequestImages') }}
+      />
+      <ValueField
+        id="plugin-config-agent-loop-max-request-image-low-water"
+        label={t('agentLoopMaxRequestImageLowWater')}
+        hint={t('agentLoopMaxRequestImageLowWaterHint')}
+        overriddenLabel={t('overridden')}
+        resetLabel={t('reset')}
+        invalidLabel={t('invalidNumber')}
+        numeric
+        placeholder="15"
+        disabled={!state.writable}
+        {...state.maxRequestImageLowWater}
+        onEdit={(text) => { props.edit('maxRequestImageLowWater', text) }}
+        onReset={() => { props.resetField('maxRequestImageLowWater') }}
+      />
+      <ValueField
         id="plugin-config-agent-loop-max-concurrent-model-sessions"
         label={t('agentLoopMaxConcurrentModelSessions')}
         hint={t('agentLoopMaxConcurrentModelSessionsHint')}

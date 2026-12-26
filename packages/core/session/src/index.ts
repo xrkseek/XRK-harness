@@ -99,6 +99,7 @@ export {
 export {
   DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   DEFAULT_MAX_REQUEST_IMAGES,
+  IMAGE_OFFLOAD_COUNT_LOW_WATER,
   describeShadowedImages,
   ensureDurableImageOffloads,
   foldImageOffloadMarks,
@@ -106,6 +107,7 @@ export {
   MAX_DESCRIBED_SHADOWED_IMAGES,
   planImageOffloadTargets,
   projectOffloadedImages,
+  resolveImageOffloadDrainFloors,
 } from "./image-offload.js";
 
 import {

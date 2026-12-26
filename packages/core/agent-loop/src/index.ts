@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { scheduler } from "node:timers/promises";
-import { assertModelVisible, assertToolCallsSettled, assertAssistantToolCallAdjacency, deriveMessages, durableModelHistory, ensureDurableImageOffloads, estimateRequestTokens, estimateTokens, flushSession, isStandingPlanMessage, priceCurrentSurfaceWindow, projectedInputPressureTokens, pruneOversizedToolResults, pruneToolResultContent, promotePendingSteers, promotedUserMessageSource, repairOpenTurnEvents, settleDanglingTools, COMPACT_RECENT_MAX_TOKENS, DEFAULT_COMPACTION_KEEP_TOKENS, DEFAULT_MAX_REQUEST_IMAGE_BYTES, DEFAULT_MAX_REQUEST_IMAGES, DEFAULT_SOFT_BUDGET_COMPACT_ATTEMPTS, DEFAULT_SOFT_BUDGET_PEEL_ATTEMPTS, SOFT_BUDGET_COMPACT_TRIGGER_RATIO, deriveAutoCompactMaxTokens, resolveSoftBudgetCeiling, resolveSoftBudgetTriggerTokens, resolveSoftBudgetTokens, resolveCompactionStrategy, type CompactionOptions, type SessionStore, readSessionEvents } from "@xrkseek/core-session";
+import { assertModelVisible, assertToolCallsSettled, assertAssistantToolCallAdjacency, deriveMessages, durableModelHistory, ensureDurableImageOffloads, estimateRequestTokens, estimateTokens, flushSession, isStandingPlanMessage, priceCurrentSurfaceWindow, projectedInputPressureTokens, pruneOversizedToolResults, pruneToolResultContent, promotePendingSteers, promotedUserMessageSource, repairOpenTurnEvents, settleDanglingTools, COMPACT_RECENT_MAX_TOKENS, DEFAULT_COMPACTION_KEEP_TOKENS, DEFAULT_MAX_REQUEST_IMAGE_BYTES, DEFAULT_MAX_REQUEST_IMAGES, IMAGE_OFFLOAD_COUNT_LOW_WATER, DEFAULT_SOFT_BUDGET_COMPACT_ATTEMPTS, DEFAULT_SOFT_BUDGET_PEEL_ATTEMPTS, SOFT_BUDGET_COMPACT_TRIGGER_RATIO, deriveAutoCompactMaxTokens, resolveSoftBudgetCeiling, resolveSoftBudgetTriggerTokens, resolveSoftBudgetTokens, resolveCompactionStrategy, type CompactionOptions, type SessionStore, readSessionEvents } from "@xrkseek/core-session";
 import {
   assembleThreeLayers,
   isMetadataOnlyUserMessage,
@@ -254,6 +254,16 @@ export interface RunTurnInput {
    * Omit → 64_000; `0` disables spill. Face: `agent-loop.toolResultMaxInlineBytes`.
    */
   readonly toolResultMaxInlineBytes?: number;
+  /**
+   * Soft count cap for retained request images (high-water). Omit → 50.
+   * Face: `agent-loop.maxRequestImages`.
+   */
+  readonly maxRequestImages?: number;
+  /**
+   * Count low-water after a high-water trip (drain floor). Omit → 15.
+   * Face: `agent-loop.maxRequestImageLowWater`.
+   */
+  readonly maxRequestImageLowWater?: number;
   /**
    * Provider request retries within a step (DSH llm-retry).
    * Default: normal mode, max 5, retry everything except the codes in
@@ -1061,7 +1071,16 @@ async function runTurnBody(input: RunTurnInput): Promise<RunTurnResult> {
         input.sessionId,
         DEFAULT_MAX_REQUEST_IMAGE_BYTES,
         now,
-        DEFAULT_MAX_REQUEST_IMAGES,
+        typeof input.maxRequestImages === "number" &&
+          Number.isFinite(input.maxRequestImages) &&
+          input.maxRequestImages >= 1
+          ? Math.floor(input.maxRequestImages)
+          : DEFAULT_MAX_REQUEST_IMAGES,
+        typeof input.maxRequestImageLowWater === "number" &&
+          Number.isFinite(input.maxRequestImageLowWater) &&
+          input.maxRequestImageLowWater >= 1
+          ? Math.floor(input.maxRequestImageLowWater)
+          : IMAGE_OFFLOAD_COUNT_LOW_WATER,
       );
       const toolNames = (table?.list() ?? []).map((t) => t.name);
       const resolvedPersona = input.assemble

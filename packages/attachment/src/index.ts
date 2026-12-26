@@ -47,9 +47,11 @@ export { attachmentIdForBytes } from "./digest.js";
 export {
   DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   DEFAULT_MAX_REQUEST_IMAGES,
+  IMAGE_OFFLOAD_COUNT_LOW_WATER,
   REQUEST_IMAGE_OFFLOAD_PLACEHOLDER,
   requestImageOffloadPlaceholder,
   offloadRequestImages,
+  resolveImageOffloadDrainFloors,
 } from "./request-image-bound.js";
 export {
   longEdgeDimensions,

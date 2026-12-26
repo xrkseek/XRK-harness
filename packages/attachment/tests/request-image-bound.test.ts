@@ -123,6 +123,7 @@ describe("offloadRequestImages", () => {
       DEFAULT_MAX_REQUEST_IMAGE_BYTES,
       2,
     );
+    // Cap 2 ≤ LOW_WATER → floor clamps to 2; only the oldest is replaced.
     const first = out[0]!.content;
     expect(typeof first).not.toBe("string");
     if (typeof first === "string") throw new Error("expected blocks");

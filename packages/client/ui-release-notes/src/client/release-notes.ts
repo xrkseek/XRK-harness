@@ -73,6 +73,24 @@ export const RELEASE_NOTES_PINNED: ReleaseNotesPinned | null = {
  */
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: '0.9.9',
+    date: '2026-12-26',
+    title: {
+      zh: '版本变更公告',
+      en: 'What’s new',
+    },
+    changes: [
+      {
+        zh: '长会话截图越顶一次卸到低水位（默认 15），少砸 prompt cache；高低水位可在 Agent 循环设置里改。',
+        en: 'Screenshot soft-cap trips drain once to a low-water (default 15) instead of thrashing the prompt cache; both watermarks are editable under Agent loop.',
+      },
+      {
+        zh: '完整清单见 docs/releases/v0.9.9.md。',
+        en: 'Full list: docs/releases/v0.9.9.md.',
+      },
+    ],
+  },
+  {
     version: '0.9.8',
     date: '2026-12-25',
     title: {

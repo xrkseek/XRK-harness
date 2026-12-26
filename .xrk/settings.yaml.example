@@ -32,6 +32,10 @@
 #   enabled: true
 #   phase2Llm: false
 #
+# agent-loop:
+#   maxRequestImages: 50            # retained screenshot high-water
+#   maxRequestImageLowWater: 15     # after trip, keep this many newest
+#
 # User-home seeds (skills / standing / recipes) are separate — see docs/skills-layers.md.
 
 agent-presets:

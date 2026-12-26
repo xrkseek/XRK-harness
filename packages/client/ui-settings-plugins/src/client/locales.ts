@@ -84,6 +84,8 @@ export type PluginsSettingsLocaleKey =
   | 'agentLoopCompactRecentMax' | 'agentLoopCompactRecentMaxHint'
   | 'agentLoopSoftBudgetPeel' | 'agentLoopSoftBudgetPeelHint'
   | 'agentLoopToolResultMaxInline' | 'agentLoopToolResultMaxInlineHint'
+  | 'agentLoopMaxRequestImages' | 'agentLoopMaxRequestImagesHint'
+  | 'agentLoopMaxRequestImageLowWater' | 'agentLoopMaxRequestImageLowWaterHint'
   | 'agentLoopMaxConcurrentModelSessions' | 'agentLoopMaxConcurrentModelSessionsHint'
   | 'workspaceInjectTitle' | 'workspaceInjectDescription'
   | 'workspaceInjectMaxChars' | 'workspaceInjectMaxCharsHint'
@@ -451,6 +453,10 @@ export const en: Record<PluginsSettingsLocaleKey, string> = {
   agentLoopSoftBudgetPeelHint: 'After the usual two summaries, how many more times to halve the keep window before giving up. Default 3.',
   agentLoopToolResultMaxInline: 'Tool result spill ceiling (bytes)',
   agentLoopToolResultMaxInlineHint: 'Plain-text tool bodies over this spill to ~/.xrk/spill/ with a head/tail preview. 0 disables. Default 64000.',
+  agentLoopMaxRequestImages: 'Request image high-water (count)',
+  agentLoopMaxRequestImagesHint: 'Soft cap on retained screenshots / images in one request. Crossing it drains oldest images down to the low-water. Default 50.',
+  agentLoopMaxRequestImageLowWater: 'Request image low-water (count)',
+  agentLoopMaxRequestImageLowWaterHint: 'After a high-water trip, how many newest images stay on the wire. Clamped to the high-water. Default 15.',
   agentLoopMaxConcurrentModelSessions: 'Max sessions per model',
   agentLoopMaxConcurrentModelSessionsHint: 'Running sessions (parent + subagent) on one provider/model. Blank and idle history do not count. Default 5. Routes are independent. Per-model override: Settings → Models → maxConcurrentSessions.',
   workspaceInjectTitle: 'Workspace inject',
@@ -1156,6 +1162,10 @@ export const ja = {
   agentLoopSoftBudgetPeelHint: '通常の 2 回の要約のあと、保持窓を半分に畳む追加回数。超えたら打ち切り。既定は 3。',
   agentLoopToolResultMaxInline: 'ツール結果のスピル上限（バイト）',
   agentLoopToolResultMaxInlineHint: 'このサイズを超えるプレーンテキストのツール本文は ~/.xrk/spill/ に spill し、先頭／末尾プレビューを残します。0 で無効。既定 64000。',
+  agentLoopMaxRequestImages: 'リクエスト画像の高水位（枚数）',
+  agentLoopMaxRequestImagesHint: '1 リクエストに残すスクリーンショット／画像の軟上限。超えると最古から低水位まで下ろします。既定 50。',
+  agentLoopMaxRequestImageLowWater: 'リクエスト画像の低水位（枚数）',
+  agentLoopMaxRequestImageLowWaterHint: '高水位を超えたあと、最新の何枚をワイヤーに残すか。高水位でクランプ。既定 15。',
   agentLoopMaxConcurrentModelSessions: 'モデルあたりの最大セッション数',
   agentLoopMaxConcurrentModelSessionsHint: '1 つのプロバイダー／モデル上で同時に動くセッション数（親＋サブエージェント）。空白やアイドル履歴は数えません。デフォルト 5。ルートは独立。モデルごとの上書き: 設定 → モデル → maxConcurrentSessions。',
   workspaceInjectTitle: 'ワークスペース注入',
@@ -1859,6 +1869,10 @@ export const zh: Record<PluginsSettingsLocaleKey, string> = {
   agentLoopSoftBudgetPeelHint: '标准两次摘要后，再把保留窗口减半重压的次数；仍超则放弃。默认 3。',
   agentLoopToolResultMaxInline: '工具结果 spill 上限（字节）',
   agentLoopToolResultMaxInlineHint: '纯文本工具正文超过此值会落盘到 ~/.xrk/spill/，模型只见 head/tail。0 关闭。默认 64000。',
+  agentLoopMaxRequestImages: '请求图片高水位（张数）',
+  agentLoopMaxRequestImagesHint: '单次请求保留截图/图片的软顶。越过后从最老卸到低水位。默认 50。',
+  agentLoopMaxRequestImageLowWater: '请求图片低水位（张数）',
+  agentLoopMaxRequestImageLowWaterHint: '张数越顶后，线网保留的最新图片张数（不超过高水位）。默认 15。',
   agentLoopMaxConcurrentModelSessions: '每模型最大会话数',
   agentLoopMaxConcurrentModelSessionsHint: '同一「供应商/模型」下进行中的会话（主会话 + 子代理都算；blank / 闲置历史不计）。默认 5。不同路由互不影响。单模型可在 Settings → Models 配 maxConcurrentSessions。',
   workspaceInjectTitle: '工作区注入',

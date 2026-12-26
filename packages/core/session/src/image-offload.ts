@@ -36,6 +36,54 @@ export const DEFAULT_MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_MAX_REQUEST_IMAGES = 50;
 
 /**
+ * Default count low-water after a high-water trip (product: 50→15).
+ * Face `agent-loop.maxRequestImageLowWater` overrides at runtime.
+ *
+ * Closed rule:
+ * - Under `maxImages` / `maxBytes` → no-op (runtime unchanged).
+ * - Count trip → drain to `min(lowWater, maxImages)` so small custom caps
+ *   still stop at the high-water (same as pre-hysteresis).
+ * - Byte trip only → stop at `maxBytes` (newest large shot stays visible).
+ * Wire twin in `@xrkseek/attachment`.
+ */
+export const IMAGE_OFFLOAD_COUNT_LOW_WATER = 15;
+
+/**
+ * Drain floors once a high-water trip is active.
+ * - Bytes → stop at high-water (keep newest pixels).
+ * - Count → stop at `lowWater` (clamped to the live cap); byte-only trips
+ *   must not over-strip by count.
+ */
+export function resolveImageOffloadDrainFloors(input: {
+  readonly maxBytes: number;
+  readonly maxImages: number;
+  readonly overBytes: boolean;
+  readonly overCount: boolean;
+  /** Count drain floor; default {@link IMAGE_OFFLOAD_COUNT_LOW_WATER}. */
+  readonly lowWater?: number;
+}): { readonly bytesFloor: number; readonly countFloor: number } {
+  const bytesFloor =
+    input.maxBytes > 0 ? input.maxBytes : Number.POSITIVE_INFINITY;
+  const lowWater =
+    typeof input.lowWater === "number" &&
+    Number.isFinite(input.lowWater) &&
+    input.lowWater >= 1
+      ? Math.floor(input.lowWater)
+      : IMAGE_OFFLOAD_COUNT_LOW_WATER;
+  if (input.overCount && input.maxImages > 0) {
+    return {
+      bytesFloor,
+      countFloor: Math.max(1, Math.min(lowWater, input.maxImages)),
+    };
+  }
+  return {
+    bytesFloor,
+    countFloor:
+      input.maxImages > 0 ? input.maxImages : Number.POSITIVE_INFINITY,
+  };
+}
+
+/**
  * Max unique shadowed attachment ids named after a compaction window swap.
  * Ids are text — the bound keeps the pointer message short (no pixels).
  */
@@ -148,11 +196,15 @@ function contentImageBytes(content: MessageContent): readonly number[] {
  * Cost (DSH-documented, intentional): rewriting an early image ends provider
  * conversation-prefix reuse at that message. Callers must not pile on
  * series/tools baseline breaks for this — that would be an extra cache cliff.
+ * Count trips drain to `lowWater` (default
+ * {@link IMAGE_OFFLOAD_COUNT_LOW_WATER}) so the next screenshots do not each
+ * repeat that cliff. Face: `agent-loop.maxRequestImageLowWater`.
  */
 export function planImageOffloadTargets(
   events: readonly SessionEvent[],
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
+  lowWater: number = IMAGE_OFFLOAD_COUNT_LOW_WATER,
 ): ImageOffloadTarget[] {
   if (maxBytes <= 0 && maxImages <= 0) return [];
   const marks = foldImageOffloadMarks(events);
@@ -176,16 +228,22 @@ export function planImageOffloadTargets(
   }
 
   let count = occurrences.length;
-  const bytesOk = maxBytes <= 0 || total <= maxBytes;
-  const countOk = maxImages <= 0 || count <= maxImages;
-  if (bytesOk && countOk) return [];
+  const overBytes = maxBytes > 0 && total > maxBytes;
+  const overCount = maxImages > 0 && count > maxImages;
+  if (!overBytes && !overCount) return [];
+
+  const { bytesFloor, countFloor } = resolveImageOffloadDrainFloors({
+    maxBytes,
+    maxImages,
+    overBytes,
+    overCount,
+    lowWater,
+  });
 
   const bySeq = new Map<number, number[]>();
   // Oldest-first: chronological occurrence order (stable within a seq).
   for (const occ of occurrences) {
-    const underBytes = maxBytes <= 0 || total <= maxBytes;
-    const underCount = maxImages <= 0 || count <= maxImages;
-    if (underBytes && underCount) break;
+    if (total <= bytesFloor && count <= countFloor) break;
     const list = bySeq.get(occ.seq) ?? [];
     list.push(occ.imageIndex);
     bySeq.set(occ.seq, list);
@@ -255,9 +313,15 @@ export function ensureDurableImageOffloads(
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   now: () => number = () => Date.now(),
   maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
+  lowWater: number = IMAGE_OFFLOAD_COUNT_LOW_WATER,
 ): boolean {
   const events = readSessionEvents(store, sessionId);
-  const targets = planImageOffloadTargets(events, maxBytes, maxImages);
+  const targets = planImageOffloadTargets(
+    events,
+    maxBytes,
+    maxImages,
+    lowWater,
+  );
   if (targets.length === 0) return false;
   store.append(sessionId, {
     type: "image/offload",

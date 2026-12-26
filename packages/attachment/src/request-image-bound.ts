@@ -9,6 +9,44 @@ export const DEFAULT_MAX_REQUEST_IMAGE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_MAX_REQUEST_IMAGES = 50;
 
 /**
+ * Default count low-water after a high-water trip. Must match core-session
+ * `IMAGE_OFFLOAD_COUNT_LOW_WATER` (Face `agent-loop.maxRequestImageLowWater`).
+ */
+export const IMAGE_OFFLOAD_COUNT_LOW_WATER = 15;
+
+/**
+ * Drain floors once a high-water trip is active (same closed rule as
+ * core-session `resolveImageOffloadDrainFloors`).
+ */
+export function resolveImageOffloadDrainFloors(input: {
+  readonly maxBytes: number;
+  readonly maxImages: number;
+  readonly overBytes: boolean;
+  readonly overCount: boolean;
+  readonly lowWater?: number;
+}): { readonly bytesFloor: number; readonly countFloor: number } {
+  const bytesFloor =
+    input.maxBytes > 0 ? input.maxBytes : Number.POSITIVE_INFINITY;
+  const lowWater =
+    typeof input.lowWater === "number" &&
+    Number.isFinite(input.lowWater) &&
+    input.lowWater >= 1
+      ? Math.floor(input.lowWater)
+      : IMAGE_OFFLOAD_COUNT_LOW_WATER;
+  if (input.overCount && input.maxImages > 0) {
+    return {
+      bytesFloor,
+      countFloor: Math.max(1, Math.min(lowWater, input.maxImages)),
+    };
+  }
+  return {
+    bytesFloor,
+    countFloor:
+      input.maxImages > 0 ? input.maxImages : Number.POSITIVE_INFINITY,
+  };
+}
+
+/**
  * Generic fallback when no attachment ref is available (tests / legacy).
  * Prefer {@link requestImageOffloadPlaceholder} so the model can re-read by id.
  */
@@ -60,6 +98,7 @@ export function offloadRequestImages(
   messages: readonly ChatMessage[],
   maxBytes: number = DEFAULT_MAX_REQUEST_IMAGE_BYTES,
   maxImages: number = DEFAULT_MAX_REQUEST_IMAGES,
+  lowWater: number = IMAGE_OFFLOAD_COUNT_LOW_WATER,
 ): readonly ChatMessage[] {
   if (maxBytes <= 0 && maxImages <= 0) return messages;
 
@@ -116,16 +155,22 @@ export function offloadRequestImages(
 
   let total = occurrences.reduce((sum, o) => sum + o.bytes, 0);
   let count = occurrences.length;
-  const bytesOk = maxBytes <= 0 || total <= maxBytes;
-  const countOk = maxImages <= 0 || count <= maxImages;
-  if (bytesOk && countOk) return working;
+  const overBytes = maxBytes > 0 && total > maxBytes;
+  const overCount = maxImages > 0 && count > maxImages;
+  if (!overBytes && !overCount) return working;
+
+  const { bytesFloor, countFloor } = resolveImageOffloadDrainFloors({
+    maxBytes,
+    maxImages,
+    overBytes,
+    overCount,
+    lowWater,
+  });
 
   const out = ensure();
   // Oldest-first (same order as durable planImageOffloadTargets / DSH).
   for (const occ of occurrences) {
-    const underBytes = maxBytes <= 0 || total <= maxBytes;
-    const underCount = maxImages <= 0 || count <= maxImages;
-    if (underBytes && underCount) break;
+    if (total <= bytesFloor && count <= countFloor) break;
     const msg = out[occ.msgIndex]!;
     if (
       (msg.role !== "user" && msg.role !== "tool") ||

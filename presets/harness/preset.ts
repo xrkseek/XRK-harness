@@ -639,6 +639,10 @@ export interface HarnessCompositionOptions {
    * Omit → kernel default 64_000.
    */
   readonly toolResultMaxInlineBytes?: number;
+  /** Face `agent-loop.maxRequestImages` — retained image high-water. */
+  readonly maxRequestImages?: number;
+  /** Face `agent-loop.maxRequestImageLowWater` — count drain floor. */
+  readonly maxRequestImageLowWater?: number;
   /**
    * Face `web-search` + Credentials vault (structured; preferred over env).
    */
@@ -2341,6 +2345,12 @@ export function createHarnessComposition(
             : (options.compaction ?? {}),
         ...(options.toolResultMaxInlineBytes !== undefined
           ? { toolResultMaxInlineBytes: options.toolResultMaxInlineBytes }
+          : {}),
+        ...(options.maxRequestImages !== undefined
+          ? { maxRequestImages: options.maxRequestImages }
+          : {}),
+        ...(options.maxRequestImageLowWater !== undefined
+          ? { maxRequestImageLowWater: options.maxRequestImageLowWater }
           : {}),
         maxParallelToolCalls: options.maxParallelToolCalls ?? 5,
         ...(options.toolSettle !== undefined

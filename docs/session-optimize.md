@@ -133,6 +133,7 @@
 | **已收** | Host 重启丢 series baseline | `hydrateSeriesBaselineFromLog`：最新 compaction 后首条 `request/header.system` |
 | **已收** | 图 offload 中途改 wire | turn 内 `buildReq` 先 `ensureDurableImageOffloads`（一步内再跑仍幂等） |
 | **已收** | 图 offload 「最新优先」拒刚读的图 | 曾为保 KV 前缀卸最新图 → `read_image` 立刻 `image omitted`。**改回 DSH 最老优先**：超预算先卸早期出现位置，保住本轮新图；占位带 `attachmentId` + `read_image`。**唯一故意的对话前缀 miss**：DSH 明文「缓存复用止于第一张被改的图」；**禁止**为此再 `breakSeriesBaseline` / `breakToolsBaseline` / `forceRequestHeader`（DSH 只升 `contentGeneration`，配置不变时顶多 `reason: series`） |
+| **已收** | 张数软顶边际卸图反复砸前缀 | 闭合：高水位触发 → 卸到低水位 → 后续截图有余量。Face `agent-loop.maxRequestImages`（默认 50）· `maxRequestImageLowWater`（默认 15）；代码默认 `IMAGE_OFFLOAD_COUNT_LOW_WATER`。`min(lowWater, maxImages)`——小 cap 与改前一致。未越顶 / 纯字节越顶不变。`resolveImageOffloadDrainFloors`：durable 与 wire 同口径 |
 | **已收** | 图 offload 按全日志计字节 | 压缩后 shadowed 图已不在 wire，仍计入 20MiB 会误卸窗内图。**对齐 DSH `surface.nodes`**：`planImageOffloadTargets` 只扫最近一次 `context/compaction` 之后 |
 | **已收** | 压缩后 tool 图无回收索引 | `describeShadowedImages` 曾只扫 `user/message`，漏掉 `read_image` 的 tool/result；现含 tool、按 `attachmentId` 去重、短文案。Wire 占位仍只走 `offloadRequestImages`（适配器不再重复投影） |
 | **已收** | 会话命中率不可见 | `costUsage.cacheHitRate`（`billedPromptTokens` / `cacheHitRate`） |

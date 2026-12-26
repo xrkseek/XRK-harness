@@ -328,6 +328,8 @@ describe('AgentLoopCard', () => {
       compactRecentMaxTokens: field('20000'),
       softBudgetPeelAttempts: field('3'),
       toolResultMaxInlineBytes: field('64000'),
+      maxRequestImages: field('50'),
+      maxRequestImageLowWater: field('15'),
       maxConcurrentModelSessions: field('5'),
     })
     const actions = cardActions()
@@ -361,6 +363,8 @@ describe('AgentLoopCard', () => {
       compactRecentMaxTokens: field('20000'),
       softBudgetPeelAttempts: field('3'),
       toolResultMaxInlineBytes: field('64000'),
+      maxRequestImages: field('50'),
+      maxRequestImageLowWater: field('15'),
       maxConcurrentModelSessions: field('5'),
     })
     const actions = cardActions()

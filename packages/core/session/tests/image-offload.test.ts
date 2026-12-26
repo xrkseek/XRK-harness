@@ -147,7 +147,8 @@ describe("image/offload", () => {
         ],
       });
     }
-    // Far under byte budget; count cap 2 → offload the two oldest.
+    // Far under byte budget; cap 2 ≤ LOW_WATER → floor clamps to 2
+    // (same barely-under stop as pre-hysteresis for small caps).
     const targets = planImageOffloadTargets(
       store.get(s.id).events,
       20 * 1024 * 1024,
@@ -157,6 +158,50 @@ describe("image/offload", () => {
       { seq: 0, imageIndexes: [0] },
       { seq: 1, imageIndexes: [0] },
     ]);
+  });
+
+  it("drains default-sized count trips to low-water 15", () => {
+    const store = createMemorySessionStore();
+    const s = store.create("count-low-water");
+    const tiny = {
+      attachmentId: "t0",
+      mediaType: "image/png" as const,
+      bytes: 64,
+      width: 2,
+      height: 2,
+    };
+    for (let i = 0; i < 20; i++) {
+      store.append(s.id, {
+        type: "user/message",
+        ts: i + 1,
+        turnId: `t${i}`,
+        content: [
+          {
+            type: "image",
+            attachment: { ...tiny, attachmentId: `t${i}` },
+          },
+        ],
+      });
+    }
+    // Cap 18 → floor min(15,18)=15; twenty live → offload five oldest.
+    const targets = planImageOffloadTargets(
+      store.get(s.id).events,
+      20 * 1024 * 1024,
+      18,
+    );
+    expect(targets).toEqual(
+      [0, 1, 2, 3, 4].map((seq) => ({ seq, imageIndexes: [0] })),
+    );
+    for (const t of targets) {
+      store.append(s.id, {
+        type: "image/offload",
+        ts: 100 + t.seq,
+        targets: [t],
+      });
+    }
+    expect(
+      planImageOffloadTargets(store.get(s.id).events, 20 * 1024 * 1024, 18),
+    ).toEqual([]);
   });
 
   it("prefers offloading an earlier message over dropping a later one", () => {
